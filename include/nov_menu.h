@@ -168,11 +168,14 @@ void nov_menu_save_path(char *out, size_t out_sz, const char *game_root);
 int nov_menu_save_exists(const char *game_root);
 
 /*
- * Slide-in / logo animation (FUN_0048bc90 + FUN_0048bfb0).
+ * Slide-in / logo animation (MainScreenLoadAnims 0048bc90 +
+ * MainScreenAnimTick 0048bfb0). All PE timing is in Mac ticks (1/60 s).
  *
- * PE: start frames staggered (slide0 = -1, next = prev − frames*0.5);
- * advance one frame per ms on all three slides; logo random frame every 5 ms.
- * Buttons i and i+3 appear when slide i frame >= max (FUN_004873b0).
+ * PE: start frames staggered (slide0 = -1, next = rint(prev − frames*0.5));
+ * advance one frame per tick (60 fps) on all three slides; logo picks a
+ * random frame (≠ previous) every 5 ticks. Buttons i and i+3 appear when
+ * slide i frame >= max (MainScreenCompose 004873b0).
+ * docs/re/main-menu.md.
  */
 typedef struct nov_menu_anim {
     int slide_frame[3]; /* current; may be negative while staggered */
@@ -189,11 +192,72 @@ void nov_menu_anim_init(nov_menu_anim *a,
                         const int slide_max[3],
                         int logo_max);
 
+/* Slide edge events from one tick call (for snd 602/603 cues). */
+typedef struct nov_menu_anim_ev {
+    int slide_started[3];  /* frame reached 0 this call */
+    int slide_finished[3]; /* frame reached max this call */
+} nov_menu_anim_ev;
+
 /*
- * Advance animation using ms clock (PE timeGetTime).
- * skip_anim=1 jumps all slides to done (click-through).
+ * Advance animation using ms clock; PE rates (slides 60 fps, logo 5 ticks).
+ * skip_anim=1 jumps all slides to done (PE click snap; no events emitted).
+ * ev may be NULL.
  */
+void nov_menu_anim_tick_ev(nov_menu_anim *a,
+                           unsigned now_ms,
+                           int skip_anim,
+                           nov_menu_anim_ev *ev);
+
+/* Back-compat wrapper: nov_menu_anim_tick_ev(a, now_ms, skip_anim, NULL). */
 void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim);
+
+/*
+ * Rollover glow fade (MainScreenHoverTick 0048c210 +
+ * MainScreenRolloverDraw 0048c580).
+ *
+ * spïn 607 frame i = glow for button i; frame count−1 = neutral (none).
+ * Level 0..32 in ±4 steps, at most one step per tick: fade in on the
+ * current target, fade out before switching targets, switch at level 0.
+ * Draw alpha = level/32 (PE 16-bit blend path).
+ */
+enum { NOV_MENU_HOVER_MAX = 32, NOV_MENU_HOVER_STEP = 4 };
+
+typedef struct nov_menu_hover {
+    int cur;   /* rollover frame currently shown (button 0..5 or neutral) */
+    int level; /* 0..32 */
+    unsigned last_ms;
+} nov_menu_hover;
+
+/* lit=1 pre-lights cur at full level (PE skip-anim boot with pilot). */
+void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit);
+
+/*
+ * One PE hover evaluation (rate-limited to one step per 1/60 s).
+ * hit = hovered button 0..5, or -1 for none (target becomes neutral_frame).
+ */
+void nov_menu_hover_tick(nov_menu_hover *h,
+                         unsigned now_ms,
+                         int hit,
+                         int neutral_frame);
+
+/*
+ * Uniform art transform. PE never scales: origin = window center −
+ * (512, 384) (MainScreenTitleDraw 00488380). The engine scales the
+ * 1024×768 art uniformly to cover the view; every element (logo, slides,
+ * buttons, rollover) must use this same transform or it drifts off the art.
+ */
+typedef struct nov_menu_xform {
+    float scale;
+    float ox;
+    float oy;
+} nov_menu_xform;
+
+void nov_menu_xform_cover(int view_w, int view_h, nov_menu_xform *out);
+void nov_menu_xform_apply(const nov_menu_xform *x,
+                          int pe_x,
+                          int pe_y,
+                          int *out_x,
+                          int *out_y);
 
 /* 1 if button index 0..5 should be drawn (slide group finished). */
 int nov_menu_anim_btn_visible(const nov_menu_anim *a, int btn_index);

@@ -3,7 +3,9 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int nov_menu_spin_parse(nov_menu_spin *out, const nov_u8 *data, size_t size)
@@ -413,14 +415,15 @@ void nov_menu_anim_init(nov_menu_anim *a,
     }
     a->logo_max = logo_max > 0 ? logo_max : 1;
     /*
-     * PE FUN_0048bc90 stagger: slide0 = -1;
-     * slide[i] = slide[i-1] − slide_max[i-1] * 0.5 (rounded).
+     * PE MainScreenLoadAnims stagger: slide0 = -1;
+     * slide[i] = rint(slide[i-1] − slide_max[i-1] * 0.5) — x87 half-even
+     * (CE counts 11/10/11 → −1, −6, −11).
      */
     a->slide_frame[0] = -1;
     for (i = 1; i < 3; i++) {
         double prev = (double)a->slide_frame[i - 1];
         double step = (double)a->slide_max[i - 1] * 0.5;
-        a->slide_frame[i] = (int)(prev - step); /* toward more negative */
+        a->slide_frame[i] = (int)rint(prev - step);
     }
     a->logo_frame = 0;
     a->slide_done = 0;
@@ -428,43 +431,59 @@ void nov_menu_anim_init(nov_menu_anim *a,
     a->last_logo_ms = 0;
 }
 
-void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim)
+/* Mac tick (1/60 s) in ms: PE MainScreenAnimTick advances on tick edges. */
+#define NOV_MENU_TICK_MS 17u
+/* Logo reroll period: 5 ticks (MainScreenAnimTick DAT_007d2550 + 5). */
+#define NOV_MENU_LOGO_MS 83u
+
+void nov_menu_anim_tick_ev(nov_menu_anim *a,
+                           unsigned now_ms,
+                           int skip_anim,
+                           nov_menu_anim_ev *ev)
 {
     int i;
     int all_done;
+    if (ev != NULL) {
+        memset(ev, 0, sizeof(*ev));
+    }
     if (a == NULL) {
         return;
     }
     if (skip_anim) {
+        /* PE click snap: positions → 32000-style done, no sounds. */
         for (i = 0; i < 3; i++) {
             a->slide_frame[i] = a->slide_max[i];
         }
         a->slide_done = 1;
         return;
     }
-    /* PE: logo random frame every 5 ms (FUN_0048bfb0). */
+    /* Logo: every 5 ticks pick a random frame ≠ previous (do-while). */
     if (a->last_logo_ms == 0) {
         a->last_logo_ms = now_ms;
     }
-    if (now_ms >= a->last_logo_ms + 5u && a->logo_max > 1) {
+    if (now_ms >= a->last_logo_ms + NOV_MENU_LOGO_MS && a->logo_max > 1) {
         int prev = a->logo_frame;
         a->last_logo_ms = now_ms;
-        /* Cheap non-crypto cycle; PE uses FUN_004683b0 random. */
-        a->logo_frame = (int)((now_ms / 5u) % (unsigned)a->logo_max);
-        if (a->logo_frame == prev && a->logo_max > 1) {
-            a->logo_frame = (prev + 1) % a->logo_max;
-        }
+        do {
+            a->logo_frame = rand() % a->logo_max;
+        } while (a->logo_frame == prev);
     }
-    /* PE: advance all three slides every 1 ms until max. */
+    /* Slides: +1 frame per 1/60 s tick, all three in the same tick. */
     if (a->last_slide_ms == 0) {
         a->last_slide_ms = now_ms;
     }
-    while (!a->slide_done && now_ms >= a->last_slide_ms + 1u) {
-        a->last_slide_ms += 1u;
+    while (!a->slide_done && now_ms >= a->last_slide_ms + NOV_MENU_TICK_MS) {
+        a->last_slide_ms += NOV_MENU_TICK_MS;
         all_done = 1;
         for (i = 0; i < 3; i++) {
             if (a->slide_frame[i] < a->slide_max[i]) {
                 a->slide_frame[i]++;
+                if (ev != NULL && a->slide_frame[i] == 0) {
+                    ev->slide_started[i] = 1; /* PE snd 602 vol 50 */
+                }
+                if (ev != NULL && a->slide_frame[i] == a->slide_max[i]) {
+                    ev->slide_finished[i] = 1; /* PE snd 603 vol 50 */
+                }
             }
             if (a->slide_frame[i] < a->slide_max[i]) {
                 all_done = 0;
@@ -475,9 +494,92 @@ void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim)
             break;
         }
         /* Cap catch-up if the clock jumped (e.g. debug pause). */
-        if (now_ms > a->last_slide_ms + 100u) {
+        if (now_ms > a->last_slide_ms + 500u) {
             a->last_slide_ms = now_ms;
         }
+    }
+}
+
+void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim)
+{
+    nov_menu_anim_tick_ev(a, now_ms, skip_anim, NULL);
+}
+
+void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit)
+{
+    if (h == NULL) {
+        return;
+    }
+    h->cur = neutral_frame;
+    h->level = lit ? NOV_MENU_HOVER_MAX : 0;
+    h->last_ms = 0;
+}
+
+void nov_menu_hover_tick(nov_menu_hover *h,
+                         unsigned now_ms,
+                         int hit,
+                         int neutral_frame)
+{
+    int target;
+    if (h == NULL) {
+        return;
+    }
+    /* PE MainScreenHoverTick: at most one step per tick. */
+    if (h->last_ms != 0 && now_ms < h->last_ms + NOV_MENU_TICK_MS) {
+        return;
+    }
+    h->last_ms = now_ms;
+    target = hit >= 0 ? hit : neutral_frame;
+    if (target == h->cur) {
+        if (h->level < NOV_MENU_HOVER_MAX) {
+            h->level += NOV_MENU_HOVER_STEP;
+        }
+    } else if (h->level > 0) {
+        /* Fade out on the old target before switching (16-bit path). */
+        h->level -= NOV_MENU_HOVER_STEP;
+    } else {
+        h->cur = target;
+    }
+    if (h->level < 0) {
+        h->level = 0;
+    }
+}
+
+void nov_menu_xform_cover(int view_w, int view_h, nov_menu_xform *out)
+{
+    float sx;
+    float sy;
+    if (out == NULL) {
+        return;
+    }
+    if (view_w < 1) {
+        view_w = 1;
+    }
+    if (view_h < 1) {
+        view_h = 1;
+    }
+    sx = (float)view_w / 1024.0f;
+    sy = (float)view_h / 768.0f;
+    out->scale = sx > sy ? sx : sy;
+    /* PE: origin = window center − (512, 384); engine scales uniformly. */
+    out->ox = (float)view_w / 2.0f - 512.0f * out->scale;
+    out->oy = (float)view_h / 2.0f - 384.0f * out->scale;
+}
+
+void nov_menu_xform_apply(const nov_menu_xform *x,
+                          int pe_x,
+                          int pe_y,
+                          int *out_x,
+                          int *out_y)
+{
+    if (x == NULL) {
+        return;
+    }
+    if (out_x != NULL) {
+        *out_x = (int)(x->ox + (float)pe_x * x->scale + 0.5f);
+    }
+    if (out_y != NULL) {
+        *out_y = (int)(x->oy + (float)pe_y * x->scale + 0.5f);
     }
 }
 

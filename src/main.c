@@ -47,6 +47,32 @@ enum {
 };
 
 /* PE default save slot path — shipped helper. */
+/* Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits. */
+static void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
+{
+    const char *shot = getenv("NOV_SHOT");
+    const char *path;
+    SDL_Surface *sf;
+    if (shot == NULL) {
+        return;
+    }
+    path = strchr(shot, ':');
+    if (path == NULL || SDL_GetTicks() < (Uint32)atoi(shot)) {
+        return;
+    }
+    sf = SDL_CreateRGBSurfaceWithFormat(0, win_w, win_h, 32,
+                                        SDL_PIXELFORMAT_ARGB8888);
+    if (sf != NULL) {
+        if (SDL_RenderReadPixels(ren, NULL, sf->format->format, sf->pixels,
+                                 sf->pitch) == 0) {
+            SDL_SaveBMP(sf, path + 1);
+            printf("  NOV_SHOT saved %s\n", path + 1);
+        }
+        SDL_FreeSurface(sf);
+    }
+    *running = 0;
+}
+
 static void pilot_save_path(char *out, size_t out_sz, const char *root)
 {
     nov_menu_save_path(out, out_sz, root);
@@ -1900,6 +1926,15 @@ int main(int argc, char **argv)
     int menu_slide_n[3];
     int menu_slide_cw[3];
     int menu_slide_ch[3];
+    /* PE spïn 607 rollover glow (frame i = button i, last = neutral). */
+    nov_sprite menu_roll_sp;
+    SDL_Texture *menu_roll_tex[16];
+    int menu_roll_n = 0;
+    int menu_roll_cw = 0;
+    int menu_roll_ch = 0;
+    nov_menu_hover menu_hover;
+    nov_menu_xform menu_xf;
+    int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
     int map_links_only = 1;
@@ -2203,6 +2238,31 @@ int main(int argc, char **argv)
         }
         nov_menu_anim_init(&menu_anim, slide_max, logo_max);
     }
+    /* PE spïn 607 rollover glow (rlëD 8020/8021, 7 fr; MainScreenRolloverDraw). */
+    {
+        nov_menu_spin rsp;
+        memset(&menu_roll_sp, 0, sizeof(menu_roll_sp));
+        memset(menu_roll_tex, 0, sizeof(menu_roll_tex));
+        if (nov_menu_spin_load(&rsp, &store,
+                               (nov_i16)NOV_MENU_SPIN_ROLLOVER) == NOV_OK &&
+            load_glow_sprite(&store, rsp.sprites_id, &menu_roll_sp, NULL,
+                             NULL) == NOV_OK) {
+            int fr;
+            menu_roll_n = menu_roll_sp.frame_count;
+            if (menu_roll_n > 16) {
+                menu_roll_n = 16;
+            }
+            for (fr = 0; fr < menu_roll_n; fr++) {
+                menu_roll_tex[fr] = frame_texture(ren, &menu_roll_sp, fr);
+            }
+            menu_roll_cw = rsp.x_size > 0 ? rsp.x_size : 136;
+            menu_roll_ch = rsp.y_size > 0 ? rsp.y_size : 98;
+            printf("  rollover spin %d → rle %d (%dx%d × %d fr)\n",
+                   NOV_MENU_SPIN_ROLLOVER, (int)rsp.sprites_id, menu_roll_cw,
+                   menu_roll_ch, menu_roll_n);
+        }
+    }
+    nov_menu_hover_init(&menu_hover, menu_roll_n > 0 ? menu_roll_n - 1 : 0, 0);
     if (pilot_save_exists(root)) {
         menu_sel = NOV_MENU_OPEN; /* highlight Open when save present */
         printf("  Save found: Pilots/%s — Open/Continue available.\n",
@@ -2249,24 +2309,21 @@ int main(int argc, char **argv)
                         /* Click dismisses prefs/about overlay. */
                         menu_overlay = 0;
                     } else {
+                        /*
+                         * PE MainScreenClickTrack: a click while sliding
+                         * snaps the slides done, then still hit-tests.
+                         * Press is tracked; the action fires on release.
+                         */
                         int hit;
                         if (!menu_anim.slide_done) {
                             nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
                         }
-                        nov_menu_layout_buttons6(
-                            win_w, win_h,
-                            menu_colr.loaded ? &menu_colr : NULL,
-                            menu_btn_loaded ? menu_btn_sizes : NULL, menu_btns);
                         hit = nov_menu_hit_button6(mx, my, menu_btns);
                         if (hit >= 0 &&
                             nov_menu_anim_btn_visible(&menu_anim, hit)) {
-                            /* Synthesize key path: set selection + Enter. */
-                            SDL_Event ke;
+                            menu_pressed = hit;
                             menu_sel = hit;
-                            memset(&ke, 0, sizeof(ke));
-                            ke.type = SDL_KEYDOWN;
-                            ke.key.keysym.sym = SDLK_RETURN;
-                            SDL_PushEvent(&ke);
+                            (void)nov_sound_play("snd-600"); /* press, vol 10 */
                         }
                     }
                 } else if (mode == MODE_LANDED && landed != NULL) {
@@ -2565,6 +2622,24 @@ int main(int argc, char **argv)
                             SDL_PushEvent(&ke);
                         }
                     }
+                }
+            } else if (ev.type == SDL_MOUSEBUTTONUP &&
+                       ev.button.button == SDL_BUTTON_LEFT) {
+                /* PE MainScreenClickTrack release: act only if still on it. */
+                if (mode == MODE_MENU && menu_pressed >= 0) {
+                    int hit =
+                        nov_menu_hit_button6(ev.button.x, ev.button.y,
+                                             menu_btns);
+                    if (hit == menu_pressed) {
+                        SDL_Event ke;
+                        (void)nov_sound_play("snd-601"); /* release, vol 10 */
+                        menu_sel = hit;
+                        memset(&ke, 0, sizeof(ke));
+                        ke.type = SDL_KEYDOWN;
+                        ke.key.keysym.sym = SDLK_RETURN;
+                        SDL_PushEvent(&ke);
+                    }
+                    menu_pressed = -1;
                 }
             } else if (ev.type == SDL_KEYDOWN) {
                 /* PE main screen FUN_00486ed0 / 004872a0 via nov_menu_*. */
@@ -4078,50 +4153,52 @@ int main(int argc, char **argv)
                 SDL_RenderPresent(ren);
                 continue;
             }
-            /* PE FUN_0048bfb0: advance logo/slide animation each frame. */
-            nov_menu_anim_tick(&menu_anim, menu_now, 0);
-            /* PE FUN_00488380: title PICT 8000 full-bleed when available. */
+            /* PE MainScreenAnimTick: slides 60 fps + logo flicker + snd cues. */
+            {
+                nov_menu_anim_ev aev;
+                nov_menu_anim_tick_ev(&menu_anim, menu_now, 0, &aev);
+                for (si = 0; si < 3; si++) {
+                    if (aev.slide_started[si]) {
+                        (void)nov_sound_play("snd-602"); /* slide start, 50 */
+                    }
+                    if (aev.slide_finished[si]) {
+                        (void)nov_sound_play("snd-603"); /* slide end, 50 */
+                    }
+                }
+            }
+            /*
+             * One uniform art transform (MainScreenTitleDraw origin; engine
+             * scales to cover). Art and every cölr position share it.
+             */
+            nov_menu_xform_cover(win_w, win_h, &menu_xf);
             if (menu_title_tex != NULL && menu_title_w > 0 && menu_title_h > 0) {
                 SDL_Rect dst;
-                float sx = (float)win_w / (float)menu_title_w;
-                float sy = (float)win_h / (float)menu_title_h;
-                float sc = sx > sy ? sx : sy;
-                int dw = (int)((float)menu_title_w * sc + 0.5f);
-                int dh = (int)((float)menu_title_h * sc + 0.5f);
-                dst.w = dw;
-                dst.h = dh;
-                dst.x = (win_w - dw) / 2;
-                dst.y = (win_h - dh) / 2;
+                dst.x = (int)(menu_xf.ox + 0.5f);
+                dst.y = (int)(menu_xf.oy + 0.5f);
+                dst.w = (int)(1024.0f * menu_xf.scale + 0.5f);
+                dst.h = (int)(768.0f * menu_xf.scale + 0.5f);
                 SDL_RenderCopy(ren, menu_title_tex, NULL, &dst);
             }
-            /* PE logo spïn 606 (FUN_0048c3c0). */
+            /* Logo spïn 606: random-flicker frame (MainScreenDrawAnims). */
             if (menu_logo_n > 0) {
                 int lf = nov_menu_anim_logo_frame(&menu_anim);
                 SDL_Texture *ltx =
                     (lf >= 0 && lf < menu_logo_n) ? menu_logo_tex[lf] : NULL;
                 if (ltx != NULL) {
                     SDL_Rect dst;
-                    int lx = menu_colr.loaded ? menu_colr.logo_x : (win_w - menu_logo_cw) / 2;
-                    int ly = menu_colr.loaded ? menu_colr.logo_y : 40;
-                    if (menu_colr.loaded) {
-                        lx = (int)((long)lx * (long)win_w / 1024L);
-                        ly = (int)((long)ly * (long)win_h / 768L);
-                    }
-                    dst.x = lx;
-                    dst.y = ly;
-                    dst.w = (int)((long)menu_logo_cw * (long)win_w / 1024L);
-                    dst.h = (int)((long)menu_logo_ch * (long)win_h / 768L);
-                    if (dst.w < 1) {
-                        dst.w = menu_logo_cw;
-                    }
-                    if (dst.h < 1) {
-                        dst.h = menu_logo_ch;
-                    }
+                    nov_menu_xform_apply(&menu_xf,
+                                         menu_colr.loaded ? menu_colr.logo_x
+                                                          : 191,
+                                         menu_colr.loaded ? menu_colr.logo_y
+                                                          : 162,
+                                         &dst.x, &dst.y);
+                    dst.w = (int)((float)menu_logo_cw * menu_xf.scale + 0.5f);
+                    dst.h = (int)((float)menu_logo_ch * menu_xf.scale + 0.5f);
                     SDL_SetTextureBlendMode(ltx, SDL_BLENDMODE_BLEND);
                     SDL_RenderCopy(ren, ltx, NULL, &dst);
                 }
             }
-            /* PE slides spïn 608–610 while animating (FUN_0048c3c0). */
+            /* Slides spïn 608–610 while animating (MainScreenDrawAnims). */
             for (si = 0; si < 3; si++) {
                 int sf = nov_menu_anim_slide_draw_frame(&menu_anim, si);
                 if (sf < 0 || sf >= menu_slide_n[si]) {
@@ -4132,60 +4209,118 @@ int main(int argc, char **argv)
                 }
                 {
                     SDL_Rect dst;
-                    int sx = menu_colr.loaded ? menu_colr.slide_x[si]
-                                              : menu_colr.btn_x[si];
-                    int sy = menu_colr.loaded ? menu_colr.slide_y[si]
-                                              : menu_colr.btn_y[si];
-                    if (menu_colr.loaded) {
-                        sx = (int)((long)sx * (long)win_w / 1024L);
-                        sy = (int)((long)sy * (long)win_h / 768L);
-                    } else {
-                        sx = 40;
-                        sy = win_h / 2 + si * 70;
-                    }
-                    dst.x = sx;
-                    dst.y = sy;
-                    dst.w = (int)((long)menu_slide_cw[si] * (long)win_w / 1024L);
-                    dst.h = (int)((long)menu_slide_ch[si] * (long)win_h / 768L);
-                    if (dst.w < 1) {
-                        dst.w = menu_slide_cw[si];
-                    }
-                    if (dst.h < 1) {
-                        dst.h = menu_slide_ch[si];
-                    }
+                    nov_menu_xform_apply(&menu_xf,
+                                         menu_colr.loaded
+                                             ? menu_colr.slide_x[si]
+                                             : 343,
+                                         menu_colr.loaded
+                                             ? menu_colr.slide_y[si]
+                                             : 399 + si * 63,
+                                         &dst.x, &dst.y);
+                    dst.w = (int)((float)menu_slide_cw[si] * menu_xf.scale +
+                                  0.5f);
+                    dst.h = (int)((float)menu_slide_ch[si] * menu_xf.scale +
+                                  0.5f);
                     SDL_SetTextureBlendMode(menu_slide_tex[si][sf],
                                             SDL_BLENDMODE_BLEND);
                     SDL_RenderCopy(ren, menu_slide_tex[si][sf], NULL, &dst);
                 }
             }
-            nov_menu_layout_buttons6(win_w, win_h,
-                                     menu_colr.loaded ? &menu_colr : NULL,
-                                     menu_btn_loaded ? menu_btn_sizes : NULL,
-                                     menu_btns);
-            /*
-             * PE main menu buttons = spïn 600–605 → rleD sprites (Bible).
-             * Frame 0 idle, frame 1 selected/rollover. Visible after slide group.
-             */
-            for (yi = 0; yi < 6; yi++) {
-                SDL_Rect r;
-                int fr = (yi == menu_sel) ? 1 : 0;
-                if (!nov_menu_anim_btn_visible(&menu_anim, yi)) {
-                    continue;
+            /* Button rects from cölr via the shared transform. */
+            if (menu_colr.loaded) {
+                for (yi = 0; yi < 6; yi++) {
+                    nov_menu_xform_apply(&menu_xf, menu_colr.btn_x[yi],
+                                         menu_colr.btn_y[yi], &menu_btns[yi].x,
+                                         &menu_btns[yi].y);
+                    menu_btns[yi].w = (int)((float)(menu_btn_sizes[yi][0] > 0
+                                                        ? menu_btn_sizes[yi][0]
+                                                        : 100) *
+                                                menu_xf.scale +
+                                            0.5f);
+                    menu_btns[yi].h = (int)((float)(menu_btn_sizes[yi][1] > 0
+                                                        ? menu_btn_sizes[yi][1]
+                                                        : 60) *
+                                                menu_xf.scale +
+                                            0.5f);
                 }
-                r.x = menu_btns[yi].x;
-                r.y = menu_btns[yi].y;
-                r.w = menu_btns[yi].w;
-                r.h = menu_btns[yi].h;
-                if (menu_btn_tex[yi][0] != NULL) {
-                    SDL_Texture *tx = menu_btn_tex[yi][fr];
-                    if (tx == NULL) {
-                        tx = menu_btn_tex[yi][0];
+            } else {
+                nov_menu_layout_buttons6(win_w, win_h, NULL,
+                                         menu_btn_loaded ? menu_btn_sizes
+                                                         : NULL,
+                                         menu_btns);
+            }
+            /*
+             * PE buttons (spïn 600–605): frame 0 always; frame 1 only while
+             * mouse-pressed on the button (MainScreenClickTrack). Hover is
+             * shown by the rollover sprite, never by the button art.
+             */
+            {
+                int mx0;
+                int my0;
+                Uint32 mstate = SDL_GetMouseState(&mx0, &my0);
+                int over = nov_menu_hit_button6(mx0, my0, menu_btns);
+                if (menu_pressed >= 0 &&
+                    (mstate & SDL_BUTTON(SDL_BUTTON_LEFT)) == 0) {
+                    menu_pressed = -1; /* release landed outside window */
+                }
+                for (yi = 0; yi < 6; yi++) {
+                    SDL_Rect r;
+                    int fr =
+                        (yi == menu_pressed && over == menu_pressed) ? 1 : 0;
+                    if (!nov_menu_anim_btn_visible(&menu_anim, yi)) {
+                        continue;
                     }
-                    SDL_SetTextureBlendMode(tx, SDL_BLENDMODE_BLEND);
-                    SDL_RenderCopy(ren, tx, NULL, &r);
-                } else {
-                    nov_port_draw_slice_btn(ren, &pui, &r, items[yi],
-                                            yi == menu_sel);
+                    r.x = menu_btns[yi].x;
+                    r.y = menu_btns[yi].y;
+                    r.w = menu_btns[yi].w;
+                    r.h = menu_btns[yi].h;
+                    if (menu_btn_tex[yi][0] != NULL) {
+                        SDL_Texture *tx = menu_btn_tex[yi][fr];
+                        if (tx == NULL) {
+                            tx = menu_btn_tex[yi][0];
+                        }
+                        SDL_SetTextureBlendMode(tx, SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopy(ren, tx, NULL, &r);
+                    } else {
+                        nov_port_draw_slice_btn(ren, &pui, &r, items[yi],
+                                                yi == menu_sel);
+                    }
+                }
+                /*
+                 * Rollover spïn 607 (MainScreenHoverTick + RolloverDraw):
+                 * frame = hovered button (keyboard selection counts as
+                 * hover), neutral last frame otherwise; alpha = level/32.
+                 */
+                if (menu_roll_n > 0 && menu_anim.slide_done &&
+                    menu_overlay == 0) {
+                    int neutral = menu_roll_n - 1;
+                    int target = over >= 0 ? over : menu_sel;
+                    nov_menu_hover_tick(&menu_hover, menu_now, target,
+                                        neutral);
+                    if (menu_hover.level > 0 && menu_hover.cur >= 0 &&
+                        menu_hover.cur < menu_roll_n &&
+                        menu_roll_tex[menu_hover.cur] != NULL) {
+                        SDL_Rect dst;
+                        SDL_Texture *rtx = menu_roll_tex[menu_hover.cur];
+                        nov_menu_xform_apply(&menu_xf,
+                                             menu_colr.loaded
+                                                 ? menu_colr.logo2_x
+                                                 : 444,
+                                             menu_colr.loaded
+                                                 ? menu_colr.logo2_y
+                                                 : 335,
+                                             &dst.x, &dst.y);
+                        dst.w = (int)((float)menu_roll_cw * menu_xf.scale +
+                                      0.5f);
+                        dst.h = (int)((float)menu_roll_ch * menu_xf.scale +
+                                      0.5f);
+                        SDL_SetTextureBlendMode(rtx, SDL_BLENDMODE_BLEND);
+                        SDL_SetTextureAlphaMod(
+                            rtx, (Uint8)(menu_hover.level * 255 /
+                                         NOV_MENU_HOVER_MAX));
+                        SDL_RenderCopy(ren, rtx, NULL, &dst);
+                        SDL_SetTextureAlphaMod(rtx, 255);
+                    }
                 }
             }
             if (menu_overlay == 1) {
@@ -4231,6 +4366,7 @@ int main(int argc, char **argv)
                 nov_font_draw(ren, 40, win_h - 36,
                               "N/O/Q/E/P/A  |  Enter  |  click buttons", 1);
             }
+            debug_shot(ren, win_w, win_h, &running);
             SDL_RenderPresent(ren);
             continue;
         }
@@ -4336,6 +4472,7 @@ int main(int argc, char **argv)
                             player.body.x, player.body.y);
         }
 
+        debug_shot(ren, win_w, win_h, &running);
         SDL_RenderPresent(ren);
     }
 

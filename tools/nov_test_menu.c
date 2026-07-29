@@ -79,7 +79,9 @@ int main(void)
         int smax[3] = {11, 10, 11};
         nov_menu_anim_init(&a, smax, 7);
         expect(a.slide_frame[0] == -1, "slide0 starts -1");
-        expect(a.slide_frame[1] < a.slide_frame[0], "slide1 more delayed");
+        /* PE rint stagger: −1 − 11·0.5 = −6.5 → −6; −6 − 10·0.5 = −11. */
+        expect(a.slide_frame[1] == -6, "slide1 starts -6 (x87 half-even)");
+        expect(a.slide_frame[2] == -11, "slide2 starts -11");
         expect(!nov_menu_anim_btn_visible(&a, 0), "btn0 hidden during slide");
         expect(!nov_menu_anim_btn_visible(&a, 3), "btn3 hidden during slide");
         nov_menu_anim_tick(&a, 1000u, 1); /* skip to done */
@@ -88,6 +90,95 @@ int main(void)
         expect(nov_menu_anim_btn_visible(&a, 5), "btn5 after slides");
         expect(nov_menu_anim_slide_draw_frame(&a, 0) < 0,
                "slide not drawn when done");
+    }
+
+    /* PE tick rate: slides advance at 60 fps, not per ms. */
+    {
+        nov_menu_anim a;
+        nov_menu_anim_ev ev;
+        int smax[3] = {11, 10, 11};
+        int started0 = 0;
+        int finished_all = 0;
+        unsigned ms;
+        nov_menu_anim_init(&a, smax, 7);
+        nov_menu_anim_tick_ev(&a, 1u, 0, &ev); /* arm clock base */
+        expect(a.slide_frame[0] == -1, "no advance on first call");
+        for (ms = 1u; ms <= 1u + 17u * 30u; ms += 17u) {
+            nov_menu_anim_tick_ev(&a, ms, 0, &ev);
+            if (ev.slide_started[0]) {
+                started0 = 1;
+            }
+            if (ev.slide_finished[2]) {
+                finished_all = 1;
+            }
+        }
+        /* 30 ticks: slide0 (−1, 11 frames) done by tick 12; slide2 by ~22. */
+        expect(started0 == 1, "slide0 start event fired (snd 602)");
+        expect(finished_all == 1, "slide2 finish event fired (snd 603)");
+        expect(a.slide_done == 1, "all slides done within 30 ticks");
+        /* Sanity: after 5 ticks slide0 is at frame 4, still sliding. */
+        nov_menu_anim_init(&a, smax, 7);
+        nov_menu_anim_tick_ev(&a, 1u, 0, NULL);
+        nov_menu_anim_tick_ev(&a, 1u + 17u * 5u, 0, NULL);
+        expect(a.slide_frame[0] == 4, "slide0 frame 4 after 5 ticks");
+        expect(a.slide_done == 0, "still sliding after 5 ticks");
+    }
+
+    /* Rollover hover fade (MainScreenHoverTick): ±4 per tick, 0..32. */
+    {
+        nov_menu_hover h;
+        unsigned ms = 1000u;
+        int i;
+        nov_menu_hover_init(&h, 6, 0);
+        expect(h.cur == 6 && h.level == 0, "hover starts neutral dark");
+        /* Hover button 2: needs one tick to switch (level 0), 8 to full. */
+        nov_menu_hover_tick(&h, ms, 2, 6);
+        expect(h.cur == 2 && h.level == 0, "switch to target at level 0");
+        for (i = 0; i < 8; i++) {
+            ms += 17u;
+            nov_menu_hover_tick(&h, ms, 2, 6);
+        }
+        expect(h.cur == 2 && h.level == 32, "fade-in full after 8 ticks");
+        /* Rate limit: same-tick call must not step twice. */
+        nov_menu_hover_tick(&h, ms, 2, 6);
+        expect(h.level == 32, "capped at 32");
+        /* Move to button 5: fades out on 2 first, then switches. */
+        ms += 17u;
+        nov_menu_hover_tick(&h, ms, 5, 6);
+        expect(h.cur == 2 && h.level == 28, "fade-out keeps old target");
+        for (i = 0; i < 7; i++) {
+            ms += 17u;
+            nov_menu_hover_tick(&h, ms, 5, 6);
+        }
+        expect(h.cur == 2 && h.level == 0, "fully faded out on old");
+        ms += 17u;
+        nov_menu_hover_tick(&h, ms, 5, 6);
+        expect(h.cur == 5, "switched after fade-out");
+        /* Leave all buttons: target becomes neutral frame. */
+        for (i = 0; i < 20; i++) {
+            ms += 17u;
+            nov_menu_hover_tick(&h, ms, -1, 6);
+        }
+        expect(h.cur == 6, "returns to neutral frame");
+    }
+
+    /* Uniform art transform: art and cölr positions share scale+origin. */
+    {
+        nov_menu_xform xf;
+        int x;
+        int y;
+        nov_menu_xform_cover(1024, 768, &xf);
+        expect(xf.scale > 0.999f && xf.scale < 1.001f, "1024x768 scale 1");
+        nov_menu_xform_apply(&xf, 349, 400, &x, &y);
+        expect(x == 349 && y == 400, "identity at native size");
+        nov_menu_xform_cover(2048, 1536, &xf);
+        nov_menu_xform_apply(&xf, 349, 400, &x, &y);
+        expect(x == 698 && y == 800, "2x view doubles positions");
+        /* Wide window: uniform cover scale, x offset centers the art. */
+        nov_menu_xform_cover(1920, 768, &xf);
+        expect(xf.scale > 1.874f && xf.scale < 1.876f, "cover uses max ratio");
+        nov_menu_xform_apply(&xf, 512, 384, &x, &y);
+        expect(x == 960, "art center lands on view center x");
     }
 
     /* Structural: CE data has PE main-menu spins + title/splash/colr. */
