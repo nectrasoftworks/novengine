@@ -3825,9 +3825,11 @@ int main(int argc, char **argv)
                     }
                 }
             }
+            /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top. */
             nov_body_step_boost(&player.body, &player.cls, dt,
-                                afterburning ? NOV_AFTERBURN_SPEED_MULT
-                                             : 1.0f);
+                                NOV_PLAYER_SPEED_BONUS *
+                                    (afterburning ? NOV_AFTERBURN_SPEED_MULT
+                                                  : 1.0f));
             nov_body_wrap(&player.body, world.width, world.height);
             nov_player_vitals_recharge(&vitals, &player.cls, dt);
             (void)nov_world_land_update(&world, player.body.x, player.body.y,

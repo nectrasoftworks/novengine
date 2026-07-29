@@ -26,6 +26,14 @@ extern "C" {
  */
 #define NOV_AFTERBURN_SPEED_MULT 1.8f
 
+/*
+ * PE DAT_005757b8 (double = 1.5): GetMaxSpeed 004642e0 multiplies the player
+ * ship (and ships whose parent is the player, +0x9a==0) by 1.5 unless the
+ * strict-play byte DAT_00596d2f is set. Composes with the afterburner mult
+ * (AB cap = base * 1.5 * 1.8 for the player). docs/re/afterburner.md table.
+ */
+#define NOV_PLAYER_SPEED_BONUS 1.5f
+
 typedef struct nov_body {
     float x;
     float y;

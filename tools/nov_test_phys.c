@@ -103,6 +103,7 @@ int main(void)
 
     /* Afterburner boost (docs/re/afterburner.md): cap ×1.8, accel unchanged */
     expect_near(NOV_AFTERBURN_SPEED_MULT, 1.8f, 0.0f, "PE DAT_00575610 = 1.8");
+    expect_near(NOV_PLAYER_SPEED_BONUS, 1.5f, 0.0f, "PE DAT_005757b8 = 1.5");
     nov_body_init(&b, 0, 0, 0);
     b.thrust = 1;
     for (i = 0; i < 150; i++) {

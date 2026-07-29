@@ -24,7 +24,7 @@ PE structure (decomp `004642e0_GetMaxSpeed.c`):
 | NPC + govt | × govt float @`DAT_005912d0 + 100 + gov*0x88` | **Missing** |
 | NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` | **Missing** |
 | Person 0x3ff (`+0xc8d0==0x3ff`) | × `_DAT_005757a8` | **Missing** |
-| (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` | **Missing** |
+| (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` = **1.5** | Player: **Match** (`NOV_PLAYER_SPEED_BONUS` in main.c step). Player escorts/fighters: missing (traffic path) |
 | Disabled-class flag `+0x9e8 & 0x400` | return 0 | n/a (engine handles disabled elsewhere) |
 | Epsilon clamp | < `_DAT_00575744` → 0 | Missing (harmless?) |
 
