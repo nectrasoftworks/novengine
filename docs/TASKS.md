@@ -376,7 +376,7 @@ Call the project **campaign-playable** when all of:
 7. [x] No purchase of Nova data required in-repo (still BYO files)
 
 **Met 2026-07-29** after S1–S10.  
-**Re-verified 2026-07-29** after escort fight-path fix (`45ab695`): wingmen ENGAGE nearest HOSTILE and fire as `NOV_TEAM_PLAYER`; escort goals fail without living wingman / need fleet count to complete.
+**Re-verified 2026-07-29** after escort fight-path fix (`45ab695`) and hit resolution (`6c4dbe6`): wingmen ENGAGE nearest HOSTILE, fire as `NOV_TEAM_PLAYER`, and `apply_hits` resolves escort combat pools so hostile armor drops; escort goals fail without living wingman / need fleet count to complete.
 
 
 ## Changelog
