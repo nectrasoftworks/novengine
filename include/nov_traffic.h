@@ -155,6 +155,18 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   float *player_vy,
                                   const nov_store *store);
 
+/*
+ * S7 boarding MVP (docs/re/boarding.md). Finds nearest crippled NPC in range.
+ * Returns NPC index or -1. Cripple = armor/max_armor < 0.15.
+ */
+int nov_traffic_find_boardable(const nov_traffic *t,
+                               float player_x,
+                               float player_y,
+                               float range);
+
+/* Remove NPC after board outcome (capture/plunder/fail). */
+void nov_traffic_despawn(nov_traffic *t, int index);
+
 #ifdef __cplusplus
 }
 #endif

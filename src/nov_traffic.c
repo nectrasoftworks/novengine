@@ -785,3 +785,52 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
     }
     return killed;
 }
+
+int nov_traffic_find_boardable(const nov_traffic *t,
+                               float player_x,
+                               float player_y,
+                               float range)
+{
+    int i;
+    int best = -1;
+    float best_d = range;
+    if (t == NULL || range <= 0.0f) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        const nov_npc *n = &t->npcs[i];
+        float dx, dy, d, frac;
+        if (!n->alive || n->role == 1) {
+            continue;
+        }
+        frac = n->max_armor > 0.0f ? n->armor / n->max_armor : 1.0f;
+        if (frac >= 0.15f) {
+            continue;
+        }
+        dx = n->body.x - player_x;
+        dy = n->body.y - player_y;
+        d = sqrtf(dx * dx + dy * dy);
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+void nov_traffic_despawn(nov_traffic *t, int index)
+{
+    nov_npc *n;
+    if (t == NULL || index < 0 || index >= NOV_MAX_NPCS) {
+        return;
+    }
+    n = &t->npcs[index];
+    if (!n->alive) {
+        return;
+    }
+    n->alive = 0;
+    nov_sprite_free(&n->sprite);
+    nov_sprite_free(&n->glow);
+    n->has_glow = 0;
+    nov_combat_free(&n->combat);
+}

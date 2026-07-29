@@ -2621,7 +2621,37 @@ int main(int argc, char **argv)
                     break;
                 case SDLK_b:
                 case SDLK_RETURN:
-                    if (mode == MODE_HYPER && hyper.count > 0 &&
+                    if (mode == MODE_SPACE && ev.key.keysym.sym == SDLK_b) {
+                        int bi = nov_traffic_find_boardable(
+                            &traffic, player.body.x, player.body.y, 200.0f);
+                        if (bi < 0) {
+                            printf("Board: no disabled ship in range.\n");
+                        } else {
+                            nov_npc *bn = &traffic.npcs[bi];
+                            unsigned r =
+                                (SDL_GetTicks() + (unsigned)bi * 17u) % 100u;
+                            printf("Boarding %s…\n", bn->name);
+                            if (r < 50 && nov_escort_can_hire(&escorts)) {
+                                int cr = pilot.credits;
+                                int slot = nov_escort_hire(
+                                    &escorts, &store, bn->ship_id, 0, &cr);
+                                if (slot >= 0) {
+                                    pilot.credits =
+                                        cr + escorts.slots[slot].hire_cost;
+                                    escorts.slots[slot].hire_cost = 0;
+                                    printf("  Captured as escort %s.\n",
+                                           escorts.slots[slot].name);
+                                }
+                            } else if (r < 80) {
+                                int loot = 500 + (int)(r * 20);
+                                pilot.credits += loot;
+                                printf("  Plundered %d cr.\n", loot);
+                            } else {
+                                printf("  Boarding failed.\n");
+                            }
+                            nov_traffic_despawn(&traffic, bi);
+                        }
+                    } else if (mode == MODE_HYPER && hyper.count > 0 &&
                         ev.key.keysym.sym == SDLK_RETURN) {
                         nov_i16 dest = hyper.id[hyper.selected];
                         if (do_hyper_jump(&player, &world, &combat, &traffic,

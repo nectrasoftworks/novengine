@@ -331,7 +331,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | **S4** | T6.1–T6.5 escort slots + hire + wingman AI | **Done** (fleet max 6, bar hire, respawn) |
 | **S5** | T1 control-bit RE + evaluator MVP | **Done** (bit7 veteran gate) |
 | **S6** | T3.b4 bounty kills + T3.b6 escort mission | **Done** |
-| **S7** | T7 boarding MVP | Capture fantasy |
+| **S7** | T7 boarding MVP | **Done** (B near crippled) |
 | **S8** | T2.4–T2.6 pilot save/load | Persistence |
 | **S9** | T11 audio MVP | Feel |
 | **S10** | T10 remaining dialogs (2000, 1017, gamble art) | UI fidelity |
@@ -384,6 +384,7 @@ Call the project **campaign-playable** when all of:
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
+| 2026-07-29 | **S7:** boarding MVP; 00482940 notes; B key |
 | 2026-07-29 | **S6:** kill+escort goals; docs/re/mission-goals.md |
 | 2026-07-29 | **S5:** control-bits MVP + pay>20k gate bit7; docs/re/control-bits.md |
 | 2026-07-29 | **S4:** escorts max6 PE 00468920; bar hire; hyper form-up; nov-test-escort |

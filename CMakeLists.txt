@@ -81,6 +81,9 @@ target_link_libraries(nov-test-bits PRIVATE novcore)
 add_executable(nov-test-goals tools/nov_test_goals.c)
 target_link_libraries(nov-test-goals PRIVATE novcore)
 
+add_executable(nov-test-board tools/nov_test_board.c)
+target_link_libraries(nov-test-board PRIVATE novcore)
+
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine
   src/main.c
