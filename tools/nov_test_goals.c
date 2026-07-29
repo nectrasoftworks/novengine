@@ -1,0 +1,71 @@
+#include "nov_misn.h"
+#include "nov_port.h"
+#include "nov_ship.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+static void expect(int c, const char *m)
+{
+    if (!c) {
+        printf("FAIL: %s\n", m);
+        fails++;
+    } else {
+        printf("ok: %s\n", m);
+    }
+}
+
+int main(void)
+{
+    nov_misn_log log;
+    nov_misn def;
+    nov_pilot pilot;
+    nov_calendar cal;
+    nov_ship_class cls;
+    int slot;
+
+    fails = 0;
+    memset(&cls, 0, sizeof(cls));
+    cls.cargo = 30;
+    nov_pilot_init(&pilot, &cls, 5000);
+    nov_calendar_init(&cal);
+    nov_misn_log_init(&log);
+
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Bounty Hunt");
+    def.id = 300;
+    def.ship_count = 3;
+    def.cargo_qty = -1;
+    def.travel_stel = -1;
+    def.return_stel = 128;
+    def.pay_val = 5000;
+    def.can_abort = 1;
+
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0, "accept bounty");
+    expect(log.active[slot].kills_needed == 3, "kills needed 3");
+    nov_misn_set_kill_baseline(&log, slot, 10);
+    nov_misn_update_combat_goals(&log, 12, 1, &pilot);
+    expect(log.active[slot].combat_goal_done == 0, "not enough kills yet");
+    nov_misn_update_combat_goals(&log, 13, 1, &pilot);
+    expect(log.active[slot].combat_goal_done == 1, "kills goal met");
+
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Escort Merchant to X");
+    def.id = 301;
+    def.return_stel = 128;
+    def.travel_stel = 200;
+    def.can_abort = 1;
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0 && log.active[slot].escort_required == 1, "escort flag");
+    nov_misn_update_combat_goals(&log, 0, 0, &pilot);
+    expect(log.active[slot].used == 0, "escort lost fails mission");
+
+    if (fails == 0) {
+        printf("nov_test_goals: ALL PASS\n");
+        return 0;
+    }
+    printf("nov_test_goals: %d FAILED\n", fails);
+    return 1;
+}

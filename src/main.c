@@ -2827,6 +2827,8 @@ int main(int argc, char **argv)
                                        "space).\n");
                             } else {
                                 nov_misn_active *a = &missions.active[slot];
+                                nov_misn_set_kill_baseline(&missions, slot,
+                                                           traffic.kill_count);
                                 printf("Accepted: %s\n", m->name);
                                 printf("  travel spob %d  return spob %d  "
                                        "pay %d  day %d\n",
@@ -2836,6 +2838,13 @@ int main(int argc, char **argv)
                                     printf("  cargo %d t type %d  picked=%d\n",
                                            a->cargo_qty, a->cargo_type,
                                            a->cargo_picked);
+                                }
+                                if (a->kills_needed > 0) {
+                                    printf("  bounty: destroy %d ships\n",
+                                           a->kills_needed);
+                                }
+                                if (a->escort_required) {
+                                    printf("  escort goal: keep wingman alive\n");
                                 }
                             }
                             land_screen = pui.offer_return != 0
@@ -3016,6 +3025,22 @@ int main(int argc, char **argv)
                 nov_player_vitals_refill(&vitals);
                 printf("Respawned (deaths=%d). Shields/armor/fuel restored.\n",
                        vitals.deaths);
+            }
+            {
+                int ei;
+                int escort_alive = 1;
+                if (escorts.count > 0) {
+                    escort_alive = 0;
+                    for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
+                        if (traffic.npcs[ei].alive &&
+                            traffic.npcs[ei].role == 1) {
+                            escort_alive = 1;
+                            break;
+                        }
+                    }
+                }
+                nov_misn_update_combat_goals(&missions, traffic.kill_count,
+                                             escort_alive, &pilot);
             }
         } else if (mode == MODE_HYPER) {
             /* Freeze flight; still tick stellar animations for backdrop. */

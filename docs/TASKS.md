@@ -107,9 +107,9 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T3.b1 | Cargo pickup / dropoff | `FUN_004438d0` | [x] | CE cargo @16–22; start/travel pickup; travel/return drop |
 | T3.b2 | Go-to stellar / system (no cargo) | TravelStel | [~] | Complete on land at target |
 | T3.b3 | Time limit fail | Day clock T2.1 | [ ] | Auto-abort + fail bits |
-| T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [ ] | Count combat kills matching filters |
+| T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [x] | kills_needed / combat_goal_done |
 | T3.b5 | Observe / scan | ScanMask fields | [?] | PE RE then implement |
-| T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [ ] | Target survives until destination |
+| T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [x] | fail if wingman dead |
 | T3.b7 | Disable / board special ship | Boarding T6 | [ ] | |
 | T3.b8 | Special ship appear in system | SpecialShip fields | [?] | Spawn marked NPCs for mission |
 
@@ -330,7 +330,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | **S3** | T4.1–T4.3 outfits affect flight + weapons | **Done** (rebuild+combat reload) |
 | **S4** | T6.1–T6.5 escort slots + hire + wingman AI | **Done** (fleet max 6, bar hire, respawn) |
 | **S5** | T1 control-bit RE + evaluator MVP | **Done** (bit7 veteran gate) |
-| **S6** | T3.b4 bounty kills + T3.b6 escort mission | Goal variety |
+| **S6** | T3.b4 bounty kills + T3.b6 escort mission | **Done** |
 | **S7** | T7 boarding MVP | Capture fantasy |
 | **S8** | T2.4–T2.6 pilot save/load | Persistence |
 | **S9** | T11 audio MVP | Feel |
@@ -384,6 +384,7 @@ Call the project **campaign-playable** when all of:
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
+| 2026-07-29 | **S6:** kill+escort goals; docs/re/mission-goals.md |
 | 2026-07-29 | **S5:** control-bits MVP + pay>20k gate bit7; docs/re/control-bits.md |
 | 2026-07-29 | **S4:** escorts max6 PE 00468920; bar hire; hyper form-up; nov-test-escort |
 | 2026-07-29 | **S3:** outfit→flight via rebuild; notes 0048ea70/0046e910; nov-test-outf |

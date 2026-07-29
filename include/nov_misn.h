@@ -75,6 +75,10 @@ typedef struct nov_misn_active {
     int     cargo_picked;   /* 1 after pickup */
     int     cargo_dropped;  /* 1 after dropoff */
     int     deadline_day;   /* absolute game day; -1 none */
+    int     kills_at_accept; /* player kill counter snapshot */
+    int     kills_needed;    /* ShipCount bounty; 0 = none */
+    int     combat_goal_done; /* 1 when kill quota met */
+    int     escort_required; /* 1 if escort mission goal */
 } nov_misn_active;
 
 typedef struct nov_misn_log {
@@ -142,6 +146,17 @@ int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
                      const nov_calendar *cal,
                      int *out_completed);
+
+/*
+ * S6: pass current player kill_count and whether any escort still alive.
+ * Updates kill-goal progress; fails escort missions if escort_alive==0.
+ */
+void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
+
+void nov_misn_update_combat_goals(nov_misn_log *log,
+                                  int player_kills,
+                                  int escort_alive,
+                                  nov_pilot *pilot);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */
 int nov_misn_on_day_pass(nov_misn_log *log,

@@ -430,6 +430,25 @@ int nov_misn_accept(nov_misn_log *log,
     a->cargo_picked = 0;
     a->cargo_dropped = 0;
     a->deadline_day = -1;
+    a->kills_at_accept = 0; /* caller may set via nov_misn_set_kill_baseline */
+    a->kills_needed = 0;
+    a->combat_goal_done = 0;
+    a->escort_required = 0;
+    if (def->ship_count > 0 && !mission_needs_cargo(a) &&
+        def->cargo_qty <= 0) {
+        /* Bounty-style: need ShipCount kills (docs/re/mission-goals.md). */
+        a->kills_needed = (int)def->ship_count;
+        if (a->kills_needed > 20) {
+            a->kills_needed = 20;
+        }
+    }
+    if (def->name[0] != '\0') {
+        if (strstr(def->name, "Escort") != NULL ||
+            strstr(def->name, "escort") != NULL) {
+            a->escort_required = 1;
+            a->kills_needed = 0; /* escort not bounty */
+        }
+    }
     if (cal != NULL && def->time_limit > 0) {
         a->deadline_day = cal->day + (int)def->time_limit;
     }
@@ -510,6 +529,43 @@ static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char 
         drop_mission_cargo(a, pilot);
     }
     clear_active_slot(log, i);
+}
+
+
+void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills)
+{
+    if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX) {
+        return;
+    }
+    if (log->active[slot].used) {
+        log->active[slot].kills_at_accept = kills;
+    }
+}
+
+void nov_misn_update_combat_goals(nov_misn_log *log,
+                                  int player_kills,
+                                  int escort_alive,
+                                  nov_pilot *pilot)
+{
+    int i;
+    if (log == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        nov_misn_active *a = &log->active[i];
+        if (!a->used) {
+            continue;
+        }
+        if (a->escort_required && escort_alive == 0) {
+            fail_mission(log, i, pilot, "escort lost");
+            continue;
+        }
+        if (a->kills_needed > 0) {
+            if (player_kills - a->kills_at_accept >= a->kills_needed) {
+                a->combat_goal_done = 1;
+            }
+        }
+    }
 }
 
 int nov_misn_on_day_pass(nov_misn_log *log,
@@ -607,6 +663,14 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         if (!cargo_goal_satisfied(a)) {
             continue;
+        }
+        if (a->kills_needed > 0 && !a->combat_goal_done) {
+            continue;
+        }
+        if (a->escort_required && a->kills_needed == 0) {
+            if (!a->visited_travel) {
+                continue;
+            }
         }
         /* Complete on return (or travel if no return). */
         if (a->return_spob > 0 && spob_id != a->return_spob) {
