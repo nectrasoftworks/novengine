@@ -4,6 +4,7 @@
 #include "nov_ditl.h"
 #include "nov_escort.h"
 #include "nov_font.h"
+#include "nov_save.h"
 #include "nov_galaxy.h"
 #include "nov_intf.h"
 #include "nov_misn.h"
@@ -2914,6 +2915,72 @@ int main(int argc, char **argv)
                         }
                     }
                     break;
+                case SDLK_F5: {
+                    /* S8 pilot save (docs/re/pilot-save.md). */
+                    nov_save_blob blob;
+                    char path[512];
+                    int i;
+                    memset(&blob, 0, sizeof(blob));
+                    blob.credits = pilot.credits;
+                    blob.ship_id = player.id;
+                    blob.syst_id = world.syst.id;
+                    blob.fuel = vitals.fuel;
+                    blob.day = cal.day;
+                    for (i = 0; i < 6; i++) {
+                        blob.cargo[i] = pilot.cargo[i];
+                    }
+                    blob.bits = pilot.bits;
+                    blob.inv_count = pilot.inv_count;
+                    memcpy(blob.inv, pilot.inv, sizeof(blob.inv));
+                    blob.escorts = escorts;
+                    snprintf(path, sizeof(path), "%s/Pilots/novslot0.npil",
+                             root);
+                    if (nov_save_write(path, &blob) == NOV_OK) {
+                        printf("Saved pilot → %s\n", path);
+                    } else {
+                        printf("Save failed: %s\n", path);
+                    }
+                    break;
+                }
+                case SDLK_F9: {
+                    nov_save_blob blob;
+                    char path[512];
+                    int i;
+                    snprintf(path, sizeof(path), "%s/Pilots/novslot0.npil",
+                             root);
+                    if (nov_save_read(path, &blob) != NOV_OK) {
+                        printf("Load failed: %s\n", path);
+                        break;
+                    }
+                    pilot.credits = blob.credits;
+                    for (i = 0; i < 6; i++) {
+                        pilot.cargo[i] = blob.cargo[i];
+                    }
+                    pilot.bits = blob.bits;
+                    pilot.inv_count = blob.inv_count;
+                    memcpy(pilot.inv, blob.inv, sizeof(pilot.inv));
+                    escorts = blob.escorts;
+                    cal.day = blob.day;
+                    vitals.fuel = blob.fuel;
+                    if (blob.ship_id >= 128 && blob.ship_id != player.id) {
+                        (void)game_ship_load(&player, &store, blob.ship_id);
+                        (void)nov_combat_load_ship(&combat, &store, &player.cls);
+                    }
+                    (void)nov_port_rebuild_ship(&player.cls, &store, player.id,
+                                                &pilot);
+                    (void)nov_combat_load_ship(&combat, &store, &player.cls);
+                    if (blob.syst_id >= 128 && blob.syst_id != world.syst.id) {
+                        (void)nov_world_load_system(&world, &store, blob.syst_id);
+                        place_at_first_stellar(&player, &world);
+                        nov_traffic_free(&traffic);
+                        nov_traffic_init(&traffic);
+                        respawn_escorts(&escorts, &traffic, &store,
+                                        player.body.x, player.body.y);
+                    }
+                    printf("Loaded pilot from %s  $%d day %d ship %d\n", path,
+                           pilot.credits, cal.day + 1, (int)player.id);
+                    break;
+                }
                 case SDLK_r:
                     if (mode == MODE_SPACE) {
                         place_at_first_stellar(&player, &world);
