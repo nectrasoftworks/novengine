@@ -28,11 +28,11 @@
  *
  * CE control-bit strings (empirical scan of Nova Files misn blobs; Bible grammar):
  *  0x5c  AvailBits   test expr
+ *  0x15b OnRefuse    set  (~255-byte slot; CE 129 = "b511")
  *  0x25a OnAccept    set  (~255-byte slots: 0x25a, 0x359, 0x458, 0x557)
  *  0x359 OnSuccess   set
  *  0x458 OnFailure   set
  *  0x557 OnAbort     set
- * (OnRefuse packing deferred; not required for offer/complete path.)
  *
  * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18.
  * CanAbort@66 is 0/1 across CE (350/441); TimeLimit@68 mostly -1/0 (ignored).
@@ -146,6 +146,11 @@ int nov_misn_parse(nov_misn *out,
     if (size > 0x5cu) {
         size_t rem = size - 0x5cu;
         copy_c_string(out->avail_bits, sizeof(out->avail_bits), data + 0x5c,
+                      rem < 255u ? rem : 255u);
+    }
+    if (size > 0x15bu) {
+        size_t rem = size - 0x15bu;
+        copy_c_string(out->on_refuse, sizeof(out->on_refuse), data + 0x15b,
                       rem < 255u ? rem : 255u);
     }
     if (size > 0x25au) {
@@ -807,6 +812,28 @@ int nov_misn_accept(nov_misn_log *log,
     }
 
     return i;
+}
+
+void nov_misn_refuse(nov_misn_log *log,
+                     const nov_misn *def,
+                     nov_pilot *pilot,
+                     const nov_misn_world *world)
+{
+    char expr[256];
+    if (def == NULL || pilot == NULL) {
+        return;
+    }
+    if (def->on_refuse[0] == '\0') {
+        return;
+    }
+    snprintf(expr, sizeof(expr), "%s", def->on_refuse);
+    printf("Mission refused: \"%s\"\n", def->name);
+    {
+        nov_bits_ctx ctx;
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, expr, &ctx);
+        process_set_fx(log, pilot, world, &ctx, -1, 1);
+    }
 }
 
 int nov_misn_abort(nov_misn_log *log,

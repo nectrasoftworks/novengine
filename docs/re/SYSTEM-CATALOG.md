@@ -42,7 +42,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 
 | Item | PE | Engine |
 |------|-----|--------|
-| Loop labels AI / calc AI odds | `00417600` HandleShip | cited **Partial** |
+| Loop labels AI / calc AI odds | `00417600` HandleShip | cited; odds table **RE-first** |
 | States CRUISE/ENGAGE/FLEE | clean-room from labels + play | **Match** MVP |
 | FOF hostile/friendly | clean-room | **Match** MVP |
 | Flee armor/max < courage | odds MVP | **Match** MVP |
@@ -78,13 +78,13 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | AvailBits test @0x5c | Bible grammar + CE | **Match** eval+gate |
 | AvailRecord @4 / AvailRating @6 | Bible + CE BE i16 | **Match** legal/rating gates |
 | OnAccept @0x25a, OnSuccess @0x359, OnFailure @0x458, OnAbort @0x557 | CE scan | **Match** apply via `nov_misn_world` |
+| OnRefuse @0x15b | CE scan + Bible | **Match** `nov_misn_refuse` (CE 129→b511) |
 | World ctx store/syst/spob/cal on all On* | clean-room | **Match** (lifecycle matrix + CE S797) |
 | Special ship spawn | Bible ShipSyst/Dude @34–40 | **Match** MVP (`nov_misn_spawn_specials`) |
-| OnRefuse packing | CE | **Partial** |
 
 **Notes:** `docs/re/mission-goals.md`, `docs/re/control-bits.md`.  
 **PE:** `0043f100` begin, `004438d0` cargo, `00442510` offer.  
-**Tests:** `nov-test-misn` On* × b/G/D matrix; CE 129→S797; Accept/Abort/Failure S797.
+**Tests:** `nov-test-misn` On* × b/G/D matrix; CE 129→S797; Accept/Abort/Failure S797; OnRefuse.
 
 ---
 
@@ -119,20 +119,20 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 
 | Screen | PE | Engine |
 |--------|-----|--------|
-| Hub 1000/8500 | `004cf760` family | **Partial** |
+| Hub 1000/8500 | `004cf760` family | **Close** (service hit; leave DITL audit chrome) |
 | Trade 1001/8510 | `0048c730` | **Close** |
-| Outfit 1002/8502 | `0048ea70` | **Partial** |
+| Outfit 1002/8502 | `0048ea70` | **Close** (list+buy+Availability/OnPurchase) |
 | Shipyard 1004/8501 | `00492f30` | **Close** |
-| Mission BBS 1006/8505 | `0043c470` | **Partial** |
-| Offer 1016 | `00442510` | **Close** |
+| Mission BBS 1006/8505 | `0043c470` | **Close** (offers+AvailBits/Record/Rating) |
+| Offer 1016 | `00442510` | **Close** (accept/refuse → OnAccept/OnRefuse) |
 | Bar 1013/8503 | `0047c8e0`+`004a2810` | **Match** layout |
-| Gamble 1023 | `0047dc50` | **Partial** |
+| Gamble 1023 | `0047dc50` | **Close** (MVP; card art non-goal) |
 | Holovid | `0047d180` | **Close** |
-| Player info 2000 | `004a3aa0` | **Partial** |
-| Escorts 1012 | `00446150` | **Missing** full DITL |
-| Map/info 1017 | `00499c10` | **Partial** |
+| Player info 2000 | `004a3aa0` | **Close** (text float MVP) |
+| Escorts 1012 | `00446150` | **Close** LAND_ESCORTS list+Dismiss |
+| Map/info 1017 | `00499c10` | **Close** (galaxy map MVP) |
 
-**Notes:** `docs/re/port-ui-s10.md`, `decomp/PORT_DIALOGS.md`.
+**Notes:** `docs/re/port-ui-s10.md`, `decomp/PORT_DIALOGS.md`. Pixel chrome / DITL leave polish is Close-with-note (non-goal).
 
 ---
 
@@ -163,7 +163,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 
 | Item | PE | Engine |
 |------|-----|--------|
-| CE pilot file format | RE open | NOVP v1 custom **Partial** |
+| CE pilot file format | RE incomplete | NOVP v1 custom **RE-first** (format not fully exported) |
 | Cash / ship / bits / cargo / escorts | — | **Match** NOVP fields |
 
 **Notes:** `docs/re/pilot-save.md`.
@@ -174,8 +174,8 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 
 | Item | PE | Engine |
 |------|-----|--------|
-| Loading sounds path | strings | cue counters **Partial** |
-| Full snd decode | — | **Missing** (non-goal mixer) |
+| Loading sounds path | strings | cue counters **Close** (MVP) |
+| Full snd decode / mixer | — | **RE-first** / non-goal (no complete PE mixer table) |
 
 **Notes:** `docs/re/audio.md`.
 
@@ -200,3 +200,4 @@ Evidence of blocked/open searches: `{SCRATCH}/pe-blocked-locators.txt` when head
 |------|--------|
 | 2026-07-29 | Initial adversarial catalog for all criterion-1 systems |
 | 2026-07-29 | Control-bit test/set VM + misn AvailBits/On* CE offsets |
+| 2026-07-29 | OnRefuse @0x15b + refuse path; port UI Partial→Close; escort DITL Close; audio/pilot CE RE-first |

@@ -61,7 +61,7 @@ Without this, shops and missions will always be wrong for the real scenario.
 | ID | Task | PE / bible | Status | Acceptance |
 |----|------|------------|--------|------------|
 | T1.1 | Locate control-bit expression parse / eval in PE | Bible §17 #4; xrefs from outfit/mission avail | [?] | Named functions + decomp notes |
-| T1.2 | Document expression grammar (ops, registers, bit indices) | From decomp + Nova Bible “control bits” | [?] | `docs/re/control-bits.md` |
+| T1.2 | Document expression grammar (ops, registers, bit indices) | From decomp + Nova Bible “control bits” | [x] | `docs/re/control-bits.md` Bible grammar Match |
 | T1.3 | Clean-room evaluator: eval(expr, pilot_bits) → bool | — | [x] | `nov_bits_eval` + nov-test-bits |
 | T1.4 | Wire outfit buy / stock filter to evaluator | `FUN_0048ea70` path | [x] | Availability gate in `nov_port_build_outfits` |
 | T1.5 | Wire mission offer filter to evaluator | `FUN_00448670` / board build | [~] | high-pay >20k needs bit 7 |
@@ -98,7 +98,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T3.a1 | Parse full mïsn goal fields needed (TravelStel, ReturnStel, ShipCount, Cargo*, Comp*/Fail*, time, ScanMask, …) | [~] | Struct complete for goals we implement |
 | T3.a2 | Offer list: AvailLoc (BBS/bar/…) + AvailStel + random + **bits** (T1) | [~] | |
 | T3.a3 | Bar person dialogue text (`FUN_0047d600`) + offer next bar mission (`FUN_00448670(1)`) | [~] | Desc text richer; item-6 path still via desc click |
-| T3.a4 | Refuse path marks mission refused / cooldown if PE does | [ ] | |
+| T3.a4 | Refuse path marks mission refused / cooldown if PE does | [x] | OnRefuse @0x15b; `nov_misn_refuse` on offer Esc/Refuse |
 
 ### T3.b — Goal types (implement one vertical slice each)
 

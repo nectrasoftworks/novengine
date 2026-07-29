@@ -40,6 +40,7 @@
 | Field | Offset |
 |-------|--------|
 | AvailBits | `0x5c` |
+| OnRefuse | `0x15b` |
 | OnAccept | `0x25a` |
 | OnSuccess | `0x359` |
 | OnFailure | `0x458` |
@@ -55,10 +56,11 @@
 ## Engine wiring
 
 - `nov_bits_eval` / `nov_bits_eval_ctx`, `nov_bits_apply` / `nov_bits_apply_ctx`
-- Missions: AvailBits gate offers; OnAccept/OnSuccess/OnFailure/OnAbort applied via `process_set_fx`
+- Missions: AvailBits gate offers; OnAccept/OnRefuse/OnSuccess/OnFailure/OnAbort via `process_set_fx`
   - **Sxxx**: load mïsn by id from store + `nov_misn_accept` (real auto-start)
   - **Gxxx** / **Dxxx**: grant/remove outfit on pilot
   - **Axxx** / **Fxxx**: abort/fail other active missions by id
+  - **OnRefuse**: `nov_misn_refuse` (offer path; not active) — CE 129 → b511
 - Outfits: Availability gate shop list; OnPurchase on buy; OnSell on sell
 
 ## Tests
@@ -67,6 +69,7 @@
 - `nov-test-misn`: CE misn 129 accept→`on_land` → **active id 797** after OnSuccess S797; D209 removes outfit
 - `nov-test-misn` lifecycle matrix: OnAccept/Success/Abort/Failure × b/G/D (synthetic world);
   CE S matrix: OnAccept/Abort/Failure each S797 auto-starts (OnSuccess S via CE 129)
+- `nov-test-misn` OnRefuse: synthetic b/G + CE 129 refuse sets b511
 - `nov-test-outf`: real CE outf Availability + OnPurchase
 
 ## Open

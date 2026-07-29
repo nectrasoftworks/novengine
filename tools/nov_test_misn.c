@@ -340,6 +340,31 @@ int main(void)
         expect(nov_bits_eval(&gate, "!b424") == 0, "random job blocked b424");
     }
 
+    /* OnRefuse: offered (not active) mission runs set expr via world */
+    {
+        nov_misn_log lg;
+        nov_misn d;
+        nov_calendar c;
+        nov_misn_log_init(&lg);
+        nov_calendar_init(&c);
+        memset(&d, 0, sizeof(d));
+        snprintf(d.name, sizeof(d.name), "Refuse Me");
+        d.id = 450;
+        snprintf(d.on_refuse, sizeof(d.on_refuse), "b777 G310");
+        nov_bits_clear_all(&pilot.bits);
+        while (nov_pilot_owned(&pilot, 310) > 0) {
+            (void)nov_pilot_remove_outf(&pilot, 310, 1, NULL);
+        }
+        nov_misn_refuse(&lg, &d, &pilot,
+                        &(nov_misn_world){.store = NULL,
+                                          .syst_id = 130,
+                                          .spob_id = 128,
+                                          .cal = &c});
+        expect(nov_bits_test(&pilot.bits, 777) == 1, "OnRefuse set b777");
+        expect(nov_pilot_owned(&pilot, 310) >= 1, "OnRefuse G310 grant");
+        expect(lg.active_count == 0, "refuse does not activate mission");
+    }
+
     /*
      * Bible AvailRecord / AvailRating pure gates (shipped helpers).
      * Docs: EV Nova Documentation/Nova Bible.txt AvailRecord/AvailRating + App I/II.
@@ -400,10 +425,27 @@ int main(void)
                 expect(strstr(m.on_accept, "b4444") != NULL ||
                            strstr(m.on_accept, "S781") != NULL,
                        "CE 129 OnAccept has S/b");
+                expect(strstr(m.on_refuse, "b511") != NULL,
+                       "CE 129 OnRefuse has b511 @0x15b");
                 expect(strstr(m.on_success, "b351") != NULL,
                        "CE 129 OnSuccess has b351");
                 expect(strstr(m.on_success, "S797") != NULL,
                        "CE 129 OnSuccess has S797");
+
+                /* Refuse path: OnRefuse b511 via shipped nov_misn_refuse. */
+                {
+                    nov_misn_log lg;
+                    nov_misn_log_init(&lg);
+                    nov_bits_clear_all(&pilot.bits);
+                    nov_misn_refuse(
+                        &lg, &m, &pilot,
+                        &(nov_misn_world){.store = &store,
+                                          .syst_id = 130,
+                                          .spob_id = 128,
+                                          .cal = &cal});
+                    expect(nov_bits_test(&pilot.bits, 511) == 1,
+                           "CE 129 refuse sets b511 via on_refuse");
+                }
 
                 /*
                  * Full accept → complete path through shipped on_land with store:

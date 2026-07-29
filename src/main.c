@@ -2198,10 +2198,20 @@ int main(int argc, char **argv)
                     } else if (land_screen == LAND_OFFER && pui.offer.loaded) {
                         int hit = nov_port_dlg_hit(&pui.offer, mx, my);
                         if (hit == NOV_OFF_REFUSE) {
+                            if (misn_offer_count > 0 &&
+                                misn_offer_sel >= 0 &&
+                                misn_offer_sel < misn_offer_count) {
+                                nov_misn_world mw;
+                                nov_misn_world_init(&mw, &store, world.syst.id,
+                                                    landed ? landed->spob.id : 0,
+                                                    &cal);
+                                nov_misn_refuse(&missions,
+                                                &misn_offers[misn_offer_sel].def,
+                                                &pilot, &mw);
+                            }
                             land_screen = pui.offer_return != 0
                                               ? pui.offer_return
                                               : LAND_MISSIONS;
-                            printf("Mission refused.\n");
                         } else if (hit == NOV_OFF_ACCEPT) {
                             SDL_Event ke;
                             memset(&ke, 0, sizeof(ke));
@@ -2219,10 +2229,20 @@ int main(int argc, char **argv)
                         printf("Map closed.\n");
                     } else if (mode == MODE_LANDED) {
                         if (land_screen == LAND_OFFER) {
+                            if (misn_offer_count > 0 &&
+                                misn_offer_sel >= 0 &&
+                                misn_offer_sel < misn_offer_count) {
+                                nov_misn_world mw;
+                                nov_misn_world_init(&mw, &store, world.syst.id,
+                                                    landed ? landed->spob.id : 0,
+                                                    &cal);
+                                nov_misn_refuse(&missions,
+                                                &misn_offers[misn_offer_sel].def,
+                                                &pilot, &mw);
+                            }
                             land_screen = pui.offer_return != 0
                                               ? pui.offer_return
                                               : LAND_MISSIONS;
-                            printf("Mission refused.\n");
                         } else if (land_screen == LAND_GAMBLE ||
                                    land_screen == LAND_NEWS ||
                                    land_screen == LAND_PLAYER ||

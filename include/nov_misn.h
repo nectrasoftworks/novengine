@@ -74,10 +74,11 @@ typedef struct nov_misn {
     nov_i16 can_abort;  /* 0/1 (disk @66) */
     /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
     char avail_bits[256];  /* test @0x5c */
+    char on_refuse[256];   /* set  @0x15b (CE ~255-byte slot after AvailBits) */
     char on_accept[256];   /* set  @0x25a */
-    char on_success[256];  /* set  @0x35a */
-    char on_failure[256];  /* set  @0x45a */
-    char on_abort[256];    /* set  @0x55a */
+    char on_success[256];  /* set  @0x359 */
+    char on_failure[256];  /* set  @0x458 */
+    char on_abort[256];    /* set  @0x557 */
 } nov_misn;
 
 enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };
@@ -187,6 +188,15 @@ int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
                     nov_pilot *pilot,
                     const nov_misn_world *world);
+
+/*
+ * Refuse an offered mission (not yet active): runs Bible OnRefuse set expr
+ * via process_set_fx (bits G/D/S/A/F…). Does not touch the mission log.
+ */
+void nov_misn_refuse(nov_misn_log *log,
+                     const nov_misn *def,
+                     nov_pilot *pilot,
+                     const nov_misn_world *world);
 
 /* Abort active slot; runs OnAbort (incl. Sxxx when world->store set). */
 int nov_misn_abort(nov_misn_log *log,
