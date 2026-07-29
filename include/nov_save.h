@@ -11,6 +11,42 @@
 extern "C" {
 #endif
 
+/* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
+enum { NOV_SAVE_VERSION = 2 };
+
+/*
+ * Active mission progress for multi-session play.
+ * Full mïsn On* text is re-parsed from store by misn_id when available;
+ * pay/name/can_abort/cargo modes are stored so tests work offline.
+ */
+typedef struct nov_save_misn {
+    nov_i16 misn_id;
+    char    name[64];
+    nov_i16 accept_spob;
+    nov_i16 travel_spob;
+    nov_i16 return_spob;
+    nov_i16 accept_syst;
+    nov_i16 cargo_type;
+    nov_i16 cargo_qty;
+    nov_i16 pickup_mode;
+    nov_i16 dropoff_mode;
+    nov_i16 can_abort;
+    nov_i16 ship_goal;
+    nov_i16 ship_count;
+    nov_i32 pay_val;
+    int     visited_travel;
+    int     cargo_picked;
+    int     cargo_dropped;
+    int     deadline_day;
+    int     kills_at_accept;
+    int     kills_needed;
+    int     combat_goal_done;
+    int     escort_required;
+    int     special_quota;
+    int     special_prog;
+    int     specials_spawned;
+} nov_save_misn;
+
 typedef struct nov_save_blob {
     int         credits;
     nov_i16     ship_id;
@@ -22,10 +58,32 @@ typedef struct nov_save_blob {
     nov_inv_slot inv[NOV_PORT_INV_MAX];
     int         inv_count;
     nov_escort_fleet escorts;
+    /* v2 pilot meta (AvailRecord / AvailRating gates). */
+    int         legal;
+    int         combat_rating;
+    int         dominated_any;
+    nov_i16     dominated_spob;
+    /* v2 active missions */
+    nov_save_misn missions[NOV_MISN_ACTIVE_MAX];
+    int         mission_count;
 } nov_save_blob;
 
 int nov_save_write(const char *path, const nov_save_blob *s);
 int nov_save_read(const char *path, nov_save_blob *s);
+
+/* Pack / unpack active mission log into the save blob (shipped path). */
+void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log);
+/*
+ * Restore mission log from blob. If store is non-NULL, re-parse full mïsn
+ * defs (On* strings, avail bits) by id; progress always comes from the blob.
+ */
+void nov_save_unpack_missions(const nov_save_blob *blob,
+                              nov_misn_log *log,
+                              const nov_store *store);
+
+/* Copy pilot meta fields into / out of blob. */
+void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p);
+void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p);
 
 #ifdef __cplusplus
 }

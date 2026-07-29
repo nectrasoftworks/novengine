@@ -18,10 +18,15 @@ static void expect(int c, const char *m)
 int main(void)
 {
     nov_save_blob a, b;
-    /* Prefer SCRATCH if set; else write next to cwd (build/). */
+    nov_misn_log log, log2;
+    nov_misn def;
+    nov_pilot pilot;
+    nov_calendar cal;
+    nov_ship_class cls;
     char path_buf[512];
     const char *scratch = getenv("SCRATCH");
     const char *path;
+    int slot;
 
     fails = 0;
     if (scratch != NULL && scratch[0] != '\0') {
@@ -30,34 +35,89 @@ int main(void)
     } else {
         path = "test-novp.npil";
     }
+
+    memset(&cls, 0, sizeof(cls));
+    cls.cargo = 40;
+    nov_pilot_init(&pilot, &cls, 50000);
+    pilot.legal = 3;
+    pilot.combat_rating = 12;
+    pilot.dominated_any = 1;
+    pilot.dominated_spob = 128;
+    nov_calendar_init(&cal);
+    cal.day = 9;
+    nov_misn_log_init(&log);
+
+    memset(&def, 0, sizeof(def));
+    def.id = 300;
+    snprintf(def.name, sizeof(def.name), "Save Delivery");
+    def.travel_stel = 200;
+    def.return_stel = 128;
+    def.cargo_type = 1;
+    def.cargo_qty = 4;
+    def.pickup_mode = NOV_MISN_PICK_START;
+    def.dropoff_mode = NOV_MISN_DROP_RETURN;
+    def.pay_val = 2500;
+    def.can_abort = 1;
+    slot = nov_misn_accept(
+        &log, &def, &pilot,
+        &(nov_misn_world){
+            .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal});
+    expect(slot >= 0, "accept for save pack");
+    log.active[slot].visited_travel = 1;
+    log.active[slot].travel_spob = 200;
+    log.active[slot].return_spob = 128;
+
     memset(&a, 0, sizeof(a));
-    a.credits = 12345;
+    a.credits = pilot.credits;
     a.ship_id = 133;
     a.syst_id = 130;
     a.fuel = 400;
-    a.day = 7;
-    a.cargo[0] = 3;
-    nov_bits_set(&a.bits, 7);
+    a.day = cal.day;
+    memcpy(a.cargo, pilot.cargo, sizeof(a.cargo));
+    a.bits = pilot.bits;
     a.inv_count = 1;
     a.inv[0].id = 200;
     a.inv[0].count = 2;
     a.inv[0].unit_price = 99;
     nov_escort_init(&a.escorts);
     (void)nov_escort_hire(&a.escorts, NULL, 128, 1000, &a.credits);
+    nov_save_pack_pilot_meta(&a, &pilot);
+    nov_save_pack_missions(&a, &log);
 
-    expect(nov_save_write(path, &a) == NOV_OK, "write");
-    expect(nov_save_read(path, &b) == NOV_OK, "read");
+    expect(nov_save_write(path, &a) == NOV_OK, "write v2");
+    expect(nov_save_read(path, &b) == NOV_OK, "read v2");
     expect(b.credits == a.credits, "credits");
     expect(b.ship_id == 133 && b.syst_id == 130, "ids");
-    expect(b.day == 7 && b.fuel == 400, "day fuel");
-    expect(b.cargo[0] == 3, "cargo");
-    expect(nov_bits_test(&b.bits, 7) == 1, "bit7");
+    expect(b.day == 9 && b.fuel == 400, "day fuel");
+    expect(b.cargo[1] == 4, "cargo commodity 1");
     expect(b.inv_count == 1 && b.inv[0].id == 200, "inv");
     expect(b.escorts.count == 1, "escorts");
+    expect(b.legal == 3 && b.combat_rating == 12, "legal/rating meta");
+    expect(b.dominated_any == 1 && b.dominated_spob == 128, "dominate meta");
+    expect(b.mission_count == 1, "mission_count");
+    expect(b.missions[0].misn_id == 300, "misn id");
+    expect(b.missions[0].visited_travel == 1, "visited_travel");
+    expect(b.missions[0].cargo_picked == 1, "cargo_picked");
+    expect(b.missions[0].pay_val == 2500, "pay_val");
+
+    nov_save_unpack_missions(&b, &log2, NULL);
+    expect(log2.active_count == 1, "unpack active_count");
+    expect(log2.active[0].used == 1, "unpack used");
+    expect(log2.active[0].def.id == 300, "unpack def id");
+    expect(log2.active[0].visited_travel == 1, "unpack progress");
+    expect(log2.active[0].def.pay_val == 2500, "unpack pay");
+
+    {
+        nov_pilot p2;
+        memset(&p2, 0, sizeof(p2));
+        nov_save_unpack_pilot_meta(&b, &p2);
+        expect(p2.legal == 3 && p2.combat_rating == 12, "unpack pilot meta");
+    }
 
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;
     }
+    printf("nov_test_save: %d FAILED\n", fails);
     return 1;
 }

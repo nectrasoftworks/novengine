@@ -1,6 +1,8 @@
 #include "nov_misn.h"
 #include "nov_port.h"
+#include "nov_rmap.h"
 #include "nov_ship.h"
+#include "nov_store.h"
 #include "nov_traffic.h"
 
 #include <stdio.h>
@@ -161,13 +163,13 @@ int main(void)
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 2,
                "accept board quota 2");
-        nov_misn_note_boarded(&log, 0); /* traffic role — ignore */
+        nov_misn_note_boarded(&log, &pilot, 0); /* traffic role — ignore */
         expect(log.active[slot].special_prog == 0, "non-special board ignore");
-        nov_misn_note_boarded(&log, 2);
+        nov_misn_note_boarded(&log, &pilot, 2);
         expect(log.active[slot].special_prog == 1 &&
                    log.active[slot].combat_goal_done == 0,
                "board 1/2");
-        nov_misn_note_boarded(&log, 2);
+        nov_misn_note_boarded(&log, &pilot, 2);
         expect(log.active[slot].combat_goal_done == 1, "board 2/2 done");
         log.active[slot].visited_travel = 1;
         {
@@ -180,6 +182,131 @@ int main(void)
                                   .cal = &cal},
                 &done);
             expect(done == 1 && pay == 300, "board completes on land");
+        }
+    }
+
+    /*
+     * PickupMode BOARD + DROP_RETURN + ReturnStel=-1 (CE shape):
+     * must complete on any land after board without hand-setting return_spob.
+     */
+    {
+        nov_misn_log_init(&log);
+        memset(pilot.cargo, 0, sizeof(pilot.cargo));
+        pilot.cargo_cap = 50;
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Board Pickup Return-1");
+        def.id = 351;
+        def.pickup_mode = NOV_MISN_PICK_BOARD;
+        def.dropoff_mode = NOV_MISN_DROP_RETURN;
+        def.cargo_type = 0;
+        def.cargo_qty = 5;
+        def.travel_stel = -1;
+        def.return_stel = -1; /* CE 350/155/394 shape */
+        def.pay_val = 1200;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0, "accept PICK_BOARD DROP_RETURN return=-1");
+        expect(log.active[slot].return_spob < 0, "return_spob stays unresolved");
+        expect(log.active[slot].visited_travel == 1, "no travel auto-visited");
+        nov_misn_note_boarded(&log, &pilot, 0);
+        expect(log.active[slot].cargo_picked == 1, "PICK_BOARD sets cargo_picked");
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(
+                &log, &pilot, 0,
+                &(nov_misn_world){.store = NULL,
+                                  .syst_id = 0,
+                                  .spob_id = 128,
+                                  .cal = &cal},
+                &done);
+            expect(done == 1 && pay == 1200,
+                   "DROP_RETURN return=-1 completes on land after board");
+            expect(pilot.cargo[0] == 0, "cargo dropped on land/complete");
+        }
+    }
+
+    /*
+     * Real CE misn blobs: accept→board→on_land for stuck shapes (350, 155)
+     * and drop=-1 (639). Drives shipped parse + accept + note_boarded + on_land.
+     */
+    {
+        nov_store store;
+        nov_type t;
+        const char *data = "EV Nova";
+        int ce_ids[] = {350, 155, 639};
+        int ci;
+
+        nov_store_init(&store);
+        if (nov_store_load_game_dir(&store, data) == NOV_OK) {
+            (void)nov_type_parse("misn", &t);
+            for (ci = 0; ci < 3; ci++) {
+                const nov_res_ref *ref =
+                    nov_store_find(&store, &t, (nov_i16)ce_ids[ci]);
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_misn m;
+                char msg[96];
+                int done = 0;
+                int pay;
+                int cr_before;
+
+                snprintf(msg, sizeof(msg), "CE misn %d present", ce_ids[ci]);
+                expect(ref != NULL, msg);
+                if (ref == NULL) {
+                    continue;
+                }
+                blob = nov_store_data(&store, ref, &len);
+                expect(blob != NULL &&
+                           nov_misn_parse(&m, (nov_i16)ce_ids[ci], ref->name,
+                                          blob, (size_t)len) == NOV_OK,
+                       "CE misn parse");
+                expect(m.pickup_mode == NOV_MISN_PICK_BOARD, "CE pickup BOARD");
+                nov_misn_log_init(&log);
+                memset(pilot.cargo, 0, sizeof(pilot.cargo));
+                pilot.cargo_cap = 200;
+                cr_before = pilot.credits;
+                slot = nov_misn_accept(
+                    &log, &m, &pilot,
+                    &(nov_misn_world){.store = &store,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = &cal});
+                snprintf(msg, sizeof(msg), "CE %d accept", ce_ids[ci]);
+                expect(slot >= 0, msg);
+                expect(log.active[slot].return_spob < 0,
+                       "CE return_spob unresolved (-1)");
+                /* Board special (ShipGoal BOARD) + cargo pickup */
+                nov_misn_note_boarded(&log, &pilot, 2);
+                expect(log.active[slot].cargo_picked == 1,
+                       "CE board loads mission cargo");
+                if (m.ship_goal == NOV_MISN_GOAL_BOARD) {
+                    expect(log.active[slot].combat_goal_done == 1 ||
+                               log.active[slot].special_quota <= 0,
+                           "CE board goal progress");
+                }
+                pay = nov_misn_on_land(
+                    &log, &pilot, 0,
+                    &(nov_misn_world){.store = &store,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = &cal},
+                    &done);
+                snprintf(msg, sizeof(msg), "CE %d completes after board+land",
+                         ce_ids[ci]);
+                expect(done == 1, msg);
+                if (m.pay_val > 0) {
+                    expect(pay == (int)m.pay_val, "CE pay amount");
+                    expect(pilot.credits == cr_before + (int)m.pay_val,
+                           "CE pay credited");
+                }
+            }
+            nov_store_free(&store);
+        } else {
+            printf("skip: CE misn board chain (no EV Nova data)\n");
         }
     }
 

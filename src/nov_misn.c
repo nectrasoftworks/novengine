@@ -667,19 +667,26 @@ static int cargo_goal_satisfied(const nov_misn_active *a)
     if (!mission_needs_cargo(a)) {
         return 1; /* no cargo requirement */
     }
-    /* Need pickup done; if dropoff mode applies, need drop too. */
-    if (!a->cargo_picked && a->def.pickup_mode == NOV_MISN_PICK_BOARD) {
-        return 0; /* boarding pickup not implemented → never auto-complete */
-    }
+    /* Pickup must be done (START/TRAVEL/BOARD); then dropoff if required. */
     if (mission_needs_cargo(a) && a->def.pickup_mode != NOV_MISN_PICK_NONE) {
         if (!a->cargo_picked) {
             return 0;
         }
-        if (a->def.dropoff_mode == NOV_MISN_DROP_TRAVEL ||
-            a->def.dropoff_mode == NOV_MISN_DROP_RETURN) {
+        if (a->def.dropoff_mode == NOV_MISN_DROP_TRAVEL) {
             return a->cargo_dropped;
         }
-        /* No dropoff mode: carrying to return is enough if picked */
+        if (a->def.dropoff_mode == NOV_MISN_DROP_RETURN) {
+            /*
+             * Specific ReturnStel: cargo must be dropped there first.
+             * return_spob < 0 (ReturnStel -1 / unresolved): drop deferred to
+             * complete-on-any-land (CE PICK_BOARD chains 350/155/394…).
+             */
+            if (a->return_spob > 0) {
+                return a->cargo_dropped;
+            }
+            return 1;
+        }
+        /* No dropoff mode: carrying is enough if picked */
         return a->cargo_picked;
     }
     return 1;
@@ -1022,25 +1029,48 @@ void nov_misn_update_special_goals(nov_misn_log *log,
     }
 }
 
-void nov_misn_note_boarded(nov_misn_log *log, int npc_role)
+void nov_misn_note_boarded(nov_misn_log *log, nov_pilot *pilot, int npc_role)
 {
     int i;
-    if (log == NULL || npc_role != 2) {
+    if (log == NULL) {
         return;
     }
-    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
-        nov_misn_active *a = &log->active[i];
-        if (!a->used || a->combat_goal_done) {
-            continue;
+    /* ShipGoal BOARD: mission specials only (role==2). */
+    if (npc_role == 2) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_misn_active *a = &log->active[i];
+            if (!a->used || a->combat_goal_done) {
+                continue;
+            }
+            if (a->def.ship_goal != NOV_MISN_GOAL_BOARD ||
+                a->special_quota <= 0) {
+                continue;
+            }
+            a->special_prog++;
+            printf("Mission \"%s\": boarded special (%d/%d)\n", a->def.name,
+                   a->special_prog, a->special_quota);
+            if (a->special_prog >= a->special_quota) {
+                a->combat_goal_done = 1;
+            }
         }
-        if (a->def.ship_goal != NOV_MISN_GOAL_BOARD || a->special_quota <= 0) {
-            continue;
-        }
-        a->special_prog++;
-        printf("Mission \"%s\": boarded special (%d/%d)\n", a->def.name,
-               a->special_prog, a->special_quota);
-        if (a->special_prog >= a->special_quota) {
-            a->combat_goal_done = 1;
+    }
+    /*
+     * PickupMode BOARD: any successful board loads mission cargo once
+     * (CE storyline e.g. Capture Commander Krane, Free Eiric).
+     */
+    if (pilot != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_misn_active *a = &log->active[i];
+            if (!a->used) {
+                continue;
+            }
+            if (a->def.pickup_mode != NOV_MISN_PICK_BOARD) {
+                continue;
+            }
+            if (!mission_needs_cargo(a) || a->cargo_picked) {
+                continue;
+            }
+            (void)try_add_mission_cargo(a, pilot);
         }
     }
 }
@@ -1138,6 +1168,14 @@ int nov_misn_on_land(nov_misn_log *log,
             a->def.dropoff_mode == NOV_MISN_DROP_RETURN) {
             drop_mission_cargo(a, pilot);
         }
+        /*
+         * DROP_RETURN with no resolved return (ReturnStel -1): drop cargo on
+         * any land after pickup so CE board-cargo chains can complete.
+         */
+        if (a->def.dropoff_mode == NOV_MISN_DROP_RETURN && a->return_spob < 0 &&
+            mission_needs_cargo(a) && a->cargo_picked && !a->cargo_dropped) {
+            drop_mission_cargo(a, pilot);
+        }
 
         if (!a->visited_travel) {
             continue;
@@ -1172,7 +1210,11 @@ int nov_misn_on_land(nov_misn_log *log,
         }
 
         if (a->def.pay_val > 0) {
-            pay += (int)a->def.pay_val;
+            int p = (int)a->def.pay_val;
+            pay += p;
+            if (pilot != NULL) {
+                pilot->credits += p;
+            }
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);

@@ -241,10 +241,12 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                                    const struct nov_traffic *traffic);
 
 /*
- * ShipGoal BOARD (2): call after successful board (capture or plunder) of an
- * NPC. role==2 (mission special) advances special_prog toward quota.
+ * After successful board (capture or plunder):
+ * - ShipGoal BOARD (2): role==2 advances special_prog toward quota
+ * - PickupMode BOARD (2): try_add mission cargo once (PICK_BOARD storyline path)
+ * pilot may be NULL only if no cargo pickup is needed.
  */
-void nov_misn_note_boarded(nov_misn_log *log, int npc_role);
+void nov_misn_note_boarded(nov_misn_log *log, nov_pilot *pilot, int npc_role);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */
 int nov_misn_on_day_pass(nov_misn_log *log,

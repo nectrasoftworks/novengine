@@ -1,5 +1,8 @@
 #include "nov_save.h"
 
+#include "nov_rmap.h"
+#include "nov_store.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -45,6 +48,250 @@ static int rd_i32(FILE *f, int *out)
     return 1;
 }
 
+void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
+{
+    if (blob == NULL || p == NULL) {
+        return;
+    }
+    blob->legal = p->legal;
+    blob->combat_rating = p->combat_rating;
+    blob->dominated_any = p->dominated_any;
+    blob->dominated_spob = p->dominated_spob;
+}
+
+void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
+{
+    if (blob == NULL || p == NULL) {
+        return;
+    }
+    p->legal = blob->legal;
+    p->combat_rating = blob->combat_rating;
+    p->dominated_any = blob->dominated_any;
+    p->dominated_spob = blob->dominated_spob;
+}
+
+void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
+{
+    int i;
+    int n = 0;
+    if (blob == NULL) {
+        return;
+    }
+    memset(blob->missions, 0, sizeof(blob->missions));
+    blob->mission_count = 0;
+    if (log == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_misn_active *a = &log->active[i];
+        nov_save_misn *m;
+        if (!a->used) {
+            continue;
+        }
+        if (n >= NOV_MISN_ACTIVE_MAX) {
+            break;
+        }
+        m = &blob->missions[n++];
+        m->misn_id = a->def.id;
+        snprintf(m->name, sizeof(m->name), "%s", a->def.name);
+        m->accept_spob = a->accept_spob;
+        m->travel_spob = a->travel_spob;
+        m->return_spob = a->return_spob;
+        m->accept_syst = a->accept_syst;
+        m->cargo_type = a->cargo_type >= 0 ? (nov_i16)a->cargo_type
+                                           : a->def.cargo_type;
+        m->cargo_qty = a->cargo_qty > 0 ? (nov_i16)a->cargo_qty
+                                        : a->def.cargo_qty;
+        m->pickup_mode = a->def.pickup_mode;
+        m->dropoff_mode = a->def.dropoff_mode;
+        m->can_abort = a->def.can_abort;
+        m->ship_goal = a->def.ship_goal;
+        m->ship_count = a->def.ship_count;
+        m->pay_val = a->def.pay_val;
+        m->visited_travel = a->visited_travel;
+        m->cargo_picked = a->cargo_picked;
+        m->cargo_dropped = a->cargo_dropped;
+        m->deadline_day = a->deadline_day;
+        m->kills_at_accept = a->kills_at_accept;
+        m->kills_needed = a->kills_needed;
+        m->combat_goal_done = a->combat_goal_done;
+        m->escort_required = a->escort_required;
+        m->special_quota = a->special_quota;
+        m->special_prog = a->special_prog;
+        m->specials_spawned = a->specials_spawned;
+    }
+    blob->mission_count = n;
+}
+
+void nov_save_unpack_missions(const nov_save_blob *blob,
+                              nov_misn_log *log,
+                              const nov_store *store)
+{
+    int i;
+    if (log == NULL) {
+        return;
+    }
+    nov_misn_log_init(log);
+    if (blob == NULL || blob->mission_count <= 0) {
+        return;
+    }
+    for (i = 0; i < blob->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_save_misn *m = &blob->missions[i];
+        nov_misn_active *a = &log->active[i];
+        nov_misn parsed;
+        int have_parse = 0;
+
+        memset(a, 0, sizeof(*a));
+        a->used = 1;
+        if (store != NULL && m->misn_id >= 128) {
+            nov_type t_misn;
+            const nov_res_ref *ref;
+            const nov_u8 *data;
+            nov_u32 len = 0;
+            (void)nov_type_parse("misn", &t_misn);
+            ref = nov_store_find(store, &t_misn, m->misn_id);
+            if (ref != NULL) {
+                data = nov_store_data(store, ref, &len);
+                if (data != NULL &&
+                    nov_misn_parse(&parsed, m->misn_id, ref->name, data,
+                                   (size_t)len) == NOV_OK) {
+                    a->def = parsed;
+                    have_parse = 1;
+                }
+            }
+        }
+        if (!have_parse) {
+            memset(&a->def, 0, sizeof(a->def));
+            a->def.id = m->misn_id;
+            snprintf(a->def.name, sizeof(a->def.name), "%s", m->name);
+            a->def.pay_val = m->pay_val;
+            a->def.can_abort = m->can_abort;
+            a->def.cargo_type = m->cargo_type;
+            a->def.cargo_qty = m->cargo_qty;
+            a->def.pickup_mode = m->pickup_mode;
+            a->def.dropoff_mode = m->dropoff_mode;
+            a->def.ship_goal = m->ship_goal;
+            a->def.ship_count = m->ship_count;
+            a->def.travel_stel = m->travel_spob;
+            a->def.return_stel = m->return_spob;
+        }
+        a->accept_spob = m->accept_spob;
+        a->travel_spob = m->travel_spob;
+        a->return_spob = m->return_spob;
+        a->accept_syst = m->accept_syst;
+        a->cargo_type = m->cargo_type;
+        a->cargo_qty = m->cargo_qty;
+        a->visited_travel = m->visited_travel;
+        a->cargo_picked = m->cargo_picked;
+        a->cargo_dropped = m->cargo_dropped;
+        a->deadline_day = m->deadline_day;
+        a->kills_at_accept = m->kills_at_accept;
+        a->kills_needed = m->kills_needed;
+        a->combat_goal_done = m->combat_goal_done;
+        a->escort_required = m->escort_required;
+        a->special_quota = m->special_quota;
+        a->special_prog = m->special_prog;
+        a->specials_spawned = m->specials_spawned;
+        log->active_count++;
+    }
+}
+
+static void wr_misn(FILE *f, const nov_save_misn *m)
+{
+    wr_u16(f, (unsigned)m->misn_id);
+    fwrite(m->name, 1, 64, f);
+    wr_u16(f, (unsigned)m->accept_spob);
+    wr_u16(f, (unsigned)m->travel_spob);
+    wr_u16(f, (unsigned)m->return_spob);
+    wr_u16(f, (unsigned)m->accept_syst);
+    wr_u16(f, (unsigned)m->cargo_type);
+    wr_u16(f, (unsigned)m->cargo_qty);
+    wr_u16(f, (unsigned)m->pickup_mode);
+    wr_u16(f, (unsigned)m->dropoff_mode);
+    wr_u16(f, (unsigned)m->can_abort);
+    wr_u16(f, (unsigned)m->ship_goal);
+    wr_u16(f, (unsigned)m->ship_count);
+    wr_i32(f, m->pay_val);
+    wr_i32(f, m->visited_travel);
+    wr_i32(f, m->cargo_picked);
+    wr_i32(f, m->cargo_dropped);
+    wr_i32(f, m->deadline_day);
+    wr_i32(f, m->kills_at_accept);
+    wr_i32(f, m->kills_needed);
+    wr_i32(f, m->combat_goal_done);
+    wr_i32(f, m->escort_required);
+    wr_i32(f, m->special_quota);
+    wr_i32(f, m->special_prog);
+    wr_i32(f, m->specials_spawned);
+}
+
+static int rd_misn(FILE *f, nov_save_misn *m)
+{
+    unsigned u;
+    memset(m, 0, sizeof(*m));
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->misn_id = (nov_i16)u;
+    if (fread(m->name, 1, 64, f) != 64) {
+        return 0;
+    }
+    m->name[63] = '\0';
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->accept_spob = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->travel_spob = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->return_spob = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->accept_syst = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->cargo_type = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->cargo_qty = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->pickup_mode = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->dropoff_mode = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->can_abort = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->ship_goal = (nov_i16)u;
+    if (!rd_u16(f, &u)) {
+        return 0;
+    }
+    m->ship_count = (nov_i16)u;
+    if (!rd_i32(f, &m->pay_val) || !rd_i32(f, &m->visited_travel) ||
+        !rd_i32(f, &m->cargo_picked) || !rd_i32(f, &m->cargo_dropped) ||
+        !rd_i32(f, &m->deadline_day) || !rd_i32(f, &m->kills_at_accept) ||
+        !rd_i32(f, &m->kills_needed) || !rd_i32(f, &m->combat_goal_done) ||
+        !rd_i32(f, &m->escort_required) || !rd_i32(f, &m->special_quota) ||
+        !rd_i32(f, &m->special_prog) || !rd_i32(f, &m->specials_spawned)) {
+        return 0;
+    }
+    return 1;
+}
+
 int nov_save_write(const char *path, const nov_save_blob *s)
 {
     FILE *f;
@@ -57,7 +304,7 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         return NOV_ERR_IO;
     }
     fwrite("NOVP", 1, 4, f);
-    wr_u16(f, 1);
+    wr_u16(f, (unsigned)NOV_SAVE_VERSION);
     wr_i32(f, s->credits);
     wr_u16(f, (unsigned)s->ship_id);
     wr_u16(f, (unsigned)s->syst_id);
@@ -81,6 +328,15 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_u16(f, (unsigned)s->escorts.slots[i].ship_id);
         wr_i32(f, s->escorts.slots[i].hire_cost);
         fwrite(s->escorts.slots[i].name, 1, 32, f);
+    }
+    /* v2 tail */
+    wr_i32(f, s->legal);
+    wr_i32(f, s->combat_rating);
+    wr_i32(f, s->dominated_any);
+    wr_u16(f, (unsigned)s->dominated_spob);
+    wr_u16(f, (unsigned)s->mission_count);
+    for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        wr_misn(f, &s->missions[i]);
     }
     fclose(f);
     return NOV_OK;
@@ -106,7 +362,7 @@ int nov_save_read(const char *path, nov_save_blob *s)
         fclose(f);
         return NOV_ERR_FORMAT;
     }
-    if (!rd_u16(f, &ver) || ver != 1) {
+    if (!rd_u16(f, &ver) || (ver != 1 && ver != 2)) {
         fclose(f);
         return NOV_ERR_FORMAT;
     }
@@ -188,6 +444,32 @@ int nov_save_read(const char *path, nov_save_blob *s)
         }
         s->escorts.slots[i].name[31] = '\0';
         s->escorts.count++;
+    }
+    if (ver >= 2) {
+        if (!rd_i32(f, &s->legal) || !rd_i32(f, &s->combat_rating) ||
+            !rd_i32(f, &s->dominated_any)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        if (!rd_u16(f, &u)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->dominated_spob = (nov_i16)u;
+        if (!rd_u16(f, &u)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->mission_count = (int)u;
+        if (s->mission_count > NOV_MISN_ACTIVE_MAX) {
+            s->mission_count = NOV_MISN_ACTIVE_MAX;
+        }
+        for (i = 0; i < s->mission_count; i++) {
+            if (!rd_misn(f, &s->missions[i])) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+        }
     }
     fclose(f);
     return NOV_OK;
