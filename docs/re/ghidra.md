@@ -19,8 +19,26 @@ Headless / GUI (optional):
 # or: /home/slava/.local/bin/ghidra
 ```
 
-Prefer **MCP decompile** for agent work. Legacy Mac headless paths in
-`tools/ghidra/run_export_anchors.sh` need Linux override:
+Prefer **MCP decompile** for agent work. Server + client:
+
+```sh
+# Start server (background; JVM + analysis load takes minutes on first open)
+GHIDRA_INSTALL_DIR=/home/slava/tools/ghidra \
+  pyghidra-mcp -t streamable-http -p 8765 \
+  --project-path /home/slava/ghidra_projects/session.gpr
+
+# Talk to it without an MCP-capable client
+python3 tools/ghidra/mcp_client.py list-tools
+python3 tools/ghidra/mcp_client.py call decompile_function \
+  '{"binary_name": "/EV Nova.exe-009211", "name_or_address": "GetMaxSpeed"}'
+```
+
+`.mcp.json` registers the same server (HTTP) for Claude Code sessions; the
+server must already be running. Stale `session.lock` with no live Ghidra
+process can be removed.
+
+Legacy Mac headless paths in `tools/ghidra/run_export_anchors.sh` need Linux
+override:
 
 ```sh
 export GHIDRA_HOME=/home/slava/tools/ghidra
