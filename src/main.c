@@ -2617,15 +2617,20 @@ int main(int argc, char **argv)
                                        mass, pilot.free_mass);
                             } else {
                                 nov_desc d;
+                                float sh = vitals.shields;
+                                float ar = vitals.armor;
+                                int fuel = vitals.fuel;
+                                int deaths = vitals.deaths;
                                 pilot.credits -= (int)price;
-                                pilot.free_mass -= mass;
                                 (void)nov_pilot_add_outf(&pilot, o->id, 1, price);
-                                if (nov_port_apply_outf(&player.cls, o)) {
-                                    /* Refresh vitals ceilings; keep current. */
-                                    float sh = vitals.shields;
-                                    float ar = vitals.armor;
-                                    int fuel = vitals.fuel;
-                                    int deaths = vitals.deaths;
+                                /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
+                                if (nov_port_rebuild_ship(&player.cls, &store,
+                                                          player.id, &pilot) ==
+                                    NOV_OK) {
+                                    nov_combat_free(&combat);
+                                    nov_combat_init(&combat);
+                                    (void)nov_combat_load_ship(&combat, &store,
+                                                               &player.cls);
                                     nov_player_vitals_init(&vitals, &player.cls);
                                     vitals.shields =
                                         sh > vitals.max_shields ? vitals.max_shields
@@ -2637,12 +2642,13 @@ int main(int argc, char **argv)
                                                       ? vitals.max_fuel
                                                       : fuel;
                                     vitals.deaths = deaths;
-                                    printf("Installed %s  (−%d cr, −%d t)  "
-                                           "S/A/F now %.0f/%.0f/%d\n",
-                                           o->name, (int)price, mass,
+                                    printf("Installed %s  (−%d cr, free %d t)  "
+                                           "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
+                                           o->name, (int)price, pilot.free_mass,
                                            (double)vitals.max_shields,
                                            (double)vitals.max_armor,
-                                           vitals.max_fuel);
+                                           vitals.max_fuel, (int)player.cls.speed,
+                                           player.cls.weapon_count);
                                 } else if (o->mod_type == NOV_MOD_WEAPON ||
                                            o->mod_type == NOV_MOD_AMMO) {
                                     printf("Bought %s (inventory; weapon mount "

@@ -72,6 +72,16 @@ int nov_port_build_ships(nov_port_ship_list *list,
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);
 
+/*
+ * PE-aligned rebuild (FUN_0048ea70 purchase path clean-room):
+ * reload base hull from store, re-apply all pilot inventory outfits
+ * (stats + weapon mounts). Fills *out_cls; updates pilot free_mass/cargo_cap.
+ */
+int nov_port_rebuild_ship(nov_ship_class *out_cls,
+                          const nov_store *store,
+                          nov_i16 ship_id,
+                          nov_pilot *pilot);
+
 /* Hull only: round(cost * 0.25) — PE DAT_00575e80. */
 int nov_port_trade_in_value(const nov_ship_class *current);
 

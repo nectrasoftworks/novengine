@@ -222,12 +222,41 @@ int nov_port_build_ships(nov_port_ship_list *list,
     return list->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+static int append_weapon_slot(nov_ship_class *cls, nov_i16 weap_id, int count)
+{
+    int i;
+    if (cls == NULL || weap_id < 128 || count <= 0) {
+        return 0;
+    }
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        if (cls->weapons[i].weap_id == weap_id) {
+            cls->weapons[i].count =
+                (nov_i16)(cls->weapons[i].count + (nov_i16)count);
+            return 1;
+        }
+    }
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        if (cls->weapons[i].weap_id <= 0) {
+            cls->weapons[i].weap_id = weap_id;
+            cls->weapons[i].count = (nov_i16)count;
+            cls->weapons[i].ammo = -1;
+            if (i >= cls->weapon_count) {
+                cls->weapon_count = i + 1;
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     if (cls == NULL || item == NULL) {
         return 0;
     }
     switch (item->mod_type) {
+    case NOV_MOD_WEAPON:
+        return append_weapon_slot(cls, item->mod_val, 1);
     case NOV_MOD_CARGO:
         cls->cargo = (nov_i16)(cls->cargo + item->mod_val);
         return 1;
@@ -255,6 +284,76 @@ int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
     default:
         return 0;
     }
+}
+
+int nov_port_rebuild_ship(nov_ship_class *out_cls,
+                          const nov_store *store,
+                          nov_i16 ship_id,
+                          nov_pilot *pilot)
+{
+    nov_type t_ship;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_ship_class base;
+    int i;
+    int j;
+    int mass_used = 0;
+    nov_i16 smass;
+
+    if (out_cls == NULL || store == NULL || ship_id < 128) {
+        return NOV_ERR_ARG;
+    }
+    (void)nov_type_parse("ship", &t_ship);
+    ref = nov_store_find(store, &t_ship, ship_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL ||
+        nov_ship_parse(&base, ship_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    smass = base.mass > 0 ? base.mass : base.free_mass;
+    if (pilot != NULL) {
+        for (i = 0; i < pilot->inv_count; i++) {
+            nov_type t_outf;
+            const nov_res_ref *oref;
+            const nov_u8 *oblob;
+            nov_u32 olen = 0;
+            nov_outf item;
+            int c;
+            (void)nov_type_parse("outf", &t_outf);
+            oref = nov_store_find(store, &t_outf, pilot->inv[i].id);
+            if (oref == NULL) {
+                continue;
+            }
+            oblob = nov_store_data(store, oref, &olen);
+            if (oblob == NULL ||
+                nov_outf_parse(&item, pilot->inv[i].id, oref->name, oblob,
+                               (size_t)olen) != NOV_OK) {
+                continue;
+            }
+            c = (int)pilot->inv[i].count;
+            mass_used += nov_outf_mass_tons(&item, smass) * c;
+            for (j = 0; j < c; j++) {
+                (void)nov_port_apply_outf(&base, &item);
+            }
+        }
+    }
+    *out_cls = base;
+    if (pilot != NULL) {
+        int cap = (int)base.cargo;
+        if (cap < 0) {
+            cap = -cap;
+        }
+        pilot->cargo_cap = cap;
+        pilot->free_mass = (int)base.free_mass - mass_used;
+        if (pilot->free_mass < 0) {
+            pilot->free_mass = 0;
+        }
+    }
+    return NOV_OK;
 }
 
 int nov_port_trade_in_value(const nov_ship_class *current)
