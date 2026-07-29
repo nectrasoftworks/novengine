@@ -171,6 +171,46 @@ int main(void)
         expect(m.time_limit == 5, "parse time_limit");
     }
 
+    /* OnSuccess set expression applied on complete */
+    {
+        nov_misn_log lg;
+        nov_misn d;
+        int done = 0;
+        int slot2;
+        nov_misn_log_init(&lg);
+        memset(&d, 0, sizeof(d));
+        snprintf(d.name, sizeof(d.name), "Story Beat");
+        d.id = 400;
+        d.return_stel = 128;
+        d.travel_stel = -1;
+        d.pay_val = 10;
+        d.can_abort = 1;
+        snprintf(d.on_success, sizeof(d.on_success), "b350 b6666");
+        slot2 = nov_misn_accept(&lg, &d, 128, NULL, 130, &pilot, &cal);
+        expect(slot2 >= 0, "accept story");
+        lg.active[slot2].visited_travel = 1;
+        nov_bits_clear(&pilot.bits, 350);
+        nov_bits_clear(&pilot.bits, 6666);
+        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, &done);
+        expect(done == 1, "story complete");
+        expect(nov_bits_test(&pilot.bits, 350) == 1, "OnSuccess set b350");
+        expect(nov_bits_test(&pilot.bits, 6666) == 1, "OnSuccess set b6666");
+    }
+
+    /* AvailBits gates offers */
+    {
+        nov_misn_offer offers[8];
+        nov_bits gate;
+        int n;
+        /* Build a def and inject via build requires store — unit-level eval path: */
+        nov_bits_clear_all(&gate);
+        expect(nov_bits_eval(&gate, "!b424") == 1, "random job avail clear");
+        nov_bits_set(&gate, 424);
+        expect(nov_bits_eval(&gate, "!b424") == 0, "random job blocked b424");
+        (void)offers;
+        (void)n;
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

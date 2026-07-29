@@ -1,5 +1,12 @@
-/* FindDialogIds auto-export 00446150 */
-/* DO NOT paste into novengine */
+/*
+ * Auto-exported by tools/ghidra/ExportAnchors.java
+ * Program: EV Nova.exe
+ * Function: FUN_00446150
+ * Entry: 00446150
+ * Hint: 
+ * DO NOT paste into novengine — clean-room reference only.
+ */
+
 
 void FUN_00446150(void)
 

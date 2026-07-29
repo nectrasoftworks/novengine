@@ -1,5 +1,12 @@
-/* FindDialogIds auto-export 00482940 */
-/* DO NOT paste into novengine */
+/*
+ * Auto-exported by tools/ghidra/ExportAnchors.java
+ * Program: EV Nova.exe
+ * Function: FUN_00482940
+ * Entry: 00482940
+ * Hint: 
+ * DO NOT paste into novengine — clean-room reference only.
+ */
+
 
 /* WARNING: Globals starting with '_' overlap smaller symbols at the same address */
 

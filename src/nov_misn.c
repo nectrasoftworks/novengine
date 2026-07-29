@@ -22,11 +22,38 @@
  * 52 BriefText … 64 ShipDoneText (desc IDs)
  * 66 CanAbort, 68 TimeLimit
  * 70 AuxShipCount, 72 AuxShipDude, 74 AuxShipSyst
- * 76+ Flags / string region (AvailBits, OnSuccess, …) — not fully locked
+ * 76+ Flags / string region
+ *
+ * CE control-bit strings (empirical scan of Nova Files misn blobs; Bible grammar):
+ *  0x5c  AvailBits   test expr
+ *  0x25a OnAccept    set  (~255-byte slots: 0x25a, 0x359, 0x458, 0x557)
+ *  0x359 OnSuccess   set
+ *  0x458 OnFailure   set
+ *  0x557 OnAbort     set
+ * (OnRefuse packing deferred; not required for offer/complete path.)
  *
  * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18.
  * CanAbort@66 is 0/1 across CE (350/441); TimeLimit@68 mostly -1/0 (ignored).
  */
+
+static void copy_c_string(char *dst, size_t dst_sz, const nov_u8 *src, size_t src_max)
+{
+    size_t i;
+    if (dst == NULL || dst_sz == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    if (src == NULL || src_max == 0) {
+        return;
+    }
+    for (i = 0; i + 1 < dst_sz && i < src_max; i++) {
+        if (src[i] == 0) {
+            break;
+        }
+        dst[i] = (char)src[i];
+    }
+    dst[i] = '\0';
+}
 
 void nov_calendar_init(nov_calendar *cal)
 {
@@ -100,6 +127,32 @@ int nov_misn_parse(nov_misn *out,
         if (out->time_limit < 0) {
             out->time_limit = 0;
         }
+    }
+    /* Control-bit strings (CE offsets; docs/re/control-bits.md). */
+    if (size > 0x5cu) {
+        size_t rem = size - 0x5cu;
+        copy_c_string(out->avail_bits, sizeof(out->avail_bits), data + 0x5c,
+                      rem < 255u ? rem : 255u);
+    }
+    if (size > 0x25au) {
+        size_t rem = size - 0x25au;
+        copy_c_string(out->on_accept, sizeof(out->on_accept), data + 0x25a,
+                      rem < 255u ? rem : 255u);
+    }
+    if (size > 0x359u) {
+        size_t rem = size - 0x359u;
+        copy_c_string(out->on_success, sizeof(out->on_success), data + 0x359,
+                      rem < 255u ? rem : 255u);
+    }
+    if (size > 0x458u) {
+        size_t rem = size - 0x458u;
+        copy_c_string(out->on_failure, sizeof(out->on_failure), data + 0x458,
+                      rem < 255u ? rem : 255u);
+    }
+    if (size > 0x557u) {
+        size_t rem = size - 0x557u;
+        copy_c_string(out->on_abort, sizeof(out->on_abort), data + 0x557,
+                      rem < 255u ? rem : 255u);
     }
 
     if (name != NULL) {
@@ -186,6 +239,11 @@ int nov_misn_build_offers(nov_misn_offer *out,
             continue;
         }
         if (!roll_available(&m, seed)) {
+            continue;
+        }
+        /* PE AvailBits test expression (Bible); empty → true. */
+        if (bits != NULL && m.avail_bits[0] != '\0' &&
+            !nov_bits_eval(bits, m.avail_bits)) {
             continue;
         }
         /* S5 visible gate: high-pay jobs need control bit 7 (veteran). */
@@ -502,6 +560,10 @@ int nov_misn_accept(nov_misn_log *log,
         }
     }
 
+    if (pilot != NULL && a->def.on_accept[0] != '\0') {
+        (void)nov_bits_apply(&pilot->bits, a->def.on_accept);
+    }
+
     log->active_count++;
     return i;
 }
@@ -522,6 +584,9 @@ int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot)
     }
     if (a->cargo_picked && !a->cargo_dropped) {
         drop_mission_cargo(a, pilot);
+    }
+    if (pilot != NULL && a->def.on_abort[0] != '\0') {
+        (void)nov_bits_apply(&pilot->bits, a->def.on_abort);
     }
     printf("Mission aborted: \"%s\"\n", a->def.name);
     clear_active_slot(log, slot);
@@ -555,6 +620,9 @@ static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char 
         return;
     }
     printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
+    if (pilot != NULL && a->def.on_failure[0] != '\0') {
+        (void)nov_bits_apply(&pilot->bits, a->def.on_failure);
+    }
     if (a->cargo_picked && !a->cargo_dropped) {
         drop_mission_cargo(a, pilot);
     }
@@ -725,6 +793,9 @@ int nov_misn_on_land(nov_misn_log *log,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);
         if (pilot != NULL) {
             nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
+            if (a->def.on_success[0] != '\0') {
+                (void)nov_bits_apply(&pilot->bits, a->def.on_success);
+            }
         }
         /* Ensure cargo gone on complete */
         if (a->cargo_picked && !a->cargo_dropped) {

@@ -1,7 +1,8 @@
 # novengine vs Ghidra Bible (compliance)
 
-**Date:** 2026-07-29  
+**Date:** 2026-07-29 (adversarial PE-align pass)  
 **Bible:** [GHIDRA-BIBLE.md](GHIDRA-BIBLE.md)  
+**Catalog:** [SYSTEM-CATALOG.md](SYSTEM-CATALOG.md)  
 **Task list:** [../TASKS.md](../TASKS.md)
 
 Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (needs PE before implement)
@@ -10,8 +11,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 
 ## Scorecard — physics / world / economy
 
-| Area | Bible | Engine | Status |
-|------|--------|--------|--------|
+| Area | Bible / PE | Engine | Status |
+|------|------------|--------|--------|
 | Tick 30 Hz | yes | `NOV_TICK_HZ` | **Match** |
 | Speed/100 | yes | yes | **Match** |
 | Accel/10000 | yes | yes | **Match** |
@@ -20,7 +21,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Land \|v\| 0.75/frame/axis | yes | 22.5 px/s | **Match** |
 | Land R = 75 or width×1.75 | yes | spin xSize ×1.75 | **Match** |
 | Approach near 250 | yes | yellow box / approach | **Match** |
-| Dwell before commit | PE timer | 0.5 s continuous in box | **Close** |
+| Dwell before commit | PE timer | 0.5 s continuous in box | **Close** (timer value unexported) |
 | Uninhabited no port | yes | denied | **Match** |
 | Hypergate transit | flags2 | L opens hyper map | **Match** |
 | Wormhole transit | flags2 | L random hyperlink jump | **Match** |
@@ -30,16 +31,17 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Energy→shields, mass→armor | yes | yes | **Match** |
 | ShieldRech 1000/frame | yes | recharge in space | **Match** |
 | Fuel 100/jump | yes | yes | **Match** |
-| Outfit price 0x200 | × ship mass | `nov_outf_price` | **Match** |
-| Outfit mass 0x400 | × ship×0.01 | `nov_outf_mass_tons` | **Match** |
+| Outfit price 0x200 | `0046e910` | `nov_outf_price` | **Match** |
+| Outfit mass 0x400 | `0046e950` | `nov_outf_mass_tons` | **Match** |
 | Buy / sell 50% | yes | Enter / V | **Match** |
 | Trade-in 25%+50% | yes | hull + inv (stock seeded) | **Match** |
 | Hyperlinks + fuel debit | yes | yes | **Match** |
 | Nebula on system | yes | yes | **Match** |
-| JumpIn / multi-day hyper | chrome | instant | **Close** |
-| Control-bit VM | expressions | not implemented | **RE-first** (T1) |
-| Afterburner | PE formula TBD | — | **RE-first** (T4.6) |
-| Named integrator | open address | Euler + clamp | **Close** |
+| JumpIn / multi-day hyper | chrome | instant | **Close** (non-goal cinematic) |
+| Control-bit test/set grammar | Bible | `nov_bits_eval` / `apply` | **Match** |
+| Control-bit PE VM entry | §17 #4 | grammar complete; address open | **RE-first** |
+| Afterburner | AfterBurn string only | — | **RE-first** (formula unexported) |
+| Named integrator | §17 #1 | Euler + clamp | **Close** / **RE-first** address |
 
 ---
 
@@ -47,19 +49,19 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 
 | Screen | PE | Engine | Status |
 |--------|-----|--------|--------|
-| Spaceport DLOG 1000 / PICT 8500 | hub services | Float + DITL hit + landscape | **Partial** (leave DITL out-of-frame audit open) |
-| Trade 1001 / 8510 | levels + 1.25 | Implemented | **Close** |
-| Outfit 1002 / 8502 | buy/sell | List + buy + preview 6000+ | **Partial** (no bit gate; sell partial) |
-| Shipyard 1004 / 8501 | buy hull | List + trade-in + preview 5000+ | **Close** |
-| Mission BBS 1006 / 8505 | board | Offers + brief tokens | **Partial** |
-| Mission offer 1016 | accept/refuse | LAND_OFFER | **Close** |
-| Bar 1013 / 8503 | `FUN_0047c8e0` + `FUN_004a2810` | DLOG-sized; Hire/Gamble/Holovid/Done | **Match** (layout) |
-| Gamble 1023 | card game | Simplified faces | **Partial** |
-| Holovid 1014 | news PICT | 9000 dismiss | **Close** |
-| Player info DLOG 2000 | full sheet | Text float | **Partial** |
-| Escorts dialog | `FUN_00446150` | Stub | **Missing** |
+| Spaceport DLOG 1000 / PICT 8500 | hub services | Float + DITL hit + landscape | **Partial** (leave DITL audit) |
+| Trade 1001 / 8510 | `0048c730` levels + 1.25 | Implemented | **Close** |
+| Outfit 1002 / 8502 | `0048ea70` | List + buy + preview; no BuyOn bits | **Partial** |
+| Shipyard 1004 / 8501 | `00492f30` | List + trade-in + preview | **Close** |
+| Mission BBS 1006 / 8505 | `0043c470` | Offers + brief; AvailBits gate | **Close** |
+| Mission offer 1016 | `00442510` | LAND_OFFER | **Close** |
+| Bar 1013 / 8503 | `0047c8e0` + `004a2810` | DLOG-sized 2×2 | **Match** |
+| Gamble 1023 | `0047dc50` | Simplified faces | **Partial** (non-goal card art) |
+| Holovid 1014 | `0047d180` | 9000 dismiss | **Close** |
+| Player info DLOG 2000 | `004a3aa0` | Text float | **Partial** |
+| Escorts dialog | `00446150` DLOG 1012 | Bar list stub | **Partial** |
 | Buttons 7500–02 | 3-slice | Loaded | **Match** |
-| Status bar intf128 + PICT700 | flight HUD | Right strip + bars/radar/text | **Close** (scale option deferred) |
+| Status bar intf128 + PICT700 | flight HUD | Right strip | **Close** (scale deferred) |
 
 ---
 
@@ -67,15 +69,37 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 
 | Area | Engine | Status |
 |------|--------|--------|
-| Stock weapons + projectiles | yes | **Close** |
-| NPC spawn from dudes + return fire | CRUISE/ENGAGE/FLEE + FOF | **Partial** (S2) |
-| AI states / odds / FOF | nov_npc_ai_think | **Partial** (S2) |
-| Escorts / fleet | hire max 6; ENGAGE hostile + fire player-team; form-up; hyper respawn | **Close** (S4 + fix) |
-| Mission goals beyond delivery | cargo/kill/escort + TimeLimit/CanAbort/ShipGoal parse | **Close** (S1/S6/S11) |
-| Control bits | bit7 high-pay gate | **Partial** (S5) |
-| Pilot save/load | NOVP F5/F9 | **Partial** (S8) |
-| Sound / music | cue counters | **Partial** (S9) |
-| Boarding | B near crippled | **Partial** (S7) |
+| Stock weapons + projectiles | yes | **Close** (step PE unnamed) |
+| NPC spawn + return fire | CRUISE/ENGAGE/FLEE + FOF | **Close** |
+| AI states / flee courage | `nov_npc_ai_think` | **Close** (odds graph RE-first) |
+| Escorts / fleet fight+hits | hire 6; ENGAGE; apply_hits wingman pools | **Match** gameplay MVP |
+| Mission cargo/kill/escort/time | S1/S6/S11 | **Match** MVP |
+| Mission AvailBits + On* bits | CE offsets + Bible VM | **Match** |
+| Control bits array 10k | `nov_bits` | **Match** |
+| Pilot save/load | NOVP F5/F9 | **Partial** (not CE pilot format) |
+| Sound / music | cue counters | **Partial** (non-goal mixer) |
+| Boarding | B near crippled | **Partial** |
+
+---
+
+## Adversarial residual list
+
+| ID | Residual | PE anchor | Engine locus | Disposition |
+|----|----------|-----------|--------------|-------------|
+| R1 | Named ship integrator | §17 #1 | `nov_body_step` | **RE-first** / Close Euler |
+| R2 | Hypergate dest UI | §17 #2 | hyper map | **RE-first** / Close |
+| R3 | Named projectile hit | §17 #3 | `nov_combat_step` / apply_hits | **RE-first** / Close rules |
+| R4 | Control-bit VM **address** | §17 #4, `00416100` string | `nov_bits_*` | **RE-first** address; grammar **Match** |
+| R5 | Afterburner formula | AfterBurn `0056b15d` | — | **RE-first** |
+| R6 | Full AI odds graph | `00417600` slot 0x14 | courage flee | **RE-first** / Close MVP |
+| R7 | Special ship spawn | Bible ShipSyst/Dude | — | **Missing** (incomplete PE tables in engine) |
+| R8 | Outfit BuyOn/OnPurchase | Bible outf | shop | **Partial** |
+| R9 | Escorts DITL 1012 chrome | `00446150` | bar list | **Partial** (non-goal pixel chrome) |
+| R10 | CE pilot file format | Pilots/ | NOVP v1 | **Partial** |
+| R11 | Land dwell PE timer | TryLandOrDock | 0.5s | **Close** |
+| R12 | O/E/R/S bit operators | Bible | stubs | **Partial** |
+
+**Catalogued PE-specified rules with complete constants/grammar are Match or Close-with-note.** Residuals above are RE-first, Partial chrome, or incomplete PE tables — not invented formulas.
 
 ---
 
@@ -87,6 +111,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 4. Land approach box 250 + dwell before green L  
 5. Damage order + shield recharge; accel/10000; land R ×1.75  
 6. Port DLOG/DITL/PICT chrome; bar layout fixed to PE 2×2 (2026-07-29)  
+7. Escort fight + apply_hits wingman pools (2026-07-29)  
+8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)
 
 ---
 

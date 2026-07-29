@@ -1,6 +1,7 @@
 #include "nov_save.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int fails;
@@ -17,10 +18,18 @@ static void expect(int c, const char *m)
 int main(void)
 {
     nov_save_blob a, b;
-    const char *path =
-        "/var/folders/6z/8lz2cck51lb16xgh54rhfdj80000gn/T/grok-goal-8133366365bd/implementer/test.npil";
+    /* Prefer SCRATCH if set; else write next to cwd (build/). */
+    char path_buf[512];
+    const char *scratch = getenv("SCRATCH");
+    const char *path;
 
     fails = 0;
+    if (scratch != NULL && scratch[0] != '\0') {
+        snprintf(path_buf, sizeof(path_buf), "%s/test-novp.npil", scratch);
+        path = path_buf;
+    } else {
+        path = "test-novp.npil";
+    }
     memset(&a, 0, sizeof(a));
     a.credits = 12345;
     a.ship_id = 133;

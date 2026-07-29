@@ -67,6 +67,12 @@ typedef struct nov_misn {
     nov_i16 ship_goal;  /* NOV_MISN_GOAL_*; -1 none (disk @38) */
     nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
     nov_i16 can_abort;  /* 0/1 (disk @66) */
+    /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
+    char avail_bits[256];  /* test @0x5c */
+    char on_accept[256];   /* set  @0x25a */
+    char on_success[256];  /* set  @0x35a */
+    char on_failure[256];  /* set  @0x45a */
+    char on_abort[256];    /* set  @0x55a */
 } nov_misn;
 
 enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };
