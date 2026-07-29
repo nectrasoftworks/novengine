@@ -21,10 +21,10 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first**
 | `004186b0` | FrameSimUpdate | doc | `src/main.c` space tick (`nov_body_step`, `nov_combat_step`, `nov_world_step`, `nov_traffic_*`) | **Close** | Per-frame orchestration present; PE call order / profile slots collapsed into one tick path |
 | `00433050` | HandleShip | doc | `nov_body_step` / `nov_body_thrust_write_pf` | **Match** | PE ThrustVelWriter 0043b020 + pos integrate + disabled damp |
 | `0044aa70` | UpdatePlayer | doc | `src/main.c` player input / fire / land / hyper | **Close** | Player frame distributed across main; PE-sized single function not one symbol |
-| `00401000` | AI_Routines | doc | `nov_npc_ai_think` | **Match** | CRUISE/ENGAGE/FLEE + FOF + odds field |
-| `00435830` | HandleShot | doc | `nov_combat_step` + `apply_hits*` | **Match** | ABS AABB hit; energy→shields mass→armor |
-| `004133f0` | CalcAIOdds | doc | `nov_ai_calc_odds` + npc.odds | **Match** | PE hostile/(self+ally) ratio; courage armor-flee separate |
-| `004642e0` | GetMaxSpeed | doc | `nov_ship_motion_params` (`src/nov_ship.c`) via `nov_body_step` | **Match** | Speed/100 → px/s @ `NOV_TICK_HZ` |
+| `00401000` | AI_Routines | doc | `nov_npc_ai_think` | **Partial** | AiType 1–4 dispatch + escort/fighter handlers flattened — [audit A2](audit-pe-fidelity.md) |
+| `00435830` | HandleShot | doc | `nov_combat_step` + `apply_hits*` | **Close** | Integrator Match; damage `004192d0` unverified — [audit A4](audit-pe-fidelity.md) |
+| `004133f0` | CalcAIOdds | doc | `nov_ai_calc_odds` + npc.odds | **Close** | Ratio Match; pool rules + player scale missing — [audit A3](audit-pe-fidelity.md) |
+| `004642e0` | GetMaxSpeed | doc | `nov_ship_motion_params` (`src/nov_ship.c`) via `nov_body_step` | **Close** | Player Match; NPC multiplier chain missing — [audit A1](audit-pe-fidelity.md) |
 | `00457580` | TryLandOrDock | doc | `nov_world_land_target` / `nov_world_land_update` / approach helpers | **Match** | AABB, \|v\|≤0.75/frame, R=75 or ×1.75, uninhabited/hypergate/wormhole; dwell **Close** (R11) |
 | `00462410` | GetStellarSpriteSize | doc | `stellar_land_radius` in `src/nov_world.c` | **Match** | Land R from display size ×1.75 (fallback 75) |
 | `00462390` | SpriteBoundWidth | doc | `stellar_land_radius` uses `disp_w` / max(w,h) | **Close** | Engine uses spin display dims, not a separate PE bound-width helper |

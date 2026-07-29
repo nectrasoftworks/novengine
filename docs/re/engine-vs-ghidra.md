@@ -21,10 +21,10 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | `004186b0` | FrameSimUpdate | `main.c` space tick (`nov_body_step`, `nov_combat_step`, `nov_world_step`, `nov_traffic_*`) | **Close** | Orchestration present; PE slot order collapsed |
 | `00433050` | HandleShip | `nov_body_step` / `nov_body_thrust_write_pf` | **Match** | PE ThrustVelWriter 0043b020 + damp 0.995 |
 | `0044aa70` | UpdatePlayer | `main.c` player input / fire / land / hyper | **Close** | Distributed across main, not one PE-sized symbol |
-| `00401000` | AI_Routines | `nov_npc_ai_think` | **Match** | CRUISE/ENGAGE/FLEE + FOF + odds |
-| `00435830` | HandleShot | `nov_combat_step`; `nov_traffic_apply_hits*` | **Match** | ABS AABB + energy/mass damage order |
-| `004133f0` | CalcAIOdds | `nov_ai_calc_odds` + npc.odds | **Match** | PE hostile/(self+ally) ratio |
-| `004642e0` | GetMaxSpeed | `nov_ship_motion_params` via `nov_body_step` | **Match** | Speed/100 @ `NOV_TICK_HZ` |
+| `00401000` | AI_Routines | `nov_npc_ai_think` | **Partial** | PE dispatches per AiType 1–4 + escort/fighter handlers; engine flattens to one state machine ([audit A2](audit-pe-fidelity.md)) |
+| `00435830` | HandleShot | `nov_combat_step`; `nov_traffic_apply_hits*` | **Close** | Integrator AABB Match; damage fn `004192d0` unexported/unverified ([audit A4](audit-pe-fidelity.md)) |
+| `004133f0` | CalcAIOdds | `nov_ai_calc_odds` + npc.odds | **Close** | Ratio Match; ally/hostile pool rules + player rating scale missing ([audit A3](audit-pe-fidelity.md)) |
+| `004642e0` | GetMaxSpeed | `nov_ship_motion_params` via `nov_body_step` | **Close** | Player path Match; NPC ×(per-ship, govt, +3 DAT) multiplier chain missing ([audit A1](audit-pe-fidelity.md)) |
 | `00457580` | TryLandOrDock | `nov_world_land_target` / `land_update` | **Match** | Gates Match; dwell **Close** (R11) |
 | `00462410` | GetStellarSpriteSize | `stellar_land_radius` (`nov_world.c`) | **Match** | R = size×1.75 or 75 |
 | `00462390` | SpriteBoundWidth | `stellar_land_radius` uses `disp_w` | **Close** | Display dims, not PE bound helper |

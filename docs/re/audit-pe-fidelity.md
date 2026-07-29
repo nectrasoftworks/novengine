@@ -1,0 +1,148 @@
+# PE fidelity audit — second pass
+
+**Date:** 2026-07-29 (post-R16–R21 commit)
+**Rule:** binary logic is the guiding star. A row is **Match** only when the
+engine mirrors the PE decision structure, not merely the headline formula.
+**Sources:** fresh decomp exports in `docs/re/decomp/` (GameLoop, HandleShip,
+AI_Routines, CalcAIOdds, HandleShot, GetMaxSpeed, ThrustVelWriter,
+UpdatePlayer) + shipped engine read-only.
+
+Verdicts here supersede older Match claims in `engine-vs-ghidra.md` /
+`pe-engine-map.md`; those files carry the same downgrades.
+
+---
+
+## A1. GetMaxSpeed `004642e0` — was Match, now **Close**
+
+PE structure (decomp `004642e0_GetMaxSpeed.c`):
+
+| Branch | PE logic | Engine |
+|--------|----------|--------|
+| Base | shïp class float @`class*0xabc+0x40` (already /100 scaled on load) | Match (`nov_ship_motion_params`) |
+| Player (`+0x86==0`) | base + Σ over 0x200 outfits: owned × ModType==8 ModVal / `DAT_005757b0`; cached in `DAT_007356a4`; recomputed when `DAT_00575744` guard fails | Equivalent-at-rest: ModType 8 baked into class via `nov_port_rebuild_ship` (timing differs, value same iff `DAT_005757b0`==100) |
+| NPC | × per-ship float `ship+0x40` (per-ship speed factor) | **Missing** |
+| NPC + govt | × govt float @`DAT_005912d0 + 100 + gov*0x88` | **Missing** |
+| NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` | **Missing** |
+| Person 0x3ff (`+0xc8d0==0x3ff`) | × `_DAT_005757a8` | **Missing** |
+| (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` | **Missing** |
+| Disabled-class flag `+0x9e8 & 0x400` | return 0 | n/a (engine handles disabled elsewhere) |
+| Epsilon clamp | < `_DAT_00575744` → 0 | Missing (harmless?) |
+
+**Close needs:** read the five DAT floats (read_bytes), name the govt field
+(likely SpeedMult), implement NPC multiplier chain.
+
+## A2. AI_Routines `00401000` — was Match, now **Partial**
+
+PE is an **AiType dispatcher**, not a single state machine
+(decomp `00401000_FUN_00401000.c` lines 187–222):
+
+| Selector | PE handler | Nova Bible AiType |
+|----------|-----------|-------------------|
+| `+0x88 == 1` | `FUN_00402860` | wimpy trader |
+| `+0x88 == 2` | `FUN_00402bd0` | brave trader |
+| `+0x88 == 3` | `FUN_00402e50`, or `FUN_004038b0` when govt flag 0x1000 | warship (govt patrol variant) |
+| `+0x88 == 4` | `FUN_00403de0` | interceptor |
+| `+0x88 > 4` | `FUN_004048a0` | (special) |
+| parent `+0x9a != -1` | `FUN_00405120` | escort AI |
+| fighter-bay flags `+0x9ec & 3`, no parent | `FUN_00402980` | carrier fighter |
+| defensive idx `+0x8c != -1` | `FUN_00405120` path | defense fleet |
+
+Plus: AI state pair `+0xc8c8` / `+0xc8ca` with states seen: 4 (attack),
+8/10 (disabled-set), 0xb (board/dock parent), 0x13 (random re-roll leave),
+0xf/0x11/0x12/0x14 (skip-frame states); frame-slicing — full AI think runs
+every `DAT_00591184` frames per ship (`DAT_00597992 % DAT_00591184 ==
+index % DAT_00591184`), otherwise only cheap upkeep; type 0x2ff (boom/FX
+pseudo-ship) short-circuits at top.
+
+Engine `nov_npc_ai_think`: one CRUISE/ENGAGE/FLEE machine for everyone.
+FOF/courage/odds fields exist but AiType personalities are flattened.
+
+**Partial needs:** RE the four-plus handler functions; then per-AiType
+behavior in engine (T5.a work; census has the addresses above).
+
+## A3. CalcAIOdds `004133f0` — was Match, now **Close**
+
+Ratio shape confirmed: `odds = hostile_strength / max(self+allies, 1)`,
+stored at `ship+0xc914`. Engine `nov_ai_calc_odds` Matches the shape.
+
+Divergences:
+
+1. **Player term:** if `FUN_0040faa0(ship, player)` (hostility test), player
+   contributes class Strength × factor derived from `DAT_00735444` (player
+   rating/kills scale) clamped via `_DAT_005750d8`/`_DAT_005751a0` — not raw
+   strength.
+2. **Ally pool** = same-gov ships (`FUN_0046bc90`), skipping disabled.
+3. **Hostile pool** = enemy-gov (`FUN_0046bdf0`) **or** any ship whose target
+   `+0x70` is self while its AI state `+0xc8c8 == 4` (attacking), regardless
+   of govt.
+
+Engine callers bucket by FOF only. **Close needs:** name `FUN_0040faa0`,
+read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
+
+## A4. HandleShot `00435830` — was Match, now **Close** (pending damage verify)
+
+`00435830` is the shot **integrator**; damage application is
+`FUN_004192d0(ship, pos, energy@+2? mass@+4?, …)` — **not yet exported**.
+The engine's "energy→shields mass→armor order Match" claim rides on
+`apply_hits`, which has not been compared against `FUN_004192d0`.
+
+Confirmed in integrator (keep):
+- Blast on expiry: square AABB `|dx|<=R && |dy|<=R`, R = weap `+0x18`;
+  flag `+0x20 & 0x8000` selects real blast vs FX-only.
+- Blast immunity: shïp class flag `+0x9e8 & 0x400` excluded.
+- Owner immune to own blast unless weap flag `+0x20 & 0x100` (hurt self).
+- Guided (type 1): target validity, sub-munition `+0x22 & 0x400`,
+  proximity arm delay `_DAT_005754c0` (seconds before it can hit).
+- Frame anim via FrameRate `+0x72`; trail/puff spawn from `+0x60`.
+- Type 9 (beam-ish) forces target -1.
+
+**Close needs:** export + compare `FUN_004192d0` (damage order, shield
+pierce %, disable threshold interaction) and `FUN_0046f3f0` (hit FX/knock).
+
+## A5. HandleShip `00433050` — Match rows stand, three gaps
+
+Confirmed Match: thrust writer call gating (`FUN_0046df70`), position
+integrate `pos += v*dt` when not paused, damp `_DAT_00575448` on disable.
+
+Gaps:
+
+1. **Damp also hits spin** `+0x48` (turn rate), not just vx/vy. Engine
+   `nov_body_damp_disabled` only damps velocity.
+2. **Banking:** class flag `+0xa24 & 1` → bank accumulator `+0xc8e4`
+   (±frame_time toward `_DAT_005754b4`/`_DAT_005754a8` bounds) drives
+   `+0xc8f8` bank state (sprite row select) and flag `&2` adds +2/frame to
+   sprite frame counter `+0xc8d4`. Engine: none (affects banking hulls'
+   rendering only).
+3. **Fuel model:** fuel `+0x38` drains by active-outfit count
+   (`FUN_00464db0`) × `_DAT_00575470` × dt; regen via `FUN_00463b30`
+   (ramscoop path); clamp to `FUN_00463a20` (max fuel). Shield `+0x54` /
+   armor `+0x58` recharge via `FUN_00463680`/`FUN_004638e0` rates every
+   frame when not disabled. Engine has coarser equivalents; rates not
+   PE-verified.
+
+## A6. Shot damage / disable — audit queue (Ghidra live)
+
+Priority export list for the next deepen pass:
+
+| Addr | Role guess | Why |
+|------|-----------|-----|
+| `004192d0` | ApplyShotDamage | A4 damage order |
+| `0046f3f0` | Hit FX / knockback | A4 |
+| `00402860/00402bd0/00402e50/004038b0/00403de0/004048a0/00405120/00402980` | AiType handlers | A2 |
+| `0040faa0` / `0046bc90` / `0046bdf0` | hostility/ally tests | A3 |
+| `00463550/004637a0/00463680/004638e0/00463a20/00463b30/00464db0/00465090` | stat getters (shield/armor/recharge/fuel) | A5 |
+| `0046df70` | CanThrust (afterburner gate?) | R5 |
+| `00463e70` | GetTurnRate | turn formula verify |
+| `004640a0` | GetAccel(?) | thrust chain |
+
+---
+
+## Status summary after this pass
+
+| Root | Old | New |
+|------|-----|-----|
+| GetMaxSpeed | Match | **Close** (NPC multiplier chain missing) |
+| AI_Routines | Match | **Partial** (AiType dispatch flattened) |
+| CalcAIOdds | Match | **Close** (pool rules + player scale) |
+| HandleShot | Match | **Close** (damage fn unverified) |
+| HandleShip | Match | **Match** (3 noted gaps: spin damp, banking, fuel rates) |
