@@ -74,13 +74,16 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | Cargo pick/drop | `004438d0`, CE cargo@16–22 | **Match** |
 | ShipGoal @38, CanAbort@66, TimeLimit@68 | CE scan + Bible | **Match** |
 | Kill / escort goals | ShipGoal 0/3 | **Match** MVP |
+| Disable / board goals | ShipGoal 1/2 | **Match** MVP (`special_quota` + role=2) |
 | AvailBits test @0x5c | Bible grammar + CE | **Match** eval+gate |
-| OnAccept @0x25a, OnSuccess @0x359, OnFailure @0x458, OnAbort @0x557 | CE scan | **Match** apply |
+| OnAccept @0x25a, OnSuccess @0x359, OnFailure @0x458, OnAbort @0x557 | CE scan | **Match** apply via `nov_misn_world` |
+| World ctx store/syst/spob/cal on all On* | clean-room | **Match** (lifecycle matrix + CE S797) |
 | Special ship spawn | Bible ShipSyst/Dude @34–40 | **Match** MVP (`nov_misn_spawn_specials`) |
 | OnRefuse packing | CE | **Partial** |
 
 **Notes:** `docs/re/mission-goals.md`, `docs/re/control-bits.md`.  
-**PE:** `0043f100` begin, `004438d0` cargo, `00442510` offer.
+**PE:** `0043f100` begin, `004438d0` cargo, `00442510` offer.  
+**Tests:** `nov-test-misn` On* × b/G/D matrix; CE 129→S797; Accept/Abort/Failure S797.
 
 ---
 

@@ -63,10 +63,10 @@ Without this, shops and missions will always be wrong for the real scenario.
 | T1.1 | Locate control-bit expression parse / eval in PE | Bible §17 #4; xrefs from outfit/mission avail | [?] | Named functions + decomp notes |
 | T1.2 | Document expression grammar (ops, registers, bit indices) | From decomp + Nova Bible “control bits” | [?] | `docs/re/control-bits.md` |
 | T1.3 | Clean-room evaluator: eval(expr, pilot_bits) → bool | — | [x] | `nov_bits_eval` + nov-test-bits |
-| T1.4 | Wire outfit buy / stock filter to evaluator | `FUN_0048ea70` path | [ ] | Forbidden outfits hidden or greyed |
+| T1.4 | Wire outfit buy / stock filter to evaluator | `FUN_0048ea70` path | [x] | Availability gate in `nov_port_build_outfits` |
 | T1.5 | Wire mission offer filter to evaluator | `FUN_00448670` / board build | [~] | high-pay >20k needs bit 7 |
 | T1.6 | Wire spob services / government flags if bit-gated | Land hub build | [ ] | Hub buttons match scenario |
-| T1.7 | OnPurchase / OnSell / mission Success/Fail bit ops | Bible mission/outfit fields | [ ] | Bits change after buy/complete |
+| T1.7 | OnPurchase / OnSell / mission Success/Fail bit ops | Bible mission/outfit fields | [x] | On* via `process_set_fx`+world; outf OnPurchase/OnSell |
 
 **Depends on:** T1.1–T1.2 before heavy mission/AI work that assumes correct gating.
 
@@ -110,8 +110,8 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [x] | ShipGoal DESTROY + kills_needed |
 | T3.b5 | Observe / scan | ScanMask fields | [?] | PE RE then implement |
 | T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [x] | ShipGoal ESCORT; fail if wingman dead |
-| T3.b7 | Disable / board special ship | Boarding T6 | [ ] | |
-| T3.b8 | Special ship appear in system | SpecialShip fields | [?] | Spawn marked NPCs for mission |
+| T3.b7 | Disable / board special ship | Boarding T6 | [x] | ShipGoal 1/2 + special_quota; update_special_goals / note_boarded |
+| T3.b8 | Special ship appear in system | SpecialShip fields | [x] | `nov_misn_spawn_specials` role=2 |
 
 ### T3.c — Lifecycle
 

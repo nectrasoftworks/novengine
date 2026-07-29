@@ -10,10 +10,12 @@
 ## Clean-room
 
 1. **Kill goal:** `ship_goal == DESTROY` (or legacy none) + `ship_count > 0` + no cargo → `kills_needed`.
-2. **Escort goal:** `ship_goal == ESCORT` (or name contains "Escort") → `escort_required`; fail if `escort_alive==0`; complete only if `escort_fleet_count > 0`.
-3. **Time limit:** `time_limit > 0` → `deadline_day = cal.day + time_limit`; fail past deadline.
-4. **CanAbort:** `can_abort == 0` blocks `nov_misn_abort` / abort_first.
-5. Cargo goals remain S1.
+2. **Disable goal:** `ship_goal == DISABLE` → `special_quota`; `nov_misn_update_special_goals` counts living role=2 with PE disable thr.
+3. **Board goal:** `ship_goal == BOARD` → `special_quota`; `nov_misn_note_boarded` on capture/plunder of role=2.
+4. **Escort goal:** `ship_goal == ESCORT` (or name contains "Escort") → `escort_required`; fail if `escort_alive==0`; complete only if `escort_fleet_count > 0`.
+5. **Time limit:** `time_limit > 0` → `deadline_day = cal.day + time_limit`; fail past deadline.
+6. **CanAbort:** `can_abort == 0` blocks `nov_misn_abort` / abort_first.
+7. Cargo goals remain S1.
 
 ## Special ships (ShipSyst / ShipDude)
 

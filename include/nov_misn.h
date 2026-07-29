@@ -101,8 +101,10 @@ typedef struct nov_misn_active {
     int     deadline_day;   /* absolute game day; -1 none */
     int     kills_at_accept; /* player kill counter snapshot */
     int     kills_needed;    /* ShipCount bounty; 0 = none */
-    int     combat_goal_done; /* 1 when kill quota met */
+    int     combat_goal_done; /* 1 when kill/disable/board quota met */
     int     escort_required; /* 1 if escort mission goal */
+    int     special_quota;   /* ShipCount for DISABLE/BOARD goals; 0 none */
+    int     special_prog;    /* boarded specials (BOARD); DISABLE scans traffic */
     int     specials_spawned; /* 1 after special ships placed this system visit */
     nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
 } nov_misn_active;
@@ -205,6 +207,19 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int escort_alive,
                                   nov_pilot *pilot,
                                   const nov_misn_world *world);
+
+/*
+ * ShipGoal DISABLE (1): count living role=2 specials with armor below PE
+ * disable threshold; set combat_goal_done when count >= special_quota.
+ */
+void nov_misn_update_special_goals(nov_misn_log *log,
+                                   const struct nov_traffic *traffic);
+
+/*
+ * ShipGoal BOARD (2): call after successful board (capture or plunder) of an
+ * NPC. role==2 (mission special) advances special_prog toward quota.
+ */
+void nov_misn_note_boarded(nov_misn_log *log, int npc_role);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */
 int nov_misn_on_day_pass(nov_misn_log *log,

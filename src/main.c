@@ -2705,6 +2705,10 @@ int main(int argc, char **argv)
                                 &traffic, bi, pcrew, pstr,
                                 (unsigned)SDL_GetTicks() + (unsigned)bi * 17u,
                                 &loot);
+                            /* ShipGoal BOARD: successful board of mission special. */
+                            if (outcome == 1 || outcome == 2) {
+                                nov_misn_note_boarded(&missions, bn->role);
+                            }
                             if (outcome == 1 && nov_escort_can_hire(&escorts)) {
                                 int cr = pilot.credits;
                                 int slot = nov_escort_hire(
@@ -3248,6 +3252,7 @@ int main(int argc, char **argv)
                     nov_misn_world_init(&mw, &store, world.syst.id, 0, &cal);
                     nov_misn_update_combat_goals(&missions, traffic.kill_count,
                                                  escort_alive, &pilot, &mw);
+                    nov_misn_update_special_goals(&missions, &traffic);
                 }
             }
         } else if (mode == MODE_HYPER) {

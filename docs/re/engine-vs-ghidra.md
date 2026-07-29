@@ -75,6 +75,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Escorts / fleet fight+hits | hire 6; ENGAGE; apply_hits wingman pools | **Match** gameplay MVP |
 | Mission cargo/kill/escort/time | S1/S6/S11 | **Match** MVP |
 | Mission special ships | ShipSyst/Dude spawn role=2 | **Match** MVP |
+| Mission ShipGoal disable/board | Bible 1/2 + boarding | **Match** MVP |
 | Mission AvailBits + On* bits | CE offsets + Bible VM | **Match** |
 | Control bits array 10k | `nov_bits` | **Match** |
 | Pilot save/load | NOVP F5/F9 | **Partial** (not CE pilot format) |
@@ -120,7 +121,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 12. Boarding PE disable 33%/10% (Flags 0x0010), crew 0 block, board_attempt odds  
 13. Escorts DLOG 1012 (FUN_00446150): load chrome, list, dismiss_nth  
 14. `nov_misn_world` unifies On* set-fx (store/syst/spob/cal); accept/abort/on_land/day_pass/combat  
-15. Lifecycle matrix OnAccept/Success/Abort/Failure × b/G/D + CE S797 on Accept/Abort/Failure
+15. Lifecycle matrix OnAccept/Success/Abort/Failure × b/G/D + CE S797 on Accept/Abort/Failure  
+16. ShipGoal DISABLE/BOARD: `special_quota` + role=2 scan / note_boarded
 
 ---
 

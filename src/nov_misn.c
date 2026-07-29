@@ -681,11 +681,15 @@ int nov_misn_accept(nov_misn_log *log,
     a->kills_needed = 0;
     a->combat_goal_done = 0;
     a->escort_required = 0;
+    a->special_quota = 0;
+    a->special_prog = 0;
     a->specials_spawned = 0;
     a->accept_syst = current_syst_id;
     /*
      * Special-ship goals (Bible ShipGoal @38):
      *  0 Destroy → kill quota = ShipCount
+     *  1 Disable → special_quota (role=2 disabled)
+     *  2 Board   → special_quota (successful board of role=2)
      *  3 Escort  → keep hired wingman alive until return
      * Name "Escort" remains a fallback for hand-built test defs.
      */
@@ -705,6 +709,16 @@ int nov_misn_accept(nov_misn_log *log,
         a->kills_needed = (int)def->ship_count;
         if (a->kills_needed > 20) {
             a->kills_needed = 20;
+        }
+    }
+    if (def->ship_goal == NOV_MISN_GOAL_DISABLE ||
+        def->ship_goal == NOV_MISN_GOAL_BOARD) {
+        a->special_quota = (int)def->ship_count;
+        if (a->special_quota < 1) {
+            a->special_quota = 1;
+        }
+        if (a->special_quota > 20) {
+            a->special_quota = 20;
         }
     }
     if (cal != NULL && def->time_limit > 0) {
@@ -891,6 +905,67 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
     }
 }
 
+void nov_misn_update_special_goals(nov_misn_log *log,
+                                   const nov_traffic *traffic)
+{
+    int i;
+    int ni;
+    int disabled_n;
+
+    if (log == NULL || traffic == NULL) {
+        return;
+    }
+    disabled_n = 0;
+    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+        const nov_npc *n = &traffic->npcs[ni];
+        if (n->alive && n->role == 2 && nov_npc_is_disabled(n)) {
+            disabled_n++;
+        }
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        nov_misn_active *a = &log->active[i];
+        if (!a->used || a->combat_goal_done) {
+            continue;
+        }
+        if (a->def.ship_goal == NOV_MISN_GOAL_DISABLE && a->special_quota > 0) {
+            if (disabled_n >= a->special_quota) {
+                a->combat_goal_done = 1;
+                a->special_prog = disabled_n;
+                printf("Mission \"%s\": disable goal met (%d)\n", a->def.name,
+                       disabled_n);
+            }
+        } else if (a->def.ship_goal == NOV_MISN_GOAL_BOARD &&
+                   a->special_quota > 0) {
+            if (a->special_prog >= a->special_quota) {
+                a->combat_goal_done = 1;
+            }
+        }
+    }
+}
+
+void nov_misn_note_boarded(nov_misn_log *log, int npc_role)
+{
+    int i;
+    if (log == NULL || npc_role != 2) {
+        return;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        nov_misn_active *a = &log->active[i];
+        if (!a->used || a->combat_goal_done) {
+            continue;
+        }
+        if (a->def.ship_goal != NOV_MISN_GOAL_BOARD || a->special_quota <= 0) {
+            continue;
+        }
+        a->special_prog++;
+        printf("Mission \"%s\": boarded special (%d/%d)\n", a->def.name,
+               a->special_prog, a->special_quota);
+        if (a->special_prog >= a->special_quota) {
+            a->combat_goal_done = 1;
+        }
+    }
+}
+
 int nov_misn_on_day_pass(nov_misn_log *log,
                          int days,
                          nov_pilot *pilot,
@@ -993,6 +1068,9 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         if (a->kills_needed > 0 && !a->combat_goal_done) {
             continue;
+        }
+        if (a->special_quota > 0 && !a->combat_goal_done) {
+            continue; /* DISABLE / BOARD not yet met */
         }
         if (a->escort_required) {
             /* Campaign escort goals need a hired wingman still on the roster. */
