@@ -7,25 +7,14 @@ scenario files, art, or music.
 
 ## Status
 
-Early foundation:
+Playable flight + PE-shaped port chrome. **Not** campaign-complete yet.
 
-- [x] BRGR (Burger) `.rez` container (old format used by WinNova)
-- [x] Embedded `resource.map` (Mac type + ID + name → blob index)
-- [x] Aggregate multi-file store with plug-in override rules (later files win)
-- [x] Sprite decode (rleD / rle8)
-- [x] Space flight sandbox (thrust / turn / wrap, ship stats from data)
-- [x] Systems + stellars (default Sol) + land / lift-off stub
-- [x] Real planet/station sprites (spob Type → spin 1000+N → rleD)
-- [x] Stock weapons (primary Space, secondary X/Shift) + projectiles
-- [x] Hits / shields→armor damage / boom FX
-- [x] System traffic (AI ships from dude tables)
-- [x] NPC return fire (aim, shoot, player S/A + respawn)
-- [x] Nebula backgrounds (PICT) + engine glows (shän)
-- [x] Hyperspace along sÿst hyperlinks (fuel, mini-map)
-- [x] Landed port: outfit shop, shipyard, bar + dësc / landscape
-- [x] Full galaxy map (M): all systems, nebulae, visited, jump links
-- [x] Missions (board at port): accept delivery-style jobs, pay on return
-- [ ] Control bits / full mission goals (bounty ships, escort AI) / weapon outfit mounts
+**Done (high level):** BRGR/`resource.map`, rleD, PE-aligned flight/land, combat hits, basic traffic AI, hyper + galaxy map, port dialogs (trade/outfit/shipyard/missions/bar 2×2), delivery-style missions, mission token expand.
+
+**Open:** control-bit VM, rich mission goals, real NPC AI states, escorts/fleet, boarding, outfit→flight loadout, pilot save, sound, deeper UI (DLOG 2000, etc.).
+
+Full breakdown, PE anchors, and sprint order: **[docs/TASKS.md](docs/TASKS.md)**.  
+Physics scorecard: [docs/re/engine-vs-ghidra.md](docs/re/engine-vs-ghidra.md).
 
 ## Requirements
 
@@ -108,19 +97,30 @@ EV Nova/
 | ↓ / S | Come about (face against velocity) then burn to brake |
 | Space | Fire primary (hits NPCs: energy→shields, then mass→armor) |
 | X / Shift | Fire secondary |
-| L / Enter | Land when green box shows / lift off when landed |
-| H | Hyperspace: linked destinations only (↑↓ select, J/Enter jump) |
-| M | Full galaxy map (404 systems + nebulae; Tab links/all; J jump) |
+| L | Land when green box shows; leave planet from hub |
+| Enter | Land / confirm port action (buy, accept mission, …) |
+| Esc | Back one UI level (offer→board→hub→space) / close map |
+| H | Hyperspace: linked destinations (↑↓, J/Enter jump) |
+| M | Full galaxy map (Tab links/all; J jump if linked) |
 | R | Reset near first stellar (+ full shields/armor/fuel) |
 | , . | Previous / next ship (or cycle hyper destinations) |
 | [ ] | Zoom |
-| Q / Esc | Quit / close hyper / lift off |
+| B / V | Buy / sell (outfit, trade) while landed |
+| Q | Quit (or leave landed) |
 
-NPCs spawn around you, **aim and shoot back**. Title bar shows
-**shields/armor/fuel**, **kills**. Die → boom + auto-respawn. **Land** refuels.
-Hyper costs **100 fuel** per jump (Starbridge starts with 500).
+**Mouse:** left-click port DITL buttons (spaceport services, shops, bar 2×2).
 
-Window title shows nearest stellar and `[L land]` when in range and slow enough.
+**Landed hub:** Outfitter, Shipyard, Bar (Hire/Gamble/Holovid/Done), Mission BBS, Trade, Leave.
+
+NPCs aim and shoot back. Status strip (right): shields/armor/fuel/radar/nav. Die → boom + respawn. Land refuels. Hyper costs **100 fuel**/jump.
+
+### Smoke test (no window interaction)
+
+```sh
+./scripts/smoke.sh "EV Nova"
+```
+
+Loads data with `SDL_VIDEODRIVER=dummy`, prints resource/port UI status, exits.
 
 ### Export a sprite frame
 
@@ -140,10 +140,11 @@ Window title shows nearest stellar and `[L land]` when in range and slow enough.
 ## Layout
 
 ```
-include/     public headers
-src/         engine + core libraries
-tools/       developer CLIs
-docs/        format notes, RE notes
+include/     public headers (nov_port_ui.h, nov_status.h, …)
+src/         engine core + novengine app (main, port UI, status, font)
+scripts/     smoke.sh and helpers
+tools/       developer CLIs + Ghidra export scripts
+docs/        TASKS.md, format notes, RE notes / decomp
 ```
 
 ## Credits

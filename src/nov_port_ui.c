@@ -1,0 +1,2181 @@
+#include "nov_port_ui.h"
+#include "nov_desc_expand.h"
+#include "nov_font.h"
+#include "nov_pict.h"
+#include "nov_rmap.h"
+#include "nov_strl.h"
+#include "nov_trade.h"
+#include "nov_rle.h"
+#include "nov_spob.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+
+/* Local aliases so extracted code keeps short names. */
+typedef nov_port_dlg port_dlg;
+typedef nov_port_ui port_ui;
+typedef nov_bar_gamble bar_gamble;
+
+
+static SDL_Texture *port_image_texture(SDL_Renderer *ren, const nov_image *img)
+{
+    SDL_Surface *surf;
+    SDL_Texture *tex;
+    if (img == NULL || img->pixels == NULL) {
+        return NULL;
+    }
+    surf = SDL_CreateRGBSurfaceFrom(
+        (void *)(uintptr_t)img->pixels, img->width, img->height, 32, img->width * 4,
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
+#else
+        0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
+#endif
+    );
+    if (surf == NULL) {
+        return NULL;
+    }
+    tex = SDL_CreateTextureFromSurface(ren, surf);
+    SDL_FreeSurface(surf);
+    if (tex != NULL) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    }
+    return tex;
+}
+
+/*
+ * Port dialog chrome (PE path: Ghidra first).
+ * FUN_004cf760(dlog_id) loads DLOG+DITL; PICT via FUN_004b9050(0x213x).
+ *
+ *   Spaceport  FUN_?          DLOG 1000  PICT 8500
+ *   Trade      FUN_0048c730   DLOG 1001  PICT 8510
+ *   Outfit     FUN_0048ea70   DLOG 1002  PICT 8502
+ *   Shipyard   FUN_00492f30   DLOG 1004  PICT 8501
+ *   MissionBBS FUN_0043c470   DLOG 1006  PICT 8505
+ *   Bar        FUN_0047c8e0   DLOG 1013/1021  PICT 8503/8504
+ *   OfferMisn  FUN_00442510   DLOG 1016/1020
+ *
+ * Buttons: STR# 150. Hit-test: DITL userItems (mouse in PE).
+ */
+/* Spaceport service slots: left col top→bottom, then right, then Leave. */
+static const int k_spob_left_items[] = {11, 10, 7, 13}; /* 1-based DITL */
+static const int k_spob_right_items[] = {9, 8, 4, 12};
+static const int k_spob_leave_item = 1;
+
+static const char *hub_name(int id)
+{
+    switch (id) {
+    case HUB_LEAVE: return "Leave";
+    case HUB_OUTFIT: return "Outfit";
+    case HUB_SHIPYARD: return "Shipyard";
+    case HUB_BAR: return "Bar";
+    case HUB_MISSIONS: return "Missions";
+    case HUB_TRADE: return "Trade";
+    default: return "?";
+    }
+}
+
+static SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int frame)
+{
+    const nov_u8 *px = nov_sprite_frame(sp, frame);
+    SDL_Surface *surf;
+    SDL_Texture *tex;
+    if (px == NULL) {
+        return NULL;
+    }
+    surf = SDL_CreateRGBSurfaceFrom(
+        (void *)(uintptr_t)px, sp->width, sp->height, 32, sp->width * 4,
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
+#else
+        0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
+#endif
+    );
+    if (surf == NULL) {
+        return NULL;
+    }
+    tex = SDL_CreateTextureFromSurface(ren, surf);
+    SDL_FreeSurface(surf);
+    if (tex != NULL) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    }
+    return tex;
+}
+
+
+
+
+
+
+static void port_dlg_free(port_dlg *d)
+{
+    if (d == NULL) {
+        return;
+    }
+    if (d->bg != NULL) {
+        SDL_DestroyTexture(d->bg);
+        d->bg = NULL;
+    }
+    memset(d, 0, sizeof(*d));
+}
+
+void nov_port_ui_free(port_ui *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    port_dlg_free(&p->spaceport);
+    port_dlg_free(&p->outfit);
+    port_dlg_free(&p->shipyard);
+    port_dlg_free(&p->mission);
+    port_dlg_free(&p->bar);
+    port_dlg_free(&p->trade);
+    port_dlg_free(&p->offer);
+    port_dlg_free(&p->gamble);
+    port_dlg_free(&p->news);
+    if (p->btn_l) {
+        SDL_DestroyTexture(p->btn_l);
+    }
+    if (p->btn_m) {
+        SDL_DestroyTexture(p->btn_m);
+    }
+    if (p->btn_r) {
+        SDL_DestroyTexture(p->btn_r);
+    }
+    if (p->preview) {
+        SDL_DestroyTexture(p->preview);
+    }
+    memset(p, 0, sizeof(*p));
+    {
+        int i;
+        for (i = 0; i < NOV_DITL_MAX_ITEMS; i++) {
+            p->item_hub[i] = -1;
+        }
+    }
+    p->offer_return = LAND_MISSIONS;
+}
+
+static SDL_Texture *load_pict_tex(SDL_Renderer *ren,
+                                  const nov_store *store,
+                                  nov_i16 id,
+                                  int *out_w,
+                                  int *out_h)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_image img;
+    SDL_Texture *tex;
+    size_t i;
+
+    memcpy(t.bytes, "PICT", 4);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NULL;
+    }
+    blob = nov_store_data(store, ref, &len);
+    memset(&img, 0, sizeof(img));
+    if (blob == NULL || nov_pict_decode(&img, blob, (size_t)len) != NOV_OK) {
+        return NULL;
+    }
+    /* UI chrome: force opaque (decoder punches nebula-style holes in dark). */
+    if (img.pixels != NULL) {
+        for (i = 0; i < (size_t)img.width * (size_t)img.height; i++) {
+            img.pixels[i * 4u + 3u] = 255;
+        }
+    }
+    tex = port_image_texture(ren, &img);
+    if (out_w) {
+        *out_w = img.width;
+    }
+    if (out_h) {
+        *out_h = img.height;
+    }
+    nov_image_free(&img);
+    return tex;
+}
+
+static int port_dlg_load(port_dlg *d,
+                         SDL_Renderer *ren,
+                         const nov_store *store,
+                         nov_i16 dlog_id,
+                         nov_i16 pict_id)
+{
+    nov_type t_pict;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_image img;
+
+    if (d == NULL || ren == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    port_dlg_free(d);
+    if (nov_dlog_load(&d->dlog, store, dlog_id) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    if (nov_ditl_load(&d->ditl, store, dlog_id) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    memcpy(t_pict.bytes, "PICT", 4);
+    ref = nov_store_find(store, &t_pict, pict_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    memset(&img, 0, sizeof(img));
+    if (blob == NULL || nov_pict_decode(&img, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    d->bg = port_image_texture(ren, &img);
+    d->bg_w = img.width;
+    d->bg_h = img.height;
+    nov_image_free(&img);
+    if (d->bg == NULL) {
+        return NOV_ERR_NOMEM;
+    }
+    d->dlog_id = dlog_id;
+    d->pict_id = pict_id;
+    d->loaded = 1;
+    return NOV_OK;
+}
+
+int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
+{
+    int i;
+    int n_ok = 0;
+    if (p == NULL) {
+        return NOV_ERR_ARG;
+    }
+    nov_port_ui_free(p);
+    for (i = 0; i < NOV_DITL_MAX_ITEMS; i++) {
+        p->item_hub[i] = -1;
+    }
+    (void)nov_strl_load(&p->btn_labels, store, NOV_STR_BUTTONS);
+    if (port_dlg_load(&p->spaceport, ren, store, NOV_DLOG_SPACEPORT,
+                      NOV_PICT_SPACEPORT) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->outfit, ren, store, NOV_DLOG_OUTFIT, NOV_PICT_OUTFIT) ==
+        NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->shipyard, ren, store, NOV_DLOG_SHIPYARD,
+                      NOV_PICT_SHIPYARD) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->mission, ren, store, NOV_DLOG_MISSION,
+                      NOV_PICT_MISSION) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->bar, ren, store, NOV_DLOG_BAR, NOV_PICT_BAR) ==
+        NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->trade, ren, store, NOV_DLOG_TRADE, NOV_PICT_TRADE) ==
+        NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->offer, ren, store, NOV_DLOG_OFFER, NOV_PICT_OFFER) ==
+        NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->gamble, ren, store, NOV_DLOG_GAMBLE, NOV_PICT_GAMBLE) ==
+        NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->news, ren, store, NOV_DLOG_NEWS, NOV_PICT_NEWS) ==
+        NOV_OK) {
+        n_ok++;
+    } else if (port_dlg_load(&p->news, ren, store, NOV_DLOG_NEWS, 9001) ==
+               NOV_OK) {
+        n_ok++;
+    }
+    p->btn_l = load_pict_tex(ren, store, 7500, &p->btn_lw, &p->btn_h);
+    p->btn_m = load_pict_tex(ren, store, 7501, &p->btn_mw, NULL);
+    p->btn_r = load_pict_tex(ren, store, 7502, &p->btn_rw, NULL);
+    if (p->btn_m != NULL && p->btn_h <= 0) {
+        int th = 0;
+        SDL_QueryTexture(p->btn_m, NULL, NULL, NULL, &th);
+        p->btn_h = th;
+    }
+    p->offer_return = LAND_MISSIONS;
+    memset(&p->gmb, 0, sizeof(p->gmb));
+    p->gmb.pick = -1;
+    p->gmb.house = -1;
+    printf("Port UI: loaded %d/9 dialogs (DLOG+DITL+PICT)  STR# %d labels=%d  "
+           "btns %s  gamble=%s news=%s\n",
+           n_ok, NOV_STR_BUTTONS, p->btn_labels.count,
+           (p->btn_l && p->btn_m && p->btn_r) ? "7500-02" : "fallback",
+           p->gamble.loaded ? "ok" : "no", p->news.loaded ? "ok" : "no");
+    return n_ok > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
+}
+
+/* Map available hub services onto spaceport DITL slots (left then right). */
+void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n)
+{
+    int slots[8];
+    int nslots = 0;
+    int i;
+    int si = 0;
+
+    if (p == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_DITL_MAX_ITEMS; i++) {
+        p->item_hub[i] = -1;
+    }
+    for (i = 0; i < 4; i++) {
+        slots[nslots++] = k_spob_left_items[i] - 1;
+    }
+    for (i = 0; i < 4; i++) {
+        slots[nslots++] = k_spob_right_items[i] - 1;
+    }
+    for (i = 0; i < hub_n && si < nslots; i++) {
+        if (hub_ids[i] == HUB_LEAVE) {
+            continue;
+        }
+        p->item_hub[slots[si++]] = hub_ids[i];
+    }
+    if (k_spob_leave_item - 1 < NOV_DITL_MAX_ITEMS) {
+        p->item_hub[k_spob_leave_item - 1] = HUB_LEAVE;
+    }
+}
+
+/*
+ * Layout to DLOG size only (PE FUN_004cf760 window = DLOG rect).
+ * DITL items can sit outside the dialog (bar items 4/6/8–10, spaceport leave);
+ * those are not part of the drawn chrome — do not expand/stretch to fit them.
+ */
+void nov_port_dlg_layout(port_dlg *d, int view_w, int view_h)
+{
+    int virt_w;
+    int virt_h;
+    float fit;
+
+    if (d == NULL || !d->loaded) {
+        return;
+    }
+    virt_w = d->dlog.width > 0 ? d->dlog.width : d->bg_w;
+    virt_h = d->dlog.height > 0 ? d->dlog.height : d->bg_h;
+    if (virt_w < 1) {
+        virt_w = 1;
+    }
+    if (virt_h < 1) {
+        virt_h = 1;
+    }
+    fit = (float)(view_w - 24) / (float)virt_w;
+    {
+        float fy = (float)(view_h - 24) / (float)virt_h;
+        if (fy < fit) {
+            fit = fy;
+        }
+    }
+    if (fit > 1.0f) {
+        fit = 1.0f;
+    }
+    if (fit < 0.25f) {
+        fit = 0.25f;
+    }
+    d->sx = fit;
+    d->sy = fit;
+    d->sw = (int)((float)virt_w * fit + 0.5f);
+    d->sh = (int)((float)virt_h * fit + 0.5f);
+    d->ox = (view_w - d->sw) / 2;
+    d->oy = (view_h - d->sh) / 2;
+}
+
+/* 1 if DITL item center is inside the DLOG frame (drawn chrome). */
+int nov_port_dlg_item_in_frame(const port_dlg *d, int item1)
+{
+    const nov_ditl_item *it;
+    int item0;
+    int cy;
+    if (d == NULL || !d->loaded) {
+        return 0;
+    }
+    item0 = item1 - 1;
+    if (item0 < 0 || item0 >= d->ditl.count) {
+        return 0;
+    }
+    it = &d->ditl.items[item0];
+    cy = ((int)it->top + (int)it->bottom) / 2;
+    if (cy < 0 || cy >= d->dlog.height) {
+        return 0;
+    }
+    return 1;
+}
+
+/* item1 = 1-based DITL index (PE FUN_004cf960 style). */
+void nov_port_dlg_item_rect(const port_dlg *d, int item1, SDL_Rect *r)
+{
+    const nov_ditl_item *it;
+    int item0;
+    if (d == NULL || r == NULL) {
+        return;
+    }
+    item0 = item1 - 1;
+    if (item0 < 0 || item0 >= d->ditl.count) {
+        r->x = r->y = r->w = r->h = 0;
+        return;
+    }
+    it = &d->ditl.items[item0];
+    r->x = d->ox + (int)((float)it->left * d->sx + 0.5f);
+    r->y = d->oy + (int)((float)it->top * d->sy + 0.5f);
+    r->w = (int)((float)(it->right - it->left) * d->sx + 0.5f);
+    r->h = (int)((float)(it->bottom - it->top) * d->sy + 0.5f);
+    if (r->w < 1) {
+        r->w = 1;
+    }
+    if (r->h < 1) {
+        r->h = 1;
+    }
+}
+
+int nov_port_dlg_hit(const port_dlg *d, int mx, int my)
+{
+    int i;
+    if (d == NULL || !d->loaded) {
+        return 0;
+    }
+    for (i = d->ditl.count; i >= 1; i--) {
+        SDL_Rect r;
+        nov_port_dlg_item_rect(d, i, &r);
+        if (r.w <= 0 || r.h <= 0) {
+            continue;
+        }
+        if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
+            return i;
+        }
+    }
+    return 0;
+}
+
+/*
+ * Draw dialog PICT. dim_alpha 0 = no backdrop dim (base spaceport).
+ * Submenus use light dim so landing screen still shows around the float.
+ */
+static void port_dlg_draw_chrome(SDL_Renderer *ren,
+                                 port_dlg *d,
+                                 int view_w,
+                                 int view_h,
+                                 int dim_alpha)
+{
+    SDL_Rect dst;
+    if (d == NULL || !d->loaded || ren == NULL) {
+        return;
+    }
+    nov_port_dlg_layout(d, view_w, view_h);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    if (dim_alpha > 0) {
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)(dim_alpha > 255 ? 255 : dim_alpha));
+        {
+            SDL_Rect full;
+            full.x = 0;
+            full.y = 0;
+            full.w = view_w;
+            full.h = view_h;
+            SDL_RenderFillRect(ren, &full);
+        }
+    }
+    /* PE FUN_0047cfe0 / FUN_004b9070: PICT blitted to DLOG rect only. */
+    dst.x = d->ox;
+    dst.y = d->oy;
+    dst.w = d->sw > 0 ? d->sw : (int)((float)d->dlog.width * d->sx + 0.5f);
+    dst.h = d->sh > 0 ? d->sh : (int)((float)d->dlog.height * d->sy + 0.5f);
+    if (dst.w < 1) {
+        dst.w = 1;
+    }
+    if (dst.h < 1) {
+        dst.h = 1;
+    }
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderFillRect(ren, &dst);
+    SDL_SetTextureBlendMode(d->bg, SDL_BLENDMODE_BLEND);
+    SDL_RenderCopy(ren, d->bg, NULL, &dst);
+}
+
+static void port_preview_ensure(port_ui *p,
+                                SDL_Renderer *ren,
+                                const nov_store *store,
+                                nov_i16 pict_id)
+{
+    if (p == NULL) {
+        return;
+    }
+    if (p->preview != NULL && p->preview_id == pict_id) {
+        return;
+    }
+    if (p->preview != NULL) {
+        SDL_DestroyTexture(p->preview);
+        p->preview = NULL;
+    }
+    p->preview_id = pict_id;
+    p->preview_w = 0;
+    p->preview_h = 0;
+    if (pict_id < 128 || store == NULL || ren == NULL) {
+        return;
+    }
+    p->preview =
+        load_pict_tex(ren, store, pict_id, &p->preview_w, &p->preview_h);
+}
+
+static void port_preview_draw(SDL_Renderer *ren,
+                              port_ui *p,
+                              const SDL_Rect *well)
+{
+    SDL_Rect dst;
+    float sc;
+    float sy;
+    if (ren == NULL || p == NULL || p->preview == NULL || well == NULL ||
+        well->w < 8 || well->h < 8 || p->preview_w < 1) {
+        return;
+    }
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderFillRect(ren, well);
+    sc = (float)(well->w - 8) / (float)p->preview_w;
+    sy = (float)(well->h - 8) / (float)p->preview_h;
+    if (sy < sc) {
+        sc = sy;
+    }
+    if (sc > 1.0f) {
+        sc = 1.0f;
+    }
+    dst.w = (int)((float)p->preview_w * sc);
+    dst.h = (int)((float)p->preview_h * sc);
+    dst.x = well->x + (well->w - dst.w) / 2;
+    dst.y = well->y + (well->h - dst.h) / 2;
+    SDL_SetTextureBlendMode(p->preview, SDL_BLENDMODE_BLEND);
+    SDL_RenderCopy(ren, p->preview, NULL, &dst);
+}
+
+/* Draw 3-part button (PE 7500/7501/7502) into rect; label centered. */
+static void port_draw_slice_btn(SDL_Renderer *ren,
+                                const port_ui *pui,
+                                const SDL_Rect *r,
+                                const char *label,
+                                int selected)
+{
+    if (r == NULL || r->w < 4 || r->h < 4) {
+        return;
+    }
+    if (pui != NULL && pui->btn_l != NULL && pui->btn_m != NULL &&
+        pui->btn_r != NULL && pui->btn_lw > 0 && pui->btn_mw > 0 &&
+        pui->btn_rw > 0) {
+        int mid_w = r->w - pui->btn_lw - pui->btn_rw;
+        SDL_Rect dl, dm, dr;
+        int x = r->x;
+        int y = r->y + (r->h - pui->btn_h) / 2;
+        if (pui->btn_h > r->h) {
+            y = r->y;
+        }
+        if (mid_w < 1) {
+            mid_w = 1;
+        }
+        dl.x = x;
+        dl.y = y;
+        dl.w = pui->btn_lw;
+        dl.h = (pui->btn_h <= r->h) ? pui->btn_h : r->h;
+        dm.x = x + pui->btn_lw;
+        dm.y = y;
+        dm.w = mid_w;
+        dm.h = dl.h;
+        dr.x = dm.x + mid_w;
+        dr.y = y;
+        dr.w = pui->btn_rw;
+        dr.h = dl.h;
+        SDL_SetTextureBlendMode(pui->btn_l, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureBlendMode(pui->btn_m, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureBlendMode(pui->btn_r, SDL_BLENDMODE_BLEND);
+        if (selected) {
+            SDL_SetTextureColorMod(pui->btn_l, 180, 255, 180);
+            SDL_SetTextureColorMod(pui->btn_m, 180, 255, 180);
+            SDL_SetTextureColorMod(pui->btn_r, 180, 255, 180);
+        } else {
+            SDL_SetTextureColorMod(pui->btn_l, 255, 255, 255);
+            SDL_SetTextureColorMod(pui->btn_m, 255, 255, 255);
+            SDL_SetTextureColorMod(pui->btn_r, 255, 255, 255);
+        }
+        SDL_RenderCopy(ren, pui->btn_l, NULL, &dl);
+        /* Tile middle slice. */
+        {
+            int mx = dm.x;
+            while (mx < dm.x + dm.w) {
+                SDL_Rect tile;
+                int tw = pui->btn_mw;
+                if (mx + tw > dm.x + dm.w) {
+                    tw = dm.x + dm.w - mx;
+                }
+                tile.x = mx;
+                tile.y = dm.y;
+                tile.w = tw;
+                tile.h = dm.h;
+                {
+                    SDL_Rect src;
+                    src.x = 0;
+                    src.y = 0;
+                    src.w = tw;
+                    src.h = pui->btn_h > 0 ? pui->btn_h : dm.h;
+                    SDL_RenderCopy(ren, pui->btn_m, &src, &tile);
+                }
+                mx += pui->btn_mw;
+            }
+        }
+        SDL_RenderCopy(ren, pui->btn_r, NULL, &dr);
+    } else {
+        if (selected) {
+            SDL_SetRenderDrawColor(ren, 70, 130, 90, 230);
+        } else {
+            SDL_SetRenderDrawColor(ren, 30, 36, 48, 210);
+        }
+        SDL_RenderFillRect(ren, r);
+        SDL_SetRenderDrawColor(ren, selected ? 180 : 120, selected ? 220 : 160,
+                               selected ? 160 : 100, 255);
+        SDL_RenderDrawRect(ren, r);
+    }
+    if (label != NULL && label[0] != '\0') {
+        int tw = nov_font_text_w(label, 1);
+        int tx = r->x + (r->w - tw) / 2;
+        int ty = r->y + (r->h - NOV_FONT_CELL_H) / 2;
+        if (tx < r->x + 2) {
+            tx = r->x + 2;
+        }
+        SDL_SetRenderDrawColor(ren, 20, 20, 28, 255);
+        nov_font_draw_clip(ren, tx + 1, ty + 1, label, 1, r->x, r->y, r->w, r->h);
+        SDL_SetRenderDrawColor(ren, 240, 240, 250, 255);
+        nov_font_draw_clip(ren, tx, ty, label, 1, r->x, r->y, r->w, r->h);
+    }
+}
+
+static void port_dlg_draw_btn(SDL_Renderer *ren,
+                              const port_ui *pui,
+                              const port_dlg *d,
+                              int item1,
+                              const char *label,
+                              int selected)
+{
+    SDL_Rect r;
+    nov_port_dlg_item_rect(d, item1, &r);
+    port_draw_slice_btn(ren, pui, &r, label, selected);
+}
+
+/* Screen click → hub action, or -1. */
+int nov_port_ui_click_hub(const port_ui *p, int mx, int my)
+{
+    int i;
+    if (p == NULL || !p->spaceport.loaded) {
+        return -1;
+    }
+    for (i = p->spaceport.ditl.count - 1; i >= 0; i--) {
+        SDL_Rect r;
+        if (p->item_hub[i] < 0) {
+            continue;
+        }
+        nov_port_dlg_item_rect(&p->spaceport, i + 1, &r);
+        if (mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h) {
+            return p->item_hub[i];
+        }
+    }
+    return -1;
+}
+
+static int hub_btn_str(int hub)
+{
+    switch (hub) {
+    case HUB_LEAVE:
+        return NOV_BTN_LEAVE;
+    case HUB_OUTFIT:
+        return NOV_BTN_OUTFIT;
+    case HUB_SHIPYARD:
+        return NOV_BTN_SHIPYARD;
+    case HUB_BAR:
+        return NOV_BTN_BAR;
+    case HUB_MISSIONS:
+        return NOV_BTN_MISSION_BBS;
+    case HUB_TRADE:
+        return NOV_BTN_TRADE;
+    default:
+        return 0;
+    }
+}
+
+static void draw_port_spaceport(SDL_Renderer *ren,
+                                port_ui *p,
+                                int view_w,
+                                int view_h,
+                                SDL_Texture *landscape,
+                                const nov_stellar *st,
+                                const char *landing_desc,
+                                int hub_sel,
+                                const int *hub_ids,
+                                int hub_n)
+{
+    port_dlg *d;
+    int i;
+
+    if (p == NULL || !p->spaceport.loaded || ren == NULL) {
+        return;
+    }
+    d = &p->spaceport;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 0);
+
+    /* Landscape into DITL item #5 (large top userItem). */
+    {
+        SDL_Rect lr;
+        nov_port_dlg_item_rect(d, 5, &lr);
+        if (lr.w > 8 && lr.h > 8) {
+            SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+            SDL_RenderFillRect(ren, &lr);
+        }
+        if (landscape != NULL && lr.w > 8 && lr.h > 8) {
+            int tw = 0;
+            int th = 0;
+            SDL_QueryTexture(landscape, NULL, NULL, &tw, &th);
+            if (tw > 0 && th > 0) {
+                SDL_Rect pic;
+                float sc = (float)lr.w / (float)tw;
+                float sy = (float)lr.h / (float)th;
+                if (sy < sc) {
+                    sc = sy;
+                }
+                pic.w = (int)((float)tw * sc);
+                pic.h = (int)((float)th * sc);
+                pic.x = lr.x + (lr.w - pic.w) / 2;
+                pic.y = lr.y + (lr.h - pic.h) / 2;
+                SDL_SetTextureBlendMode(landscape, SDL_BLENDMODE_BLEND);
+                SDL_RenderCopy(ren, landscape, NULL, &pic);
+            }
+        } else if (st != NULL && st->has_sprite) {
+            SDL_Texture *tex = frame_texture(ren, &st->sprite, st->frame);
+            if (tex != NULL) {
+                SDL_Rect pic;
+                pic.w = lr.w / 2;
+                pic.h = lr.h / 2;
+                pic.x = lr.x + (lr.w - pic.w) / 2;
+                pic.y = lr.y + (lr.h - pic.h) / 2;
+                SDL_RenderCopy(ren, tex, NULL, &pic);
+                SDL_DestroyTexture(tex);
+            }
+        }
+    }
+
+    if (landing_desc != NULL && landing_desc[0] != '\0') {
+        SDL_Rect well;
+        nov_port_dlg_item_rect(d, 6, &well);
+        if (well.w > 20 && well.h > 20) {
+            SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+            (void)nov_font_draw_wrapped(ren, well.x + 6, well.y + 6, well.w - 12,
+                                        well.h - 12, landing_desc, 1);
+        }
+    }
+
+    for (i = 0; i < d->ditl.count; i++) {
+        int hub = p->item_hub[i];
+        const char *lab;
+        int selected = 0;
+        int bi;
+        if (hub < 0) {
+            continue;
+        }
+        for (bi = 0; bi < hub_n; bi++) {
+            if (hub_ids[bi] == hub && bi == hub_sel) {
+                selected = 1;
+                break;
+            }
+        }
+        lab = nov_strl_get(&p->btn_labels, hub_btn_str(hub));
+        if (lab[0] == '\0') {
+            lab = hub_name(hub);
+        }
+        port_dlg_draw_btn(ren, p, d, i + 1, lab, selected);
+    }
+
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* Outfit: PE FUN_0048ea70 → DLOG 1002 + PICT 8502. */
+static void draw_port_outfit(SDL_Renderer *ren,
+                             port_ui *p,
+                             int view_w,
+                             int view_h,
+                             const nov_port_outfit_list *outfits,
+                             const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect list;
+    SDL_Rect desc_r;
+    int i;
+    int show;
+    int start;
+    int row_h;
+    nov_desc desc;
+    char line[96];
+
+    if (p == NULL || !p->outfit.loaded || outfits == NULL || outfits->count <= 0) {
+        return;
+    }
+    d = &p->outfit;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+    nov_port_dlg_item_rect(d, NOV_OUT_LIST, &list);
+    nov_port_dlg_item_rect(d, NOV_OUT_DESC, &desc_r);
+
+    row_h = NOV_FONT_CELL_H + 6;
+    if (row_h < 14) {
+        row_h = 14;
+    }
+    show = list.h / row_h;
+    if (show < 1) {
+        show = 1;
+    }
+    if (show > outfits->count) {
+        show = outfits->count;
+    }
+    start = outfits->selected - show / 2;
+    if (start < 0) {
+        start = 0;
+    }
+    if (start + show > outfits->count) {
+        start = outfits->count - show;
+    }
+    if (start < 0) {
+        start = 0;
+    }
+
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 200);
+    SDL_RenderFillRect(ren, &list);
+    for (i = 0; i < show; i++) {
+        int idx = start + i;
+        SDL_Rect row;
+        row.x = list.x + 2;
+        row.y = list.y + 2 + i * row_h;
+        row.w = list.w - 4;
+        row.h = row_h - 1;
+        if (idx == outfits->selected) {
+            SDL_SetRenderDrawColor(ren, 50, 90, 150, 255);
+            SDL_RenderFillRect(ren, &row);
+        }
+        snprintf(line, sizeof(line), "%s  %d cr", outfits->items[idx].name,
+                 (int)outfits->items[idx].cost);
+        SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
+        nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
+                           row.w - 2, row.h);
+    }
+
+    /* Desc in middle well; preview PICT 6000+(id-128) in item 8. */
+    memset(&desc, 0, sizeof(desc));
+    if (store != NULL &&
+        nov_desc_load(&desc, store,
+                      nov_outf_desc_id(outfits->items[outfits->selected].id)) ==
+            NOV_OK) {
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
+        SDL_RenderFillRect(ren, &desc_r);
+        SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+        (void)nov_font_draw_wrapped(ren, desc_r.x + 4, desc_r.y + 4,
+                                    desc_r.w - 8, desc_r.h - 8, desc.text, 1);
+    }
+    {
+        SDL_Rect prev;
+        nov_i16 pid = (nov_i16)(NOV_PICT_OUTF_BASE +
+                                ((int)outfits->items[outfits->selected].id - 128));
+        nov_port_dlg_item_rect(d, NOV_OUT_PREVIEW, &prev);
+        port_preview_ensure(p, ren, store, pid);
+        port_preview_draw(ren, p, &prev);
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_BUY, nov_strl_get(&p->btn_labels, NOV_BTN_BUY),
+                      0);
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_DONE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_UP, "^", 0);
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_DN, "v", 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* Shipyard: PE FUN_00492f30 → DLOG 1004 + PICT 8501. */
+static void draw_port_shipyard(SDL_Renderer *ren,
+                               port_ui *p,
+                               int view_w,
+                               int view_h,
+                               const nov_port_ship_list *ships,
+                               const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect list;
+    SDL_Rect desc_r;
+    int i;
+    int show;
+    int start;
+    int row_h;
+    nov_desc desc;
+    char line[96];
+
+    if (p == NULL || !p->shipyard.loaded || ships == NULL || ships->count <= 0) {
+        return;
+    }
+    d = &p->shipyard;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+    nov_port_dlg_item_rect(d, NOV_SHY_LIST, &list);
+    nov_port_dlg_item_rect(d, NOV_SHY_DESC, &desc_r);
+
+    row_h = NOV_FONT_CELL_H + 6;
+    show = list.h / row_h;
+    if (show < 1) {
+        show = 1;
+    }
+    if (show > ships->count) {
+        show = ships->count;
+    }
+    start = ships->selected - show / 2;
+    if (start < 0) {
+        start = 0;
+    }
+    if (start + show > ships->count) {
+        start = ships->count - show;
+    }
+    if (start < 0) {
+        start = 0;
+    }
+
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 200);
+    SDL_RenderFillRect(ren, &list);
+    for (i = 0; i < show; i++) {
+        int idx = start + i;
+        SDL_Rect row;
+        row.x = list.x + 2;
+        row.y = list.y + 2 + i * row_h;
+        row.w = list.w - 4;
+        row.h = row_h - 1;
+        if (idx == ships->selected) {
+            SDL_SetRenderDrawColor(ren, 140, 90, 30, 255);
+            SDL_RenderFillRect(ren, &row);
+        }
+        snprintf(line, sizeof(line), "%s  %d cr", ships->items[idx].name,
+                 (int)ships->items[idx].cost);
+        SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
+        nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
+                           row.w - 2, row.h);
+    }
+
+    memset(&desc, 0, sizeof(desc));
+    if (store != NULL &&
+        nov_desc_load(&desc, store,
+                      nov_ship_desc_id(ships->items[ships->selected].id)) ==
+            NOV_OK) {
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
+        SDL_RenderFillRect(ren, &desc_r);
+        SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+        (void)nov_font_draw_wrapped(ren, desc_r.x + 4, desc_r.y + 4,
+                                    desc_r.w - 8, desc_r.h - 8, desc.text, 1);
+    }
+
+    {
+        SDL_Rect prev;
+        nov_i16 pid = (nov_i16)(NOV_PICT_SHIP_BASE +
+                                ((int)ships->items[ships->selected].id - 128));
+        nov_port_dlg_item_rect(d, NOV_SHY_PREVIEW, &prev);
+        port_preview_ensure(p, ren, store, pid);
+        if (p->preview == NULL) {
+            /* Fallback large ship portrait 20000+id */
+            pid = (nov_i16)(20000 + (int)ships->items[ships->selected].id);
+            port_preview_ensure(p, ren, store, pid);
+        }
+        port_preview_draw(ren, p, &prev);
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_SHY_BUY,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_BUY_SHIP), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_SHY_DONE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_SHY_UP, "^", 0);
+    port_dlg_draw_btn(ren, p, d, NOV_SHY_DN, "v", 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+static void lookup_spob_name(const nov_store *store,
+                             nov_i16 id,
+                             char *buf,
+                             size_t buf_sz);
+static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
+                               const nov_misn *m,
+                               const nov_misn_active *act,
+                               const nov_store *store,
+                               const char *ship_type,
+                               const char *ship_name);
+
+/* Mission BBS: PE FUN_0043c470 → DLOG 1006 + PICT 8505. */
+static void draw_port_missions(SDL_Renderer *ren,
+                               port_ui *p,
+                               int view_w,
+                               int view_h,
+                               const nov_misn_offer *offers,
+                               int offer_count,
+                               int offer_sel,
+                               const nov_misn_log *missions,
+                               const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect list;
+    int i;
+    int show;
+    int start;
+    int row_h;
+    nov_desc desc;
+    char line[96];
+
+    if (p == NULL || !p->mission.loaded) {
+        return;
+    }
+    d = &p->mission;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+    nov_port_dlg_item_rect(d, NOV_MIS_LIST, &list);
+
+    row_h = NOV_FONT_CELL_H + 4;
+    show = list.h / row_h;
+    if (show < 1) {
+        show = 1;
+    }
+    if (offer_count <= 0) {
+        SDL_SetRenderDrawColor(ren, 180, 160, 120, 255);
+        nov_font_draw(ren, list.x + 4, list.y + 4, "No missions available.", 1);
+    } else {
+        if (show > offer_count) {
+            show = offer_count;
+        }
+        start = offer_sel - show / 2;
+        if (start < 0) {
+            start = 0;
+        }
+        if (start + show > offer_count) {
+            start = offer_count - show;
+        }
+        if (start < 0) {
+            start = 0;
+        }
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 200);
+        SDL_RenderFillRect(ren, &list);
+        for (i = 0; i < show; i++) {
+            int idx = start + i;
+            SDL_Rect row;
+            row.x = list.x + 2;
+            row.y = list.y + 2 + i * row_h;
+            row.w = list.w - 4;
+            row.h = row_h - 1;
+            if (idx == offer_sel) {
+                SDL_SetRenderDrawColor(ren, 40, 100, 60, 255);
+                SDL_RenderFillRect(ren, &row);
+            }
+            snprintf(line, sizeof(line), "%s  +%d", offers[idx].def.name,
+                     (int)offers[idx].def.pay_val);
+            SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
+            nov_font_draw_clip(ren, row.x + 4, row.y + 1, line, 1, row.x, row.y,
+                               row.w - 2, row.h);
+        }
+        /* Right pane: title (item 5) + briefing (item 4) — PE DITL layout. */
+        {
+            SDL_Rect title_r;
+            SDL_Rect text_r;
+            nov_desc_ctx ctx;
+            char expanded[NOV_DESC_MAX];
+            nov_port_dlg_item_rect(d, NOV_MIS_TITLE, &title_r);
+            nov_port_dlg_item_rect(d, NOV_MIS_TEXT, &text_r);
+            SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
+            if (title_r.w > 4) {
+                SDL_RenderFillRect(ren, &title_r);
+            }
+            if (text_r.w > 4) {
+                SDL_RenderFillRect(ren, &text_r);
+            }
+            snprintf(line, sizeof(line), "%s", offers[offer_sel].def.name);
+            SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
+            if (title_r.w > 4) {
+                nov_font_draw_clip(ren, title_r.x + 4, title_r.y + 4, line, 1,
+                                   title_r.x, title_r.y, title_r.w, title_r.h);
+            }
+            memset(&desc, 0, sizeof(desc));
+            expanded[0] = '\0';
+            if (store != NULL &&
+                nov_desc_load(&desc, store,
+                              nov_misn_desc_id(offers[offer_sel].def.id)) ==
+                    NOV_OK) {
+                misn_fill_desc_ctx(&ctx, &offers[offer_sel].def, NULL, store,
+                                   NULL, NULL);
+                (void)nov_desc_expand(expanded, sizeof(expanded), desc.text,
+                                      &ctx);
+            }
+            if (text_r.w > 4) {
+                SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+                (void)nov_font_draw_wrapped(
+                    ren, text_r.x + 4, text_r.y + 4, text_r.w - 8, text_r.h - 8,
+                    expanded[0] ? expanded : "(no briefing)", 1);
+            }
+        }
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_MIS_ACCEPT,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_ACCEPT), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_MIS_CANCEL,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    if (missions != NULL && missions->active_count > 0) {
+        snprintf(line, sizeof(line), "Active: %d", missions->active_count);
+        SDL_SetRenderDrawColor(ren, 220, 210, 140, 255);
+        nov_font_draw(ren, d->ox + 8, d->oy + d->sh - 16, line, 1);
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* Trade: PE FUN_0048c730 → DLOG 1001 + PICT 8510 (0x213e). */
+static void draw_port_trade(SDL_Renderer *ren,
+                            port_ui *p,
+                            int view_w,
+                            int view_h,
+                            const nov_spob *spob,
+                            const nov_pilot *pilot,
+                            int trade_sel)
+{
+    port_dlg *d;
+    int t;
+    char line[96];
+    SDL_Rect status;
+
+    if (p == NULL || !p->trade.loaded || spob == NULL || pilot == NULL) {
+        return;
+    }
+    d = &p->trade;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+
+    for (t = 0; t < NOV_CARGO_TYPES; t++) {
+        SDL_Rect row;
+        int lvl = nov_trade_level(spob, t);
+        int price = nov_trade_unit_price(spob, t);
+        int item1 = NOV_TRD_ROW0 + t;
+        nov_port_dlg_item_rect(d, item1, &row);
+        if (row.w < 4) {
+            continue;
+        }
+        if (t == trade_sel) {
+            SDL_SetRenderDrawColor(ren, 40, 70, 110, 230);
+            SDL_RenderFillRect(ren, &row);
+        }
+        if (lvl == 0) {
+            snprintf(line, sizeof(line), "%s  —", nov_trade_abbrev(t));
+            SDL_SetRenderDrawColor(ren, 100, 100, 110, 255);
+        } else {
+            snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%c]",
+                     nov_trade_abbrev(t), price, pilot->cargo[t],
+                     lvl == 1 ? 'L' : (lvl == 4 ? 'H' : 'M'));
+            SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
+        }
+        nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
+                           row.w - 4, row.h);
+    }
+
+    nov_port_dlg_item_rect(d, NOV_TRD_STATUS, &status);
+    snprintf(line, sizeof(line), "Cargo %d/%d free  $%d",
+             nov_pilot_cargo_used(pilot), pilot->cargo_cap, pilot->credits);
+    SDL_SetRenderDrawColor(ren, 200, 210, 180, 255);
+    if (status.w > 8) {
+        nov_font_draw_clip(ren, status.x + 4, status.y + 4, line, 1, status.x,
+                           status.y, status.w, status.h);
+    } else {
+        nov_font_draw(ren, d->ox + 12, d->oy + d->sh - 36, line, 1);
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_TRD_BUY,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_BUY), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_TRD_SELL,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_SELL), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_TRD_DONE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* Resolve spöb resource name (Bible stellar names). */
+static void lookup_spob_name(const nov_store *store,
+                             nov_i16 id,
+                             char *buf,
+                             size_t buf_sz)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    if (buf == NULL || buf_sz == 0) {
+        return;
+    }
+    buf[0] = '\0';
+    if (store == NULL || id < 128) {
+        snprintf(buf, buf_sz, "unknown");
+        return;
+    }
+    (void)nov_type_parse("spob", &t);
+    ref = nov_store_find(store, &t, id);
+    if (ref != NULL && ref->name[0] != '\0') {
+        snprintf(buf, buf_sz, "%s", ref->name);
+    } else {
+        snprintf(buf, buf_sz, "stellar %d", (int)id);
+    }
+}
+
+/* PE FUN_004444f0 / Bible: fill expand context from mission + pilot ship. */
+static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
+                               const nov_misn *m,
+                               const nov_misn_active *act,
+                               const nov_store *store,
+                               const char *ship_type,
+                               const char *ship_name)
+{
+    static char dst[64], rst[64], ct[64];
+    nov_i16 travel;
+    nov_i16 ret;
+    nov_desc_ctx_defaults(ctx);
+    ctx->player_name = "Pilot";
+    ctx->ship_type = ship_type ? ship_type : "ship";
+    ctx->ship_name = ship_name ? ship_name : "Ship";
+    if (m == NULL) {
+        return;
+    }
+    ctx->pay = (int)m->pay_val;
+    travel = act ? act->travel_spob : m->travel_stel;
+    ret = act ? act->return_spob : m->return_stel;
+    if (travel >= 128 && travel < 3000) {
+        lookup_spob_name(store, travel, dst, sizeof(dst));
+        ctx->dest_stellar = dst;
+    }
+    if (ret >= 128 && ret < 3000) {
+        lookup_spob_name(store, ret, rst, sizeof(rst));
+        ctx->return_stellar = rst;
+    } else if (ret == -4) {
+        ctx->return_stellar = "the offering port";
+    }
+    ctx->cargo_qty = (int)m->cargo_qty;
+    if (m->cargo_type >= 0 && m->cargo_type < NOV_CARGO_TYPES) {
+        ctx->cargo_type = nov_trade_name((int)m->cargo_type);
+    } else if (m->cargo_type >= 128) {
+        nov_type t;
+        const nov_res_ref *ref;
+        (void)nov_type_parse("junk", &t);
+        ref = store ? nov_store_find(store, &t, m->cargo_type) : NULL;
+        if (ref && ref->name[0]) {
+            snprintf(ct, sizeof(ct), "%s", ref->name);
+            if (ct[0] == '*') {
+                /* Bible: * = quantityless name */
+                ctx->cargo_type = ct + 1;
+            } else {
+                ctx->cargo_type = ct;
+            }
+        }
+    }
+}
+
+/* Single mission offer: PE FUN_00442510 → DLOG 1016 + token expand. */
+static void draw_port_offer(SDL_Renderer *ren,
+                            port_ui *p,
+                            int view_w,
+                            int view_h,
+                            const nov_misn *m,
+                            const nov_store *store,
+                            const char *ship_type,
+                            const char *ship_name)
+{
+    port_dlg *d;
+    nov_desc desc;
+    nov_desc_ctx ctx;
+    char expanded[NOV_DESC_MAX];
+    SDL_Rect text;
+
+    if (p == NULL || m == NULL) {
+        return;
+    }
+    d = p->offer.loaded ? &p->offer : NULL;
+    if (d != NULL) {
+        port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+        nov_port_dlg_item_rect(d, NOV_OFF_TEXT, &text);
+    } else {
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
+        {
+            SDL_Rect full;
+            full.x = 0;
+            full.y = 0;
+            full.w = view_w;
+            full.h = view_h;
+            SDL_RenderFillRect(ren, &full);
+        }
+        text.x = view_w / 10;
+        text.y = view_h / 10;
+        text.w = (view_w * 4) / 5;
+        text.h = (view_h * 3) / 5;
+        SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
+        SDL_RenderFillRect(ren, &text);
+    }
+
+    memset(&desc, 0, sizeof(desc));
+    expanded[0] = '\0';
+    if (store != NULL) {
+        (void)nov_desc_load(&desc, store, nov_misn_desc_id(m->id));
+    }
+    misn_fill_desc_ctx(&ctx, m, NULL, store, ship_type, ship_name);
+    (void)nov_desc_expand(expanded, sizeof(expanded),
+                          desc.text[0] ? desc.text : "(no briefing)", &ctx);
+    {
+        char hdr[80];
+        snprintf(hdr, sizeof(hdr), "%s  pay %d", m->name, (int)m->pay_val);
+        SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+        nov_font_draw(ren, text.x + 8, text.y + 8, hdr, 2);
+        SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+        (void)nov_font_draw_wrapped(ren, text.x + 8, text.y + 28, text.w - 16,
+                                    text.h - 80, expanded, 1);
+    }
+
+    if (d != NULL) {
+        port_dlg_draw_btn(ren, p, d, NOV_OFF_ACCEPT,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_ACCEPT), 0);
+        port_dlg_draw_btn(ren, p, d, NOV_OFF_REFUSE,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_CANCEL), 0);
+    } else {
+        SDL_SetRenderDrawColor(ren, 180, 220, 160, 255);
+        nov_font_draw(ren, text.x + 8, text.y + text.h - 24,
+                      "Enter Accept   Esc Refuse", 2);
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/*
+ * Bar: PE FUN_0047c8e0 + redraw FUN_0047cfe0 + buttons FUN_004a2810.
+ *
+ * What actually shows (PICT 8503 @ DLOG 263×185):
+ *   item 7  — desc well (bar desc / person dialogue from FUN_0047d600)
+ *   item 5  — Hire Escort (top-left well; only if FUN_00468920)
+ *   item 2  — Gamble     (top-right)
+ *   item 3  — Holovid    (bottom-left)
+ *   item 1  — Done       (bottom-right)
+ *
+ * FUN_004a2810 only draws items 1–6, with enable mask:
+ *   [1,1,1, 0, hire?, 0] → item 4 and 6 always disabled; 4/6/8–10 sit
+ *   outside DLOG height so they never appear on the chrome.
+ * Items 8–10 (player/map/escorts) are hit handlers only, not bar art.
+ */
+static void draw_port_bar(SDL_Renderer *ren,
+                          port_ui *p,
+                          int view_w,
+                          int view_h,
+                          const nov_stellar *st,
+                          const nov_misn_offer *offers,
+                          int offer_count,
+                          int offer_sel,
+                          const nov_store *store)
+{
+    port_dlg *d;
+    nov_desc desc;
+    SDL_Rect desc_r;
+    char line[96];
+    /* PE FUN_004a2810 draws items 1..6; only 1,2,3,5 are enabled/in-frame. */
+    static const int bar_btns[] = {
+        NOV_BAR_HIRE, NOV_BAR_GAMBLE, NOV_BAR_NEWS, NOV_BAR_DONE
+    };
+    int n_btn = (int)(sizeof(bar_btns) / sizeof(bar_btns[0]));
+    int i;
+    int can_hire = 1; /* PE: FUN_00468920; we always offer hire → shipyard */
+
+    if (p == NULL || !p->bar.loaded || st == NULL) {
+        return;
+    }
+    d = &p->bar;
+    (void)offers;
+    (void)offer_sel;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+
+    /* Item 7: bar description well (FUN_0047cfe0 text draw). */
+    nov_port_dlg_item_rect(d, NOV_BAR_DESC, &desc_r);
+    memset(&desc, 0, sizeof(desc));
+    if (store != NULL &&
+        nov_desc_load(&desc, store, nov_spob_bar_desc_id(st->spob.id)) ==
+            NOV_OK) {
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 160);
+        if (desc_r.w > 4) {
+            SDL_RenderFillRect(ren, &desc_r);
+        }
+        SDL_SetRenderDrawColor(ren, 220, 200, 180, 255);
+        if (desc_r.w > 4) {
+            (void)nov_font_draw_wrapped(ren, desc_r.x + 4, desc_r.y + 4,
+                                        desc_r.w - 8, desc_r.h - 8, desc.text,
+                                        1);
+        }
+    }
+
+    /*
+     * Bar mission (PE item 6) is outside the frame and drawn disabled.
+     * When jobs exist, hint in the desc well; click desc → offer (item 6).
+     */
+    if (offer_count > 0 && desc_r.w > 4) {
+        snprintf(line, sizeof(line),
+                 "Someone wants a word… click here  (%d job%s)", offer_count,
+                 offer_count == 1 ? "" : "s");
+        SDL_SetRenderDrawColor(ren, 255, 210, 140, 255);
+        nov_font_draw_clip(ren, desc_r.x + 6,
+                           desc_r.y + desc_r.h - NOV_FONT_CELL_H - 4, line, 1,
+                           desc_r.x, desc_r.y, desc_r.w, desc_r.h);
+    }
+
+    for (i = 0; i < n_btn; i++) {
+        const char *lab = "";
+        int item = bar_btns[i];
+        if (!nov_port_dlg_item_in_frame(d, item)) {
+            continue;
+        }
+        if (item == NOV_BAR_HIRE && !can_hire) {
+            continue; /* PE: disabled when escort slots full */
+        }
+        if (item == NOV_BAR_DONE) {
+            lab = nov_strl_get(&p->btn_labels, NOV_BTN_DONE);
+        } else if (item == NOV_BAR_GAMBLE) {
+            lab = nov_strl_get(&p->btn_labels, NOV_BTN_GAMBLE);
+        } else if (item == NOV_BAR_NEWS) {
+            lab = nov_strl_get(&p->btn_labels, NOV_BTN_HOLOVID);
+        } else if (item == NOV_BAR_HIRE) {
+            lab = nov_strl_get(&p->btn_labels, NOV_BTN_HIRE);
+        }
+        port_dlg_draw_btn(ren, p, d, item, lab, 0);
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* PE FUN_0047dc50 clean-room: stake min(cash,1000), 1/4 win, payout 4× stake. */
+void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face)
+{
+    int bet;
+    int house;
+    if (p == NULL || pilot == NULL || face < 0 || face > 3) {
+        return;
+    }
+    if (pilot->credits < 1) {
+        snprintf(p->gmb.msg, sizeof(p->gmb.msg),
+                 "You are broke — the dealer waves you off.");
+        p->gmb.phase = 1;
+        p->gmb.pick = -1;
+        p->gmb.house = -1;
+        return;
+    }
+    bet = pilot->credits;
+    if (bet > 1000) {
+        bet = 1000;
+    }
+    pilot->credits -= bet;
+    house = (int)(SDL_GetTicks() + (unsigned)face * 17u) % 4;
+    p->gmb.bet = bet;
+    p->gmb.pick = face;
+    p->gmb.house = house;
+    p->gmb.phase = 1;
+    if (house == face) {
+        int win = bet * 4;
+        pilot->credits += win;
+        snprintf(p->gmb.msg, sizeof(p->gmb.msg),
+                 "Winner! Face %d hits. Stake %d → payout %d. Credits %d.",
+                 face + 1, bet, win, pilot->credits);
+    } else {
+        snprintf(p->gmb.msg, sizeof(p->gmb.msg),
+                 "Face %d (you picked %d). Lost %d cr. Credits %d.", house + 1,
+                 face + 1, bet, pilot->credits);
+    }
+}
+
+/* PE FUN_0047dc50: four-face gamble, bet min(credits,1000), win pays 4×. */
+static void draw_port_gamble(SDL_Renderer *ren,
+                             port_ui *p,
+                             int view_w,
+                             int view_h,
+                             int credits)
+{
+    port_dlg *d;
+    int i;
+    char line[96];
+    SDL_Rect msg_r;
+
+    if (p == NULL || !p->gamble.loaded) {
+        return;
+    }
+    d = &p->gamble;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 140);
+
+    port_dlg_draw_btn(ren, p, d, NOV_GMB_DONE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_GMB_HELP, "Rules", 0);
+
+    for (i = 0; i < 4; i++) {
+        char lab[16];
+        int sel = (p->gmb.phase && p->gmb.pick == i);
+        snprintf(lab, sizeof(lab), " #%d ", i + 1);
+        if (p->gmb.phase && p->gmb.house == i) {
+            /* House face highlight via selected chrome. */
+            sel = 1;
+        }
+        port_dlg_draw_btn(ren, p, d, NOV_GMB_PICK0 + i, lab, sel);
+    }
+
+    msg_r.x = d->ox + 12;
+    msg_r.y = d->oy + 8;
+    msg_r.w = d->sw - 24;
+    msg_r.h = 56;
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 160);
+    SDL_RenderFillRect(ren, &msg_r);
+    SDL_SetRenderDrawColor(ren, 230, 220, 180, 255);
+    if (p->gmb.msg[0] != '\0') {
+        (void)nov_font_draw_wrapped(ren, msg_r.x + 6, msg_r.y + 6, msg_r.w - 12,
+                                    msg_r.h - 12, p->gmb.msg, 1);
+    } else {
+        snprintf(line, sizeof(line),
+                 "Pick a face. Stake up to 1000 cr (you have %d).", credits);
+        nov_font_draw(ren, msg_r.x + 6, msg_r.y + 12, line, 1);
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* PE FUN_0047d180: holovid news PICT; click/Done dismisses. */
+static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h)
+{
+    port_dlg *d;
+    SDL_Rect done;
+
+    if (p == NULL || !p->news.loaded) {
+        return;
+    }
+    d = &p->news;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 140);
+    /* DITL 1014 is empty in CE data — synthesize a Done strip at bottom. */
+    done.x = d->ox + d->sw / 2 - 50;
+    done.y = d->oy + d->sh - 36;
+    done.w = 100;
+    done.h = 28;
+    port_draw_slice_btn(ren, p, &done, nov_strl_get(&p->btn_labels, NOV_BTN_DONE),
+                        0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* PE FUN_004a3aa0 subset: pilot / ship status float over bar. */
+static void draw_port_player(SDL_Renderer *ren,
+                             port_ui *p,
+                             int view_w,
+                             int view_h,
+                             const char *ship_type, const char *ship_name,
+                             const nov_pilot *pilot,
+                             const nov_misn_log *missions,
+                             const nov_stellar *st,
+                             const nov_syst *syst)
+{
+    (void)ship_type;
+
+    SDL_Rect box;
+    char line[128];
+    int y;
+    int i;
+
+    (void)p;
+    box.w = view_w * 3 / 5;
+    if (box.w < 320) {
+        box.w = 320;
+    }
+    if (box.w > 520) {
+        box.w = 520;
+    }
+    box.h = 220;
+    box.x = (view_w - box.w) / 2;
+    box.y = (view_h - box.h) / 2;
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 140);
+    {
+        SDL_Rect full;
+        full.x = 0;
+        full.y = 0;
+        full.w = view_w;
+        full.h = view_h;
+        SDL_RenderFillRect(ren, &full);
+    }
+    SDL_SetRenderDrawColor(ren, 12, 18, 32, 245);
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 100, 160, 220, 255);
+    SDL_RenderDrawRect(ren, &box);
+
+    y = box.y + 10;
+    SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+    nov_font_draw(ren, box.x + 12, y, "Pilot Info", 2);
+    y += NOV_FONT_CELL_H + 10;
+    SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+    if (ship_name != NULL) {
+        snprintf(line, sizeof(line), "Ship: %s", ship_name);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+    }
+    if (pilot != NULL) {
+        snprintf(line, sizeof(line), "Credits: %d   free mass: %dt   cargo: %d/%d",
+                 pilot->credits, pilot->free_mass, nov_pilot_cargo_used(pilot),
+                 pilot->cargo_cap);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+    }
+    if (st != NULL) {
+        snprintf(line, sizeof(line), "Docked: %s", st->spob.name);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+    }
+    if (syst != NULL) {
+        snprintf(line, sizeof(line), "System: %s", syst->name);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+    }
+    if (missions != NULL) {
+        snprintf(line, sizeof(line), "Active missions: %d",
+                 missions->active_count);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+        for (i = 0; i < missions->active_count && i < 4; i++) {
+            if (!missions->active[i].used) {
+                continue;
+            }
+            snprintf(line, sizeof(line), "  - %s", missions->active[i].def.name);
+            nov_font_draw_clip(ren, box.x + 12, y, line, 1, box.x, box.y, box.w,
+                               box.h);
+            y += NOV_FONT_CELL_H + 2;
+        }
+    }
+    SDL_SetRenderDrawColor(ren, 160, 180, 200, 255);
+    nov_font_draw(ren, box.x + 12, box.y + box.h - 22, "Click or Esc — Done", 1);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* PE FUN_00499c10 subset: system / route info from the bar. */
+static void draw_port_mapinfo(SDL_Renderer *ren,
+                              port_ui *p,
+                              int view_w,
+                              int view_h,
+                              const nov_syst *syst,
+                              const nov_galaxy *galaxy)
+{
+    SDL_Rect box;
+    char line[128];
+    int y;
+    int i;
+    int fi = -1;
+
+    (void)p;
+    box.w = view_w * 3 / 5;
+    if (box.w < 320) {
+        box.w = 320;
+    }
+    if (box.w > 520) {
+        box.w = 520;
+    }
+    box.h = 240;
+    box.x = (view_w - box.w) / 2;
+    box.y = (view_h - box.h) / 2;
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 140);
+    {
+        SDL_Rect full;
+        full.x = 0;
+        full.y = 0;
+        full.w = view_w;
+        full.h = view_h;
+        SDL_RenderFillRect(ren, &full);
+    }
+    SDL_SetRenderDrawColor(ren, 12, 18, 32, 245);
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 100, 160, 220, 255);
+    SDL_RenderDrawRect(ren, &box);
+
+    y = box.y + 10;
+    SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+    nov_font_draw(ren, box.x + 12, y, "Navigation", 2);
+    y += NOV_FONT_CELL_H + 10;
+    SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+    if (syst != NULL) {
+        snprintf(line, sizeof(line), "Current system: %s (#%d)", syst->name,
+                 (int)syst->id);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 6;
+        nov_font_draw(ren, box.x + 12, y, "Hyperspace links:", 1);
+        y += NOV_FONT_CELL_H + 4;
+        if (galaxy != NULL) {
+            fi = nov_galaxy_find(galaxy, syst->id);
+        }
+        if (fi >= 0) {
+            for (i = 0; i < galaxy->sys[fi].link_count && i < 8; i++) {
+                int di = nov_galaxy_find(galaxy, galaxy->sys[fi].links[i]);
+                const char *nm =
+                    di >= 0 ? galaxy->sys[di].name : "(unknown)";
+                snprintf(line, sizeof(line), "  → %s", nm);
+                nov_font_draw(ren, box.x + 12, y, line, 1);
+                y += NOV_FONT_CELL_H + 2;
+            }
+            if (galaxy->sys[fi].link_count == 0) {
+                nov_font_draw(ren, box.x + 12, y, "  (none)", 1);
+            }
+        } else {
+            int nh = nov_syst_hyper_count(syst);
+            for (i = 0; i < nh && i < 8; i++) {
+                snprintf(line, sizeof(line), "  → syst #%d",
+                         (int)syst->hyperlinks[i]);
+                nov_font_draw(ren, box.x + 12, y, line, 1);
+                y += NOV_FONT_CELL_H + 2;
+            }
+        }
+    }
+    SDL_SetRenderDrawColor(ren, 160, 180, 200, 255);
+    nov_font_draw(ren, box.x + 12, box.y + box.h - 22,
+                  "Click or Esc — Done  |  M in space for full map", 1);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/* Draw a desc box (PE: landing / bar / outfit / ship / mission brief). */
+static void draw_desc_box(SDL_Renderer *ren,
+                          int x,
+                          int y,
+                          int w,
+                          int h,
+                          const char *title,
+                          const char *body)
+{
+    SDL_Rect box;
+    int ty;
+    box.x = x;
+    box.y = y;
+    box.w = w;
+    box.h = h;
+    SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 80, 120, 170, 255);
+    SDL_RenderDrawRect(ren, &box);
+    ty = y + 4;
+    if (title != NULL && title[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 180, 200, 230, 255);
+        nov_font_draw_clip(ren, x + 6, ty, title, 1, x, y, w, h);
+        ty += NOV_FONT_CELL_H + 4;
+    }
+    if (body != NULL && body[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+        (void)nov_font_draw_wrapped(ren, x + 6, ty, w - 12, h - (ty - y) - 4,
+                                    body, 1);
+    } else {
+        SDL_SetRenderDrawColor(ren, 120, 120, 140, 255);
+        nov_font_draw(ren, x + 6, ty, "(no description)", 1);
+    }
+}
+
+void nov_draw_landed_overlay(SDL_Renderer *ren,
+                             int win_w,
+                             int win_h,
+                             const nov_stellar *st,
+                             SDL_Texture *landscape,
+                             int land_screen,
+                             int hub_sel,
+                             int hub_n,
+                             const int *hub_ids,
+                             const nov_port_outfit_list *outfits,
+                             const nov_port_ship_list *ships,
+                             const nov_misn_offer *misn_offers,
+                             int misn_offer_count,
+                             int misn_offer_sel,
+                             const nov_misn_log *missions,
+                             const nov_store *store,
+                             port_ui *pui,
+                             const nov_pilot *pilot,
+                             int trade_sel,
+                             int credits,
+                             int free_mass,
+                             const nov_syst *syst,
+                             const nov_galaxy *galaxy,
+                             const char *ship_type,
+                             const char *ship_name)
+{
+    SDL_Rect panel;
+    int i;
+    nov_desc desc;
+    int have_desc = 0;
+    int bar_nested;
+
+    memset(&desc, 0, sizeof(desc));
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+
+    bar_nested = (land_screen == LAND_GAMBLE || land_screen == LAND_NEWS ||
+                  land_screen == LAND_PLAYER || land_screen == LAND_MAPINFO);
+
+    /*
+     * PE: landing spaceport stays up; submenus are floating DLOG windows over it
+     * (FUN_004cf760 child dialogs over the port). Bar children (gamble/news/…)
+     * float over the bar itself.
+     */
+    if (pui != NULL && pui->spaceport.loaded) {
+        char hdr[96];
+        const char *ldesc = NULL;
+        snprintf(hdr, sizeof(hdr), "%s  $%d  free %dt", st->spob.name, credits,
+                 free_mass);
+        if (store != NULL &&
+            nov_desc_load(&desc, store, nov_spob_landing_desc_id(st->spob.id)) ==
+                NOV_OK) {
+            ldesc = desc.text;
+        }
+        draw_port_spaceport(ren, pui, win_w, win_h, landscape, st, ldesc, hub_sel,
+                            hub_ids, hub_n);
+        SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+        nov_font_draw(ren, 12, 8, hdr, 2);
+
+        /* Floating submenu windows (not full-screen replacements). */
+        if (land_screen == LAND_OUTFIT && pui->outfit.loaded && outfits != NULL &&
+            outfits->count > 0) {
+            draw_port_outfit(ren, pui, win_w, win_h, outfits, store);
+        } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
+                   ships != NULL && ships->count > 0) {
+            draw_port_shipyard(ren, pui, win_w, win_h, ships, store);
+        } else if (land_screen == LAND_MISSIONS && pui->mission.loaded) {
+            draw_port_missions(ren, pui, win_w, win_h, misn_offers,
+                               misn_offer_count, misn_offer_sel, missions, store);
+        } else if ((land_screen == LAND_BAR || bar_nested) && pui->bar.loaded) {
+            draw_port_bar(ren, pui, win_w, win_h, st, misn_offers,
+                          misn_offer_count, misn_offer_sel, store);
+            if (land_screen == LAND_GAMBLE && pui->gamble.loaded) {
+                draw_port_gamble(ren, pui, win_w, win_h, credits);
+            } else if (land_screen == LAND_NEWS && pui->news.loaded) {
+                draw_port_news(ren, pui, win_w, win_h);
+            } else if (land_screen == LAND_PLAYER) {
+                draw_port_player(ren, pui, win_w, win_h, ship_type, ship_name, pilot, missions, st,
+                                 syst);
+            } else if (land_screen == LAND_MAPINFO) {
+                draw_port_mapinfo(ren, pui, win_w, win_h, syst, galaxy);
+            }
+        } else if (land_screen == LAND_TRADE && pui->trade.loaded &&
+                   pilot != NULL) {
+            draw_port_trade(ren, pui, win_w, win_h, &st->spob, pilot, trade_sel);
+        } else if (land_screen == LAND_OFFER && misn_offers != NULL &&
+                   misn_offer_count > 0 && misn_offer_sel >= 0 &&
+                   misn_offer_sel < misn_offer_count) {
+            draw_port_offer(ren, pui, win_w, win_h,
+                            &misn_offers[misn_offer_sel].def, store,
+                            ship_type != NULL ? ship_type : "ship",
+                            ship_name != NULL ? ship_name : "Ship");
+        }
+
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        return;
+    }
+
+    /* Full dim */
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 160);
+    {
+        SDL_Rect full;
+        full.x = 0;
+        full.y = 0;
+        full.w = win_w;
+        full.h = win_h;
+        SDL_RenderFillRect(ren, &full);
+    }
+
+    panel.x = win_w / 10;
+    panel.y = win_h / 10;
+    panel.w = (win_w * 4) / 5;
+    panel.h = (win_h * 4) / 5;
+    SDL_SetRenderDrawColor(ren, 8, 12, 28, 230);
+    SDL_RenderFillRect(ren, &panel);
+    SDL_SetRenderDrawColor(ren, 100, 160, 220, 255);
+    SDL_RenderDrawRect(ren, &panel);
+
+    /* Landscape for bar. */
+    if (land_screen == LAND_BAR) {
+        int cx = panel.x + panel.w / 2;
+        if (landscape != NULL) {
+            SDL_Rect dst;
+            int max_w = panel.w - 40;
+            int max_h = panel.h / 4;
+            int tw = 0;
+            int th = 0;
+            SDL_QueryTexture(landscape, NULL, NULL, &tw, &th);
+            if (tw > 0 && th > 0) {
+                float sc = (float)max_w / (float)tw;
+                float sy = (float)max_h / (float)th;
+                if (sy < sc) {
+                    sc = sy;
+                }
+                dst.w = (int)((float)tw * sc);
+                dst.h = (int)((float)th * sc);
+                dst.x = cx - dst.w / 2;
+                dst.y = panel.y + 12;
+                SDL_SetTextureBlendMode(landscape, SDL_BLENDMODE_BLEND);
+                SDL_RenderCopy(ren, landscape, NULL, &dst);
+            }
+        }
+    }
+
+    /* Header + service / shop rows with on-screen labels. */
+    {
+        int base_y = panel.y + (land_screen == LAND_BAR ? panel.h * 2 / 5
+                                                        : panel.h / 8);
+        int row_h = 28;
+        char hdr[96];
+        char line[80];
+
+        snprintf(hdr, sizeof(hdr), "%s  $%d  free %dt", st->spob.name, credits,
+                 free_mass);
+        SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+        nov_font_draw(ren, panel.x + 28, base_y - 28, hdr, 2);
+
+        if (land_screen == LAND_OUTFIT && outfits != NULL &&
+                   outfits->count > 0) {
+            int show = outfits->count > 8 ? 8 : outfits->count;
+            int start = outfits->selected - show / 2;
+            int list_h;
+            const nov_outf *sel;
+            if (start < 0) {
+                start = 0;
+            }
+            if (start + show > outfits->count) {
+                start = outfits->count - show;
+            }
+            if (start < 0) {
+                start = 0;
+            }
+            for (i = 0; i < show; i++) {
+                SDL_Rect row;
+                int idx = start + i;
+                int cost = (int)outfits->items[idx].cost;
+                row.x = panel.x + 24;
+                row.y = base_y + i * row_h;
+                row.w = panel.w - 48;
+                row.h = row_h - 4;
+                if (idx == outfits->selected) {
+                    SDL_SetRenderDrawColor(ren, 60, 120, 200, 255);
+                } else {
+                    SDL_SetRenderDrawColor(ren, 24, 32, 52, 255);
+                }
+                SDL_RenderFillRect(ren, &row);
+                snprintf(line, sizeof(line), "%s  %d cr  m%d",
+                         outfits->items[idx].name, cost,
+                         (int)outfits->items[idx].mass);
+                SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
+                nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
+                                   row.y, row.w - 4, row.h);
+            }
+            /* PE: outfit dësc = 3000 + (id - 128). */
+            list_h = show * row_h + 8;
+            sel = &outfits->items[outfits->selected];
+            if (store != NULL &&
+                nov_desc_load(&desc, store, nov_outf_desc_id(sel->id)) ==
+                    NOV_OK) {
+                have_desc = 1;
+            }
+            draw_desc_box(ren, panel.x + 24, base_y + list_h, panel.w - 48,
+                          panel.h - list_h - (base_y - panel.y) - 24, sel->name,
+                          have_desc ? desc.text : NULL);
+        } else if (land_screen == LAND_SHIPYARD && ships != NULL &&
+                   ships->count > 0) {
+            int show = ships->count > 8 ? 8 : ships->count;
+            int start = ships->selected - show / 2;
+            int list_h;
+            const nov_ship_class *sel;
+            if (start < 0) {
+                start = 0;
+            }
+            if (start + show > ships->count) {
+                start = ships->count - show;
+            }
+            if (start < 0) {
+                start = 0;
+            }
+            for (i = 0; i < show; i++) {
+                SDL_Rect row;
+                int idx = start + i;
+                row.x = panel.x + 24;
+                row.y = base_y + i * row_h;
+                row.w = panel.w - 48;
+                row.h = row_h - 4;
+                if (idx == ships->selected) {
+                    SDL_SetRenderDrawColor(ren, 180, 120, 40, 255);
+                } else {
+                    SDL_SetRenderDrawColor(ren, 24, 32, 52, 255);
+                }
+                SDL_RenderFillRect(ren, &row);
+                snprintf(line, sizeof(line), "%s  %d cr", ships->items[idx].name,
+                         (int)ships->items[idx].cost);
+                SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
+                nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
+                                   row.y, row.w - 4, row.h);
+            }
+            /* PE: ship dësc = 13000 + (id - 128). */
+            list_h = show * row_h + 8;
+            sel = &ships->items[ships->selected];
+            if (store != NULL &&
+                nov_desc_load(&desc, store, nov_ship_desc_id(sel->id)) ==
+                    NOV_OK) {
+                have_desc = 1;
+            }
+            draw_desc_box(ren, panel.x + 24, base_y + list_h, panel.w - 48,
+                          panel.h - list_h - (base_y - panel.y) - 24, sel->name,
+                          have_desc ? desc.text : NULL);
+        } else if (land_screen == LAND_MISSIONS) {
+            int show;
+            int start;
+            int mrow_h = 28;
+            int list_top = base_y;
+            int list_h = 0;
+            char sub[64];
+
+            snprintf(sub, sizeof(sub), "Board  %d offers  active %d  Enter accept",
+                     misn_offer_count,
+                     missions != NULL ? missions->active_count : 0);
+            SDL_SetRenderDrawColor(ren, 160, 210, 160, 255);
+            nov_font_draw(ren, panel.x + 28, list_top - 18, sub, 1);
+
+            if (misn_offers == NULL || misn_offer_count <= 0) {
+                SDL_SetRenderDrawColor(ren, 180, 160, 120, 255);
+                nov_font_draw(ren, panel.x + 28, list_top + 8,
+                              "No missions available here.", 2);
+            } else {
+                show = misn_offer_count > 6 ? 6 : misn_offer_count;
+                start = misn_offer_sel - show / 2;
+                if (start < 0) {
+                    start = 0;
+                }
+                if (start + show > misn_offer_count) {
+                    start = misn_offer_count - show;
+                }
+                if (start < 0) {
+                    start = 0;
+                }
+                for (i = 0; i < show; i++) {
+                    SDL_Rect row;
+                    int idx = start + i;
+                    const nov_misn *m = &misn_offers[idx].def;
+                    row.x = panel.x + 24;
+                    row.y = list_top + i * mrow_h;
+                    row.w = panel.w - 48;
+                    row.h = mrow_h - 4;
+                    if (idx == misn_offer_sel) {
+                        SDL_SetRenderDrawColor(ren, 50, 110, 70, 255);
+                    } else {
+                        SDL_SetRenderDrawColor(ren, 24, 40, 28, 255);
+                    }
+                    SDL_RenderFillRect(ren, &row);
+                    snprintf(line, sizeof(line), "%s  +%d cr", m->name,
+                             (int)m->pay_val);
+                    SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
+                    nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
+                                       row.y, row.w - 4, row.h);
+                }
+                list_h = show * mrow_h + 8;
+                /* PE FUN_00442510: offer text dësc = 4000 + missionIndex
+                 * (= 4000 + (misn_id - 128)). */
+                {
+                    const nov_misn *m = &misn_offers[misn_offer_sel].def;
+                    if (store != NULL &&
+                        nov_desc_load(&desc, store, nov_misn_desc_id(m->id)) ==
+                            NOV_OK) {
+                        have_desc = 1;
+                    }
+                    draw_desc_box(ren, panel.x + 24, list_top + list_h,
+                                  panel.w - 48, 110, m->name,
+                                  have_desc ? desc.text : NULL);
+                }
+            }
+
+            /* Active log strip at bottom of panel. */
+            if (missions != NULL && missions->active_count > 0) {
+                int ay = panel.y + panel.h - 12 -
+                         missions->active_count * (NOV_FONT_CELL_H + 2);
+                SDL_SetRenderDrawColor(ren, 200, 200, 120, 255);
+                nov_font_draw(ren, panel.x + 28, ay - 12, "Active:", 1);
+                for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+                    const nov_misn_active *a = &missions->active[i];
+                    if (!a->used) {
+                        continue;
+                    }
+                    snprintf(line, sizeof(line), "%s  pay %d%s", a->def.name,
+                             (int)a->def.pay_val,
+                             a->visited_travel ? " [return]" : " [go]");
+                    SDL_SetRenderDrawColor(ren, 220, 210, 140, 255);
+                    nov_font_draw(ren, panel.x + 28, ay, line, 1);
+                    ay += NOV_FONT_CELL_H + 2;
+                }
+            }
+        } else if (land_screen == LAND_BAR) {
+            int list_top;
+            int show;
+            int start;
+            int mrow_h = 28;
+            /* PE FUN_004bd3c0: bar dësc = 10000 + (spob_id - 128). */
+            if (store != NULL &&
+                nov_desc_load(&desc, store,
+                              nov_spob_bar_desc_id(st->spob.id)) == NOV_OK) {
+                have_desc = 1;
+            }
+            draw_desc_box(ren, panel.x + 24, base_y, panel.w - 48, 70, "Bar",
+                          have_desc ? desc.text : NULL);
+            list_top = base_y + 80;
+            SDL_SetRenderDrawColor(ren, 200, 160, 140, 255);
+            snprintf(line, sizeof(line), "Jobs here: %d  Enter accept  Esc back",
+                     misn_offer_count);
+            nov_font_draw(ren, panel.x + 28, list_top - 14, line, 1);
+            if (misn_offers == NULL || misn_offer_count <= 0) {
+                SDL_SetRenderDrawColor(ren, 160, 140, 120, 255);
+                nov_font_draw(ren, panel.x + 28, list_top + 8,
+                              "No one is hiring right now.", 2);
+            } else {
+                show = misn_offer_count > 6 ? 6 : misn_offer_count;
+                start = misn_offer_sel - show / 2;
+                if (start < 0) {
+                    start = 0;
+                }
+                if (start + show > misn_offer_count) {
+                    start = misn_offer_count - show;
+                }
+                if (start < 0) {
+                    start = 0;
+                }
+                for (i = 0; i < show; i++) {
+                    SDL_Rect row;
+                    int idx = start + i;
+                    const nov_misn *m = &misn_offers[idx].def;
+                    row.x = panel.x + 24;
+                    row.y = list_top + i * mrow_h;
+                    row.w = panel.w - 48;
+                    row.h = mrow_h - 4;
+                    if (idx == misn_offer_sel) {
+                        SDL_SetRenderDrawColor(ren, 120, 70, 50, 255);
+                    } else {
+                        SDL_SetRenderDrawColor(ren, 40, 28, 24, 255);
+                    }
+                    SDL_RenderFillRect(ren, &row);
+                    snprintf(line, sizeof(line), "%s  +%d cr", m->name,
+                             (int)m->pay_val);
+                    SDL_SetRenderDrawColor(ren, 240, 220, 200, 255);
+                    nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
+                                       row.y, row.w - 4, row.h);
+                }
+                /* Selected bar job brief (same offer dësc path as board). */
+                {
+                    const nov_misn *m = &misn_offers[misn_offer_sel].def;
+                    nov_desc brief;
+                    int ok = 0;
+                    memset(&brief, 0, sizeof(brief));
+                    if (store != NULL &&
+                        nov_desc_load(&brief, store, nov_misn_desc_id(m->id)) ==
+                            NOV_OK) {
+                        ok = 1;
+                    }
+                    draw_desc_box(ren, panel.x + 24,
+                                  list_top + show * mrow_h + 8, panel.w - 48, 90,
+                                  m->name, ok ? brief.text : NULL);
+                }
+            }
+        }
+    }
+
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+nov_port_dlg *nov_port_ui_outfit(nov_port_ui *p) { return p ? &p->outfit : NULL; }
+nov_port_dlg *nov_port_ui_shipyard(nov_port_ui *p) { return p ? &p->shipyard : NULL; }
+nov_port_dlg *nov_port_ui_mission(nov_port_ui *p) { return p ? &p->mission : NULL; }
+nov_port_dlg *nov_port_ui_bar(nov_port_ui *p) { return p ? &p->bar : NULL; }
+nov_port_dlg *nov_port_ui_trade(nov_port_ui *p) { return p ? &p->trade : NULL; }
+nov_port_dlg *nov_port_ui_offer(nov_port_ui *p) { return p ? &p->offer : NULL; }
+nov_port_dlg *nov_port_ui_gamble(nov_port_ui *p) { return p ? &p->gamble : NULL; }
+nov_port_dlg *nov_port_ui_news(nov_port_ui *p) { return p ? &p->news : NULL; }
+nov_port_dlg *nov_port_ui_spaceport(nov_port_ui *p) { return p ? &p->spaceport : NULL; }

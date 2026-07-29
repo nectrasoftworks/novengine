@@ -62,7 +62,12 @@ add_executable(nov-export-sprite tools/nov_export_sprite.c)
 target_link_libraries(nov-export-sprite PRIVATE novcore)
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.
-add_executable(novengine src/main.c src/nov_font.c)
+add_executable(novengine
+  src/main.c
+  src/nov_font.c
+  src/nov_status.c
+  src/nov_port_ui.c
+)
 target_link_libraries(novengine PRIVATE novcore SDL2::SDL2)
 
 # On some Homebrew installs the imported target is SDL2::SDL2, on others

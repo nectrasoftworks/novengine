@@ -1,0 +1,385 @@
+# novengine task list
+
+**Date:** 2026-07-29  
+**Baseline:** `cd5032a` on `ssh://git@git.home.arpa/slava/novaslop.git`  
+**Method:** Ghidra / PE first (`docs/re/GHIDRA-BIBLE.md`, `docs/re/decomp/`), then clean-room C99.  
+**Do not** paste decompiled PE into the engine.
+
+Status keys: `[ ]` todo · `[~]` partial · `[x]` done · `[?]` needs PE RE first
+
+Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)
+
+---
+
+## How to use this list
+
+1. Pick a **track** (T0–T9) that unblocks play, not just polish.  
+2. For UI / combat / AI / economy: **export PE** (`tools/ghidra/run_export_anchors.sh <addr>`) → note in `docs/re/` → implement.  
+3. Prefer small vertical slices (one mission goal type, one AI state) over big-bang rewrites.  
+4. Check off items and note commit hashes when done.  
+5. Purchased data (`EV Nova/`) stays out of git.
+
+---
+
+## Snapshot: what works today
+
+| Area | State |
+|------|--------|
+| BRGR + resource.map multi-archive | Done |
+| Flight physics (PE units) | Done |
+| Land / lift, uninhabited / hypergate / wormhole | Done |
+| Stock weapons, hits, boom FX | Done |
+| Basic system traffic + return fire | Partial (dumb dogfight AI) |
+| Hyper + full galaxy map | Done |
+| Port chrome (spaceport, trade, outfit, shipyard, missions, bar) | Partial (chrome good; depth thin) |
+| Bar 2×2 Hire/Gamble/Holovid/Done (PICT 8503) | Done (correct layout) |
+| Delivery-style missions | Partial (accept + pay on land) |
+| Control bits, escorts, boarding, saves, sound | Missing |
+
+---
+
+## T0 — Process & repo hygiene
+
+Keep the project maintainable while features land.
+
+| ID | Task | Status | Notes |
+|----|------|--------|--------|
+| T0.1 | Keep `docs/re/engine-vs-ghidra.md` scorecard updated after each PE-align pass | [x] | 2026-07-29: physics + port UI + AI/meta rows |
+| T0.2 | Update root `README.md` Status / keys table to match reality | [x] | Status, keys, mouse, smoke |
+| T0.3 | Split `src/main.c` (~5.8k) into modules | [x] | `nov_status.c` + `nov_port_ui.c` (~3.1k left in main) |
+| T0.4 | Add smoke script: load data dir, exit 0 after init (optional headless/dummy video) | [x] | `scripts/smoke.sh` |
+| T0.5 | Log PE anchors for every new UI/AI feature in `docs/re/decomp/` | [x] | Ongoing rule |
+
+**T0 done 2026-07-29.** Further splits (flight loop, galaxy map UI) can land as T12 later.
+
+---
+
+## T1 — Control bits & availability (gates everything)
+
+Without this, shops and missions will always be wrong for the real scenario.
+
+| ID | Task | PE / bible | Status | Acceptance |
+|----|------|------------|--------|------------|
+| T1.1 | Locate control-bit expression parse / eval in PE | Bible §17 #4; xrefs from outfit/mission avail | [?] | Named functions + decomp notes |
+| T1.2 | Document expression grammar (ops, registers, bit indices) | From decomp + Nova Bible “control bits” | [?] | `docs/re/control-bits.md` |
+| T1.3 | Clean-room evaluator: eval(expr, pilot_bits) → bool | — | [ ] | Unit tests on hand-picked scenario strings |
+| T1.4 | Wire outfit buy / stock filter to evaluator | `FUN_0048ea70` path | [ ] | Forbidden outfits hidden or greyed |
+| T1.5 | Wire mission offer filter to evaluator | `FUN_00448670` / board build | [ ] | Offers match PE availability |
+| T1.6 | Wire spob services / government flags if bit-gated | Land hub build | [ ] | Hub buttons match scenario |
+| T1.7 | OnPurchase / OnSell / mission Success/Fail bit ops | Bible mission/outfit fields | [ ] | Bits change after buy/complete |
+
+**Depends on:** T1.1–T1.2 before heavy mission/AI work that assumes correct gating.
+
+---
+
+## T2 — Game clock, pilot state, persistence
+
+| ID | Task | PE / notes | Status | Acceptance |
+|----|------|------------|--------|------------|
+| T2.1 | Game date / day counter (mission “incrementing date”) | Mission success/abort logs in decomp | [ ] | Day advances on hyper / land / mission events per PE |
+| T2.2 | Pilot runtime blob: cash, bits, cargo, outfits, ship, fuel, legal, kills | Player @ `DAT_005912a0` layouts in bible | [~] | Single `nov_pilot` (or rename) owns all |
+| T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [ ] | Stored + modified on events |
+| T2.4 | RE pilot save format (Pilots/) | CE pilot files | [?] | Field map doc |
+| T2.5 | Load pilot | — | [ ] | Resume ship, cash, location, bits |
+| T2.6 | Save pilot | — | [ ] | Round-trip smoke |
+| T2.7 | New pilot / death / restart flow | Main screen init chain | [ ] | Not only auto-respawn in Sol |
+| T2.8 | Main menu stub (Continue / New / Quit) | `FUN_00416100` “main screen” | [ ] | Optional before full splash |
+
+---
+
+## T3 — Missions (full goals, not only delivery)
+
+Current: build offers by loc/spob/random; accept; pay on land. Missing most mïsn goal types.
+
+### T3.a — Data & offer pipeline
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T3.a1 | Parse full mïsn goal fields needed (TravelStel, ReturnStel, ShipCount, Cargo*, Comp*/Fail*, time, ScanMask, …) | [~] | Struct complete for goals we implement |
+| T3.a2 | Offer list: AvailLoc (BBS/bar/…) + AvailStel + random + **bits** (T1) | [~] | |
+| T3.a3 | Bar person dialogue text (`FUN_0047d600`) + offer next bar mission (`FUN_00448670(1)`) | [~] | Desc text richer; item-6 path still via desc click |
+| T3.a4 | Refuse path marks mission refused / cooldown if PE does | [ ] | |
+
+### T3.b — Goal types (implement one vertical slice each)
+
+| ID | Goal | PE hints | Status | Acceptance |
+|----|------|----------|--------|------------|
+| T3.b1 | Cargo pickup / dropoff | `FUN_004438d0` | [ ] | Cargo on accept or at Travel; clear at Return; fail if jettison rules apply |
+| T3.b2 | Go-to stellar / system (no cargo) | TravelStel | [~] | Complete on land at target |
+| T3.b3 | Time limit fail | Day clock T2.1 | [ ] | Auto-abort + fail bits |
+| T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [ ] | Count combat kills matching filters |
+| T3.b5 | Observe / scan | ScanMask fields | [?] | PE RE then implement |
+| T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [ ] | Target survives until destination |
+| T3.b7 | Disable / board special ship | Boarding T6 | [ ] | |
+| T3.b8 | Special ship appear in system | SpecialShip fields | [?] | Spawn marked NPCs for mission |
+
+### T3.c — Lifecycle
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T3.c1 | Accept → active slot (log “beginning mission”) | [~] | `FUN_0043f100` behaviour |
+| T3.c2 | Success pay + bits + cargo clear | [~] | |
+| T3.c3 | Abort from UI / fail conditions | [ ] | `FUN_00440aa0` / auto-abort |
+| T3.c4 | Active mission list in player info | [~] | Names + destinations |
+| T3.c5 | Mission cargo blocks free space correctly | [ ] | Can't buy past capacity |
+
+---
+
+## T4 — Outfits, ship loadout, weapons in flight
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T4.1 | Buying outfit modifies **flight** stats (accel, shields, fuel, radar, …) | [ ] | Not only free mass + inventory |
+| T4.2 | Stock weapons from ship class **and** weapon outfits in inventory | [~] | Primary/secondary reflect loadout |
+| T4.3 | Ammo / missile counts from outfits | [ ] | Fire until empty; restock at port if PE does |
+| T4.4 | Max guns/turrets/fighters limits from shïp | [ ] | Reject invalid purchases |
+| T4.5 | Sell outfit restores mass/stats | [~] | |
+| T4.6 | Afterburner: PE formula + key | [?] | Bible open; then implement |
+| T4.7 | Jamming / armour / special flags from outfits | [?] | As needed for combat AI |
+
+---
+
+## T5 — AI / NPC systems (major gap)
+
+Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. No AI types, no AI odds, no fleet roles.
+
+### T5.a — PE reverse (do first)
+
+| ID | Task | PE anchors | Status |
+|----|------|------------|--------|
+| T5.a1 | Map “AI routines” / “calc AI odds” call graph | `HandleShip` / `FUN_00417600` strings; export callers | [?] |
+| T5.a2 | Document dude AI class / personality fields | dëde / shïp / government | [?] |
+| T5.a3 | Document AI states (cruise, attack, flee, dock, jump, escort, hold) | Decomp state machine | [?] |
+| T5.a4 | Document freighter vs warship vs pirate behaviour differences | Playtest + PE | [?] |
+| T5.a5 | Write `docs/re/ai-and-npcs.md` bible section | Clean-room rules only | [ ] |
+
+### T5.b — Core NPC sim
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T5.b1 | NPC identity: gov, legal status, courage, aggro, cargo, mission role | [ ] | Struct beyond dumb `nov_npc` |
+| T5.b2 | AI state machine (idle → engage → disengage → flee) | [ ] | Visible behaviour change |
+| T5.b3 | Target selection (player, enemy gov, mission target) | [ ] | Not always player |
+| T5.b4 | Steering: pursue, intercept lead, circle, brake | [~] | Less “point and burn only” |
+| T5.b5 | Weapon AI: range bands, primary vs secondary, ammo save | [~] | |
+| T5.b6 | Flee when armor low / odds bad (“calc AI odds”) | [ ] | Leaves fight or jumps |
+| T5.b7 | System traffic density from sÿst / dude tables | [~] | Spawn rates feel PE-ish |
+| T5.b8 | NPC hyper in/out of system | [ ] | Leave system; new arrivals |
+| T5.b9 | NPC land / dock at spobs (optional visual) | [ ] | |
+| T5.b10 | Friendly fire / gov hostility matrix | [ ] | Fed doesn't always shoot Fed |
+| T5.b11 | Collision / ramming rules if PE has them | [?] | |
+| T5.b12 | Disable threshold (shields/armor) for boarding | [ ] | Ships go grey / disabled |
+
+### T5.c — Special traffic
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T5.c1 | Mission special ships spawn (T3.b8) | [ ] | |
+| T5.c2 | Police / freighter / pirate archetypes from data | [ ] | Distinct loadouts + AI prefs |
+| T5.c3 | Carrier / fighter launch if data requires | [?] | Later |
+
+---
+
+## T6 — Escorts & fleet (bar Hire + combat wingmen)
+
+PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort dialog `FUN_00446150`; fleet slots (~16) with flags.
+
+| ID | Task | PE | Status | Acceptance |
+|----|------|-----|--------|------------|
+| T6.1 | Escort slot table on pilot (ship type, name, fuel, orders, upgrades) | Escort stride in PE | [ ] | Persist in pilot (T2) |
+| T6.2 | Can-hire check (max escorts, PE `FUN_00468920`) | `00468920` | [ ] | Hire disabled when full |
+| T6.3 | Hire UI: real hire list (not only open shipyard) | Bar item 5 path | [ ] | Pay + gain escort |
+| T6.4 | Escort management dialog | `FUN_00446150` DLOG 0x3f4 | [ ] | List, dismiss, orders |
+| T6.5 | Escort AI: form up, attack my target, hold, go to | AI T5 | [ ] | Wingmen in space |
+| T6.6 | Escort hyper with player | — | [ ] | Same jump |
+| T6.7 | Escort death / abandon | — | [ ] | Slot cleared |
+| T6.8 | Sell / upgrade escort if PE supports | STR# Upgrade Escort | [ ] | |
+| T6.9 | Captured ships → escort or “use as my ship” | Capture T7 | [ ] | |
+
+---
+
+## T7 — Boarding, capture, salvage, tribute
+
+| ID | Task | PE / strings | Status |
+|----|------|--------------|--------|
+| T7.1 | RE boarding flow | `FUN_00482940`, capture strings | [?] |
+| T7.2 | Disabled ship → board dialog | Greetings / bribe / mercy STR# | [ ] |
+| T7.3 | Capture ship → escort or swap hull | “Use As Escort” / “Use As My Ship” | [ ] |
+| T7.4 | Plunder cargo | — | [ ] |
+| T7.5 | Demand tribute / dominate stellar | `dominating stellar` log | [?] |
+| T7.6 | Release stellar | `releasing stellar` | [?] |
+
+---
+
+## T8 — Combat depth
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T8.1 | Name PE projectile step + hit functions (locator) | [?] | Docs only |
+| T8.2 | Weapon point exits / dual guns already partial | [~] | Match PE exit points for more hulls |
+| T8.3 | Turrets / rear guns if ship has them | [ ] | |
+| T8.4 | Blast radius / FAE already partial | [~] | |
+| T8.5 | Death spoils / salvage crates | [ ] | Optional |
+| T8.6 | Player death: insurance / restart rules | [ ] | Not only free respawn |
+| T8.7 | Asteroids / hazards if in data for system | [?] | |
+| T8.8 | Cloak / planet-type special combat flags | [?] | |
+
+---
+
+## T9 — Hyperspace, systems, exploration
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T9.1 | JumpIn chrome / multi-day transit | [ ] | Day clock + optional delay UI |
+| T9.2 | Hypergate destination selection UI (PE map) | [?] | Not only open hyper list |
+| T9.3 | Wormhole randomness already partial | [~] | Verify vs PE |
+| T9.4 | System contrib / interference / weather | [?] | If PE uses in combat |
+| T9.5 | Visited / mapped / domain fog on galaxy map | [~] | Visited yes; more PE layers later |
+| T9.6 | Autopilot / route (Clear Route STR#) | [ ] | Optional |
+
+---
+
+## T10 — Port UI fidelity (continue PE-first)
+
+Chrome is largely in place; finish depth and remaining dialogs.
+
+### T10.a — Spaceport hub
+
+| ID | Task | Status |
+|----|------|--------|
+| T10.a1 | Audit all DITL 1000 items vs PICT 8500 (leave OUT-of-frame issue) | [ ] |
+| T10.a2 | Service visibility from spob flags (trade/outfit/shipyard/bar) | [~] |
+| T10.a3 | Landscape CustPicID + landing dësc polish | [~] |
+| T10.a4 | Recharge / refuel button if present on hub | [ ] |
+
+### T10.b — Shops
+
+| ID | Task | Status |
+|----|------|--------|
+| T10.b1 | Outfit: tech level + bits (T1) + mass/cash checks | [~] |
+| T10.b2 | Outfit: sell list / scrap | [~] |
+| T10.b3 | Shipyard: require empty cargo / mission rules if PE | [ ] |
+| T10.b4 | Trade: full 6 commodities + PE levels | [~] |
+| T10.b5 | Previews 6000+/5000+ already | [x] |
+
+### T10.c — Bar & nested
+
+| ID | Task | Status |
+|----|------|--------|
+| T10.c1 | Bar layout PE-correct (8503, 2×2) | [x] |
+| T10.c2 | Portrait bar 1021/8504 when face present | [ ] |
+| T10.c3 | Gamble: card PICTs 8530+, PE stake/rules | [~] |
+| T10.c4 | Holovid: gov-specific news PICT | [~] |
+| T10.c5 | Hire → real escort hire (T6) | [ ] |
+| T10.c6 | Player info DLOG 2000 (`FUN_004a3aa0`) | [ ] |
+| T10.c7 | Map/info DLOG 1017 (`FUN_00499c10`) | [ ] |
+| T10.c8 | Escorts dialog when fleet non-empty (T6) | [ ] |
+
+### T10.d — Mission UI
+
+| ID | Task | Status |
+|----|------|--------|
+| T10.d1 | Mission BBS list + brief in DITL panes | [~] |
+| T10.d2 | Token expand full set (`nov_desc_expand`) | [~] |
+| T10.d3 | Offer dialog art variants 1016/1020 | [~] |
+| T10.d4 | Abort mission UI | [ ] |
+
+### T10.e — Chrome polish
+
+| ID | Task | Status |
+|----|------|--------|
+| T10.e1 | Status bar scale option (1:1 vs fit-height) — deferred | [ ] |
+| T10.e2 | 3-part buttons 7500–02 already | [x] |
+| T10.e3 | Modal stack: child dialogs over parent (bar→gamble) | [~] |
+| T10.e4 | Keyboard + mouse parity on all port screens | [~] |
+
+---
+
+## T11 — Audio
+
+| ID | Task | Status | Acceptance |
+|----|------|--------|------------|
+| T11.1 | Inventory CE sound resources (snd / music types) | [ ] | Doc |
+| T11.2 | SDL_mixer (or miniaudio) playback layer | [ ] | |
+| T11.3 | Weapon fire / hit / explosion | weap sound fields | [ ] |
+| T11.4 | UI beeps / landing / jump | PE string init “loading sounds” | [ ] |
+| T11.5 | Music beds (space / land / combat) | “starting music” | [ ] |
+| T11.6 | Volume prefs | — | [ ] |
+
+---
+
+## T12 — Performance & structure
+
+| ID | Task | Status |
+|----|------|--------|
+| T12.1 | Cap NPC/FX pools; recycle consistently | [~] |
+| T12.2 | Don’t reload PICTs every frame (cache already partial) | [~] |
+| T12.3 | Split main.c (see T0.3) | [ ] |
+| T12.4 | Optional fixed timestep leftover handling | [ ] |
+
+---
+
+## Recommended work order (next 8–12 slices)
+
+Concrete sequence that builds AI/escorts without boiling the ocean:
+
+| Sprint | Deliverable | Unlocks |
+|--------|-------------|---------|
+| **S1** | T2.1 game day + T3.b1 cargo pickup/dropoff + T3.c3 abort | Missions feel real |
+| **S2** | T5.a PE AI notes + T5.b2–b6 state machine / flee / target | Combat AI not dumb |
+| **S3** | T4.1–T4.3 outfits affect flight + weapons | Hangar builds matter |
+| **S4** | T6.1–T6.5 escort slots + hire + wingman AI | Bar Hire means something |
+| **S5** | T1 control-bit RE + evaluator MVP | Scenario correctness |
+| **S6** | T3.b4 bounty kills + T3.b6 escort mission | Goal variety |
+| **S7** | T7 boarding MVP | Capture fantasy |
+| **S8** | T2.4–T2.6 pilot save/load | Persistence |
+| **S9** | T11 audio MVP | Feel |
+| **S10** | T10 remaining dialogs (2000, 1017, gamble art) | UI fidelity |
+
+AI/NPC (T5) and escorts (T6) are deliberately early: they are the largest *gameplay* hole after basic flight/port.
+
+---
+
+## PE export checklist (AI / escorts / missions)
+
+Run when CodeBrowser is closed:
+
+```sh
+# AI / ship loop
+./tools/ghidra/run_export_anchors.sh 00417600   # HandleShip (AI routines strings)
+
+# Escorts / hire
+./tools/ghidra/run_export_anchors.sh 00468920 00446150 00492f30
+
+# Missions
+./tools/ghidra/run_export_anchors.sh 0043f100 004438d0 00440aa0 00447d90 00448670 0047d600
+
+# Boarding / capture (add addrs as found via string xrefs)
+# "capturing" "boarding" already near 00482940
+./tools/ghidra/run_export_anchors.sh 00482940
+```
+
+Add new exports to `docs/re/decomp/` and summarize rules in bible or a dedicated `docs/re/*.md` before coding.
+
+---
+
+## Definition of “campaign playable” (milestone)
+
+Call the project **campaign-playable** when all of:
+
+1. [ ] New pilot → fly → land → trade/outfit → take mission → complete → pay  
+2. [ ] At least three mission goal types (cargo, goto, kill or escort)  
+3. [ ] NPC AI with flee/friend-foe, not only aggro player  
+4. [ ] At least one escort can be hired and fights/hypers with you  
+5. [ ] Control bits gate something visible (outfit or mission)  
+6. [ ] Save / load pilot  
+7. [ ] No purchase of Nova data required in-repo (still BYO files)
+
+---
+
+## Changelog
+
+| Date | Change |
+|------|--------|
+| 2026-07-29 | Initial detailed task list from PE vs engine review |
+| 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |

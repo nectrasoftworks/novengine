@@ -1,0 +1,449 @@
+#include "nov_status.h"
+#include "nov_font.h"
+#include "nov_pict.h"
+#include "nov_rmap.h"
+
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+static SDL_Texture *status_image_texture(SDL_Renderer *ren,
+                                         const nov_image *img)
+{
+    SDL_Surface *surf;
+    SDL_Texture *tex;
+    if (img == NULL || img->pixels == NULL) {
+        return NULL;
+    }
+    surf = SDL_CreateRGBSurfaceFrom(
+        (void *)(uintptr_t)img->pixels, img->width, img->height, 32,
+        img->width * 4,
+#if SDL_BYTEORDER == SDL_BIG_ENDIAN
+        0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
+#else
+        0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
+#endif
+    );
+    if (surf == NULL) {
+        return NULL;
+    }
+    tex = SDL_CreateTextureFromSurface(ren, surf);
+    SDL_FreeSurface(surf);
+    if (tex != NULL) {
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    }
+    return tex;
+}
+
+/* Status bar implementation (see nov_status.h). */
+
+void nov_status_bar_free(nov_status_bar *sb)
+{
+    if (sb == NULL) {
+        return;
+    }
+    if (sb->bg != NULL) {
+        SDL_DestroyTexture(sb->bg);
+        sb->bg = NULL;
+    }
+    memset(sb, 0, sizeof(*sb));
+}
+
+int nov_status_bar_load(nov_status_bar *sb, SDL_Renderer *ren, const nov_store *store,
+                           nov_i16 intf_id)
+{
+    nov_type t_pict;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_image img;
+    nov_i16 pict_id;
+
+    if (sb == NULL || ren == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    nov_status_bar_free(sb);
+    if (nov_intf_load(&sb->intf, store, intf_id) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    pict_id = sb->intf.status_bkgnd;
+    (void)nov_type_parse("pict", &t_pict);
+    ref = nov_store_find(store, &t_pict, pict_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    memset(&img, 0, sizeof(img));
+    if (blob == NULL || nov_pict_decode(&img, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    sb->bg = status_image_texture(ren, &img);
+    sb->pict_w = img.width;
+    sb->pict_h = img.height;
+    nov_image_free(&img);
+    if (sb->bg == NULL) {
+        return NOV_ERR_NOMEM;
+    }
+    sb->loaded = 1;
+    printf("Status bar: ïntf %d + PICT %d (%dx%d) font \"%s\" %dpt\n",
+           (int)intf_id, (int)pict_id, sb->pict_w, sb->pict_h,
+           sb->intf.status_font, (int)sb->intf.stat_font_size);
+    return NOV_OK;
+}
+
+/* Fit status PICT to window height; pin to the right edge. */
+void nov_status_bar_layout(nov_status_bar *sb, int win_w, int win_h)
+{
+    float sy;
+    float sx;
+    if (sb == NULL || !sb->loaded || sb->pict_w <= 0 || sb->pict_h <= 0) {
+        return;
+    }
+    sy = (float)win_h / (float)sb->pict_h;
+    sx = sy;
+    /* Prefer full height; if wider than ~28% of window, shrink. */
+    if ((float)sb->pict_w * sx > (float)win_w * 0.28f) {
+        sx = ((float)win_w * 0.28f) / (float)sb->pict_w;
+        sy = sx;
+    }
+    sb->scale = sx;
+    sb->sw = (int)((float)sb->pict_w * sx + 0.5f);
+    sb->sh = (int)((float)sb->pict_h * sy + 0.5f);
+    if (sb->sw < 1) {
+        sb->sw = 1;
+    }
+    if (sb->sh < 1) {
+        sb->sh = 1;
+    }
+    sb->ox = win_w - sb->sw;
+    sb->oy = (win_h - sb->sh) / 2;
+    if (sb->oy < 0) {
+        sb->oy = 0;
+    }
+}
+
+/* Game viewport width left of the status strip. */
+int nov_status_view_w(const nov_status_bar *sb, int win_w)
+{
+    if (sb != NULL && sb->loaded && sb->sw > 0) {
+        int vw = win_w - sb->sw;
+        return vw > 64 ? vw : win_w;
+    }
+    return win_w;
+}
+
+static void status_map_rect(const nov_status_bar *sb, const nov_rect *src, SDL_Rect *dst)
+{
+    float s = sb->scale;
+    dst->x = sb->ox + (int)((float)src->left * s + 0.5f);
+    dst->y = sb->oy + (int)((float)src->top * s + 0.5f);
+    dst->w = (int)((float)nov_rect_w(src) * s + 0.5f);
+    dst->h = (int)((float)nov_rect_h(src) * s + 0.5f);
+    if (dst->w < 1) {
+        dst->w = 1;
+    }
+    if (dst->h < 1) {
+        dst->h = 1;
+    }
+}
+
+/* Fill a status indicator: horizontal left→right or vertical bottom→top. */
+static void status_fill_bar(SDL_Renderer *ren,
+                            const nov_status_bar *sb,
+                            const nov_rect *area,
+                            const nov_rgb *color,
+                            float frac)
+{
+    SDL_Rect full;
+    SDL_Rect fill;
+
+    if (nov_rect_empty(area) || color == NULL) {
+        return;
+    }
+    if (frac < 0.0f) {
+        frac = 0.0f;
+    }
+    if (frac > 1.0f) {
+        frac = 1.0f;
+    }
+    status_map_rect(sb, area, &full);
+    fill = full;
+    if (nov_rect_vertical(area)) {
+        fill.h = (int)((float)full.h * frac + 0.5f);
+        fill.y = full.y + full.h - fill.h;
+    } else {
+        fill.w = (int)((float)full.w * frac + 0.5f);
+    }
+    if (fill.w > 0 && fill.h > 0) {
+        SDL_SetRenderDrawColor(ren, color->r, color->g, color->b, 255);
+        SDL_RenderFillRect(ren, &fill);
+    }
+}
+
+/* Fuel: full-jump units in FuelFull, remainder in FuelPartial (Bible). */
+static void status_fill_fuel(SDL_Renderer *ren,
+                             const nov_status_bar *sb,
+                             int fuel,
+                             int max_fuel)
+{
+    SDL_Rect full;
+    float full_frac;
+    float part_frac;
+    int full_jumps;
+    int max_jumps;
+    int rem;
+    const nov_intf *ui;
+
+    if (sb == NULL || nov_rect_empty(&sb->intf.fuel)) {
+        return;
+    }
+    ui = &sb->intf;
+    if (max_fuel <= 0) {
+        max_fuel = 1;
+    }
+    if (fuel < 0) {
+        fuel = 0;
+    }
+    if (fuel > max_fuel) {
+        fuel = max_fuel;
+    }
+    max_jumps = max_fuel / NOV_FUEL_PER_JUMP;
+    if (max_jumps < 1) {
+        max_jumps = 1;
+    }
+    full_jumps = fuel / NOV_FUEL_PER_JUMP;
+    rem = fuel % NOV_FUEL_PER_JUMP;
+    full_frac = (float)full_jumps / (float)max_jumps;
+    part_frac = full_frac + ((float)rem / (float)NOV_FUEL_PER_JUMP) /
+                                (float)max_jumps;
+    if (part_frac > 1.0f) {
+        part_frac = 1.0f;
+    }
+
+    status_map_rect(sb, &ui->fuel, &full);
+    /* Partial (longer) first, then full colour on top for complete jumps. */
+    if (part_frac > 0.0f) {
+        status_fill_bar(ren, sb, &ui->fuel, &ui->fuel_partial, part_frac);
+    }
+    if (full_frac > 0.0f) {
+        status_fill_bar(ren, sb, &ui->fuel, &ui->fuel_full, full_frac);
+    }
+}
+
+static void status_draw_radar(SDL_Renderer *ren,
+                              const nov_status_bar *sb,
+                              const nov_world *world,
+                              const nov_traffic *traffic,
+                              float px,
+                              float py)
+{
+    SDL_Rect area;
+    float range = 2400.0f;
+    float half;
+    int i;
+    const nov_intf *ui;
+
+    if (sb == NULL || world == NULL || nov_rect_empty(&sb->intf.radar)) {
+        return;
+    }
+    ui = &sb->intf;
+    status_map_rect(sb, &ui->radar, &area);
+    half = range * 0.5f;
+
+    /* Dim fill so dots read on busy PICT art. */
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, ui->dim_radar.r / 3, ui->dim_radar.g / 3,
+                           ui->dim_radar.b / 3, 120);
+    SDL_RenderFillRect(ren, &area);
+
+    /* Stellars */
+    for (i = 0; i < world->stellar_count; i++) {
+        const nov_stellar *st = &world->stellars[i];
+        float dx = st->wx - px;
+        float dy = st->wy - py;
+        int sx;
+        int sy;
+        if (dx < -half || dx > half || dy < -half || dy > half) {
+            continue;
+        }
+        sx = area.x + (int)(((dx / range) + 0.5f) * (float)area.w);
+        sy = area.y + (int)(((dy / range) + 0.5f) * (float)area.h);
+        SDL_SetRenderDrawColor(ren, ui->bright_radar.r, ui->bright_radar.g,
+                               ui->bright_radar.b, 255);
+        {
+            SDL_Rect d;
+            d.x = sx - 1;
+            d.y = sy - 1;
+            d.w = 3;
+            d.h = 3;
+            SDL_RenderFillRect(ren, &d);
+        }
+    }
+
+    /* NPCs (if any) */
+    if (traffic != NULL) {
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            const nov_npc *n = &traffic->npcs[i];
+            float dx;
+            float dy;
+            int sx;
+            int sy;
+            if (!n->alive) {
+                continue;
+            }
+            dx = n->body.x - px;
+            dy = n->body.y - py;
+            if (dx < -half || dx > half || dy < -half || dy > half) {
+                continue;
+            }
+            sx = area.x + (int)(((dx / range) + 0.5f) * (float)area.w);
+            sy = area.y + (int)(((dy / range) + 0.5f) * (float)area.h);
+            SDL_SetRenderDrawColor(ren, 220, 60, 50, 255);
+            SDL_RenderDrawPoint(ren, sx, sy);
+        }
+    }
+
+    /* Player at centre */
+    {
+        int cx = area.x + area.w / 2;
+        int cy = area.y + area.h / 2;
+        SDL_SetRenderDrawColor(ren, 80, 220, 120, 255);
+        {
+            SDL_Rect d;
+            d.x = cx - 1;
+            d.y = cy - 1;
+            d.w = 3;
+            d.h = 3;
+            SDL_RenderFillRect(ren, &d);
+        }
+    }
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+static void status_draw_text_area(SDL_Renderer *ren,
+                                  const nov_status_bar *sb,
+                                  const nov_rect *area,
+                                  const nov_rgb *color,
+                                  const char *line1,
+                                  const char *line2)
+{
+    SDL_Rect r;
+    int scale;
+    int y;
+
+    if (sb == NULL || nov_rect_empty(area) || color == NULL) {
+        return;
+    }
+    status_map_rect(sb, area, &r);
+    scale = 1;
+    if (r.h >= 20) {
+        scale = 2;
+    }
+    if (r.h >= 36) {
+        scale = 2;
+    }
+    SDL_SetRenderDrawColor(ren, color->r, color->g, color->b, 255);
+    y = r.y + 2;
+    if (line1 != NULL && line1[0] != '\0') {
+        nov_font_draw_clip(ren, r.x + 2, y, line1, scale, r.x, r.y, r.w, r.h);
+        y += NOV_FONT_CELL_H * scale + 1;
+    }
+    if (line2 != NULL && line2[0] != '\0' && y + NOV_FONT_CELL_H * scale <= r.y + r.h) {
+        SDL_SetRenderDrawColor(ren, sb->intf.dim_text.r, sb->intf.dim_text.g,
+                               sb->intf.dim_text.b, 255);
+        nov_font_draw_clip(ren, r.x + 2, y, line2, 1, r.x, r.y, r.w, r.h);
+    }
+}
+
+void nov_status_draw(SDL_Renderer *ren,
+                     nov_status_bar *sb,
+                            int win_w,
+                            int win_h,
+                            const nov_world *world,
+                            const nov_traffic *traffic,
+                            const nov_player_vitals *vitals,
+                            const nov_combat *combat,
+                            const nov_pilot *pilot,
+                            const char *ship_name,
+                            const char *target_name,
+                            int target_can_land,
+                            float px,
+                            float py)
+{
+    SDL_Rect dst;
+    char nav1[48];
+    char nav2[48];
+    char weap1[48];
+    char weap2[48];
+    char cargo1[48];
+    char cargo2[48];
+    char targ1[48];
+    char targ2[48];
+    float sh_frac;
+    float ar_frac;
+
+    if (sb == NULL || !sb->loaded || ren == NULL) {
+        return;
+    }
+    nov_status_bar_layout(sb, win_w, win_h);
+    dst.x = sb->ox;
+    dst.y = sb->oy;
+    dst.w = sb->sw;
+    dst.h = sb->sh;
+    SDL_SetTextureBlendMode(sb->bg, SDL_BLENDMODE_BLEND);
+    SDL_RenderCopy(ren, sb->bg, NULL, &dst);
+
+    sh_frac = vitals->max_shields > 0.0f
+                  ? vitals->shields / vitals->max_shields
+                  : 0.0f;
+    ar_frac =
+        vitals->max_armor > 0.0f ? vitals->armor / vitals->max_armor : 0.0f;
+    status_fill_bar(ren, sb, &sb->intf.shield, &sb->intf.shield_color, sh_frac);
+    status_fill_bar(ren, sb, &sb->intf.armor, &sb->intf.armor_color, ar_frac);
+    status_fill_fuel(ren, sb, vitals->fuel, vitals->max_fuel);
+    status_draw_radar(ren, sb, world, traffic, px, py);
+
+    /* Nav: system + ship */
+    snprintf(nav1, sizeof(nav1), "%s", world ? world->syst.name : "-");
+    snprintf(nav2, sizeof(nav2), "%s", ship_name ? ship_name : "");
+    status_draw_text_area(ren, sb, &sb->intf.nav, &sb->intf.bright_text, nav1,
+                          nav2);
+
+    /* Weapons */
+    weap1[0] = '\0';
+    weap2[0] = '\0';
+    if (combat != NULL) {
+        int p = combat->primary;
+        int s = combat->secondary;
+        if (p >= 0 && p < NOV_SHIP_MAX_WEAPONS && combat->weapons[p].loaded) {
+            snprintf(weap1, sizeof(weap1), "1 %s", combat->weapons[p].def.name);
+        }
+        if (s >= 0 && s < NOV_SHIP_MAX_WEAPONS && combat->weapons[s].loaded) {
+            snprintf(weap2, sizeof(weap2), "2 %s", combat->weapons[s].def.name);
+        }
+    }
+    status_draw_text_area(ren, sb, &sb->intf.weap, &sb->intf.bright_text, weap1,
+                          weap2);
+
+    /* Target: nearest / approach stellar */
+    if (target_name != NULL && target_name[0] != '\0') {
+        snprintf(targ1, sizeof(targ1), "%s", target_name);
+        if (target_can_land) {
+            snprintf(targ2, sizeof(targ2), "ready  L land");
+        } else {
+            snprintf(targ2, sizeof(targ2), "approach");
+        }
+        status_draw_text_area(ren, sb, &sb->intf.targ, &sb->intf.bright_text,
+                              targ1, targ2);
+    } else {
+        status_draw_text_area(ren, sb, &sb->intf.targ, &sb->intf.dim_text,
+                              "Target", "none");
+    }
+
+    /* Cargo / credits */
+    snprintf(cargo1, sizeof(cargo1), "$%d", pilot ? pilot->credits : 0);
+    snprintf(cargo2, sizeof(cargo2), "free %dt", pilot ? pilot->free_mass : 0);
+    status_draw_text_area(ren, sb, &sb->intf.cargo, &sb->intf.bright_text,
+                          cargo1, cargo2);
+}
+

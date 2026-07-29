@@ -1,0 +1,237 @@
+#ifndef NOV_PORT_UI_H
+#define NOV_PORT_UI_H
+
+#include "nov_desc.h"
+#include "nov_ditl.h"
+#include "nov_galaxy.h"
+#include "nov_misn.h"
+#include "nov_port.h"
+#include "nov_store.h"
+#include "nov_strl.h"
+#include "nov_syst.h"
+#include "nov_world.h"
+
+#include <SDL.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* PE DLOG / PICT resource IDs. */
+enum {
+    NOV_DLOG_SPACEPORT = 1000,
+    NOV_DLOG_TRADE = 1001,
+    NOV_DLOG_OUTFIT = 1002,
+    NOV_DLOG_SHIPYARD = 1004,
+    NOV_DLOG_MISSION = 1006,
+    NOV_DLOG_BAR = 1013,
+    NOV_DLOG_OFFER = 1016,
+    NOV_DLOG_GAMBLE = 1023,
+    NOV_DLOG_NEWS = 1014,
+    NOV_PICT_SPACEPORT = 8500,
+    NOV_PICT_SHIPYARD = 8501,
+    NOV_PICT_OUTFIT = 8502,
+    NOV_PICT_BAR = 8503,
+    NOV_PICT_MISSION = 8505,
+    NOV_PICT_TRADE = 8510,
+    NOV_PICT_OFFER = 8528,
+    NOV_PICT_GAMBLE = 8529,
+    NOV_PICT_NEWS = 9000,
+    NOV_STR_BUTTONS = 150,
+    NOV_PICT_OUTF_BASE = 6000,
+    NOV_PICT_SHIP_BASE = 5000
+};
+
+/* Landed sub-screens. */
+enum {
+    LAND_HUB = 0,
+    LAND_OUTFIT = 1,
+    LAND_SHIPYARD = 2,
+    LAND_BAR = 3,
+    LAND_MISSIONS = 4,
+    LAND_TRADE = 5,
+    LAND_OFFER = 6,
+    LAND_GAMBLE = 7,
+    LAND_NEWS = 8,
+    LAND_PLAYER = 9,
+    LAND_MAPINFO = 10
+};
+
+enum {
+    HUB_LEAVE = 0,
+    HUB_OUTFIT = 1,
+    HUB_SHIPYARD = 2,
+    HUB_BAR = 3,
+    HUB_MISSIONS = 4,
+    HUB_TRADE = 5,
+    HUB_MAX = 6
+};
+
+/* DITL 1-based item indices used by main input. */
+enum {
+    NOV_OUT_BUY = 1,
+    NOV_OUT_LIST = 5,
+    NOV_OUT_DESC = 6,
+    NOV_OUT_DONE = 7,
+    NOV_OUT_PREVIEW = 8,
+    NOV_OUT_UP = 10,
+    NOV_OUT_DN = 11
+};
+
+enum {
+    NOV_SHY_BUY = 1,
+    NOV_SHY_LIST = 5,
+    NOV_SHY_DESC = 6,
+    NOV_SHY_DONE = 7,
+    NOV_SHY_PREVIEW = 8,
+    NOV_SHY_UP = 12,
+    NOV_SHY_DN = 13
+};
+
+enum {
+    NOV_MIS_ACCEPT = 1,
+    NOV_MIS_LIST = 2,
+    NOV_MIS_SCROLL = 3,
+    NOV_MIS_TEXT = 4,
+    NOV_MIS_TITLE = 5,
+    NOV_MIS_CANCEL = 7
+};
+
+enum {
+    NOV_BAR_DONE = 1,
+    NOV_BAR_GAMBLE = 2,
+    NOV_BAR_NEWS = 3,
+    NOV_BAR_HIRE = 5,
+    NOV_BAR_MISSION = 6,
+    NOV_BAR_DESC = 7,
+    NOV_BAR_PLAYER = 8,
+    NOV_BAR_MAP = 9,
+    NOV_BAR_ESCORTS = 10
+};
+
+enum {
+    NOV_TRD_DONE = 1,
+    NOV_TRD_ROW0 = 4,
+    NOV_TRD_BUY = 13,
+    NOV_TRD_SELL = 14,
+    NOV_TRD_STATUS = 15
+};
+
+enum {
+    NOV_OFF_ACCEPT = 1,
+    NOV_OFF_REFUSE = 2,
+    NOV_OFF_TEXT = 3
+};
+
+enum {
+    NOV_GMB_DONE = 1,
+    NOV_GMB_HELP = 2,
+    NOV_GMB_PICK0 = 3
+};
+
+typedef struct nov_port_dlg {
+    nov_ditl     ditl;
+    nov_dlog     dlog;
+    SDL_Texture *bg;
+    int          bg_w;
+    int          bg_h;
+    int          ox;
+    int          oy;
+    int          sw;
+    int          sh;
+    float        sx;
+    float        sy;
+    int          loaded;
+    nov_i16      dlog_id;
+    nov_i16      pict_id;
+} nov_port_dlg;
+
+typedef struct nov_bar_gamble {
+    int  bet;
+    int  pick;
+    int  house;
+    int  phase;
+    char msg[160];
+} nov_bar_gamble;
+
+typedef struct nov_port_ui {
+    nov_port_dlg   spaceport;
+    nov_port_dlg   outfit;
+    nov_port_dlg   shipyard;
+    nov_port_dlg   mission;
+    nov_port_dlg   bar;
+    nov_port_dlg   trade;
+    nov_port_dlg   offer;
+    nov_port_dlg   gamble;
+    nov_port_dlg   news;
+    nov_strl       btn_labels;
+    SDL_Texture   *btn_l;
+    SDL_Texture   *btn_m;
+    SDL_Texture   *btn_r;
+    int            btn_lw;
+    int            btn_mw;
+    int            btn_rw;
+    int            btn_h;
+    SDL_Texture   *preview;
+    nov_i16        preview_id;
+    int            preview_w;
+    int            preview_h;
+    nov_bar_gamble gmb;
+    int            offer_return;
+    int            item_hub[NOV_DITL_MAX_ITEMS];
+} nov_port_ui;
+
+void nov_port_ui_free(nov_port_ui *p);
+int nov_port_ui_load_all(nov_port_ui *p, SDL_Renderer *ren, const nov_store *store);
+void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n);
+
+void nov_port_dlg_layout(nov_port_dlg *d, int view_w, int view_h);
+void nov_port_dlg_item_rect(const nov_port_dlg *d, int item1, SDL_Rect *r);
+int nov_port_dlg_hit(const nov_port_dlg *d, int mx, int my);
+int nov_port_dlg_item_in_frame(const nov_port_dlg *d, int item1);
+int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
+
+void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
+
+void nov_draw_landed_overlay(SDL_Renderer *ren,
+                             int win_w,
+                             int win_h,
+                             const nov_stellar *st,
+                             SDL_Texture *landscape,
+                             int land_screen,
+                             int hub_sel,
+                             int hub_n,
+                             const int *hub_ids,
+                             const nov_port_outfit_list *outfits,
+                             const nov_port_ship_list *ships,
+                             const nov_misn_offer *misn_offers,
+                             int misn_offer_count,
+                             int misn_offer_sel,
+                             const nov_misn_log *missions,
+                             const nov_store *store,
+                             nov_port_ui *pui,
+                             const nov_pilot *pilot,
+                             int trade_sel,
+                             int credits,
+                             int free_mass,
+                             const nov_syst *syst,
+                             const nov_galaxy *galaxy,
+                             const char *ship_type,
+                             const char *ship_name);
+
+/* Access individual dialogs for hit-testing in main. */
+nov_port_dlg *nov_port_ui_outfit(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_shipyard(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_mission(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_bar(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_trade(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_offer(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_gamble(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_news(nov_port_ui *p);
+nov_port_dlg *nov_port_ui_spaceport(nov_port_ui *p);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_PORT_UI_H */
