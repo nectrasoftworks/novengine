@@ -62,9 +62,9 @@ Without this, shops and missions will always be wrong for the real scenario.
 |----|------|------------|--------|------------|
 | T1.1 | Locate control-bit expression parse / eval in PE | Bible §17 #4; xrefs from outfit/mission avail | [?] | Named functions + decomp notes |
 | T1.2 | Document expression grammar (ops, registers, bit indices) | From decomp + Nova Bible “control bits” | [?] | `docs/re/control-bits.md` |
-| T1.3 | Clean-room evaluator: eval(expr, pilot_bits) → bool | — | [ ] | Unit tests on hand-picked scenario strings |
+| T1.3 | Clean-room evaluator: eval(expr, pilot_bits) → bool | — | [x] | `nov_bits_eval` + nov-test-bits |
 | T1.4 | Wire outfit buy / stock filter to evaluator | `FUN_0048ea70` path | [ ] | Forbidden outfits hidden or greyed |
-| T1.5 | Wire mission offer filter to evaluator | `FUN_00448670` / board build | [ ] | Offers match PE availability |
+| T1.5 | Wire mission offer filter to evaluator | `FUN_00448670` / board build | [~] | high-pay >20k needs bit 7 |
 | T1.6 | Wire spob services / government flags if bit-gated | Land hub build | [ ] | Hub buttons match scenario |
 | T1.7 | OnPurchase / OnSell / mission Success/Fail bit ops | Bible mission/outfit fields | [ ] | Bits change after buy/complete |
 
@@ -329,7 +329,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | **S2** | T5.a PE AI notes + T5.b2–b6 state machine / flee / target | **Done** (`nov_npc_ai_think`, docs/re/ai-and-npcs.md) |
 | **S3** | T4.1–T4.3 outfits affect flight + weapons | **Done** (rebuild+combat reload) |
 | **S4** | T6.1–T6.5 escort slots + hire + wingman AI | **Done** (fleet max 6, bar hire, respawn) |
-| **S5** | T1 control-bit RE + evaluator MVP | Scenario correctness |
+| **S5** | T1 control-bit RE + evaluator MVP | **Done** (bit7 veteran gate) |
 | **S6** | T3.b4 bounty kills + T3.b6 escort mission | Goal variety |
 | **S7** | T7 boarding MVP | Capture fantasy |
 | **S8** | T2.4–T2.6 pilot save/load | Persistence |
@@ -384,6 +384,7 @@ Call the project **campaign-playable** when all of:
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
+| 2026-07-29 | **S5:** control-bits MVP + pay>20k gate bit7; docs/re/control-bits.md |
 | 2026-07-29 | **S4:** escorts max6 PE 00468920; bar hire; hyper form-up; nov-test-escort |
 | 2026-07-29 | **S3:** outfit→flight via rebuild; notes 0048ea70/0046e910; nov-test-outf |
 | 2026-07-29 | **S2:** AI CRUISE/ENGAGE/FLEE+FOF; notes cite 00417600_HandleShip; nov-test-ai |

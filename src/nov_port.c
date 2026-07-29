@@ -1,4 +1,5 @@
 #include "nov_port.h"
+#include "nov_bits.h"
 
 #include "nov_rmap.h"
 
@@ -18,6 +19,7 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
         cap = -cap;
     }
     p->cargo_cap = cap;
+    nov_bits_clear_all(&p->bits);
 }
 
 int nov_pilot_cargo_used(const nov_pilot *p)

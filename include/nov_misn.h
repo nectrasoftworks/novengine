@@ -1,6 +1,7 @@
 #ifndef NOV_MISN_H
 #define NOV_MISN_H
 
+#include "nov_bits.h"
 #include "nov_port.h"
 #include "nov_store.h"
 #include "nov_types.h"
@@ -109,7 +110,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
-                          unsigned seed);
+                          unsigned seed,
+                          const nov_bits *bits /* optional gate */);
 
 /*
  * Accept into log; returns slot index or -1.

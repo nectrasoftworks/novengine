@@ -1323,7 +1323,8 @@ static void activate_hub_service(int svc,
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_BAR,
-            (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id);
+            (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
+            &pilot->bits);
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
@@ -1334,14 +1335,16 @@ static void activate_hub_service(int svc,
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_COMPUTER,
-            (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u);
+            (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
+            &pilot->bits);
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
                 NOV_MISN_OFFER_MAX - *misn_offer_count, store, (*landed)->spob.id,
                 NOV_MISN_LOC_BAR,
                 (unsigned)world->syst.id * 1000u +
-                    (unsigned)(*landed)->spob.id);
+                    (unsigned)(*landed)->spob.id,
+                &pilot->bits);
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;

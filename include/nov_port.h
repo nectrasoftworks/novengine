@@ -4,6 +4,7 @@
 #include "nov_outf.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
+#include "nov_bits.h"
 #include "nov_store.h"
 
 #ifdef __cplusplus
@@ -43,6 +44,8 @@ typedef struct nov_pilot {
     /* Six standard commodities (PE player +0x7a..); tons. */
     int         cargo[6];
     int         cargo_cap; /* abs(ship.cargo) holds */
+    /* Control bits (S5; PE pilot bit table MVP). */
+    nov_bits    bits; /* control bits S5 */
 } nov_pilot;
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */

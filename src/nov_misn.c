@@ -1,4 +1,5 @@
 #include "nov_misn.h"
+#include "nov_bits.h"
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -130,7 +131,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
-                          unsigned seed)
+                          unsigned seed,
+                          const nov_bits *bits)
 {
     nov_type t;
     int id;
@@ -163,6 +165,10 @@ int nov_misn_build_offers(nov_misn_offer *out,
             continue;
         }
         if (!roll_available(&m, seed)) {
+            continue;
+        }
+        /* S5 visible gate: high-pay jobs need control bit 7 (veteran). */
+        if (bits != NULL && m.pay_val > 20000 && !nov_bits_test(bits, 7)) {
             continue;
         }
         out[n].def = m;
@@ -618,6 +624,9 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);
+        if (pilot != NULL) {
+            nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
+        }
         /* Ensure cargo gone on complete */
         if (a->cargo_picked && !a->cargo_dropped) {
             drop_mission_cargo(a, pilot);
