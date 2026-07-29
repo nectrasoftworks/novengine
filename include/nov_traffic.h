@@ -151,7 +151,8 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 float *out_dist);
 
 /*
- * Player shots (team player) vs NPCs.
+ * Player-team shots vs NPCs: pilot combat pool + escort (role=1) pools.
+ * Wingmen fire NOV_TEAM_PLAYER (docs/re/escorts.md); both must damage hostiles.
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,

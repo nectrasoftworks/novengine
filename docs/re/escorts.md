@@ -11,7 +11,8 @@
 - Slot: ship_id, name, alive, world position (when in space), AI as friendly wingman (FOF_FRIENDLY, role=escort).
 - Hire: deduct credits (ship cost/4 MVP), add slot if under max.
 - In space: escort NPCs spawn with player (`role=1`).
-  - **Fight path:** `nov_traffic_nearest_hostile` → `nov_npc_ai_think(..., wingman=1)` → ENGAGE nearest `FOF_HOSTILE`; fire as `NOV_TEAM_PLAYER`. Player-team shots skip friendly-fire on escorts.
+  - **Fight path:** `nov_traffic_nearest_hostile` → `nov_npc_ai_think(..., wingman=1)` → ENGAGE nearest `FOF_HOSTILE`; fire as `NOV_TEAM_PLAYER` (fleet wingman AI; PE hire gate `FUN_00468920`, ship AI `HandleShip`/`FUN_00417600`).
+  - **Hits:** `nov_traffic_apply_hits` resolves pilot **and** escort combat pools (both `NOV_TEAM_PLAYER`). Bible damage order energy→shields then mass→armor. Player-team shots skip friendly-fire on escorts (`role=1`).
   - **Form-up:** CRUISE when no hostile in aggro; thrust toward player beyond ~80 px.
   - Traffic friendlies (`role=0`, FOF_FRIENDLY) still never engage the player.
 - Hyper: escorts dismissed from system traffic and re-spawn after jump with player.
@@ -19,7 +20,7 @@
 
 ## Tests
 
-- `nov-test-ai`: escort ENGAGE + player-team shot count.
+- `nov-test-ai`: escort ENGAGE + player-team shot + `apply_hits` drops hostile armor.
 - `nov-test-goals`: fail on escort lost; no complete with fleet 0; complete with fleet ≥1.
 
 ## Deferrals

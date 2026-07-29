@@ -734,20 +734,27 @@ static void apply_damage_ship(float *shields,
     }
 }
 
-int nov_traffic_apply_hits(nov_traffic *t,
-                           nov_combat *player_combat,
-                           const nov_store *store)
+/*
+ * Resolve NOV_TEAM_PLAYER shots from one combat pool vs traffic NPCs.
+ * Bible damage order: energy→shields then mass→armor (GHIDRA-BIBLE).
+ * Wingman fire uses player team (docs/re/escorts.md; fleet AI FUN_00468920 /
+ * HandleShip 00417600) so this path must cover escort combat pools too —
+ * not only the pilot's shots (campaign-playable #4).
+ */
+static int apply_player_team_pool(nov_traffic *t,
+                                  nov_combat *combat,
+                                  const nov_store *store)
 {
     int hits = 0;
     int si;
     int ni;
 
-    if (t == NULL || player_combat == NULL) {
+    if (t == NULL || combat == NULL) {
         return 0;
     }
 
     for (si = 0; si < NOV_MAX_SHOTS; si++) {
-        nov_shot *s = &player_combat->shots[si];
+        nov_shot *s = &combat->shots[si];
         if (!s->alive || s->team != NOV_TEAM_PLAYER) {
             continue;
         }
@@ -762,8 +769,8 @@ int nov_traffic_apply_hits(nov_traffic *t,
             if (!n->alive) {
                 continue;
             }
-            /* Player-team shots (incl. escorts) do not friendly-fire wingmen. */
-            if (n->role == 1 && s->team == NOV_TEAM_PLAYER) {
+            /* Player-team shots never friendly-fire wingmen. */
+            if (n->role == 1) {
                 continue;
             }
             dx = s->x - n->body.x;
@@ -811,6 +818,30 @@ int nov_traffic_apply_hits(nov_traffic *t,
             }
             break;
         }
+    }
+    return hits;
+}
+
+int nov_traffic_apply_hits(nov_traffic *t,
+                           nov_combat *player_combat,
+                           const nov_store *store)
+{
+    int hits = 0;
+    int ei;
+
+    if (t == NULL || player_combat == NULL) {
+        return 0;
+    }
+
+    hits += apply_player_team_pool(t, player_combat, store);
+
+    /* Wingman combat pools fire NOV_TEAM_PLAYER — must resolve here. */
+    for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
+        nov_npc *esc = &t->npcs[ei];
+        if (!esc->alive || esc->role != 1) {
+            continue;
+        }
+        hits += apply_player_team_pool(t, &esc->combat, store);
     }
     return hits;
 }

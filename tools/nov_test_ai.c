@@ -104,31 +104,45 @@ int main(void)
     t.npcs[0].combat.weapons[0].def.reload = 5;
     t.npcs[0].combat.weapons[0].def.lifetime = 30;
     t.npcs[0].combat.weapons[0].def.guidance = -1; /* unguided projectile */
+    t.npcs[0].combat.weapons[0].def.mass_damage = 15;
+    t.npcs[0].combat.weapons[0].def.energy_damage = 0;
     t.npcs[0].combat.weapons[0].cooldown = 0;
     t.npcs[0].cls.weapons[0].weap_id = 300;
     t.npcs[0].cls.weapons[0].count = 1;
     t.npcs[0].cls.weapon_count = 1;
-    /* hostile */
+    /* hostile close enough that muzzle spawn at escort (0,0) is inside radius */
     t.npcs[1].alive = 1;
     t.npcs[1].role = 0;
     t.npcs[1].fof = NOV_FOF_HOSTILE;
-    t.npcs[1].body.x = 100.0f;
+    t.npcs[1].body.x = 12.0f;
     t.npcs[1].body.y = 0.0f;
     t.npcs[1].armor = 50.0f;
     t.npcs[1].max_armor = 50.0f;
+    t.npcs[1].shields = 0.0f;
     t.npcs[1].radius = 20.0f;
 
     hi = nov_traffic_nearest_hostile(&t, 0, &d);
     expect(hi == 1, "nearest hostile is index 1");
-    expect(d > 90.0f && d < 110.0f, "hostile dist ~100");
+    expect(d > 10.0f && d < 15.0f, "hostile dist ~12");
 
     nov_npc_ai_think(&t.npcs[0], d, 1, 1);
     expect(t.npcs[0].ai_state == NOV_AI_ENGAGE, "escort AI ENGAGE on hostile");
 
-    /* step once — escort should fire as player team at hostile */
+    /*
+     * Real fight path (main: traffic_step → apply_hits):
+     * escort fires NOV_TEAM_PLAYER; apply_hits must include escort combat pools
+     * so hostile armor drops (campaign-playable #4).
+     */
     {
         int si;
         int player_team_shots = 0;
+        int hits;
+        float armor_before;
+        nov_combat empty_player;
+
+        nov_combat_init(&empty_player);
+        armor_before = t.npcs[1].armor;
+
         nov_traffic_step(&t, 1.0f / 30.0f, 8000.0f, 8000.0f, -50.0f, 0.0f);
         for (si = 0; si < NOV_MAX_SHOTS; si++) {
             if (t.npcs[0].combat.shots[si].alive &&
@@ -138,6 +152,18 @@ int main(void)
         }
         expect(t.npcs[0].ai_state == NOV_AI_ENGAGE, "still ENGAGE after step");
         expect(player_team_shots > 0, "escort fired player-team shot at hostile");
+
+        hits = nov_traffic_apply_hits(&t, &empty_player, NULL);
+        expect(hits > 0, "apply_hits registers escort shot on hostile");
+        expect(t.npcs[1].alive == 1 || t.npcs[1].armor < armor_before,
+               "hostile took damage or died from escort");
+        if (t.npcs[1].alive) {
+            expect(t.npcs[1].armor < armor_before,
+                   "hostile armor dropped after escort hit");
+            expect(t.npcs[1].armor <= armor_before - 14.0f,
+                   "hostile lost ~mass_damage 15");
+        }
+        nov_combat_free(&empty_player);
     }
 
     if (fails == 0) {
