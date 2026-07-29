@@ -35,11 +35,20 @@ typedef struct nov_ship_class {
     nov_i16 max_tur;
     nov_i16 tech_level;
     nov_i32 cost; /* purchase price */
+    nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
+    nov_i16 strength; /* Bible Strength @70; capture odds weight */
+    nov_u16 flags;    /* Bible Flags @74; 0x0010 = disable at 10% armor */
 
     /* First 4 stock weapons live in the early binary block (EVNEW). */
     nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];
     int                  weapon_count; /* number of non-empty slots among first 4 */
 } nov_ship_class;
+
+/* Bible Flags: disable threshold 10% armor instead of 33%. */
+#define NOV_SHIP_FLAG_DISAB_10 0x0010
+
+/* Armor fraction at which ship is disabled (boardable). */
+float nov_ship_disable_armor_frac(const nov_ship_class *cls);
 
 /* Parse blob from resource.map entry (uses ref name if provided). */
 int nov_ship_parse(nov_ship_class *out,

@@ -584,6 +584,23 @@ void nov_traffic_step(nov_traffic *t,
         n->body.thrust = 0;
         n->body.turn = 0;
 
+        /* PE disable: armor below Bible 33%/10% threshold → no thrust/fire. */
+        {
+            float thr = nov_ship_disable_armor_frac(&n->cls);
+            float af =
+                n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
+            n->disabled = (af < thr) ? 1 : 0;
+        }
+        if (n->disabled) {
+            n->ai_state = NOV_AI_HOLD;
+            n->body.thrust = 0;
+            n->body.turn = 0;
+            nov_body_step(&n->body, &n->cls, dt);
+            nov_body_wrap(&n->body, world_w, world_h);
+            nov_combat_step(&n->combat, dt);
+            continue;
+        }
+
         if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
             err = nov_npc_heading_err(n, tx, ty);
             if (err > 8.0f) {
@@ -965,6 +982,21 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
     return killed;
 }
 
+int nov_npc_is_disabled(const nov_npc *n)
+{
+    float frac;
+    float thr;
+    if (n == NULL || !n->alive) {
+        return 0;
+    }
+    if (n->disabled) {
+        return 1;
+    }
+    thr = nov_ship_disable_armor_frac(&n->cls);
+    frac = n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
+    return frac < thr ? 1 : 0;
+}
+
 int nov_traffic_find_boardable(const nov_traffic *t,
                                float player_x,
                                float player_y,
@@ -978,12 +1010,15 @@ int nov_traffic_find_boardable(const nov_traffic *t,
     }
     for (i = 0; i < NOV_MAX_NPCS; i++) {
         const nov_npc *n = &t->npcs[i];
-        float dx, dy, d, frac;
+        float dx, dy, d;
         if (!n->alive || n->role == 1) {
             continue;
         }
-        frac = n->max_armor > 0.0f ? n->armor / n->max_armor : 1.0f;
-        if (frac >= 0.15f) {
+        /* Bible: crew 0 cannot be boarded (drones, etc.). */
+        if (n->cls.crew <= 0) {
+            continue;
+        }
+        if (!nov_npc_is_disabled(n)) {
             continue;
         }
         dx = n->body.x - player_x;
@@ -995,6 +1030,72 @@ int nov_traffic_find_boardable(const nov_traffic *t,
         }
     }
     return best;
+}
+
+int nov_traffic_board_attempt(nov_traffic *t,
+                              int npc_index,
+                              int player_crew,
+                              int player_strength,
+                              unsigned seed,
+                              int *out_loot)
+{
+    nov_npc *n;
+    int enemy_crew;
+    int enemy_str;
+    int capture_pct;
+    unsigned r;
+
+    if (out_loot) {
+        *out_loot = 0;
+    }
+    if (t == NULL || npc_index < 0 || npc_index >= NOV_MAX_NPCS) {
+        return 0;
+    }
+    n = &t->npcs[npc_index];
+    if (!n->alive || !nov_npc_is_disabled(n) || n->cls.crew <= 0) {
+        return 0;
+    }
+
+    enemy_crew = n->cls.crew > 0 ? (int)n->cls.crew : 1;
+    enemy_str = n->cls.strength > 0 ? (int)n->cls.strength : 1;
+    if (player_crew < 1) {
+        player_crew = 1;
+    }
+    if (player_strength < 1) {
+        player_strength = 50;
+    }
+
+    /*
+     * Capture odds MVP from Bible Strength/Crew:
+     * scale by (player crew*str) / (enemy crew*str), clamped so
+     * fail remains possible (PE can repel — STR# path in FUN_00482940).
+     */
+    {
+        float ratio =
+            ((float)player_crew * (float)player_strength) /
+            ((float)enemy_crew * (float)enemy_str + 1.0f);
+        capture_pct = 20 + (int)(ratio * 20.0f);
+        if (capture_pct < 10) {
+            capture_pct = 10;
+        }
+        if (capture_pct > 60) {
+            capture_pct = 60;
+        }
+    }
+
+    r = seed % 100u;
+    if ((int)r < capture_pct) {
+        return 1; /* capture */
+    }
+    if ((int)r < capture_pct + 25) {
+        /* Plunder: scale with enemy strength */
+        int loot = 200 + enemy_str * 4 + (int)(r % 50u) * 10;
+        if (out_loot) {
+            *out_loot = loot;
+        }
+        return 2;
+    }
+    return 0; /* fail / repelled */
 }
 
 void nov_traffic_despawn(nov_traffic *t, int index)

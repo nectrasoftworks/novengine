@@ -56,6 +56,7 @@ typedef struct nov_npc {
     int            fof;        /* NOV_FOF_* vs player */
     float          courage;    /* flee when armor/max < courage */
     int            role;       /* 0 traffic, 1 escort, 2 mission */
+    int            disabled;   /* 1 when armor below PE disable threshold */
 } nov_npc;
 
 typedef struct nov_fx {
@@ -186,13 +187,31 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   const nov_store *store);
 
 /*
- * S7 boarding MVP (docs/re/boarding.md). Finds nearest crippled NPC in range.
- * Returns NPC index or -1. Cripple = armor/max_armor < 0.15.
+ * PE disable: armor/max < 0.33 (or 0.10 if ship Flags 0x0010).
+ * Bible: crew 0 cannot be boarded.
+ */
+int nov_npc_is_disabled(const nov_npc *n);
+
+/*
+ * S7 boarding (docs/re/boarding.md, FUN_00482940 DLOG 1011).
+ * Nearest disabled, boardable NPC in range. Returns index or -1.
  */
 int nov_traffic_find_boardable(const nov_traffic *t,
                                float player_x,
                                float player_y,
                                float range);
+
+/*
+ * Board attempt. capture_boost 0–100 adds to capture chance (marines MVP).
+ * Returns: 0 fail, 1 capture (caller hires escort), 2 plunder (credits in *out_loot).
+ * Uses PE-style odds from strength/crew when available; seed for tests.
+ */
+int nov_traffic_board_attempt(nov_traffic *t,
+                              int npc_index,
+                              int player_crew,
+                              int player_strength,
+                              unsigned seed,
+                              int *out_loot);
 
 /* Remove NPC after board outcome (capture/plunder/fail). */
 void nov_traffic_despawn(nov_traffic *t, int index);

@@ -70,6 +70,24 @@ int nov_ship_parse(nov_ship_class *out,
     if (out->mass < 0) {
         out->mass = 0;
     }
+    /*
+     * CE scan / Bible order after Cost@48:
+     *  68 Crew, 70 Strength, 74 Flags (0x0010 = disable @10% armor, else 33%).
+     */
+    out->crew = 1;
+    out->strength = 1;
+    out->flags = 0;
+    if (size >= 76u) {
+        out->crew = nov_read_be16s(data + 68);
+        out->strength = nov_read_be16s(data + 70);
+        out->flags = nov_read_be16(data + 74);
+        if (out->crew < 0) {
+            out->crew = 0;
+        }
+        if (out->strength < 0) {
+            out->strength = 0;
+        }
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
@@ -77,6 +95,15 @@ int nov_ship_parse(nov_ship_class *out,
         snprintf(out->name, sizeof(out->name), "ship %d", (int)id);
     }
     return NOV_OK;
+}
+
+float nov_ship_disable_armor_frac(const nov_ship_class *cls)
+{
+    /* Nova Bible ship Flags 0x0010: disable at 10% instead of 33%. */
+    if (cls != NULL && (cls->flags & NOV_SHIP_FLAG_DISAB_10) != 0) {
+        return 0.10f;
+    }
+    return 0.33f;
 }
 
 void nov_ship_motion_params(const nov_ship_class *cls,

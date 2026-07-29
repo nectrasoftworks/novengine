@@ -2662,16 +2662,28 @@ int main(int argc, char **argv)
                 case SDLK_b:
                 case SDLK_RETURN:
                     if (mode == MODE_SPACE && ev.key.keysym.sym == SDLK_b) {
+                        /* PE FUN_00482940 boarding; disable thr Bible 33%/10%. */
                         int bi = nov_traffic_find_boardable(
                             &traffic, player.body.x, player.body.y, 200.0f);
                         if (bi < 0) {
-                            printf("Board: no disabled ship in range.\n");
+                            printf("Board: no disabled ship in range "
+                                   "(armor below 33%%/10%%, crew>0).\n");
                         } else {
                             nov_npc *bn = &traffic.npcs[bi];
-                            unsigned r =
-                                (SDL_GetTicks() + (unsigned)bi * 17u) % 100u;
-                            printf("Boarding %s…\n", bn->name);
-                            if (r < 50 && nov_escort_can_hire(&escorts)) {
+                            int loot = 0;
+                            int outcome;
+                            int pcrew = player.cls.crew > 0 ? (int)player.cls.crew
+                                                            : 5;
+                            int pstr = player.cls.strength > 0
+                                           ? (int)player.cls.strength
+                                           : 100;
+                            printf("Boarding %s (crew %d vs %d)…\n", bn->name,
+                                   pcrew, (int)bn->cls.crew);
+                            outcome = nov_traffic_board_attempt(
+                                &traffic, bi, pcrew, pstr,
+                                (unsigned)SDL_GetTicks() + (unsigned)bi * 17u,
+                                &loot);
+                            if (outcome == 1 && nov_escort_can_hire(&escorts)) {
                                 int cr = pilot.credits;
                                 int slot = nov_escort_hire(
                                     &escorts, &store, bn->ship_id, 0, &cr);
@@ -2681,13 +2693,18 @@ int main(int argc, char **argv)
                                     escorts.slots[slot].hire_cost = 0;
                                     printf("  Captured as escort %s.\n",
                                            escorts.slots[slot].name);
+                                } else {
+                                    printf("  Capture won but escort hire failed.\n");
                                 }
-                            } else if (r < 80) {
-                                int loot = 500 + (int)(r * 20);
+                            } else if (outcome == 1) {
+                                printf("  Captured but escort roster full "
+                                       "(plunder salvage).\n");
+                                pilot.credits += 1000;
+                            } else if (outcome == 2) {
                                 pilot.credits += loot;
                                 printf("  Plundered %d cr.\n", loot);
                             } else {
-                                printf("  Boarding failed.\n");
+                                printf("  Boarding failed (repelled).\n");
                             }
                             nov_traffic_despawn(&traffic, bi);
                         }

@@ -79,7 +79,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Control bits array 10k | `nov_bits` | **Match** |
 | Pilot save/load | NOVP F5/F9 | **Partial** (not CE pilot format) |
 | Sound / music | cue counters | **Partial** (non-goal mixer) |
-| Boarding | B near crippled | **Partial** |
+| Boarding | PE 33%/10% disable + crew + odds (`00482940`) | **Close** |
 
 ---
 
@@ -116,7 +116,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)  
 9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests  
 10. Sxxx auto-start via load+accept; D/A/F on mission On* paths; CE 129→797 on_land test  
-11. Mission special ships ShipSyst/Dude spawn (role=2 HOSTILE/FRIENDLY); nov-test-specials
+11. Mission special ships ShipSyst/Dude spawn (role=2 HOSTILE/FRIENDLY); nov-test-specials  
+12. Boarding PE disable 33%/10% (Flags 0x0010), crew 0 block, board_attempt odds
 
 ---
 

@@ -148,8 +148,8 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 
 | Item | PE | Engine |
 |------|-----|--------|
-| Board flow | `00482940` | **Partial** B-key MVP |
-| Cripple threshold | clean-room 15% armor | **Partial** |
+| Board flow | `00482940` DLOG 1011 | **Close** B-key + odds |
+| Disable threshold | Bible 33% / Flags 0x0010 → 10% | **Match** |
 
 **Notes:** `docs/re/boarding.md`.
 
