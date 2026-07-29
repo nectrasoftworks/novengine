@@ -65,6 +65,8 @@
 
 - `nov-test-bits`: R() both arms forced; O/E/G/P; S/G/K/D/X/A/F
 - `nov-test-misn`: CE misn 129 accept→`on_land` → **active id 797** after OnSuccess S797; D209 removes outfit
+- `nov-test-misn` lifecycle matrix: OnAccept/Success/Abort/Failure × b/G/D (synthetic world);
+  CE S matrix: OnAccept/Abort/Failure each S797 auto-starts (OnSuccess S via CE 129)
 - `nov-test-outf`: real CE outf Availability + OnPurchase
 
 ## Open

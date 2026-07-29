@@ -7,15 +7,6 @@
 #include "nov_ship.h"
 #include "nov_store.h"
 
-/* Lifecycle world helper for tests. */
-static nov_misn_world W(const nov_store *st, nov_i16 syst, nov_i16 spob, nov_calendar *cal)
-{
-    nov_misn_world w;
-    nov_misn_world_init(&w, st, syst, spob, cal);
-    return w;
-}
-
-
 #include <stdio.h>
 #include <string.h>
 
@@ -233,6 +224,113 @@ int main(void)
         expect(nov_pilot_owned(&pilot, 209) == 0, "OnSuccess D209 removed outfit");
     }
 
+    /*
+     * Lifecycle matrix: OnAccept / OnSuccess / OnAbort / OnFailure × b / G / D.
+     * Proves every On* path runs process_set_fx with world (store may be NULL;
+     * Sxxx covered below when CE data is present).
+     */
+    {
+        enum { N_LIFE = 4, N_OP = 3 };
+        static const char *life_name[N_LIFE] = {
+            "OnAccept", "OnSuccess", "OnAbort", "OnFailure"
+        };
+        /* Which field to fill: 0 accept, 1 success, 2 abort, 3 failure */
+        int li, oi;
+        for (li = 0; li < N_LIFE; li++) {
+            for (oi = 0; oi < N_OP; oi++) {
+                nov_misn_log lg;
+                nov_misn d;
+                nov_calendar c;
+                int slot2;
+                int bit = 500 + li * 10 + oi;
+                int outf = 300 + li * 10 + oi;
+                char expr[64];
+                char label[96];
+                nov_misn_world mw;
+
+                nov_misn_log_init(&lg);
+                nov_calendar_init(&c);
+                nov_bits_clear_all(&pilot.bits);
+                /* Drop any leftover test outfits from earlier cells. */
+                while (nov_pilot_owned(&pilot, (nov_i16)outf) > 0) {
+                    (void)nov_pilot_remove_outf(&pilot, (nov_i16)outf, 1, NULL);
+                }
+
+                memset(&d, 0, sizeof(d));
+                snprintf(d.name, sizeof(d.name), "Mx %s %d", life_name[li], oi);
+                d.id = (nov_i16)(900 + li * 10 + oi);
+                d.return_stel = 128;
+                d.travel_stel = -1;
+                d.pay_val = 1;
+                d.can_abort = 1;
+                if (li == 3) {
+                    /* Failure path: escort lost. */
+                    d.ship_goal = NOV_MISN_GOAL_ESCORT;
+                    d.ship_count = 1;
+                }
+
+                if (oi == 0) {
+                    snprintf(expr, sizeof(expr), "b%d", bit);
+                } else if (oi == 1) {
+                    snprintf(expr, sizeof(expr), "G%d", outf);
+                } else {
+                    snprintf(expr, sizeof(expr), "D%d", outf);
+                    (void)nov_pilot_add_outf(&pilot, (nov_i16)outf, 1, 0);
+                    expect(nov_pilot_owned(&pilot, (nov_i16)outf) >= 1,
+                           "matrix pre-grant for D");
+                }
+
+                if (li == 0) {
+                    snprintf(d.on_accept, sizeof(d.on_accept), "%s", expr);
+                } else if (li == 1) {
+                    snprintf(d.on_success, sizeof(d.on_success), "%s", expr);
+                } else if (li == 2) {
+                    snprintf(d.on_abort, sizeof(d.on_abort), "%s", expr);
+                } else {
+                    snprintf(d.on_failure, sizeof(d.on_failure), "%s", expr);
+                }
+
+                nov_misn_world_init(&mw, NULL, 130, 128, &c);
+                slot2 = nov_misn_accept(&lg, &d, &pilot, &mw);
+                snprintf(label, sizeof(label), "matrix %s accept", life_name[li]);
+                expect(slot2 >= 0, label);
+
+                if (li == 0) {
+                    /* OnAccept already ran. */
+                } else if (li == 1) {
+                    int done2 = 0;
+                    lg.active[slot2].visited_travel = 1;
+                    lg.active[slot2].return_spob = 128;
+                    (void)nov_misn_on_land(&lg, &pilot, 0, &mw, &done2);
+                    expect(done2 == 1, "matrix OnSuccess completed");
+                } else if (li == 2) {
+                    expect(nov_misn_abort(&lg, slot2, &pilot, &mw) == 1,
+                           "matrix OnAbort abort ok");
+                } else {
+                    expect(lg.active[slot2].escort_required == 1,
+                           "matrix OnFailure escort flag");
+                    nov_misn_update_combat_goals(&lg, 0, 0, &pilot, &mw);
+                    expect(lg.active[slot2].used == 0,
+                           "matrix OnFailure cleared slot");
+                }
+
+                if (oi == 0) {
+                    snprintf(label, sizeof(label), "matrix %s b%d", life_name[li],
+                             bit);
+                    expect(nov_bits_test(&pilot.bits, bit) == 1, label);
+                } else if (oi == 1) {
+                    snprintf(label, sizeof(label), "matrix %s G%d", life_name[li],
+                             outf);
+                    expect(nov_pilot_owned(&pilot, (nov_i16)outf) >= 1, label);
+                } else {
+                    snprintf(label, sizeof(label), "matrix %s D%d", life_name[li],
+                             outf);
+                    expect(nov_pilot_owned(&pilot, (nov_i16)outf) == 0, label);
+                }
+            }
+        }
+    }
+
     /* AvailBits gates offers */
     {
         nov_bits gate;
@@ -311,6 +409,98 @@ int main(void)
                         }
                         expect(found797 == 1,
                                "CE 129 OnSuccess S797 auto-started active misn");
+                    }
+                }
+
+                /*
+                 * Lifecycle S matrix (needs store): OnAccept / OnAbort /
+                 * OnFailure each auto-start CE 797 via S797.
+                 * OnSuccess S already covered above via real CE 129.
+                 */
+                {
+                    int path;
+                    for (path = 0; path < 3; path++) {
+                        nov_misn_log lg;
+                        nov_misn d;
+                        int slot2;
+                        int found797 = 0;
+                        int si;
+                        const char *pname =
+                            path == 0 ? "OnAccept" :
+                            path == 1 ? "OnAbort" : "OnFailure";
+                        char label[96];
+
+                        nov_misn_log_init(&lg);
+                        nov_bits_clear_all(&pilot.bits);
+                        memset(&d, 0, sizeof(d));
+                        snprintf(d.name, sizeof(d.name), "S matrix %s", pname);
+                        d.id = (nov_i16)(920 + path);
+                        d.return_stel = 128;
+                        d.travel_stel = -1;
+                        d.pay_val = 1;
+                        d.can_abort = 1;
+                        if (path == 2) {
+                            d.ship_goal = NOV_MISN_GOAL_ESCORT;
+                            d.ship_count = 1;
+                        }
+                        if (path == 0) {
+                            snprintf(d.on_accept, sizeof(d.on_accept), "S797");
+                        } else if (path == 1) {
+                            snprintf(d.on_abort, sizeof(d.on_abort), "S797");
+                        } else {
+                            snprintf(d.on_failure, sizeof(d.on_failure), "S797");
+                        }
+
+                        slot2 = nov_misn_accept(
+                            &lg, &d, &pilot,
+                            &(nov_misn_world){.store = &store,
+                                              .syst_id = 130,
+                                              .spob_id = 128,
+                                              .cal = &cal});
+                        snprintf(label, sizeof(label), "CE S matrix %s accept",
+                                 pname);
+                        expect(slot2 >= 0, label);
+                        if (slot2 < 0) {
+                            continue;
+                        }
+                        if (path == 1) {
+                            expect(nov_misn_abort(
+                                       &lg, slot2, &pilot,
+                                       &(nov_misn_world){.store = &store,
+                                                         .syst_id = 130,
+                                                         .spob_id = 128,
+                                                         .cal = &cal}) == 1,
+                                   "CE S matrix OnAbort");
+                        } else if (path == 2) {
+                            nov_i16 orig_id = d.id;
+                            int orig_alive = 0;
+                            nov_misn_update_combat_goals(
+                                &lg, 0, 0, &pilot,
+                                &(nov_misn_world){.store = &store,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = &cal});
+                            /* S may reuse the freed slot; only orig id must go. */
+                            for (si = 0; si < NOV_MISN_ACTIVE_MAX; si++) {
+                                if (lg.active[si].used &&
+                                    lg.active[si].def.id == orig_id) {
+                                    orig_alive = 1;
+                                    break;
+                                }
+                            }
+                            expect(orig_alive == 0,
+                                   "CE S matrix OnFailure cleared orig");
+                        }
+                        for (si = 0; si < NOV_MISN_ACTIVE_MAX; si++) {
+                            if (lg.active[si].used &&
+                                lg.active[si].def.id == 797) {
+                                found797 = 1;
+                                break;
+                            }
+                        }
+                        snprintf(label, sizeof(label),
+                                 "CE S matrix %s auto-started 797", pname);
+                        expect(found797 == 1, label);
                     }
                 }
             }

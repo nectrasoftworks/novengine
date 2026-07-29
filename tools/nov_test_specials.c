@@ -8,14 +8,6 @@
 #include "nov_store.h"
 #include "nov_traffic.h"
 
-/* Lifecycle world helper for tests. */
-static nov_misn_world W(const nov_store *st, nov_i16 syst, nov_i16 spob, nov_calendar *cal)
-{
-    nov_misn_world w;
-    nov_misn_world_init(&w, st, syst, spob, cal);
-    return w;
-}
-
 
 #include <stdio.h>
 #include <string.h>
