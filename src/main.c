@@ -5,6 +5,7 @@
 #include "nov_escort.h"
 #include "nov_font.h"
 #include "nov_save.h"
+#include "nov_sound.h"
 #include "nov_galaxy.h"
 #include "nov_intf.h"
 #include "nov_misn.h"
@@ -1829,6 +1830,7 @@ int main(int argc, char **argv)
     }
     printf("Pilot starts with %d credits.\n", pilot.credits);
 
+    (void)nov_sound_init(); /* PE "loading sounds" MVP — docs/re/audio.md */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         game_ship_clear(&player);
@@ -3093,18 +3095,22 @@ int main(int argc, char **argv)
                                         &land_dwell);
 
             if (fire_primary && combat.primary >= 0) {
-                (void)nov_combat_fire(&combat, &player.cls, &player.shan,
-                                      combat.primary, player.body.x,
-                                      player.body.y, player.body.heading_deg,
-                                      player.body.vx, player.body.vy,
-                                      NOV_TEAM_PLAYER);
+                if (nov_combat_fire(&combat, &player.cls, &player.shan,
+                                    combat.primary, player.body.x,
+                                    player.body.y, player.body.heading_deg,
+                                    player.body.vx, player.body.vy,
+                                    NOV_TEAM_PLAYER) > 0) {
+                    (void)nov_sound_play("weap");
+                }
             }
             if (fire_secondary && combat.secondary >= 0) {
-                (void)nov_combat_fire(&combat, &player.cls, &player.shan,
-                                      combat.secondary, player.body.x,
-                                      player.body.y, player.body.heading_deg,
-                                      player.body.vx, player.body.vy,
-                                      NOV_TEAM_PLAYER);
+                if (nov_combat_fire(&combat, &player.cls, &player.shan,
+                                    combat.secondary, player.body.x,
+                                    player.body.y, player.body.heading_deg,
+                                    player.body.vx, player.body.vy,
+                                    NOV_TEAM_PLAYER) > 0) {
+                    (void)nov_sound_play("weap");
+                }
             }
             fire_primary = 0;
             fire_secondary = 0;
@@ -3400,6 +3406,7 @@ done:
     if (win != NULL) {
         SDL_DestroyWindow(win);
     }
+    nov_sound_shutdown();
     SDL_Quit();
     nov_traffic_free(&traffic);
     nov_combat_free(&combat);
