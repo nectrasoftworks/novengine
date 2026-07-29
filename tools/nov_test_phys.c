@@ -101,6 +101,35 @@ int main(void)
         expect(sp > 1.0f, "has gained speed under thrust");
     }
 
+    /* Afterburner boost (docs/re/afterburner.md): cap ×1.8, accel unchanged */
+    expect_near(NOV_AFTERBURN_SPEED_MULT, 1.8f, 0.0f, "PE DAT_00575610 = 1.8");
+    nov_body_init(&b, 0, 0, 0);
+    b.thrust = 1;
+    for (i = 0; i < 150; i++) {
+        nov_body_step_boost(&b, &cls, 1.0f / 30.0f, NOV_AFTERBURN_SPEED_MULT);
+    }
+    {
+        float sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
+        expect(sp > max_s * 1.7f, "afterburn settles near 1.8x max");
+        expect(sp <= max_s * 1.8f + 0.5f, "afterburn capped at 1.8x max");
+
+        /* Release burner, keep coasting: PE never hard-clamps coast velocity */
+        b.thrust = 0;
+        for (i = 0; i < 30; i++) {
+            nov_body_step(&b, &cls, 1.0f / 30.0f);
+        }
+        sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
+        expect(sp > max_s * 1.7f, "overshoot persists while coasting");
+
+        /* Burn again without afterburner: writer pulls back toward 1.0x */
+        b.thrust = 1;
+        for (i = 0; i < 300; i++) {
+            nov_body_step(&b, &cls, 1.0f / 30.0f);
+        }
+        sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
+        expect(sp <= max_s + 0.5f, "plain burn returns speed to 1.0x cap");
+    }
+
     printf("\nphys fails: %d\n", fails);
     return fails ? 1 : 0;
 }

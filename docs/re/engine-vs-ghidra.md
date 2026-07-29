@@ -74,7 +74,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | JumpIn / multi-day hyper | chrome | instant | **Close** (non-goal cinematic) |
 | Control-bit test/set grammar | Bible full | `nov_bits_eval_ctx` / `apply_ctx` | **Match** |
 | Control-bit PE VM entry | §17 #4; string in `00416100` | address open only | **RE-first** (R4) |
-| Afterburner | AfterBurn string; HandleShip fuel path | — | **RE-first** (R5; formula unexported) |
+| Afterburner | `0044c8d0` + `0046e060` (renamed in Ghidra) | Tab + `nov_body_step_boost` ×1.8 + ModVal/sec drain | **Match** (R5; [afterburner.md](afterburner.md)) |
 | Named integrator | HandleShip `00433050` + ThrustVelWriter `0043b020` | `nov_body_step` PE write | **Match** (R1) |
 | Main menu | splash 131→title 8000; `00486ed0` n/o/q/e/p/a; spïn 600–610; cölr128 | `nov_menu_*` + `MODE_MENU` + logo/slides/6 buttons + prefs/about | **Match** (R16; no main-menu deferrals) |
 | Escort form-up | parent +0x9a; max 6 | `nov_escort_formup_point` | **Close** (R17) |
@@ -135,7 +135,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | R2 | Hypergate dest UI | §17 #2 | hyper dest list in `main.c` | **Close** — playable list; PE chrome open |
 | R3 | HandleShot hit detail | `00435830` **doc** | `nov_combat_step` / `apply_hits` | **Match** — ABS AABB + damage order |
 | R4 | Control-bit VM **address** | §17 #4, string `00416100` | `nov_bits_*` | **RE-first** address; grammar **Match** |
-| R5 | Afterburner formula | AfterBurn; ship+0x5c path; partial DATs | — | **RE-first** — remaining DAT scales unexported |
+| R5 | Afterburner formula | `PlayerMovementInput`/`GetAfterburnerFuelRate`; DATs read | `nov_body_step_boost` + `nov_pilot_afterburn_rate` | **Match** — [afterburner.md](afterburner.md); NPC AB state 17 → T5 |
 | R6 | Full AI odds graph | CalcAIOdds `004133f0` + AI_Routines **doc** | `nov_ai_calc_odds` | **Match** — PE ratio write; courage armor-flee only (no invented odds→FLEE) |
 | R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** (closed) |
 | R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, PE shop | shop gate + buy apply | **Match** (closed) |
@@ -152,7 +152,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Kind | Count | IDs |
 |------|------:|-----|
 | **Missing** | 0 | — |
-| **RE-first** | 3 | R4, R5, R10 |
+| **RE-first** | 3 | R4, R10, R22 |
 | **Close** (open polish) | 3 | R2, R9, R11 |
 | **Match** (closed) | 9 | R1, R3, R6, R7, R8, R12, R13, R14, R15 |
 

@@ -208,16 +208,27 @@ static const struct {
     const char *addr;
     const char *symbol;
 } match_loci[] = {
-    {"004642e0", "nov_ship_motion_params"},
     {"00457580", "nov_world_land_target"},
     {"00462410", "stellar_land_radius"},
     {"004ce4d0", "nov_rmap_parse"},
     {"0046e910", "nov_outf_price"},
     {"0046e950", "nov_outf_mass_tons"},
     {"00433050", "nov_body_thrust_write_pf"},
+    {"R1", "nov_body_thrust_write_pf"},
+    {"R5", "nov_body_step_boost"},
+};
+
+/*
+ * Rows downgraded by docs/re/audit-pe-fidelity.md: engine locus must still
+ * exist, but disposition is Close/Partial until the PE gaps close.
+ */
+static const struct {
+    const char *addr;
+    const char *symbol;
+} audited_loci[] = {
+    {"004642e0", "nov_ship_motion_params"},
     {"004133f0", "nov_ai_calc_odds"},
     {"00435830", "nov_combat_step"},
-    {"R1", "nov_body_thrust_write_pf"},
     {"R3", "nov_traffic_apply_hits"},
     {"R6", "nov_ai_calc_odds"},
 };
@@ -375,8 +386,21 @@ int main(int argc, char **argv)
         expect(locus_exists(match_loci[i].symbol), msg);
     }
 
+    /* Audited rows: locus shipped, disposition Close/Partial per audit doc */
+    for (i = 0; i < (int)(sizeof audited_loci / sizeof audited_loci[0]); i++) {
+        char msg[160];
+        const MapRow *r = find_addr(rows, n, audited_loci[i].addr);
+        snprintf(msg, sizeof msg, "audited root %s Close/Partial",
+                 audited_loci[i].addr);
+        expect(r != NULL && (strcmp(r->disposition, "Close") == 0 ||
+                             strcmp(r->disposition, "Partial") == 0), msg);
+        snprintf(msg, sizeof msg, "engine symbol %s exists for %s",
+                 audited_loci[i].symbol, audited_loci[i].addr);
+        expect(locus_exists(audited_loci[i].symbol), msg);
+    }
+
     /* Gap-split sanity: Missing among residual rows should be rare; RE-first open */
-    expect(n_refirst >= 2, "at least two RE-first residuals remain (R4/R5/R10)");
+    expect(n_refirst >= 2, "at least two RE-first residuals remain (R4/R10/R22)");
     expect(n_match >= 10, "at least ten Match rows after PE-align pass");
     expect(n_missing == 0, "no Missing residuals");
 
@@ -389,15 +413,10 @@ int main(int argc, char **argv)
     if (find_addr(rows, n, "R1"))
         expect(strcmp(find_addr(rows, n, "R1")->disposition, "Match") == 0,
                "R1 is Match");
-    if (find_addr(rows, n, "R3"))
-        expect(strcmp(find_addr(rows, n, "R3")->disposition, "Match") == 0,
-               "R3 is Match");
-    if (find_addr(rows, n, "R6"))
-        expect(strcmp(find_addr(rows, n, "R6")->disposition, "Match") == 0,
-               "R6 is Match");
+    /* R3/R6 downgraded to Close by audit-pe-fidelity.md (checked above). */
     if (find_addr(rows, n, "R5"))
-        expect(strcmp(find_addr(rows, n, "R5")->disposition, "RE-first") == 0,
-               "R5 is RE-first");
+        expect(strcmp(find_addr(rows, n, "R5")->disposition, "Match") == 0,
+               "R5 is Match (afterburner.md)");
     if (find_addr(rows, n, "R10"))
         expect(strcmp(find_addr(rows, n, "R10")->disposition, "RE-first") == 0,
                "R10 is RE-first");

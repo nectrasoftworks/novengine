@@ -64,6 +64,13 @@ int nov_pilot_cargo_free(const nov_pilot *p);
 
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
+
+/*
+ * Afterburner fuel rate in units/sec: ModVal of the first owned ModType-15
+ * outfit (PE PlayerHasAfterburner 00464760 + GetAfterburnerFuelRate 0046e060;
+ * rate on disk is units/sec, PE stores ModVal/30 per tick). 0 = no burner.
+ */
+int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store);
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price);
 /* Remove up to n; returns number removed. Fills *out_price with unit_price. */
 int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price);

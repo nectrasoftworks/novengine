@@ -19,6 +19,13 @@ extern "C" {
  */
 #define NOV_THRUST_WRITE_ACCEL_SCALE 4.0f
 
+/*
+ * PE DAT_00575610 (double = 1.8): afterburner raises the thrust speed target
+ * to GetMaxSpeed * 1.8 (PlayerMovementInput 0044c8d0 / 00450348 path).
+ * Accel and turn are unchanged. docs/re/afterburner.md.
+ */
+#define NOV_AFTERBURN_SPEED_MULT 1.8f
+
 typedef struct nov_body {
     float x;
     float y;
@@ -54,6 +61,16 @@ void nov_body_thrust_write_pf(float *vx_pf,
 void nov_body_step(nov_body *b,
                    const nov_ship_class *cls,
                    float dt);
+
+/*
+ * nov_body_step with the thrust speed target and |v| clamp scaled by
+ * speed_mult (afterburner: NOV_AFTERBURN_SPEED_MULT while burning; 1.0 =
+ * plain step). PE keeps accel constant and only raises the cap.
+ */
+void nov_body_step_boost(nov_body *b,
+                         const nov_ship_class *cls,
+                         float dt,
+                         float speed_mult);
 
 /* PE disabled damp: multiply vx,vy by NOV_DISABLED_VEL_DAMP^frames. */
 void nov_body_damp_disabled(nov_body *b, float dt);

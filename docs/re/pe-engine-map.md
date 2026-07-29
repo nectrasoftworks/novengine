@@ -51,7 +51,7 @@ Machine-readable twin: [pe-engine-map.tsv](pe-engine-map.tsv).
 | R2 | Hypergate destination UI | §17 #2 | L → hyper dest list in main | **Close** | PE dest-picker chrome; engine list is playable |
 | R3 | HandleShot hit detail | `00435830` **doc** | `nov_combat_step` / `apply_hits` | **Match** | ABS AABB + damage order; nov-test-hits |
 | R4 | Control-bit VM **address** | string `00416100`; grammar Bible | `nov_bits_eval_ctx` / `apply_ctx` | **RE-first** | PE entry address only; grammar **Match** |
-| R5 | Afterburner formula | string AfterBurn; HandleShip fuel path | — | **RE-first** | Export accel/fuel drain constants before code |
+| R5 | Afterburner formula | `PlayerMovementInput` 0044c8d0 + `GetAfterburnerFuelRate` 0046e060 | `nov_body_step_boost` ×1.8 + `nov_pilot_afterburn_rate` + Tab in `main.c` | **Match** | Cap ×1.8 (DAT_00575610), drain ModVal/sec (ModType 15); [afterburner.md](afterburner.md); NPC AB (AI state 17) → T5 |
 | R6 | Full AI odds graph | CalcAIOdds `004133f0` + AI_Routines **doc** | `nov_ai_calc_odds` → npc.odds | **Match** | PE ratio + class Strength walk; flee is courage-only (no invented odds thresholds) |
 | R7 | Special ship spawn | Bible ShipSyst/Dude | `nov_misn_spawn_specials` | **Match** | closed |
 | R8 | Outfit Availability/OnPurchase | CE + PE shop | shop gate + buy apply | **Match** | closed |

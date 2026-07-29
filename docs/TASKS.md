@@ -10,7 +10,7 @@ Status keys: `[ ]` todo · `[~]` partial · `[x]` done · `[?]` needs PE RE firs
 Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [pe-engine-map.md](re/pe-engine-map.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)
 
 **Playthrough loop (2026-07-29):** NOVP v2 saves active missions + legal/rating; F5/F9 restore multi-session; mission pay credits on complete; `nov-test-playloop`.  
-**RE-first remaining:** R5 afterburner, R4 bit VM address, R10 CE pilot *layout* (NOVP covers playthrough).  
+**RE-first remaining:** R4 bit VM address, R10 CE pilot *layout* (NOVP covers playthrough), R22 radio/hail. R5 afterburner **Match** ([afterburner.md](re/afterburner.md)).  
 **Close polish (optional):** R2 hypergate UI, R9 escort DITL, R11 land dwell.  
 Full table: [pe-engine-map.md](re/pe-engine-map.md).
 
@@ -139,7 +139,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T4.3 | Ammo / missile counts from outfits | [ ] | Fire until empty; restock at port if PE does |
 | T4.4 | Max guns/turrets/fighters limits from shïp | [ ] | Reject invalid purchases |
 | T4.5 | Sell outfit restores mass/stats | [~] | |
-| T4.6 | Afterburner: PE formula + key | [?] | Bible open; then implement |
+| T4.6 | Afterburner: PE formula + key | [x] | ×1.8 cap + ModVal/sec drain, Tab; docs/re/afterburner.md |
 | T4.7 | Jamming / armour / special flags from outfits | [?] | As needed for combat AI |
 
 ---

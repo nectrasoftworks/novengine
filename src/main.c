@@ -1912,6 +1912,8 @@ int main(int argc, char **argv)
     int i;
     int fire_primary = 0;
     int fire_secondary = 0;
+    int afterburning = 0;
+    float ab_drain = 0.0f;
     const Uint8 *keys;
     Uint32 prev_ticks;
     char title[240];
@@ -1927,6 +1929,7 @@ int main(int argc, char **argv)
             fprintf(stderr,
                     "Usage: %s [game-dir] [--ship ID] [--system ID]\n"
                     "  Arrows/WASD  turn & thrust (down = flip & brake)\n"
+                    "  Tab          afterburner (needs burner outfit + fuel)\n"
                     "  Space        fire primary\n"
                     "  X / LShift   fire secondary\n"
                     "  L            land (green box) / lift off\n"
@@ -3804,7 +3807,27 @@ int main(int argc, char **argv)
                 fire_secondary = 1;
             }
 
-            nov_body_step(&player.body, &player.cls, dt);
+            /*
+             * Afterburner (docs/re/afterburner.md): Tab held + burner outfit
+             * + fuel ≥ one tick of drain → thrust target ×1.8, drain
+             * ModVal units/sec. PE gates on hyper spin-up / control loss;
+             * engine equivalent is MODE_SPACE-only input.
+             */
+            afterburning = 0;
+            if (keys[SDL_SCANCODE_TAB] && player.body.thrust > 0) {
+                int ab_rate = nov_pilot_afterburn_rate(&pilot, &store);
+                if (ab_rate > 0 && (float)vitals.fuel >= ab_rate * dt) {
+                    afterburning = 1;
+                    ab_drain += (float)ab_rate * dt;
+                    while (ab_drain >= 1.0f && vitals.fuel > 0) {
+                        vitals.fuel -= 1;
+                        ab_drain -= 1.0f;
+                    }
+                }
+            }
+            nov_body_step_boost(&player.body, &player.cls, dt,
+                                afterburning ? NOV_AFTERBURN_SPEED_MULT
+                                             : 1.0f);
             nov_body_wrap(&player.body, world.width, world.height);
             nov_player_vitals_recharge(&vitals, &player.cls, dt);
             (void)nov_world_land_update(&world, player.body.x, player.body.y,

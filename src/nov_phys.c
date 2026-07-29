@@ -132,6 +132,14 @@ void nov_body_damp_disabled(nov_body *b, float dt)
 
 void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
 {
+    nov_body_step_boost(b, cls, dt, 1.0f);
+}
+
+void nov_body_step_boost(nov_body *b,
+                         const nov_ship_class *cls,
+                         float dt,
+                         float speed_mult)
+{
     float max_speed;
     float accel;
     float turn_rate;
@@ -150,6 +158,9 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
     }
 
     nov_ship_motion_params(cls, &max_speed, &accel, &turn_rate);
+    if (speed_mult > 0.0f && speed_mult != 1.0f) {
+        max_speed *= speed_mult;
+    }
     hz = NOV_TICK_HZ;
     frame_scale = dt * hz; /* ≈ 1.0 at fixed 30 Hz tick */
 
@@ -224,14 +235,18 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
         /* speed_cmd = max when thrusting (PE ship+0x48 path under thrust). */
         nov_body_thrust_write_pf(&vx_pf, &vy_pf, b->heading_deg, max_pf,
                                  accel_pf, frame_scale);
-    }
 
-    /* Clamp |v| to max (PE GetMaxSpeed clamp family). */
-    spd = sqrtf(vx_pf * vx_pf + vy_pf * vy_pf);
-    if (spd > max_pf && spd > 0.0f) {
-        float s = max_pf / spd;
-        vx_pf *= s;
-        vy_pf *= s;
+        /*
+         * Clamp |v| to the thrust target. PE only steers velocity toward the
+         * cap through the writer; coasting velocity is never hard-clamped
+         * (afterburner release keeps the overshoot until the next burn).
+         */
+        spd = sqrtf(vx_pf * vx_pf + vy_pf * vy_pf);
+        if (spd > max_pf && spd > 0.0f) {
+            float s = max_pf / spd;
+            vx_pf *= s;
+            vy_pf *= s;
+        }
     }
 
     b->vx = vx_pf * hz;

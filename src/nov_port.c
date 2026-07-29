@@ -59,6 +59,39 @@ int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
     return 0;
 }
 
+int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
+{
+    int i;
+    if (p == NULL || store == NULL) {
+        return 0;
+    }
+    for (i = 0; i < p->inv_count; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        if (p->inv[i].count <= 0) {
+            continue;
+        }
+        (void)nov_type_parse("outf", &t);
+        ref = nov_store_find(store, &t, p->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (item.mod_type == NOV_MOD_AFTERBURNER) {
+            return (int)item.mod_val;
+        }
+    }
+    return 0;
+}
+
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 {
     int i;

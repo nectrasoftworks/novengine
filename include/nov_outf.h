@@ -36,7 +36,10 @@ enum {
     NOV_MOD_ACCEL = 7,
     NOV_MOD_SPEED = 8,
     NOV_MOD_TURN = 9,
-    NOV_MOD_FUEL = 12
+    NOV_MOD_FUEL = 12,
+    /* ModVal = fuel units/sec while burning (Bible; PE GetAfterburnerFuelRate
+     * 0046e060 = ModVal * 1/30 per tick). docs/re/afterburner.md */
+    NOV_MOD_AFTERBURNER = 15
 };
 
 /* PE outfit flags (runtime +0x16 / disk Flags) — GHIDRA-BIBLE §12.4 */
