@@ -435,6 +435,145 @@ static void clear_active_slot(nov_misn_log *log, int i)
     }
 }
 
+/* Depth guard for On* side-effects that start/abort other missions. */
+static int s_set_fx_depth;
+
+static int load_misn_def(const nov_store *store, nov_i16 id, nov_misn *out)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (store == NULL || out == NULL || id < 128) {
+        return NOV_ERR_ARG;
+    }
+    (void)nov_type_parse("misn", &t);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    return nov_misn_parse(out, id, ref->name, blob, (size_t)len);
+}
+
+static void fail_mission(nov_misn_log *log,
+                         int i,
+                         nov_pilot *pilot,
+                         const char *why,
+                         const nov_store *store,
+                         nov_i16 accept_spob,
+                         nov_i16 syst_id,
+                         const nov_calendar *cal);
+
+/*
+ * Apply Bible set-expression side-effects from ctx after nov_bits_apply_ctx.
+ * G/D: outfit inventory. A/F: abort/fail active mission by def.id.
+ * S: load mïsn id from store and nov_misn_accept (requires store).
+ * skip_slot: active slot being completed/failed (not targeted by A/F).
+ * do_starts: process Sxxx (call after freeing the completed slot when possible).
+ */
+static void process_set_fx(nov_misn_log *log,
+                           nov_pilot *pilot,
+                           const nov_store *store,
+                           nov_i16 accept_spob,
+                           nov_i16 syst_id,
+                           const nov_calendar *cal,
+                           nov_bits_ctx *ctx,
+                           int skip_slot,
+                           int do_starts)
+{
+    int i;
+    int j;
+
+    if (ctx == NULL || s_set_fx_depth > 6) {
+        return;
+    }
+    s_set_fx_depth++;
+
+    if (pilot != NULL) {
+        for (i = 0; i < ctx->n_grant_outf; i++) {
+            (void)nov_pilot_add_outf(pilot, (nov_i16)ctx->grant_outf[i], 1, 0);
+        }
+        for (i = 0; i < ctx->n_delete_outf; i++) {
+            (void)nov_pilot_remove_outf(pilot, (nov_i16)ctx->delete_outf[i], 1,
+                                        NULL);
+        }
+    }
+
+    if (log != NULL) {
+        for (i = 0; i < ctx->n_abort_misn; i++) {
+            nov_i16 mid = (nov_i16)ctx->abort_misn[i];
+            for (j = 0; j < NOV_MISN_ACTIVE_MAX; j++) {
+                if (j == skip_slot) {
+                    continue;
+                }
+                if (log->active[j].used && log->active[j].def.id == mid) {
+                    /* Force abort even if can_abort==0 for Axxx script ops. */
+                    nov_misn_active *a = &log->active[j];
+                    if (a->cargo_picked && !a->cargo_dropped) {
+                        drop_mission_cargo(a, pilot);
+                    }
+                    printf("Mission aborted by script: \"%s\" (A%d)\n",
+                           a->def.name, (int)mid);
+                    if (pilot != NULL && a->def.on_abort[0] != '\0' &&
+                        s_set_fx_depth < 6) {
+                        nov_bits_ctx sub;
+                        nov_bits_ctx_init(&sub);
+                        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_abort,
+                                                 &sub);
+                        process_set_fx(log, pilot, store, accept_spob, syst_id,
+                                       cal, &sub, j, 0);
+                    }
+                    clear_active_slot(log, j);
+                }
+            }
+        }
+        for (i = 0; i < ctx->n_fail_misn; i++) {
+            nov_i16 mid = (nov_i16)ctx->fail_misn[i];
+            for (j = 0; j < NOV_MISN_ACTIVE_MAX; j++) {
+                if (j == skip_slot) {
+                    continue;
+                }
+                if (log->active[j].used && log->active[j].def.id == mid) {
+                    fail_mission(log, j, pilot, "script F", store, accept_spob,
+                                 syst_id, cal);
+                }
+            }
+        }
+    }
+
+    if (do_starts && store != NULL && log != NULL) {
+        for (i = 0; i < ctx->n_start_misn; i++) {
+            nov_misn def;
+            int slot;
+            nov_i16 mid = (nov_i16)ctx->start_misn[i];
+            if (load_misn_def(store, mid, &def) != NOV_OK) {
+                printf("  S%d: mission not found in store\n", (int)mid);
+                continue;
+            }
+            slot = nov_misn_accept(log, &def, accept_spob, store, syst_id, pilot,
+                                   cal);
+            if (slot >= 0) {
+                printf("  S%d: auto-started \"%s\" (slot %d)\n", (int)mid,
+                       def.name, slot);
+            } else {
+                printf("  S%d: auto-start failed (roster full or cargo)\n",
+                       (int)mid);
+            }
+        }
+    }
+
+    for (i = 0; i < ctx->n_rank_on; i++) {
+        printf("  K%d: rank activated\n", ctx->rank_on[i]);
+    }
+
+    s_set_fx_depth--;
+}
+
 static int cargo_goal_satisfied(const nov_misn_active *a)
 {
     if (a == NULL) {
@@ -560,21 +699,17 @@ int nov_misn_accept(nov_misn_log *log,
         }
     }
 
+    log->active_count++;
+
+    /* OnAccept set expr: bits + G/D/A/F/S (Bible). S needs free roster slots. */
     if (pilot != NULL && a->def.on_accept[0] != '\0') {
         nov_bits_ctx ctx;
-        int gi;
         nov_bits_ctx_init(&ctx);
         (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_accept, &ctx);
-        for (gi = 0; gi < ctx.n_grant_outf; gi++) {
-            (void)nov_pilot_add_outf(pilot, (nov_i16)ctx.grant_outf[gi], 1, 0);
-        }
-        for (gi = 0; gi < ctx.n_start_misn; gi++) {
-            printf("  OnAccept: auto-start mission id %d (queued)\n",
-                   ctx.start_misn[gi]);
-        }
+        process_set_fx(log, pilot, store, accept_spob, current_syst_id, cal, &ctx,
+                       i, 1);
     }
 
-    log->active_count++;
     return i;
 }
 
@@ -595,13 +730,23 @@ int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot)
     if (a->cargo_picked && !a->cargo_dropped) {
         drop_mission_cargo(a, pilot);
     }
-    if (pilot != NULL && a->def.on_abort[0] != '\0') {
-        nov_bits_ctx ctx;
-        nov_bits_ctx_init(&ctx);
-        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_abort, &ctx);
-    }
     printf("Mission aborted: \"%s\"\n", a->def.name);
-    clear_active_slot(log, slot);
+    {
+        char expr[256];
+        nov_i16 aspob = a->accept_spob;
+        expr[0] = '\0';
+        if (a->def.on_abort[0] != '\0') {
+            snprintf(expr, sizeof(expr), "%s", a->def.on_abort);
+        }
+        clear_active_slot(log, slot);
+        if (pilot != NULL && expr[0] != '\0') {
+            nov_bits_ctx ctx;
+            nov_bits_ctx_init(&ctx);
+            (void)nov_bits_apply_ctx(&pilot->bits, expr, &ctx);
+            /* A-key abort: store not threaded; S/D/G/A/F bits still apply. */
+            process_set_fx(log, pilot, NULL, aspob, 0, NULL, &ctx, -1, 1);
+        }
+    }
     return 1;
 }
 
@@ -621,9 +766,19 @@ int nov_misn_abort_first(nov_misn_log *log, nov_pilot *pilot)
     return -1;
 }
 
-static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char *why)
+static void fail_mission(nov_misn_log *log,
+                         int i,
+                         nov_pilot *pilot,
+                         const char *why,
+                         const nov_store *store,
+                         nov_i16 accept_spob,
+                         nov_i16 syst_id,
+                         const nov_calendar *cal)
 {
     nov_misn_active *a;
+    char on_fail[256];
+    nov_i16 aspob;
+
     if (log == NULL || i < 0 || i >= NOV_MISN_ACTIVE_MAX) {
         return;
     }
@@ -632,15 +787,22 @@ static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char 
         return;
     }
     printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
-    if (pilot != NULL && a->def.on_failure[0] != '\0') {
-        nov_bits_ctx ctx;
-        nov_bits_ctx_init(&ctx);
-        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_failure, &ctx);
+    on_fail[0] = '\0';
+    if (a->def.on_failure[0] != '\0') {
+        snprintf(on_fail, sizeof(on_fail), "%s", a->def.on_failure);
     }
+    aspob = a->accept_spob;
     if (a->cargo_picked && !a->cargo_dropped) {
         drop_mission_cargo(a, pilot);
     }
     clear_active_slot(log, i);
+    if (pilot != NULL && on_fail[0] != '\0') {
+        nov_bits_ctx ctx;
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, on_fail, &ctx);
+        process_set_fx(log, pilot, store, accept_spob ? accept_spob : aspob,
+                       syst_id, cal, &ctx, -1, 1);
+    }
 }
 
 
@@ -669,7 +831,7 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
             continue;
         }
         if (a->escort_required && escort_alive == 0) {
-            fail_mission(log, i, pilot, "escort lost");
+            fail_mission(log, i, pilot, "escort lost", NULL, 0, 0, NULL);
             continue;
         }
         if (a->kills_needed > 0) {
@@ -704,7 +866,7 @@ int nov_misn_on_day_pass(nov_misn_log *log,
             continue;
         }
         if (cal->day > a->deadline_day) {
-            fail_mission(log, i, pilot, "time limit");
+            fail_mission(log, i, pilot, "time limit", NULL, 0, 0, cal);
             failed++;
         }
     }
@@ -719,6 +881,8 @@ int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
                      const nov_calendar *cal,
                      int escort_fleet_count,
+                     const nov_store *store,
+                     nov_i16 current_syst_id,
                      int *out_completed)
 {
     int i;
@@ -737,7 +901,8 @@ int nov_misn_on_land(nov_misn_log *log,
         for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             nov_misn_active *a = &log->active[i];
             if (a->used && a->deadline_day >= 0 && cal->day > a->deadline_day) {
-                fail_mission(log, i, pilot, "time limit");
+                fail_mission(log, i, pilot, "time limit", store, spob_id,
+                             current_syst_id, cal);
             }
         }
     }
@@ -805,31 +970,31 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);
-        if (pilot != NULL) {
-            nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
+        {
+            char on_ok[256];
+            nov_i16 aspob = a->accept_spob;
+            on_ok[0] = '\0';
             if (a->def.on_success[0] != '\0') {
+                snprintf(on_ok, sizeof(on_ok), "%s", a->def.on_success);
+            }
+            if (pilot != NULL) {
+                nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
+            }
+            /* Ensure cargo gone on complete */
+            if (a->cargo_picked && !a->cargo_dropped) {
+                drop_mission_cargo(a, pilot);
+            }
+            /* Free slot before Sxxx so auto-start can use it. */
+            clear_active_slot(log, i);
+            if (pilot != NULL && on_ok[0] != '\0') {
                 nov_bits_ctx ctx;
-                int gi;
                 nov_bits_ctx_init(&ctx);
-                (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_success, &ctx);
-                for (gi = 0; gi < ctx.n_grant_outf; gi++) {
-                    (void)nov_pilot_add_outf(pilot, (nov_i16)ctx.grant_outf[gi],
-                                             1, 0);
-                }
-                for (gi = 0; gi < ctx.n_start_misn; gi++) {
-                    printf("  OnSuccess: auto-start mission id %d (queued)\n",
-                           ctx.start_misn[gi]);
-                }
-                for (gi = 0; gi < ctx.n_rank_on; gi++) {
-                    printf("  OnSuccess: rank %d activated\n", ctx.rank_on[gi]);
-                }
+                (void)nov_bits_apply_ctx(&pilot->bits, on_ok, &ctx);
+                process_set_fx(log, pilot, store, spob_id, current_syst_id, cal,
+                               &ctx, -1, 1);
+                (void)aspob;
             }
         }
-        /* Ensure cargo gone on complete */
-        if (a->cargo_picked && !a->cargo_dropped) {
-            drop_mission_cargo(a, pilot);
-        }
-        clear_active_slot(log, i);
         done++;
     }
     if (out_completed) {

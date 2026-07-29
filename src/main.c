@@ -1221,7 +1221,7 @@ static void enter_landed(const nov_stellar *st,
     if (missions != NULL && pilot != NULL) {
         int ncomp = 0;
         int pay = nov_misn_on_land(missions, st->spob.id, pilot, cal,
-                                   escort_fleet_count, &ncomp);
+                                   escort_fleet_count, store, 0, &ncomp);
         if (pay > 0) {
             pilot->credits += pay;
             printf("  Mission pay +%d cr (credits %d)\n", pay, pilot->credits);

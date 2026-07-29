@@ -55,13 +55,16 @@
 ## Engine wiring
 
 - `nov_bits_eval` / `nov_bits_eval_ctx`, `nov_bits_apply` / `nov_bits_apply_ctx`
-- Missions: AvailBits gate offers; OnAccept/OnSuccess/OnFailure/OnAbort applied
+- Missions: AvailBits gate offers; OnAccept/OnSuccess/OnFailure/OnAbort applied via `process_set_fx`
+  - **Sxxx**: load mïsn by id from store + `nov_misn_accept` (real auto-start)
+  - **Gxxx** / **Dxxx**: grant/remove outfit on pilot
+  - **Axxx** / **Fxxx**: abort/fail other active missions by id
 - Outfits: Availability gate shop list; OnPurchase on buy; OnSell on sell
 
 ## Tests
 
 - `nov-test-bits`: R() both arms forced; O/E/G/P; S/G/K/D/X/A/F
-- `nov-test-misn`: real CE misn 128/129 parse + apply OnSuccess
+- `nov-test-misn`: CE misn 129 accept→`on_land` → **active id 797** after OnSuccess S797; D209 removes outfit
 - `nov-test-outf`: real CE outf Availability + OnPurchase
 
 ## Open

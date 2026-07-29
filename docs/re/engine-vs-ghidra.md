@@ -113,7 +113,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 6. Port DLOG/DITL/PICT chrome; bar layout fixed to PE 2×2 (2026-07-29)  
 7. Escort fight + apply_hits wingman pools (2026-07-29)  
 8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)  
-9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests
+9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests  
+10. Sxxx auto-start via load+accept; D/A/F on mission On* paths; CE 129→797 on_land test
 
 ---
 

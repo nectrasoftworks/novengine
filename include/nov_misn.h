@@ -158,6 +158,8 @@ int nov_misn_abort_first(nov_misn_log *log, nov_pilot *pilot);
 /*
  * Call on successful port land. Pickup/dropoff cargo, complete missions, pay.
  * Also auto-fails missions past deadline (cal).
+ * store + current_syst_id: required for Bible Sxxx auto-start on OnSuccess
+ * (loads mïsn by id and nov_misn_accept). May be NULL (S skipped).
  * Returns credits earned this land (>=0).
  */
 int nov_misn_on_land(nov_misn_log *log,
@@ -165,6 +167,8 @@ int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
                      const nov_calendar *cal,
                      int escort_fleet_count, /* hired escorts; 0 fails escort goals */
+                     const nov_store *store,
+                     nov_i16 current_syst_id,
                      int *out_completed);
 
 /*

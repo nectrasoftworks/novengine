@@ -52,7 +52,7 @@ int main(void)
     expect(log.active[slot].combat_goal_done == 1, "kills goal met");
     {
         int done = 0;
-        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
+        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, NULL, 0, &done);
         expect(done == 1 && pay == 5000, "bounty completes on return");
     }
 
@@ -80,10 +80,10 @@ int main(void)
     log.active[slot].visited_travel = 1;
     {
         int done = 0;
-        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
+        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, NULL, 0, &done);
         expect(done == 0 && pay == 0, "no complete without escort fleet");
         expect(log.active[slot].used == 1, "still active without escort");
-        pay = nov_misn_on_land(&log, 128, &pilot, &cal, 1, &done);
+        pay = nov_misn_on_land(&log, 128, &pilot, &cal, 1, NULL, 0, &done);
         expect(done == 1 && pay == 100, "completes with escort fleet count");
         expect(log.active[slot].used == 0, "escort slot cleared on complete");
     }

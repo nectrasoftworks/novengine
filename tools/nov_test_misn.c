@@ -60,12 +60,12 @@ int main(void)
     /* Travel land */
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
-    pay = nov_misn_on_land(&log, 200, &pilot, &cal, 0, &done);
+    pay = nov_misn_on_land(&log, 200, &pilot, &cal, 0, NULL, 0, &done);
     expect(log.active[slot].visited_travel == 1, "visited travel");
     expect(pay == 0, "no pay at travel when drop is return");
 
     /* Return land completes */
-    pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
+    pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, NULL, 0, &done);
     expect(done == 1, "completed on return");
     expect(pay == 1000, "paid 1000");
     expect(pilot.cargo[0] == 0, "cargo unloaded");
@@ -177,7 +177,7 @@ int main(void)
     {
         nov_misn_log lg;
         nov_misn d;
-        int done = 0;
+        int done2 = 0;
         int slot2;
         nov_misn_log_init(&lg);
         memset(&d, 0, sizeof(d));
@@ -193,10 +193,35 @@ int main(void)
         lg.active[slot2].visited_travel = 1;
         nov_bits_clear(&pilot.bits, 350);
         nov_bits_clear(&pilot.bits, 6666);
-        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, &done);
-        expect(done == 1, "story complete");
+        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, NULL, 0, &done2);
+        expect(done2 == 1, "story complete");
         expect(nov_bits_test(&pilot.bits, 350) == 1, "OnSuccess set b350");
         expect(nov_bits_test(&pilot.bits, 6666) == 1, "OnSuccess set b6666");
+    }
+
+    /* OnSuccess Dxxx removes outfit from pilot (shipped on_land path) */
+    {
+        nov_misn_log lg;
+        nov_misn d;
+        int done2 = 0;
+        int slot2;
+        nov_misn_log_init(&lg);
+        memset(&d, 0, sizeof(d));
+        snprintf(d.name, sizeof(d.name), "Dump Gear");
+        d.id = 401;
+        d.return_stel = 128;
+        d.travel_stel = -1;
+        d.pay_val = 1;
+        d.can_abort = 1;
+        snprintf(d.on_success, sizeof(d.on_success), "D209");
+        (void)nov_pilot_add_outf(&pilot, 209, 1, 0);
+        expect(nov_pilot_owned(&pilot, 209) >= 1, "own outf 209 before complete");
+        slot2 = nov_misn_accept(&lg, &d, 128, NULL, 130, &pilot, &cal);
+        expect(slot2 >= 0, "accept dump gear");
+        lg.active[slot2].visited_travel = 1;
+        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, NULL, 0, &done2);
+        expect(done2 == 1, "dump gear complete");
+        expect(nov_pilot_owned(&pilot, 209) == 0, "OnSuccess D209 removed outfit");
     }
 
     /* AvailBits gates offers */
@@ -219,7 +244,6 @@ int main(void)
         const nov_u8 *blob;
         nov_u32 len = 0;
         nov_misn m;
-        nov_bits_ctx ctx;
         const char *data = "EV Nova";
 
         nov_store_init(&store);
@@ -243,13 +267,45 @@ int main(void)
                 expect(strstr(m.on_success, "S797") != NULL,
                        "CE 129 OnSuccess has S797");
 
-                nov_bits_clear_all(&pilot.bits);
-                nov_bits_ctx_init(&ctx);
-                (void)nov_bits_apply_ctx(&pilot.bits, m.on_success, &ctx);
-                expect(nov_bits_test(&pilot.bits, 351) == 1,
-                       "apply CE OnSuccess sets b351");
-                expect(ctx.n_start_misn >= 1 && ctx.start_misn[0] == 797,
-                       "apply CE OnSuccess S797");
+                /*
+                 * Full accept → complete path through shipped on_land with store:
+                 * OnSuccess S797 must leave mission 797 active (not printf-only).
+                 */
+                {
+                    nov_misn_log lg;
+                    int slot2;
+                    int done2 = 0;
+                    int found797 = 0;
+                    int si;
+                    nov_misn_log_init(&lg);
+                    nov_bits_clear_all(&pilot.bits);
+                    /* Satisfy AvailBits of 129 for any later offer checks. */
+                    nov_bits_set(&pilot.bits, 350);
+                    m.return_stel = 128;
+                    m.travel_stel = -1;
+                    m.can_abort = 1;
+                    slot2 = nov_misn_accept(&lg, &m, 128, &store, 130, &pilot,
+                                            &cal);
+                    expect(slot2 >= 0, "accept CE 129");
+                    if (slot2 >= 0) {
+                        lg.active[slot2].visited_travel = 1;
+                        lg.active[slot2].return_spob = 128;
+                        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, &store,
+                                               130, &done2);
+                        expect(done2 >= 1, "CE 129 completed on land");
+                        expect(nov_bits_test(&pilot.bits, 351) == 1,
+                               "CE 129 OnSuccess set b351 via on_land");
+                        for (si = 0; si < NOV_MISN_ACTIVE_MAX; si++) {
+                            if (lg.active[si].used &&
+                                lg.active[si].def.id == 797) {
+                                found797 = 1;
+                                break;
+                            }
+                        }
+                        expect(found797 == 1,
+                               "CE 129 OnSuccess S797 auto-started active misn");
+                    }
+                }
             }
             ref = nov_store_find(&store, &t, 128);
             if (ref != NULL) {
