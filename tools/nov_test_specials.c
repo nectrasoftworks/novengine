@@ -8,6 +8,15 @@
 #include "nov_store.h"
 #include "nov_traffic.h"
 
+/* Lifecycle world helper for tests. */
+static nov_misn_world W(const nov_store *st, nov_i16 syst, nov_i16 spob, nov_calendar *cal)
+{
+    nov_misn_world w;
+    nov_misn_world_init(&w, st, syst, spob, cal);
+    return w;
+}
+
+
 #include <stdio.h>
 #include <string.h>
 
@@ -72,7 +81,7 @@ int main(void)
         expect(def.ship_goal == NOV_MISN_GOAL_DESTROY, "goal destroy");
     }
 
-    slot = nov_misn_accept(&log, &def, 128, &store, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept bounty");
     expect(log.active[slot].kills_needed == 1, "kill quota 1");
     expect(log.active[slot].specials_spawned == 0, "not yet spawned");
@@ -122,7 +131,7 @@ int main(void)
         nov_traffic_free(&traffic);
         nov_traffic_init(&traffic);
         nov_misn_log_init(&log);
-        eslot = nov_misn_accept(&log, &edef, 128, &store, 130, &pilot, &cal);
+        eslot = nov_misn_accept(&log, &edef, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(eslot >= 0 && log.active[eslot].escort_required == 1,
                "accept escort specials");
         n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);

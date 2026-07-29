@@ -7,6 +7,15 @@
 #include "nov_ship.h"
 #include "nov_store.h"
 
+/* Lifecycle world helper for tests. */
+static nov_misn_world W(const nov_store *st, nov_i16 syst, nov_i16 spob, nov_calendar *cal)
+{
+    nov_misn_world w;
+    nov_misn_world_init(&w, st, syst, spob, cal);
+    return w;
+}
+
+
 #include <stdio.h>
 #include <string.h>
 
@@ -52,7 +61,7 @@ int main(void)
     def.pay_val = 1000;
     def.can_abort = 1;
 
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept delivery");
     expect(pilot.cargo[0] == 5, "cargo loaded on accept");
     expect(log.active[slot].cargo_picked == 1, "picked flag");
@@ -60,12 +69,12 @@ int main(void)
     /* Travel land */
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
-    pay = nov_misn_on_land(&log, 200, &pilot, &cal, 0, NULL, 0, &done);
+    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=200, .cal=&cal}, &done);
     expect(log.active[slot].visited_travel == 1, "visited travel");
     expect(pay == 0, "no pay at travel when drop is return");
 
     /* Return land completes */
-    pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, NULL, 0, &done);
+    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
     expect(done == 1, "completed on return");
     expect(pay == 1000, "paid 1000");
     expect(pilot.cargo[0] == 0, "cargo unloaded");
@@ -76,9 +85,9 @@ int main(void)
     expect(cal.day == 3, "day advanced");
 
     /* Abort with cargo */
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0 && pilot.cargo[0] == 5, "re-accept with cargo");
-    expect(nov_misn_abort(&log, slot, &pilot) == 1, "abort ok");
+    expect(nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}) == 1, "abort ok");
     expect(pilot.cargo[0] == 0, "abort dumps cargo");
 
     /* CanAbort=0 refuses abort */
@@ -89,15 +98,15 @@ int main(void)
     def.travel_stel = -1;
     def.pay_val = 10;
     def.can_abort = 0;
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept non-abortable");
-    expect(nov_misn_abort(&log, slot, &pilot) == 0, "can_abort 0 blocks abort");
+    expect(nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}) == 0, "can_abort 0 blocks abort");
     expect(log.active[slot].used == 1, "still active after blocked abort");
-    (void)nov_misn_abort_first(&log, &pilot); /* should skip */
+    (void)nov_misn_abort_first(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}); /* should skip */
     expect(log.active[slot].used == 1, "abort_first skips non-abortable");
     /* Force clear for next tests */
     log.active[slot].def.can_abort = 1;
-    expect(nov_misn_abort(&log, slot, &pilot) == 1, "force abort after flag");
+    expect(nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}) == 1, "force abort after flag");
 
     /* TimeLimit: fail after deadline via day pass */
     memset(&def, 0, sizeof(def));
@@ -109,15 +118,15 @@ int main(void)
     def.can_abort = 1;
     def.time_limit = 2;
     nov_calendar_init(&cal);
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept timed");
     expect(log.active[slot].deadline_day == 2, "deadline day+2");
     {
         int failed = 0;
-        (void)nov_misn_on_day_pass(&log, &cal, 1, &pilot, &failed);
+        (void)nov_misn_on_day_pass(&log, 1, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}, &failed);
         expect(cal.day == 1 && log.active[slot].used == 1, "day1 still active");
         failed = 0;
-        (void)nov_misn_on_day_pass(&log, &cal, 2, &pilot, &failed);
+        (void)nov_misn_on_day_pass(&log, 2, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}, &failed);
         expect(cal.day == 3, "day advanced past deadline");
         expect(log.active[slot].used == 0, "timed out failed mission");
         expect(failed >= 1, "out_failed set");
@@ -133,11 +142,11 @@ int main(void)
     def.ship_goal = NOV_MISN_GOAL_ESCORT;
     def.can_abort = 1;
     def.pay_val = 1;
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0 && log.active[slot].escort_required == 1, "ShipGoal escort");
     expect(log.active[slot].kills_needed == 0, "escort not kill quota");
     log.active[slot].def.can_abort = 1;
-    (void)nov_misn_abort(&log, slot, &pilot);
+    (void)nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
 
     memset(&def, 0, sizeof(def));
     snprintf(def.name, sizeof(def.name), "Destroy Target");
@@ -148,7 +157,7 @@ int main(void)
     def.ship_goal = NOV_MISN_GOAL_DESTROY;
     def.cargo_qty = -1;
     def.can_abort = 1;
-    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0 && log.active[slot].kills_needed == 4, "ShipGoal destroy quota");
     expect(log.active[slot].escort_required == 0, "destroy not escort");
 
@@ -188,12 +197,12 @@ int main(void)
         d.pay_val = 10;
         d.can_abort = 1;
         snprintf(d.on_success, sizeof(d.on_success), "b350 b6666");
-        slot2 = nov_misn_accept(&lg, &d, 128, NULL, 130, &pilot, &cal);
+        slot2 = nov_misn_accept(&lg, &d, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(slot2 >= 0, "accept story");
         lg.active[slot2].visited_travel = 1;
         nov_bits_clear(&pilot.bits, 350);
         nov_bits_clear(&pilot.bits, 6666);
-        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, NULL, 0, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "story complete");
         expect(nov_bits_test(&pilot.bits, 350) == 1, "OnSuccess set b350");
         expect(nov_bits_test(&pilot.bits, 6666) == 1, "OnSuccess set b6666");
@@ -216,10 +225,10 @@ int main(void)
         snprintf(d.on_success, sizeof(d.on_success), "D209");
         (void)nov_pilot_add_outf(&pilot, 209, 1, 0);
         expect(nov_pilot_owned(&pilot, 209) >= 1, "own outf 209 before complete");
-        slot2 = nov_misn_accept(&lg, &d, 128, NULL, 130, &pilot, &cal);
+        slot2 = nov_misn_accept(&lg, &d, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(slot2 >= 0, "accept dump gear");
         lg.active[slot2].visited_travel = 1;
-        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, NULL, 0, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "dump gear complete");
         expect(nov_pilot_owned(&pilot, 209) == 0, "OnSuccess D209 removed outfit");
     }
@@ -284,14 +293,12 @@ int main(void)
                     m.return_stel = 128;
                     m.travel_stel = -1;
                     m.can_abort = 1;
-                    slot2 = nov_misn_accept(&lg, &m, 128, &store, 130, &pilot,
-                                            &cal);
+                    slot2 = nov_misn_accept(&lg, &m, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
                     expect(slot2 >= 0, "accept CE 129");
                     if (slot2 >= 0) {
                         lg.active[slot2].visited_travel = 1;
                         lg.active[slot2].return_spob = 128;
-                        (void)nov_misn_on_land(&lg, 128, &pilot, &cal, 0, &store,
-                                               130, &done2);
+                        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal}, &done2);
                         expect(done2 >= 1, "CE 129 completed on land");
                         expect(nov_bits_test(&pilot.bits, 351) == 1,
                                "CE 129 OnSuccess set b351 via on_land");

@@ -144,56 +144,73 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           const nov_bits *bits /* optional gate */);
 
 /*
+ * World context for every On* set-expression path (Accept/Success/Abort/Failure).
+ * store + cal required for Bible Sxxx auto-start; syst_id seeds accept_syst /
+ * specials; spob_id is land/accept stellar.
+ */
+typedef struct nov_misn_world {
+    const nov_store *store;
+    nov_i16          syst_id;
+    nov_i16          spob_id;
+    nov_calendar    *cal; /* non-const: day-pass mutates */
+} nov_misn_world;
+
+void nov_misn_world_init(nov_misn_world *w,
+                         const nov_store *store,
+                         nov_i16 syst_id,
+                         nov_i16 spob_id,
+                         nov_calendar *cal);
+
+/*
  * Accept into log; returns slot index or -1.
  * If pickup at start, reserves cargo on pilot (fails if no space).
- * Sets deadline from cal when time_limit > 0.
+ * Sets deadline from cal when time_limit > 0. Runs OnAccept via world.
  */
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
-                    nov_i16 accept_spob,
-                    const nov_store *store,
-                    nov_i16 current_syst_id,
                     nov_pilot *pilot,
-                    const nov_calendar *cal);
+                    const nov_misn_world *world);
 
-/* Abort active slot; drops mission cargo from pilot. Returns 1 if aborted. */
-int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot);
+/* Abort active slot; runs OnAbort (incl. Sxxx when world->store set). */
+int nov_misn_abort(nov_misn_log *log,
+                   int slot,
+                   nov_pilot *pilot,
+                   const nov_misn_world *world);
 
 /* Abort first abortable active mission. Returns slot or -1. */
-int nov_misn_abort_first(nov_misn_log *log, nov_pilot *pilot);
+int nov_misn_abort_first(nov_misn_log *log,
+                         nov_pilot *pilot,
+                         const nov_misn_world *world);
 
 /*
  * Call on successful port land. Pickup/dropoff cargo, complete missions, pay.
- * Also auto-fails missions past deadline (cal).
- * store + current_syst_id: required for Bible Sxxx auto-start on OnSuccess
- * (loads mïsn by id and nov_misn_accept). May be NULL (S skipped).
+ * world.spob_id = landed stellar; world.store required for OnSuccess Sxxx.
  * Returns credits earned this land (>=0).
  */
 int nov_misn_on_land(nov_misn_log *log,
-                     nov_i16 spob_id,
                      nov_pilot *pilot,
-                     const nov_calendar *cal,
                      int escort_fleet_count, /* hired escorts; 0 fails escort goals */
-                     const nov_store *store,
-                     nov_i16 current_syst_id,
+                     const nov_misn_world *world,
                      int *out_completed);
 
 /*
  * S6: pass current player kill_count and whether any escort still alive.
  * Updates kill-goal progress; fails escort missions if escort_alive==0.
+ * world used for OnFailure Sxxx.
  */
 void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
 
 void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int player_kills,
                                   int escort_alive,
-                                  nov_pilot *pilot);
+                                  nov_pilot *pilot,
+                                  const nov_misn_world *world);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */
 int nov_misn_on_day_pass(nov_misn_log *log,
-                         nov_calendar *cal,
                          int days,
                          nov_pilot *pilot,
+                         const nov_misn_world *world,
                          int *out_failed);
 
 /*
