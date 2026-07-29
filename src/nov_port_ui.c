@@ -136,6 +136,7 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->offer);
     port_dlg_free(&p->gamble);
     port_dlg_free(&p->news);
+    port_dlg_free(&p->escorts);
     if (p->btn_l) {
         SDL_DestroyTexture(p->btn_l);
     }
@@ -295,6 +296,12 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
                NOV_OK) {
         n_ok++;
     }
+    /* PE FUN_00446150 escort fleet dialog */
+    if (port_dlg_load(&p->escorts, ren, store, NOV_DLOG_ESCORTS,
+                      NOV_PICT_ESCORTS) == NOV_OK) {
+        n_ok++;
+    }
+    p->escort_sel = 0;
     p->btn_l = load_pict_tex(ren, store, 7500, &p->btn_lw, &p->btn_h);
     p->btn_m = load_pict_tex(ren, store, 7501, &p->btn_mw, NULL);
     p->btn_r = load_pict_tex(ren, store, 7502, &p->btn_rw, NULL);
@@ -307,11 +314,12 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     memset(&p->gmb, 0, sizeof(p->gmb));
     p->gmb.pick = -1;
     p->gmb.house = -1;
-    printf("Port UI: loaded %d/9 dialogs (DLOG+DITL+PICT)  STR# %d labels=%d  "
-           "btns %s  gamble=%s news=%s\n",
+    printf("Port UI: loaded %d dialogs (DLOG+DITL+PICT)  STR# %d labels=%d  "
+           "btns %s  gamble=%s news=%s escorts=%s\n",
            n_ok, NOV_STR_BUTTONS, p->btn_labels.count,
            (p->btn_l && p->btn_m && p->btn_r) ? "7500-02" : "fallback",
-           p->gamble.loaded ? "ok" : "no", p->news.loaded ? "ok" : "no");
+           p->gamble.loaded ? "ok" : "no", p->news.loaded ? "ok" : "no",
+           p->escorts.loaded ? "ok" : "no");
     return n_ok > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
@@ -1532,6 +1540,84 @@ static void draw_port_gamble(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
+/*
+ * PE FUN_00446150: DLOG 1012 / PICT 8517 escort fleet.
+ * Item1 Done, item5 Dismiss (selected), item2 list of wingmen.
+ */
+static void draw_port_escorts(SDL_Renderer *ren,
+                              port_ui *p,
+                              int view_w,
+                              int view_h,
+                              const nov_escort_fleet *fleet)
+{
+    port_dlg *d;
+    SDL_Rect list_r;
+    SDL_Rect done_r;
+    SDL_Rect dis_r;
+    char line[96];
+    int y;
+    int n;
+    int i;
+
+    if (p == NULL) {
+        return;
+    }
+    if (p->escorts.loaded) {
+        d = &p->escorts;
+        port_dlg_draw_chrome(ren, d, view_w, view_h, 160);
+        nov_port_dlg_item_rect(d, NOV_ESC_LIST, &list_r);
+        nov_port_dlg_item_rect(d, NOV_ESC_DONE, &done_r);
+        nov_port_dlg_item_rect(d, NOV_ESC_DISMISS, &dis_r);
+    } else {
+        /* Fallback panel if PICT missing */
+        list_r.w = 360;
+        list_r.h = 140;
+        list_r.x = (view_w - list_r.w) / 2;
+        list_r.y = (view_h - list_r.h) / 2;
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 12, 18, 32, 245);
+        SDL_RenderFillRect(ren, &list_r);
+        done_r = list_r;
+        done_r.y = list_r.y + list_r.h - 30;
+        done_r.h = 24;
+        done_r.w = 80;
+        done_r.x = list_r.x + 20;
+        dis_r = done_r;
+        dis_r.x = list_r.x + list_r.w - 100;
+        d = NULL;
+        (void)d;
+    }
+
+    SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+    nov_font_draw(ren, list_r.x + 6, list_r.y - 14, "Escorts (DLOG 1012)", 1);
+    y = list_r.y + 4;
+    n = 0;
+    if (fleet == NULL || fleet->count <= 0) {
+        SDL_SetRenderDrawColor(ren, 180, 180, 180, 255);
+        nov_font_draw(ren, list_r.x + 8, y, "(none hired)", 1);
+    } else {
+        for (i = 0; i < NOV_ESCORT_MAX; i++) {
+            if (!fleet->slots[i].used) {
+                continue;
+            }
+            snprintf(line, sizeof(line), "%s%s  #%d",
+                     (n == p->escort_sel) ? "> " : "  ",
+                     fleet->slots[i].name, (int)fleet->slots[i].ship_id);
+            if (n == p->escort_sel) {
+                SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
+            } else {
+                SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+            }
+            nov_font_draw(ren, list_r.x + 8, y, line, 1);
+            y += NOV_FONT_CELL_H + 2;
+            n++;
+        }
+    }
+    port_draw_slice_btn(ren, p, &done_r, "Done", 0);
+    port_draw_slice_btn(ren, p, &dis_r, "Dismiss", 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
 /* PE FUN_0047d180: holovid news PICT; click/Done dismisses. */
 static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h)
 {
@@ -1789,6 +1875,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int free_mass,
                              const nov_syst *syst,
                              const nov_galaxy *galaxy,
+                             const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
                              const char *ship_name)
 {
@@ -1802,7 +1889,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
 
     bar_nested = (land_screen == LAND_GAMBLE || land_screen == LAND_NEWS ||
-                  land_screen == LAND_PLAYER || land_screen == LAND_MAPINFO);
+                  land_screen == LAND_PLAYER || land_screen == LAND_MAPINFO ||
+                  land_screen == LAND_ESCORTS);
 
     /*
      * PE: landing spaceport stays up; submenus are floating DLOG windows over it
@@ -1846,6 +1934,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                                  syst);
             } else if (land_screen == LAND_MAPINFO) {
                 draw_port_mapinfo(ren, pui, win_w, win_h, syst, galaxy);
+            } else if (land_screen == LAND_ESCORTS) {
+                draw_port_escorts(ren, pui, win_w, win_h, escort_fleet);
             }
         } else if (land_screen == LAND_TRADE && pui->trade.loaded &&
                    pilot != NULL) {

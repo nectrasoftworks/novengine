@@ -91,10 +91,41 @@ int nov_escort_dismiss(nov_escort_fleet *f, int slot)
         return 0;
     }
     f->slots[slot].used = 0;
+    memset(f->slots[slot].name, 0, sizeof(f->slots[slot].name));
+    f->slots[slot].ship_id = 0;
+    f->slots[slot].hire_cost = 0;
     if (f->count > 0) {
         f->count--;
     }
     return 1;
+}
+
+int nov_escort_nth_used(const nov_escort_fleet *f, int n)
+{
+    int i;
+    int k = 0;
+    if (f == NULL || n < 0) {
+        return -1;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        if (!f->slots[i].used) {
+            continue;
+        }
+        if (k == n) {
+            return i;
+        }
+        k++;
+    }
+    return -1;
+}
+
+int nov_escort_dismiss_nth(nov_escort_fleet *f, int n)
+{
+    int slot = nov_escort_nth_used(f, n);
+    if (slot < 0) {
+        return 0;
+    }
+    return nov_escort_dismiss(f, slot);
 }
 
 int nov_escort_spawn_in_space(nov_escort_fleet *f,

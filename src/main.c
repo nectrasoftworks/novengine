@@ -2067,6 +2067,29 @@ int main(int argc, char **argv)
                     } else if (land_screen == LAND_PLAYER ||
                                land_screen == LAND_MAPINFO) {
                         land_screen = LAND_BAR;
+                    } else if (land_screen == LAND_ESCORTS) {
+                        /* PE FUN_00446150: item1 Done, item5 Dismiss, item2 list. */
+                        int hit = pui.escorts.loaded
+                                      ? nov_port_dlg_hit(&pui.escorts, mx, my)
+                                      : NOV_ESC_DONE;
+                        if (hit == NOV_ESC_DONE) {
+                            land_screen = LAND_BAR;
+                        } else if (hit == NOV_ESC_DISMISS) {
+                            if (nov_escort_dismiss_nth(&escorts, pui.escort_sel)) {
+                                printf("Dismissed escort; %d left.\n",
+                                       escorts.count);
+                                if (escorts.count <= 0) {
+                                    pui.escort_sel = 0;
+                                } else if (pui.escort_sel >= escorts.count) {
+                                    pui.escort_sel = escorts.count - 1;
+                                }
+                            }
+                        } else if (hit == NOV_ESC_LIST && escorts.count > 0) {
+                            pui.escort_sel =
+                                (pui.escort_sel + 1) % escorts.count;
+                        } else if (hit == 0) {
+                            land_screen = LAND_BAR;
+                        }
                     } else if (land_screen == LAND_BAR && pui.bar.loaded) {
                         /*
                          * PE FUN_0047c8e0: only in-frame items 1/2/3/5 are the
@@ -2139,19 +2162,11 @@ int main(int argc, char **argv)
                         } else if (hit == NOV_BAR_MAP) {
                             land_screen = LAND_MAPINFO;
                         } else if (hit == NOV_BAR_ESCORTS) {
-                            if (escorts.count <= 0) {
-                                printf("Bar: no escorts currently hired.\n");
-                            } else {
-                                int ei;
-                                printf("Escorts (%d):\n", escorts.count);
-                                for (ei = 0; ei < NOV_ESCORT_MAX; ei++) {
-                                    if (escorts.slots[ei].used) {
-                                        printf("  [%d] %s (#%d)\n", ei,
-                                               escorts.slots[ei].name,
-                                               (int)escorts.slots[ei].ship_id);
-                                    }
-                                }
-                            }
+                            /* PE FUN_00446150: open DLOG 1012 escort fleet. */
+                            land_screen = LAND_ESCORTS;
+                            pui.escort_sel = 0;
+                            printf("Escorts dialog: %d wingmen (Done/Dismiss).\n",
+                                   escorts.count);
                         }
                     } else if (land_screen == LAND_TRADE && pui.trade.loaded) {
                         int hit = nov_port_dlg_hit(&pui.trade, mx, my);
@@ -2204,7 +2219,8 @@ int main(int argc, char **argv)
                         } else if (land_screen == LAND_GAMBLE ||
                                    land_screen == LAND_NEWS ||
                                    land_screen == LAND_PLAYER ||
-                                   land_screen == LAND_MAPINFO) {
+                                   land_screen == LAND_MAPINFO ||
+                                   land_screen == LAND_ESCORTS) {
                             land_screen = LAND_BAR;
                         } else if (land_screen != LAND_HUB) {
                             land_screen = LAND_HUB;
@@ -3320,6 +3336,10 @@ int main(int argc, char **argv)
             } else if (land_screen == LAND_MAPINFO) {
                 snprintf(title, sizeof(title),
                          "NAVIGATION — click or Esc to close");
+            } else if (land_screen == LAND_ESCORTS) {
+                snprintf(title, sizeof(title),
+                         "ESCORTS (%d/%d) — list/Dismiss/Done | Esc bar",
+                         escorts.count, NOV_ESCORT_MAX);
             } else {
                 snprintf(title, sizeof(title),
                          "PORT %s — %s  tech %d | credits %d fuel %d | "
@@ -3410,7 +3430,8 @@ int main(int argc, char **argv)
                                     misn_offer_count, misn_offer_sel, &missions,
                                     &store, &pui, &pilot, trade_sel,
                                     pilot.credits, pilot.free_mass, &world.syst,
-                                    &galaxy, player.cls.name, player.cls.name);
+                                    &galaxy, &escorts, player.cls.name,
+                                    player.cls.name);
             } else {
                 /* Nebula first (holes transparent → deep space), then stars. */
                 if (nebu_tex != NULL) {

@@ -42,6 +42,12 @@ int nov_escort_hire(nov_escort_fleet *f,
 
 int nov_escort_dismiss(nov_escort_fleet *f, int slot);
 
+/* n-th used slot index (0-based among used), or -1. */
+int nov_escort_nth_used(const nov_escort_fleet *f, int n);
+
+/* PE DLOG 1012 dismiss: remove n-th used escort (list selection). */
+int nov_escort_dismiss_nth(nov_escort_fleet *f, int n);
+
 /* Spawn fleet as friendly NPCs near (px,py). Returns spawned count. */
 int nov_escort_spawn_in_space(nov_escort_fleet *f,
                               nov_traffic *t,

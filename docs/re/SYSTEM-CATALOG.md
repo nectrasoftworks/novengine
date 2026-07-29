@@ -58,7 +58,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 |------|-----|--------|
 | Max 6 hire | `00468920` | **Match** |
 | Bar hire path | `0047c8e0` item5 → shipyard | **Close** |
-| Escort dialog DLOG 1012 | `00446150` (`0x3f4`, PICT `0x2145`) | **Partial** (list stub / bar print) |
+| Escort dialog DLOG 1012 | `00446150` (`0x3f4`, PICT `0x2145`) | **Close** LAND_ESCORTS + dismiss |
 | Wingman ENGAGE + fire player team | HandleShip + hire | **Match** |
 | apply_hits escort pools | — | **Match** |
 | Hyper respawn | clean-room | **Match** |

@@ -59,7 +59,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Gamble 1023 | `0047dc50` | Simplified faces | **Partial** (non-goal card art) |
 | Holovid 1014 | `0047d180` | 9000 dismiss | **Close** |
 | Player info DLOG 2000 | `004a3aa0` | Text float | **Partial** |
-| Escorts dialog | `00446150` DLOG 1012 | Bar list stub | **Partial** |
+| Escorts dialog | `00446150` DLOG 1012 | LAND_ESCORTS list+Dismiss | **Close** |
 | Buttons 7500–02 | 3-slice | Loaded | **Match** |
 | Status bar intf128 + PICT700 | flight HUD | Right strip | **Close** (scale deferred) |
 
@@ -95,7 +95,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | R6 | Full AI odds graph | `00417600` slot 0x14 | courage flee | **RE-first** / Close MVP |
 | R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** MVP (closed) |
 | R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, Bible, PE +0x169 | shop gate + buy apply | **Match** (closed) |
-| R9 | Escorts DITL 1012 chrome | `00446150` | bar list | **Partial** (non-goal pixel chrome) |
+| R9 | Escorts DITL 1012 chrome | `00446150` | LAND_ESCORTS + dismiss_nth | **Close** |
 | R10 | CE pilot file format | Pilots/ | NOVP v1 | **Partial** |
 | R11 | Land dwell PE timer | TryLandOrDock | 0.5s | **Close** |
 | R12 | Bit ops O/E/R/S/G/K… | Bible | implemented in VM | **Match** (closed) |
@@ -117,7 +117,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests  
 10. Sxxx auto-start via load+accept; D/A/F on mission On* paths; CE 129→797 on_land test  
 11. Mission special ships ShipSyst/Dude spawn (role=2 HOSTILE/FRIENDLY); nov-test-specials  
-12. Boarding PE disable 33%/10% (Flags 0x0010), crew 0 block, board_attempt odds
+12. Boarding PE disable 33%/10% (Flags 0x0010), crew 0 block, board_attempt odds  
+13. Escorts DLOG 1012 (FUN_00446150): load chrome, list, dismiss_nth
 
 ---
 

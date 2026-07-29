@@ -3,6 +3,7 @@
 
 #include "nov_desc.h"
 #include "nov_ditl.h"
+#include "nov_escort.h"
 #include "nov_galaxy.h"
 #include "nov_misn.h"
 #include "nov_port.h"
@@ -28,6 +29,9 @@ enum {
     NOV_DLOG_OFFER = 1016,
     NOV_DLOG_GAMBLE = 1023,
     NOV_DLOG_NEWS = 1014,
+    /* PE FUN_00446150: FUN_004cf760(0x3f4)=1012, FUN_004b9050(0x2145)=8517 */
+    NOV_DLOG_ESCORTS = 1012,
+    NOV_PICT_ESCORTS = 8517,
     NOV_PICT_SPACEPORT = 8500,
     NOV_PICT_SHIPYARD = 8501,
     NOV_PICT_OUTFIT = 8502,
@@ -54,7 +58,17 @@ enum {
     LAND_GAMBLE = 7,
     LAND_NEWS = 8,
     LAND_PLAYER = 9,
-    LAND_MAPINFO = 10
+    LAND_MAPINFO = 10,
+    LAND_ESCORTS = 11
+};
+
+/* PE DITL 1012 item indices (FUN_00446150 hit local_12). */
+enum {
+    NOV_ESC_DONE = 1,
+    NOV_ESC_LIST = 2,
+    NOV_ESC_TITLE = 3,
+    NOV_ESC_INFO = 4,
+    NOV_ESC_DISMISS = 5
 };
 
 enum {
@@ -164,6 +178,8 @@ typedef struct nov_port_ui {
     nov_port_dlg   offer;
     nov_port_dlg   gamble;
     nov_port_dlg   news;
+    nov_port_dlg   escorts; /* PE DLOG 1012 */
+    int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
     SDL_Texture   *btn_l;
     SDL_Texture   *btn_m;
@@ -216,6 +232,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int free_mass,
                              const nov_syst *syst,
                              const nov_galaxy *galaxy,
+                             const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
                              const char *ship_name);
 

@@ -23,7 +23,19 @@
 - `nov-test-ai`: escort ENGAGE + player-team shot + `apply_hits` drops hostile armor.
 - `nov-test-goals`: fail on escort lost; no complete with fleet 0; complete with fleet ≥1.
 
+## Escort dialog (PE FUN_00446150)
+
+| PE | Value |
+|----|--------|
+| Open | `FUN_004cf760(0x3f4)` → **DLOG 1012** |
+| Art | `FUN_004b9050(0x2145)` → **PICT 8517** |
+| Item 1 | Done (exit) |
+| Item 2 | List |
+| Item 5 | Dismiss selected escort (`FUN_00440aa0` path) |
+
+Engine: `LAND_ESCORTS`, `nov_escort_nth_used` / `dismiss_nth`, bar Escorts → dialog.
+
 ## Deferrals
 
-- Full DLOG 1012 UI chrome; upgrade/sell escort STR# paths.
+- Full upgrade/sell escort STR# paths; PE list control redraw.
 - PE-accurate escort AI weights from `FUN_00417600` / fleet AI (beyond nearest-hostile ENGAGE).
