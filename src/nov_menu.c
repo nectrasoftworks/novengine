@@ -160,8 +160,11 @@ void nov_menu_decide(int action,
             out->wait_confirm_new = 1;
             return;
         }
+        /*
+         * PE stays on the main screen after FUN_00489d70 (pilot panel +
+         * rollover appear); Enter Ship is a separate action.
+         */
         out->start_new = 1;
-        out->enter_space = 1;
         return;
     }
 
@@ -169,13 +172,14 @@ void nov_menu_decide(int action,
         /*
          * PE param 1: open pilot file dialog. Cancel → stay on menu.
          * We map "dialog success" to save_exists for the default slot / fixture.
+         * On success PE prepares the universe but STAYS on the main screen
+         * (MainScreenAction 00486ed0); Enter Ship (e) then enters space.
          */
         if (!save_exists) {
             out->open_failed_no_save = 1;
             return;
         }
         out->open_save = 1;
-        out->enter_space = 1;
         return;
     }
 

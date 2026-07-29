@@ -65,3 +65,61 @@ const char *nov_strl_get(const nov_strl *list, int one_based)
     }
     return list->lines[one_based - 1];
 }
+
+int nov_strl_get_one(const nov_store *store,
+                     nov_i16 id,
+                     int one_based,
+                     char *out,
+                     size_t out_sz)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *data;
+    nov_u32 len = 0;
+    size_t off;
+    int count;
+    int i;
+
+    if (out == NULL || out_sz == 0) {
+        return NOV_ERR_ARG;
+    }
+    out[0] = '\0';
+    if (store == NULL || one_based < 1) {
+        return NOV_ERR_ARG;
+    }
+    memcpy(t.bytes, "STR#", 4);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    data = nov_store_data(store, ref, &len);
+    if (data == NULL || len < 2u) {
+        return NOV_ERR_NOTFOUND;
+    }
+    count = (int)nov_read_be16(data);
+    if (one_based > count) {
+        return NOV_ERR_NOTFOUND;
+    }
+    off = 2;
+    for (i = 1; i <= count && off < (size_t)len; i++) {
+        unsigned n = data[off++];
+        if (off + n > (size_t)len) {
+            break;
+        }
+        if (i == one_based) {
+            size_t j;
+            size_t copy = n;
+            if (copy >= out_sz) {
+                copy = out_sz - 1u;
+            }
+            for (j = 0; j < copy; j++) {
+                unsigned char c = data[off + j];
+                out[j] = (c >= 32 && c < 127) ? (char)c : ' ';
+            }
+            out[copy] = '\0';
+            return NOV_OK;
+        }
+        off += n;
+    }
+    return NOV_ERR_NOTFOUND;
+}

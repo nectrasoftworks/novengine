@@ -22,6 +22,16 @@ int nov_strl_load(nov_strl *out, const nov_store *store, nov_i16 id);
 /* 1-based index as in ResEdit / Nova; returns "" if missing. */
 const char *nov_strl_get(const nov_strl *list, int one_based);
 
+/*
+ * Fetch a single 1-based entry without the NOV_STRL_MAX cap (STR# 2002
+ * main-screen labels sit at indices 251+). out always NUL-terminated.
+ */
+int nov_strl_get_one(const nov_store *store,
+                     nov_i16 id,
+                     int one_based,
+                     char *out,
+                     size_t out_sz);
+
 /* STR# 150 button labels (Bible / PE). */
 enum {
     NOV_BTN_LEAVE = 1,

@@ -1935,6 +1935,7 @@ int main(int argc, char **argv)
     nov_menu_hover menu_hover;
     nov_menu_xform menu_xf;
     int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */
+    char menu_pnl_lbl[7][48]; /* STR# 2002 labels 251/255/256/278/279/254/252 */
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
     int map_links_only = 1;
@@ -2263,6 +2264,15 @@ int main(int argc, char **argv)
         }
     }
     nov_menu_hover_init(&menu_hover, menu_roll_n > 0 ? menu_roll_n - 1 : 0, 0);
+    /* PE MainScreenCompose pilot-panel labels (STR# 2002, 1-based). */
+    {
+        static const int ids[7] = {251, 255, 256, 278, 279, 254, 252};
+        int li;
+        for (li = 0; li < 7; li++) {
+            (void)nov_strl_get_one(&store, 2002, ids[li], menu_pnl_lbl[li],
+                                   sizeof(menu_pnl_lbl[li]));
+        }
+    }
     if (pilot_save_exists(root)) {
         menu_sel = NOV_MENU_OPEN; /* highlight Open when save present */
         printf("  Save found: Pilots/%s — Open/Continue available.\n",
@@ -2779,8 +2789,11 @@ int main(int argc, char **argv)
                         nov_calendar_init(&cal);
                         place_at_first_stellar(&player, &world);
                         menu_pilot_loaded = 1;
-                        printf("New pilot — $%d in %s.\n", pilot.credits,
-                               world.syst.name);
+                        /* PE: stay on main screen; Enter Ship is next. */
+                        menu_sel = NOV_MENU_RESUME;
+                        printf("New pilot — $%d in %s. Enter Ship (E) to "
+                               "fly.\n",
+                               pilot.credits, world.syst.name);
                     }
 
                     if (dec.resume) {
@@ -2832,8 +2845,11 @@ int main(int argc, char **argv)
                                 hyper_dests_build(&hyper, &store, &world.syst);
                             }
                             menu_pilot_loaded = 1;
-                            printf("Open pilot: loaded %s  $%d day %d\n", path,
-                                   pilot.credits, cal.day + 1);
+                            /* PE: stay on main screen; Enter Ship is next. */
+                            menu_sel = NOV_MENU_RESUME;
+                            printf("Open pilot: loaded %s  $%d day %d — "
+                                   "Enter Ship (E) to fly.\n",
+                                   path, pilot.credits, cal.day + 1);
                         } else {
                             printf("Open pilot: failed to read %s\n", path);
                             continue;
@@ -4135,18 +4151,23 @@ int main(int argc, char **argv)
             SDL_SetRenderDrawColor(ren, 8, 10, 22, 255);
             SDL_RenderClear(ren);
             if (menu_phase == 0 && menu_splash_tex != NULL) {
+                /*
+                 * PE SplashDraw 004aaf60: PICT 131 centered UNSCALED on
+                 * black. Downscale uniformly only if the window is smaller.
+                 */
                 SDL_Rect dst;
-                float sx = (float)win_w /
-                           (float)(menu_splash_w > 0 ? menu_splash_w : 1);
-                float sy = (float)win_h /
-                           (float)(menu_splash_h > 0 ? menu_splash_h : 1);
-                float sc = sx > sy ? sx : sy;
-                int dw = (int)((float)menu_splash_w * sc + 0.5f);
-                int dh = (int)((float)menu_splash_h * sc + 0.5f);
-                dst.w = dw;
-                dst.h = dh;
-                dst.x = (win_w - dw) / 2;
-                dst.y = (win_h - dh) / 2;
+                float sc = 1.0f;
+                if (menu_splash_w > win_w || menu_splash_h > win_h) {
+                    float sx = (float)win_w /
+                               (float)(menu_splash_w > 0 ? menu_splash_w : 1);
+                    float sy = (float)win_h /
+                               (float)(menu_splash_h > 0 ? menu_splash_h : 1);
+                    sc = sx < sy ? sx : sy;
+                }
+                dst.w = (int)((float)menu_splash_w * sc + 0.5f);
+                dst.h = (int)((float)menu_splash_h * sc + 0.5f);
+                dst.x = (win_w - dst.w) / 2;
+                dst.y = (win_h - dst.h) / 2;
                 SDL_RenderCopy(ren, menu_splash_tex, NULL, &dst);
                 SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
                 nov_font_draw(ren, 40, win_h - 40, "Click or key to continue", 1);
@@ -4322,6 +4343,39 @@ int main(int argc, char **argv)
                         SDL_SetTextureAlphaMod(rtx, 255);
                     }
                 }
+            }
+            /*
+             * PE MainScreenCompose pilot panel (pilot loaded): STR# 2002
+             * labels at art (cx−190/cx+120), values at (cx−185/cx+125),
+             * rows y = cy+250…cy+346. Values limited to engine state
+             * (pilot name / subtitle / thumbnail are residuals).
+             */
+            if (menu_pilot_loaded && menu_anim.slide_done) {
+                char valbuf[64];
+                int px;
+                int py;
+                SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
+#define MENU_PNL(axc, ayc, s)                                            \
+    do {                                                                 \
+        nov_menu_xform_apply(&menu_xf, (axc), (ayc), &px, &py);          \
+        nov_font_draw(ren, px, py, (s), 1);                              \
+    } while (0)
+                MENU_PNL(322, 634, menu_pnl_lbl[0]); /* 251 pilot label */
+                MENU_PNL(327, 646, NOV_MENU_SAVE_SLOT);
+                MENU_PNL(322, 670, menu_pnl_lbl[1]); /* 255 ship label */
+                MENU_PNL(327, 682, player.cls.name);
+                MENU_PNL(322, 706, menu_pnl_lbl[2]); /* 256 type label */
+                MENU_PNL(327, 718, player.cls.name);
+                MENU_PNL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
+                MENU_PNL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
+                MENU_PNL(637, 658, world.syst.name);
+                MENU_PNL(632, 682, menu_pnl_lbl[5]); /* 254 rating label */
+                snprintf(valbuf, sizeof(valbuf), "%d", pilot.combat_rating);
+                MENU_PNL(637, 694, valbuf);
+                MENU_PNL(632, 718, menu_pnl_lbl[6]); /* 252 date label */
+                snprintf(valbuf, sizeof(valbuf), "Day %d", cal.day + 1);
+                MENU_PNL(637, 730, valbuf);
+#undef MENU_PNL
             }
             if (menu_overlay == 1) {
                 SDL_Rect box;

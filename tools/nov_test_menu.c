@@ -236,8 +236,8 @@ int main(void)
 
     /* New without pilot → start fresh + enter (PE DAT_00596d28==0). */
     nov_menu_decide(NOV_MENU_NEW, 0, 0, 0, &d);
-    expect(d.start_new == 1 && d.enter_space == 1 && d.wait_confirm_new == 0,
-           "New no pilot → start_new+enter");
+    expect(d.start_new == 1 && d.enter_space == 0 && d.wait_confirm_new == 0,
+           "New no pilot → start_new, stays on menu (PE 00486ed0)");
 
     /* New with pilot loaded, no confirm → wait (PE confirm dialog). */
     nov_menu_decide(NOV_MENU_NEW, 1, 1, 0, &d);
@@ -246,7 +246,8 @@ int main(void)
 
     /* New with pilot + confirm yes → start. */
     nov_menu_decide(NOV_MENU_NEW, 1, 1, 1, &d);
-    expect(d.start_new == 1 && d.enter_space == 1, "New confirmed → start");
+    expect(d.start_new == 1 && d.enter_space == 0,
+           "New confirmed → start, stays on menu");
 
     /* Open without save → stay on menu. */
     nov_menu_decide(NOV_MENU_OPEN, 0, 0, 0, &d);
@@ -255,7 +256,8 @@ int main(void)
 
     /* Open with save → open+enter. */
     nov_menu_decide(NOV_MENU_OPEN, 0, 1, 0, &d);
-    expect(d.open_save == 1 && d.enter_space == 1, "Open with save → enter");
+    expect(d.open_save == 1 && d.enter_space == 0,
+           "Open with save → load, stays on menu (PE flow)");
 
     /* Resume with pilot → enter. */
     nov_menu_decide(NOV_MENU_RESUME, 1, 0, 0, &d);
@@ -273,7 +275,7 @@ int main(void)
 
     /* Selection index maps to same actions (Enter on item). */
     nov_menu_decide(0, 0, 0, 0, &d);
-    expect(d.start_new && d.enter_space, "sel0 New");
+    expect(d.start_new && !d.enter_space, "sel0 New stays on menu");
     nov_menu_decide(2, 0, 0, 0, &d);
     expect(d.quit && !d.enter_space, "sel2 Quit");
     nov_menu_decide(4, 0, 0, 0, &d);
@@ -305,7 +307,8 @@ int main(void)
         if (nov_save_write(spath, &blob) == NOV_OK) {
             expect(nov_menu_save_exists(root) == 1, "save exists after write");
             nov_menu_decide(NOV_MENU_OPEN, 0, nov_menu_save_exists(root), 0, &d);
-            expect(d.open_save && d.enter_space, "Open real save → enter");
+            expect(d.open_save && !d.enter_space,
+                   "Open real save → load, stays on menu");
             {
                 nov_save_blob got;
                 expect(nov_save_read(spath, &got) == NOV_OK, "read save");
