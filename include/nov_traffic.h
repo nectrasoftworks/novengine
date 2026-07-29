@@ -121,6 +121,22 @@ int nov_traffic_spawn_ship(nov_traffic *t,
                            float heading);
 
 /*
+ * Spawn mission special ship with explicit FOF/role (Bible ShipBehav/ShipGoal).
+ * role typically 2 = mission special. Returns slot index or -1.
+ */
+int nov_traffic_spawn_special(nov_traffic *t,
+                              const nov_store *store,
+                              nov_i16 ship_id,
+                              float x,
+                              float y,
+                              float heading,
+                              int fof,
+                              int role);
+
+/* First ship type id from dëde resource, or -1. */
+nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id);
+
+/*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
  */

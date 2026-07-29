@@ -5,7 +5,9 @@
 #include "nov_rmap.h"
 #include "nov_spob.h"
 #include "nov_trade.h"
+#include "nov_traffic.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,11 +112,23 @@ int nov_misn_parse(nov_misn *out,
     out->dropoff_mode = nov_read_be16s(data + 22);
     out->pay_val = nov_read_be32s(data + 28);
     out->ship_count = nov_read_be16s(data + 32);
+    out->ship_syst = -1;
+    out->ship_dude = -1;
     out->ship_goal = NOV_MISN_GOAL_NONE;
+    out->ship_behav = -1;
     out->time_limit = 0;
     out->can_abort = 1;
+    if (size >= 36u) {
+        out->ship_syst = nov_read_be16s(data + 34);
+    }
+    if (size >= 38u) {
+        out->ship_dude = nov_read_be16s(data + 36);
+    }
     if (size >= 40u) {
         out->ship_goal = nov_read_be16s(data + 38);
+    }
+    if (size >= 42u) {
+        out->ship_behav = nov_read_be16s(data + 40);
     }
     if (size >= 70u) {
         out->can_abort = nov_read_be16s(data + 66);
@@ -652,6 +666,8 @@ int nov_misn_accept(nov_misn_log *log,
     a->kills_needed = 0;
     a->combat_goal_done = 0;
     a->escort_required = 0;
+    a->specials_spawned = 0;
+    a->accept_syst = current_syst_id;
     /*
      * Special-ship goals (Bible ShipGoal @38):
      *  0 Destroy → kill quota = ShipCount
@@ -1001,4 +1017,135 @@ int nov_misn_on_land(nov_misn_log *log,
         *out_completed = done;
     }
     return pay;
+}
+
+void nov_misn_clear_specials_flags(nov_misn_log *log)
+{
+    int i;
+    if (log == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        if (log->active[i].used) {
+            log->active[i].specials_spawned = 0;
+        }
+    }
+}
+
+/*
+ * Bible ShipSyst: -1 accept system, -6 player system (follow), 128+ fixed id.
+ * -2/-3/-4/-5 (random / travel / return / adjacent) → treat as -6 MVP if
+ * specials not yet placed (so destroy/escort specials still appear).
+ */
+static int specials_match_syst(const nov_misn_active *a, nov_i16 current_syst)
+{
+    nov_i16 ss;
+    if (a == NULL || a->def.ship_count <= 0 || a->def.ship_dude < 128) {
+        return 0;
+    }
+    ss = a->def.ship_syst;
+    if (ss == -6) {
+        return 1; /* follow player */
+    }
+    if (ss == -1) {
+        return current_syst == a->accept_syst || a->accept_syst <= 0;
+    }
+    if (ss >= 128) {
+        return current_syst == ss;
+    }
+    /* -2 random, -3 travel, -4 return, -5 adjacent → spawn in current (MVP) */
+    if (ss < 0) {
+        return 1;
+    }
+    return 0;
+}
+
+static int special_fof(const nov_misn *def)
+{
+    if (def == NULL) {
+        return NOV_FOF_HOSTILE;
+    }
+    if (def->ship_behav == 1) {
+        return NOV_FOF_FRIENDLY; /* protect player */
+    }
+    if (def->ship_goal == NOV_MISN_GOAL_ESCORT) {
+        return NOV_FOF_FRIENDLY;
+    }
+    if (def->ship_behav == 0 || def->ship_goal == NOV_MISN_GOAL_DESTROY ||
+        def->ship_goal == NOV_MISN_GOAL_CHASE) {
+        return NOV_FOF_HOSTILE;
+    }
+    if (def->ship_goal == NOV_MISN_GOAL_OBSERVE ||
+        def->ship_goal == NOV_MISN_GOAL_RESCUE ||
+        def->ship_goal == NOV_MISN_GOAL_BOARD ||
+        def->ship_goal == NOV_MISN_GOAL_DISABLE) {
+        return NOV_FOF_NEUTRAL;
+    }
+    return NOV_FOF_HOSTILE;
+}
+
+int nov_misn_spawn_specials(nov_misn_log *log,
+                            nov_traffic *traffic,
+                            const nov_store *store,
+                            nov_i16 current_syst_id,
+                            float player_x,
+                            float player_y)
+{
+    int i;
+    int total = 0;
+
+    if (log == NULL || traffic == NULL || store == NULL) {
+        return 0;
+    }
+
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        nov_misn_active *a = &log->active[i];
+        nov_i16 ship_id;
+        int n;
+        int k;
+        int fof;
+        int count;
+
+        if (!a->used || a->specials_spawned) {
+            continue;
+        }
+        if (!specials_match_syst(a, current_syst_id)) {
+            continue;
+        }
+        count = (int)a->def.ship_count;
+        if (count <= 0) {
+            continue;
+        }
+        if (count > 8) {
+            count = 8; /* pool pressure cap */
+        }
+        ship_id = nov_dude_first_ship(store, a->def.ship_dude);
+        if (ship_id < 128) {
+            printf("  special ships: dude %d has no hull\n",
+                   (int)a->def.ship_dude);
+            a->specials_spawned = 1;
+            continue;
+        }
+        fof = special_fof(&a->def);
+        n = 0;
+        for (k = 0; k < count; k++) {
+            float ang = (float)k * (6.2831853f / (float)count);
+            float dist = 350.0f + (float)(k * 40);
+            float sx = player_x + cosf(ang) * dist;
+            float sy = player_y + sinf(ang) * dist;
+            int slot = nov_traffic_spawn_special(traffic, store, ship_id, sx, sy,
+                                                 ang * (180.0f / 3.14159265f),
+                                                 fof, 2 /* mission role */);
+            if (slot >= 0) {
+                n++;
+            }
+        }
+        a->specials_spawned = 1;
+        total += n;
+        if (n > 0) {
+            printf("  mission \"%s\": spawned %d special ship(s) (dude %d goal %d)\n",
+                   a->def.name, n, (int)a->def.ship_dude, (int)a->def.ship_goal);
+        }
+    }
+    return total;
 }

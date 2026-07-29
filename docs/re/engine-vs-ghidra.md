@@ -74,6 +74,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | AI states / flee courage | `nov_npc_ai_think` | **Close** (odds graph RE-first) |
 | Escorts / fleet fight+hits | hire 6; ENGAGE; apply_hits wingman pools | **Match** gameplay MVP |
 | Mission cargo/kill/escort/time | S1/S6/S11 | **Match** MVP |
+| Mission special ships | ShipSyst/Dude spawn role=2 | **Match** MVP |
 | Mission AvailBits + On* bits | CE offsets + Bible VM | **Match** |
 | Control bits array 10k | `nov_bits` | **Match** |
 | Pilot save/load | NOVP F5/F9 | **Partial** (not CE pilot format) |
@@ -92,7 +93,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | R4 | Control-bit VM **address** | §17 #4, `00416100` string | `nov_bits_*` | **RE-first** address; grammar **Match** |
 | R5 | Afterburner formula | AfterBurn `0056b15d` | — | **RE-first** |
 | R6 | Full AI odds graph | `00417600` slot 0x14 | courage flee | **RE-first** / Close MVP |
-| R7 | Special ship spawn | Bible ShipSyst/Dude | — | **Missing** (incomplete PE tables in engine) |
+| R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** MVP (closed) |
 | R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, Bible, PE +0x169 | shop gate + buy apply | **Match** (closed) |
 | R9 | Escorts DITL 1012 chrome | `00446150` | bar list | **Partial** (non-goal pixel chrome) |
 | R10 | CE pilot file format | Pilots/ | NOVP v1 | **Partial** |
@@ -114,7 +115,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 7. Escort fight + apply_hits wingman pools (2026-07-29)  
 8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)  
 9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests  
-10. Sxxx auto-start via load+accept; D/A/F on mission On* paths; CE 129→797 on_land test
+10. Sxxx auto-start via load+accept; D/A/F on mission On* paths; CE 129→797 on_land test  
+11. Mission special ships ShipSyst/Dude spawn (role=2 HOSTILE/FRIENDLY); nov-test-specials
 
 ---
 

@@ -15,6 +15,24 @@
 4. **CanAbort:** `can_abort == 0` blocks `nov_misn_abort` / abort_first.
 5. Cargo goals remain S1.
 
+## Special ships (ShipSyst / ShipDude)
+
+**Disk:** ShipCount@32, ShipSyst@34, ShipDude@36, ShipGoal@38, ShipBehav@40.
+
+| ShipSyst | Engine MVP |
+|----------|------------|
+| -6 follow | spawn in current system |
+| -1 accept | spawn if current == accept_syst |
+| 128+ | spawn if current == id |
+| -2…-5 | spawn in current (approx) |
+
+| ShipBehav / Goal | FOF |
+|------------------|-----|
+| behav 1 / goal ESCORT | FRIENDLY role=2 |
+| behav 0 / goal DESTROY | HOSTILE role=2 |
+
+`nov_misn_spawn_specials` after hyper / leave land; once per system visit (`specials_spawned`).
+
 ## Deferrals
 
-Special ship spawn tables; ShipGoal board/disable/observe/rescue/chase; OnSuccess/OnFailure bit strings.
+Exact -3/-4 system resolution via spob→syst; board/disable/observe/rescue AI goals beyond FOF.

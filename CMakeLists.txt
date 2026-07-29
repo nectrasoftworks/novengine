@@ -92,6 +92,9 @@ target_link_libraries(nov-test-save PRIVATE novcore)
 add_executable(nov-test-sound tools/nov_test_sound.c)
 target_link_libraries(nov-test-sound PRIVATE novcore)
 
+add_executable(nov-test-specials tools/nov_test_specials.c)
+target_link_libraries(nov-test-specials PRIVATE novcore)
+
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine
   src/main.c

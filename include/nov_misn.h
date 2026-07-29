@@ -10,6 +10,8 @@
 extern "C" {
 #endif
 
+struct nov_traffic;
+
 /* Where on a planet the mission is offered (Bible AvailLoc). */
 enum {
     NOV_MISN_LOC_COMPUTER = 0,
@@ -64,7 +66,10 @@ typedef struct nov_misn {
     nov_i16 dropoff_mode;
     nov_i32 pay_val; /* credits if > 0 */
     nov_i16 ship_count;
+    nov_i16 ship_syst;  /* Bible ShipSyst @34: -1 accept, -6 follow, 128+ id */
+    nov_i16 ship_dude;  /* Bible ShipDude @36: dëde class for specials */
     nov_i16 ship_goal;  /* NOV_MISN_GOAL_*; -1 none (disk @38) */
+    nov_i16 ship_behav; /* Bible ShipBehav @40: 0 attack, 1 protect, -1 none */
     nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
     nov_i16 can_abort;  /* 0/1 (disk @66) */
     /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
@@ -98,6 +103,8 @@ typedef struct nov_misn_active {
     int     kills_needed;    /* ShipCount bounty; 0 = none */
     int     combat_goal_done; /* 1 when kill quota met */
     int     escort_required; /* 1 if escort mission goal */
+    int     specials_spawned; /* 1 after special ships placed this system visit */
+    nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
 } nov_misn_active;
 
 typedef struct nov_misn_log {
@@ -188,6 +195,21 @@ int nov_misn_on_day_pass(nov_misn_log *log,
                          int days,
                          nov_pilot *pilot,
                          int *out_failed);
+
+/*
+ * Spawn mission special ships for active slots that match current_syst
+ * (Bible ShipSyst/ShipDude/ShipCount/ShipGoal/ShipBehav).
+ * Call after hyper / leave land / accept-in-space. Returns total spawned.
+ */
+int nov_misn_spawn_specials(nov_misn_log *log,
+                            struct nov_traffic *traffic,
+                            const nov_store *store,
+                            nov_i16 current_syst_id,
+                            float player_x,
+                            float player_y);
+
+/* Clear specials_spawned on all actives (call when leaving system). */
+void nov_misn_clear_specials_flags(nov_misn_log *log);
 
 #ifdef __cplusplus
 }

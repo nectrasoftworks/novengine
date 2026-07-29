@@ -1,0 +1,148 @@
+/*
+ * Mission special ship spawn (Bible ShipSyst/Dude/Count/Goal/Behav).
+ * Drives shipped nov_misn_spawn_specials + nov_traffic_spawn_special.
+ */
+#include "nov_misn.h"
+#include "nov_port.h"
+#include "nov_ship.h"
+#include "nov_store.h"
+#include "nov_traffic.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+static void expect(int c, const char *m)
+{
+    if (!c) {
+        printf("FAIL: %s\n", m);
+        fails++;
+    } else {
+        printf("ok: %s\n", m);
+    }
+}
+
+int main(void)
+{
+    nov_store store;
+    nov_misn_log log;
+    nov_misn def;
+    nov_traffic traffic;
+    nov_pilot pilot;
+    nov_calendar cal;
+    nov_ship_class cls;
+    int slot;
+    int i;
+    int role2 = 0;
+    int hostile = 0;
+    int n;
+
+    fails = 0;
+    nov_store_init(&store);
+    if (nov_store_load_game_dir(&store, "EV Nova") != NOV_OK) {
+        printf("skip: no CE data\n");
+        return 0;
+    }
+
+    memset(&cls, 0, sizeof(cls));
+    cls.cargo = 30;
+    nov_pilot_init(&pilot, &cls, 5000);
+    nov_calendar_init(&cal);
+    nov_misn_log_init(&log);
+    nov_traffic_init(&traffic);
+
+    /* CE bounty 140: ships=1 syst=-5 dude=154 goal=0 behav=0 */
+    {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        (void)nov_type_parse("misn", &t);
+        ref = nov_store_find(&store, &t, 140);
+        expect(ref != NULL, "CE misn 140 present");
+        if (ref == NULL) {
+            nov_store_free(&store);
+            return 1;
+        }
+        blob = nov_store_data(&store, ref, &len);
+        expect(nov_misn_parse(&def, 140, ref->name, blob, (size_t)len) == NOV_OK,
+               "parse CE 140");
+        expect(def.ship_count == 1, "ship_count 1");
+        expect(def.ship_dude >= 128, "ship_dude set");
+        expect(def.ship_goal == NOV_MISN_GOAL_DESTROY, "goal destroy");
+    }
+
+    slot = nov_misn_accept(&log, &def, 128, &store, 130, &pilot, &cal);
+    expect(slot >= 0, "accept bounty");
+    expect(log.active[slot].kills_needed == 1, "kill quota 1");
+    expect(log.active[slot].specials_spawned == 0, "not yet spawned");
+
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 1000.0f, 1000.0f);
+    expect(n >= 1, "spawned at least 1 special");
+    expect(log.active[slot].specials_spawned == 1, "flag set");
+
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
+            role2++;
+            if (traffic.npcs[i].fof == NOV_FOF_HOSTILE) {
+                hostile++;
+            }
+        }
+    }
+    expect(role2 >= 1, "role=2 mission NPC present");
+    expect(hostile >= 1, "destroy special is HOSTILE");
+
+    /* Second spawn in same system is a no-op */
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 1000.0f, 1000.0f);
+    expect(n == 0, "no double-spawn same system");
+
+    /* After clear flags (hyper), spawn again */
+    nov_misn_clear_specials_flags(&log);
+    nov_traffic_free(&traffic);
+    nov_traffic_init(&traffic);
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 2000.0f, 2000.0f);
+    expect(n >= 1, "respawn after system clear");
+
+    /* Hand-built escort specials: friendly */
+    {
+        nov_misn edef;
+        int eslot;
+        int friendly = 0;
+        memset(&edef, 0, sizeof(edef));
+        snprintf(edef.name, sizeof(edef.name), "Escort Merchant");
+        edef.id = 900;
+        edef.ship_count = 2;
+        edef.ship_dude = def.ship_dude; /* reuse known dude */
+        edef.ship_syst = -6;
+        edef.ship_goal = NOV_MISN_GOAL_ESCORT;
+        edef.ship_behav = 1;
+        edef.return_stel = 128;
+        edef.travel_stel = -1;
+        edef.can_abort = 1;
+        nov_traffic_free(&traffic);
+        nov_traffic_init(&traffic);
+        nov_misn_log_init(&log);
+        eslot = nov_misn_accept(&log, &edef, 128, &store, 130, &pilot, &cal);
+        expect(eslot >= 0 && log.active[eslot].escort_required == 1,
+               "accept escort specials");
+        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);
+        expect(n >= 1, "spawn escort specials");
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic.npcs[i].alive && traffic.npcs[i].role == 2 &&
+                traffic.npcs[i].fof == NOV_FOF_FRIENDLY) {
+                friendly++;
+            }
+        }
+        expect(friendly >= 1, "escort specials FRIENDLY");
+    }
+
+    nov_traffic_free(&traffic);
+    nov_store_free(&store);
+
+    if (fails == 0) {
+        printf("nov_test_specials: ALL PASS\n");
+        return 0;
+    }
+    printf("nov_test_specials: %d FAILED\n", fails);
+    return 1;
+}

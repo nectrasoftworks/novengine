@@ -178,7 +178,7 @@ static int load_glow_sprite(const nov_store *store,
     return NOV_OK;
 }
 
-static nov_i16 dude_first_ship(const nov_store *store, nov_i16 dude_id)
+nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id)
 {
     nov_type t_dude;
     const nov_res_ref *ref;
@@ -202,6 +202,11 @@ static nov_i16 dude_first_ship(const nov_store *store, nov_i16 dude_id)
         }
     }
     return -1;
+}
+
+static nov_i16 dude_first_ship(const nov_store *store, nov_i16 dude_id)
+{
+    return nov_dude_first_ship(store, dude_id);
 }
 
 static float heading_to(float from_x, float from_y, float to_x, float to_y)
@@ -293,6 +298,47 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->role = 0;
     n->alive = 1;
     return NOV_OK;
+}
+
+int nov_traffic_spawn_special(nov_traffic *t,
+                              const nov_store *store,
+                              nov_i16 ship_id,
+                              float x,
+                              float y,
+                              float heading,
+                              int fof,
+                              int role)
+{
+    int i;
+    int rc = nov_traffic_spawn_ship(t, store, ship_id, x, y, heading);
+    if (rc != NOV_OK) {
+        return -1;
+    }
+    /* Last spawned is the first free slot that is now alive — find it. */
+    for (i = NOV_MAX_NPCS - 1; i >= 0; i--) {
+        if (t->npcs[i].alive && t->npcs[i].ship_id == ship_id &&
+            t->npcs[i].role == 0) {
+            /* Prefer most recently filled: match position. */
+            float dx = t->npcs[i].body.x - x;
+            float dy = t->npcs[i].body.y - y;
+            if (dx * dx + dy * dy < 4.0f) {
+                t->npcs[i].fof = fof;
+                t->npcs[i].role = role;
+                if (fof == NOV_FOF_HOSTILE) {
+                    t->npcs[i].ai_state = NOV_AI_ENGAGE;
+                }
+                return i;
+            }
+        }
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (t->npcs[i].alive && t->npcs[i].role == 0) {
+            t->npcs[i].fof = fof;
+            t->npcs[i].role = role;
+            return i;
+        }
+    }
+    return -1;
 }
 
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty)

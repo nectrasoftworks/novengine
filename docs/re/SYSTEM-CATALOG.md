@@ -76,7 +76,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | Kill / escort goals | ShipGoal 0/3 | **Match** MVP |
 | AvailBits test @0x5c | Bible grammar + CE | **Match** eval+gate |
 | OnAccept @0x25a, OnSuccess @0x359, OnFailure @0x458, OnAbort @0x557 | CE scan | **Match** apply |
-| Special ship spawn | Bible ShipSyst/Dude | **Missing** |
+| Special ship spawn | Bible ShipSyst/Dude @34–40 | **Match** MVP (`nov_misn_spawn_specials`) |
 | OnRefuse packing | CE | **Partial** |
 
 **Notes:** `docs/re/mission-goals.md`, `docs/re/control-bits.md`.  

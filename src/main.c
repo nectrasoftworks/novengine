@@ -1474,6 +1474,21 @@ static void after_hyper_calendar(nov_misn_log *missions,
     printf("  calendar day %d\n", cal->day + 1);
 }
 
+/* Mission special ships (Bible ShipSyst/Dude) after jump / lift. */
+static void respawn_mission_specials(nov_misn_log *missions,
+                                    nov_traffic *traffic,
+                                    const nov_store *store,
+                                    nov_i16 syst_id,
+                                    float px,
+                                    float py)
+{
+    if (missions == NULL || traffic == NULL || store == NULL) {
+        return;
+    }
+    nov_misn_clear_specials_flags(missions);
+    (void)nov_misn_spawn_specials(missions, traffic, store, syst_id, px, py);
+}
+
 /* PE bar hire / escort wingmen re-join after jump (docs/re/escorts.md). */
 static void respawn_escorts(nov_escort_fleet *fleet,
                             nov_traffic *traffic,
@@ -1499,11 +1514,14 @@ static void leave_and_form_escorts(int *mode,
                                    nov_escort_fleet *fleet,
                                    nov_traffic *traffic,
                                    const nov_store *store,
+                                   nov_misn_log *missions,
+                                   nov_i16 syst_id,
                                    float px,
                                    float py)
 {
     leave_landed(mode, landed, land_screen, land_tex);
     respawn_escorts(fleet, traffic, store, px, py);
+    respawn_mission_specials(missions, traffic, store, syst_id, px, py);
 }
 
 /* Full-screen galaxy chart: all systems + nebulae + links from here. */
@@ -2193,7 +2211,7 @@ int main(int argc, char **argv)
                             printf("Port hub.\n");
                         } else {
                             leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
-                                               &escorts, &traffic, &store,
+                                               &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y);
                         }
                     } else {
@@ -2205,7 +2223,7 @@ int main(int argc, char **argv)
                         mode = MODE_SPACE;
                     } else if (mode == MODE_LANDED) {
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
-                                               &escorts, &traffic, &store,
+                                               &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y);
                     } else {
                         running = 0;
@@ -2412,6 +2430,10 @@ int main(int argc, char **argv)
                             after_hyper_calendar(&missions, &cal, &pilot);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
+                            respawn_mission_specials(&missions, &traffic, &store,
+                                                     world.syst.id,
+                                                     player.body.x,
+                                                     player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2430,6 +2452,10 @@ int main(int argc, char **argv)
                             after_hyper_calendar(&missions, &cal, &pilot);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
+                            respawn_mission_specials(&missions, &traffic, &store,
+                                                     world.syst.id,
+                                                     player.body.x,
+                                                     player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2447,7 +2473,7 @@ int main(int argc, char **argv)
                     }
                     if (mode == MODE_LANDED) {
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
-                                               &escorts, &traffic, &store,
+                                               &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y);
                     } else if (mode == MODE_SPACE) {
                         float nd = 0.0f;
@@ -2508,6 +2534,11 @@ int main(int argc, char **argv)
                                     respawn_escorts(&escorts, &traffic, &store,
                                                     player.body.x,
                                                     player.body.y);
+                                    respawn_mission_specials(&missions, &traffic,
+                                                             &store,
+                                                             world.syst.id,
+                                                             player.body.x,
+                                                             player.body.y);
                                     nov_galaxy_visit(&galaxy, world.syst.id);
                                     hyper_dests_build(&hyper, &store,
                                                       &world.syst);
@@ -2670,6 +2701,10 @@ int main(int argc, char **argv)
                             after_hyper_calendar(&missions, &cal, &pilot);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
+                            respawn_mission_specials(&missions, &traffic, &store,
+                                                     world.syst.id,
+                                                     player.body.x,
+                                                     player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
