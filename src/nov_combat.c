@@ -1,0 +1,322 @@
+#include "nov_combat.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+void nov_combat_init(nov_combat *c)
+{
+    if (c == NULL) {
+        return;
+    }
+    memset(c, 0, sizeof(*c));
+    c->primary = 0;
+    c->secondary = 1;
+}
+
+void nov_combat_free(nov_combat *c)
+{
+    int i;
+    if (c == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        nov_sprite_free(&c->weapons[i].sprite);
+    }
+    memset(c, 0, sizeof(*c));
+}
+
+void nov_combat_clear_shots(nov_combat *c)
+{
+    if (c == NULL) {
+        return;
+    }
+    memset(c->shots, 0, sizeof(c->shots));
+    c->shot_count = 0;
+}
+
+/*
+ * Load rleD via spin 3000+graphics:
+ *   spin: i16 spritesID, i16 maskID, i16 xSize, i16 ySize, …
+ */
+static int load_weap_sprite(nov_weapon_runtime *wr, const nov_store *store)
+{
+    nov_type t_spin;
+    nov_type t_rled;
+    nov_i16 spin_id;
+    nov_i16 rled_id;
+    const nov_res_ref *sref;
+    const nov_res_ref *rref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    wr->has_sprite = 0;
+    nov_sprite_free(&wr->sprite);
+    memset(&wr->sprite, 0, sizeof(wr->sprite));
+
+    if (wr->def.graphics < 0 || wr->def.graphics > 255) {
+        return NOV_OK;
+    }
+    spin_id = (nov_i16)(NOV_WEAP_SPIN_BASE + wr->def.graphics);
+    (void)nov_type_parse("spin", &t_spin);
+    (void)nov_type_parse("rled", &t_rled);
+
+    sref = nov_store_find(store, &t_spin, spin_id);
+    if (sref == NULL) {
+        return NOV_OK;
+    }
+    blob = nov_store_data(store, sref, &len);
+    if (blob == NULL || len < 4u) {
+        return NOV_OK;
+    }
+    rled_id = nov_read_be16s(blob + 0);
+    if (rled_id < 0) {
+        return NOV_OK;
+    }
+
+    rref = nov_store_find(store, &t_rled, rled_id);
+    if (rref == NULL) {
+        return NOV_OK;
+    }
+    blob = nov_store_data(store, rref, &len);
+    if (blob == NULL) {
+        return NOV_OK;
+    }
+    if (nov_rle_decode(&wr->sprite, blob, (size_t)len) == NOV_OK) {
+        wr->has_sprite = 1;
+    }
+    return NOV_OK;
+}
+
+int nov_combat_load_ship(nov_combat *c,
+                         const nov_store *store,
+                         const nov_ship_class *ship)
+{
+    nov_type t_weap;
+    int i;
+
+    if (c == NULL || store == NULL || ship == NULL) {
+        return NOV_ERR_ARG;
+    }
+
+    nov_combat_free(c);
+    nov_combat_init(c);
+    (void)nov_type_parse("weap", &t_weap);
+
+    for (i = 0; i < 4; i++) {
+        const nov_ship_weapon_slot *slot = &ship->weapons[i];
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_weapon_runtime *wr = &c->weapons[i];
+
+        wr->loaded = 0;
+        wr->cooldown = 0.0f;
+        if (slot->weap_id <= 0 || slot->count <= 0) {
+            continue;
+        }
+        ref = nov_store_find(store, &t_weap, slot->weap_id);
+        if (ref == NULL) {
+            fprintf(stderr, "nov: missing wëap %d\n", (int)slot->weap_id);
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_weap_parse(&wr->def, slot->weap_id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        wr->loaded = 1;
+        (void)load_weap_sprite(wr, store);
+        printf("  weapon[%d] %s ×%d  spd=%.0f life=%.2fs reload=%.2fs "
+               "inacc=%d° spin=%d%s\n",
+               i, wr->def.name, (int)slot->count,
+               (double)nov_weap_speed_cs(&wr->def),
+               (double)nov_weap_lifetime_s(&wr->def),
+               (double)nov_weap_reload_s(&wr->def), (int)wr->def.inaccuracy,
+               NOV_WEAP_SPIN_BASE + (int)wr->def.graphics,
+               wr->has_sprite ? "" : " (no sprite)");
+    }
+
+    c->primary = -1;
+    c->secondary = -1;
+    for (i = 0; i < 4; i++) {
+        if (c->weapons[i].loaded) {
+            if (c->primary < 0) {
+                c->primary = i;
+            } else if (c->secondary < 0) {
+                c->secondary = i;
+            }
+        }
+    }
+    if (c->primary < 0) {
+        c->primary = 0;
+    }
+    return NOV_OK;
+}
+
+void nov_combat_step(nov_combat *c, float dt)
+{
+    int i;
+
+    if (c == NULL || dt <= 0.0f) {
+        return;
+    }
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        if (c->weapons[i].cooldown > 0.0f) {
+            c->weapons[i].cooldown -= dt;
+            if (c->weapons[i].cooldown < 0.0f) {
+                c->weapons[i].cooldown = 0.0f;
+            }
+        }
+    }
+    for (i = 0; i < NOV_MAX_SHOTS; i++) {
+        nov_shot *s = &c->shots[i];
+        if (!s->alive) {
+            continue;
+        }
+        s->x += s->vx * dt;
+        s->y += s->vy * dt;
+        s->life_left -= dt;
+        if (s->life_left <= 0.0f) {
+            s->alive = 0;
+        }
+    }
+}
+
+static nov_shot *alloc_shot(nov_combat *c)
+{
+    int i;
+    for (i = 0; i < NOV_MAX_SHOTS; i++) {
+        if (!c->shots[i].alive) {
+            if (i + 1 > c->shot_count) {
+                c->shot_count = i + 1;
+            }
+            return &c->shots[i];
+        }
+    }
+    return NULL;
+}
+
+/* Deterministic ±range degrees (no libc rand; stable across platforms). */
+static float inaccuracy_deg(int seed, int inaccuracy)
+{
+    int r;
+    if (inaccuracy <= 0) {
+        return 0.0f;
+    }
+    /* 0..2*inaccuracy mapped to [-inaccuracy, +inaccuracy] */
+    r = seed % (2 * inaccuracy + 1);
+    return (float)(r - inaccuracy);
+}
+
+int nov_combat_fire(nov_combat *c,
+                    const nov_ship_class *ship,
+                    const nov_shan *shan,
+                    int slot_index,
+                    float x,
+                    float y,
+                    float heading_deg,
+                    float ship_vx,
+                    float ship_vy,
+                    int team)
+{
+    const nov_ship_weapon_slot *slot;
+    nov_weapon_runtime *wr;
+    float speed;
+    float life;
+    int mounts;
+    int n = 0;
+    int m;
+    static int fire_seq;
+
+    (void)ship_vx;
+    (void)ship_vy;
+    if (team != NOV_TEAM_ENEMY) {
+        team = NOV_TEAM_PLAYER;
+    }
+
+    if (c == NULL || ship == NULL || slot_index < 0 || slot_index >= 4) {
+        return 0;
+    }
+    slot = &ship->weapons[slot_index];
+    wr = &c->weapons[slot_index];
+    if (!wr->loaded || !nov_weap_is_projectile(&wr->def)) {
+        return 0;
+    }
+    if (wr->cooldown > 0.0f) {
+        return 0;
+    }
+
+    mounts = slot->count > 0 ? (int)slot->count : 1;
+    if (mounts > 4) {
+        mounts = 4;
+    }
+
+    speed = nov_weap_speed_cs(&wr->def);
+    life = nov_weap_lifetime_s(&wr->def);
+    if (life <= 0.0f) {
+        life = 0.5f;
+    }
+
+    fire_seq++;
+
+    for (m = 0; m < mounts; m++) {
+        nov_shot *s = alloc_shot(c);
+        float h;
+        float rad;
+        float ox = 0.0f;
+        float oy = 0.0f;
+        float vx;
+        float vy;
+
+        if (s == NULL) {
+            break;
+        }
+
+        /* Position: successive gun exits (Bible), not an angular fan. */
+        nov_shan_gun_world_offset(shan, m, heading_deg, &ox, &oy);
+
+        /*
+         * Inaccuracy: up to ±N degrees as the shot leaves the ship
+         * (Nova Bible). Applied once at fire — not a per-frame spread.
+         */
+        h = heading_deg +
+            inaccuracy_deg(fire_seq * 17 + m * 31 + slot_index * 13,
+                           (int)wr->def.inaccuracy);
+
+        rad = h * (float)(M_PI / 180.0);
+        /* Absolute muzzle velocity along fire heading (no partial ship inherit). */
+        vx = sinf(rad) * speed;
+        vy = -cosf(rad) * speed;
+
+        memset(s, 0, sizeof(*s));
+        s->alive = 1;
+        s->team = team;
+        s->x = x + ox;
+        s->y = y + oy;
+        s->vx = vx;
+        s->vy = vy;
+        s->heading_deg = h;
+        s->life_left = life;
+        s->weap_id = wr->def.id;
+        s->mass_damage = wr->def.mass_damage;
+        s->energy_damage = wr->def.energy_damage;
+        s->explode_type = wr->def.explode_type;
+        s->impact = (float)(wr->def.impact > 0 ? wr->def.impact : 0);
+        s->frame = 0;
+        n++;
+    }
+
+    if (n > 0) {
+        wr->cooldown = nov_weap_reload_s(&wr->def);
+    }
+    return n;
+}

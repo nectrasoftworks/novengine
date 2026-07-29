@@ -1,0 +1,63 @@
+#ifndef NOV_OUTF_H
+#define NOV_OUTF_H
+
+#include "nov_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Subset of oütf fields for the outfit shop. */
+typedef struct nov_outf {
+    nov_i16 id;
+    char    name[256];
+    nov_i16 disp_weight;
+    nov_i16 mass;
+    nov_i16 tech_level;
+    nov_i16 mod_type; /* primary ModType (Bible) */
+    nov_i16 mod_val;
+    nov_i16 max; /* max installable */
+    nov_i16 flags; /* disk Flags; PE runtime +0x16 uses same bit meanings */
+    nov_i32 cost;
+} nov_outf;
+
+/* Bible ModType values we apply in-engine. */
+enum {
+    NOV_MOD_WEAPON = 1,
+    NOV_MOD_CARGO = 2,
+    NOV_MOD_AMMO = 3,
+    NOV_MOD_SHIELD = 4,
+    NOV_MOD_SHIELD_RECH = 5,
+    NOV_MOD_ARMOR = 6,
+    NOV_MOD_ACCEL = 7,
+    NOV_MOD_SPEED = 8,
+    NOV_MOD_TURN = 9,
+    NOV_MOD_FUEL = 12
+};
+
+/* PE outfit flags (runtime +0x16 / disk Flags) — GHIDRA-BIBLE §12.4 */
+#define NOV_OUTF_FLAG_GUN          0x0001
+#define NOV_OUTF_FLAG_TURRET       0x0002
+#define NOV_OUTF_FLAG_PRICE_X_SHIP 0x0200 /* cost *= ship mass field */
+#define NOV_OUTF_FLAG_MASS_X_SHIP  0x0400 /* mass *= ship*0.01 */
+
+int nov_outf_parse(nov_outf *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size);
+
+/* Outfit description dësc id = 3000 + (outf_id - 128). */
+nov_i16 nov_outf_desc_id(nov_i16 outf_id);
+
+/* PE FUN_0046e910: unit price with optional ship mass scale. */
+nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field);
+
+/* PE FUN_0046e950: mass tons with optional proportional scale. */
+int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_OUTF_H */

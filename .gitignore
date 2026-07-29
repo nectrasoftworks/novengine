@@ -1,0 +1,39 @@
+# Build
+/build/
+/out/
+/cmake-build-*/
+*.o
+*.a
+*.so
+*.dylib
+*.exe
+*.dSYM/
+
+# IDE / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+# Purchased / copyrighted game data — never commit
+/EV Nova/
+/EV_Nova_Community_Edition.zip
+/Nova Files/
+/Nova Plug-ins/
+/Nova Plug-ins/
+/Pilots/
+*.rez
+*.ndat
+*.mov
+*.mp3
+*.nplay
+
+# Local config
+/local/
+*.user
+
+# Ghidra project (local RE)
+/ghidra/
+*.gpr
+*.rep/

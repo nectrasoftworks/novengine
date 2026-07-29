@@ -1,0 +1,97 @@
+#ifndef NOV_PORT_H
+#define NOV_PORT_H
+
+#include "nov_outf.h"
+#include "nov_ship.h"
+#include "nov_spob.h"
+#include "nov_store.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    NOV_PORT_MAX_OUTFITS = 96,
+    NOV_PORT_MAX_SHIPS = 48,
+    NOV_PORT_INV_MAX = 64
+};
+
+typedef struct nov_port_outfit_list {
+    nov_outf items[NOV_PORT_MAX_OUTFITS];
+    int      count;
+    int      selected;
+} nov_port_outfit_list;
+
+typedef struct nov_port_ship_list {
+    nov_ship_class items[NOV_PORT_MAX_SHIPS];
+    int            count;
+    int            selected;
+} nov_port_ship_list;
+
+/* Owned outfit stack (id + count + last unit price for trade-in/sell). */
+typedef struct nov_inv_slot {
+    nov_i16 id;
+    nov_i16 count;
+    nov_i32 unit_price; /* price paid / catalog unit (PE trade-in uses 50%) */
+} nov_inv_slot;
+
+typedef struct nov_pilot {
+    int         credits;
+    nov_inv_slot inv[NOV_PORT_INV_MAX];
+    int         inv_count;
+    int         free_mass; /* remaining expansion space */
+    /* Six standard commodities (PE player +0x7a..); tons. */
+    int         cargo[6];
+    int         cargo_cap; /* abs(ship.cargo) holds */
+} nov_pilot;
+
+/* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */
+int nov_pilot_cargo_used(const nov_pilot *p);
+int nov_pilot_cargo_free(const nov_pilot *p);
+
+void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
+int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
+int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price);
+/* Remove up to n; returns number removed. Fills *out_price with unit_price. */
+int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price);
+
+/*
+ * Build sorted outfit catalog for this stellar (tech + special tech filter).
+ * Skips empty-cost junk and weapons/ammo for the buyable-stats subset when
+ * `stats_only` is set; pass 0 to include weapons (listed, buy as inventory only).
+ */
+int nov_port_build_outfits(nov_port_outfit_list *list,
+                           const nov_store *store,
+                           const nov_spob *spob,
+                           int stats_only);
+
+int nov_port_build_ships(nov_port_ship_list *list,
+                         const nov_store *store,
+                         const nov_spob *spob);
+
+/* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
+int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);
+
+/* Hull only: round(cost * 0.25) — PE DAT_00575e80. */
+int nov_port_trade_in_value(const nov_ship_class *current);
+
+/*
+ * Full trade-in: hull 25% + inventory 50% + stock weapons valued as outfits.
+ */
+int nov_port_trade_in_full(const nov_ship_class *current,
+                           const nov_pilot *pilot,
+                           const nov_store *store);
+
+/* Common sell refund: round(unit_price * 0.5) — PE DAT_00575940. */
+int nov_port_sell_refund(nov_i32 unit_price);
+
+/* Add stock weapons to pilot inv (for trade-in), valued via matching outf. */
+void nov_pilot_seed_stock(nov_pilot *p,
+                          const nov_store *store,
+                          const nov_ship_class *cls);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_PORT_H */

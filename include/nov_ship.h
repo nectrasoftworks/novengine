@@ -1,0 +1,82 @@
+#ifndef NOV_SHIP_H
+#define NOV_SHIP_H
+
+#include "nov_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Flight-relevant subset of a shïp resource (big-endian on disk). */
+enum { NOV_SHIP_MAX_WEAPONS = 8 };
+
+typedef struct nov_ship_weapon_slot {
+    nov_i16 weap_id; /* -1 / 0 = empty */
+    nov_i16 count;   /* how many of this weapon mounted */
+    nov_i16 ammo;    /* load; -1 = N/A or unlimited */
+} nov_ship_weapon_slot;
+
+typedef struct nov_ship_class {
+    nov_i16 id;
+    char    name[256];
+
+    nov_i16 cargo;       /* Holds (abs value = tons; negative forbids mass exp) */
+    nov_i16 shields;
+    nov_i16 accel;       /* 300 ≈ average */
+    nov_i16 speed;       /* top speed, 300 ≈ average */
+    nov_i16 turn;        /* Maneuver: 10 = 30°/sec */
+    nov_i16 fuel;        /* 100 = 1 jump */
+    nov_i16 free_mass;
+    nov_i16 armor;
+    nov_i16 shield_rech;
+    nov_i16 armor_rech; /* optional; 0 if not on disk slice */
+    nov_i16 mass;       /* ship Mass @ +0x3e — outfit price/mass scale (PE +0x9ee) */
+    nov_i16 max_gun;
+    nov_i16 max_tur;
+    nov_i16 tech_level;
+    nov_i32 cost; /* purchase price */
+
+    /* First 4 stock weapons live in the early binary block (EVNEW). */
+    nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];
+    int                  weapon_count; /* number of non-empty slots among first 4 */
+} nov_ship_class;
+
+/* Parse blob from resource.map entry (uses ref name if provided). */
+int nov_ship_parse(nov_ship_class *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size);
+
+/* Shipyard dësc id = 13000 + (ship_id - 128). Bible + PE FUN_004bd3c0. */
+nov_i16 nov_ship_desc_id(nov_i16 ship_id);
+
+/* Original sim tick rate used for unit conversion (see docs/re/physics-and-landing.md). */
+#define NOV_TICK_HZ 30.0f
+
+/*
+ * Convert Bible / on-disk ship fields to continuous-time units.
+ *
+ * Original (per frame @ ~30 Hz) — Ghidra ship load FUN_004bd3c0:
+ *   v_max = speed / 100
+ *   a     = accel / 10000
+ *   turn  = maneuver * 0.1 °/frame  (= maneuver * 3 °/s)
+ *
+ * Continuous:
+ *   max_speed  → pixels / second   = (speed/100) * NOV_TICK_HZ
+ *   accel      → pixels / second²  = (accel/10000) * NOV_TICK_HZ²
+ *   turn_rate  → degrees / second  = turn * 3
+ *   heading 0° = nose up, clockwise positive
+ *
+ * See docs/re/GHIDRA-BIBLE.md §5.2.
+ */
+void nov_ship_motion_params(const nov_ship_class *cls,
+                            float *out_max_speed,
+                            float *out_accel,
+                            float *out_turn_rate);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_SHIP_H */

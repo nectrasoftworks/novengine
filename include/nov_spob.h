@@ -1,0 +1,76 @@
+#ifndef NOV_SPOB_H
+#define NOV_SPOB_H
+
+#include "nov_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* flags1 (Bible / PE land path): */
+#define NOV_SPOB_CAN_LAND      0x00000001u
+#define NOV_SPOB_COMMODITY     0x00000002u
+#define NOV_SPOB_OUTFIT        0x00000004u
+#define NOV_SPOB_SHIPYARD      0x00000008u
+#define NOV_SPOB_STATION       0x00000010u
+#define NOV_SPOB_UNINHABITED   0x00000020u
+#define NOV_SPOB_BAR           0x00000040u
+
+/* flags2 (Bible / PE TryLandOrDock): */
+#define NOV_SPOB2_HYPERGATE    0x1000u
+#define NOV_SPOB2_WORMHOLE     0x2000u
+
+enum { NOV_SPOB_MAX_SPECIAL_TECH = 3 };
+
+typedef struct nov_spob {
+    nov_i16  id;
+    char     name[256];
+    nov_i16  x_pos;     /* system-local coords; (0,0) = center */
+    nov_i16  y_pos;
+    nov_i16  graphics;  /* type / spin graphic index 0–255 */
+    nov_u32  flags1;
+    nov_u16  flags2;
+    nov_i16  tribute;
+    nov_i16  tech_level;
+    nov_i16  special_tech[NOV_SPOB_MAX_SPECIAL_TECH];
+    nov_i16  government;
+    nov_i16  min_status;
+    nov_i16  cust_pic_id; /* landscape PICT, or <128 for none */
+} nov_spob;
+
+int nov_spob_parse(nov_spob *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size);
+
+/* Normal port dock: CanLand, not uninhabited, not hypergate/wormhole. */
+int nov_spob_can_land(const nov_spob *s);
+
+/* Hypergate (flags2) — transit, not outfit port. */
+int nov_spob_is_hypergate(const nov_spob *s);
+/* Wormhole (flags2) — transit. */
+int nov_spob_is_wormhole(const nov_spob *s);
+/* Either transit type. */
+int nov_spob_is_transit(const nov_spob *s);
+
+/* 1 if item/ship tech is sold here (base tech or exact special-tech match). */
+int nov_spob_offers_tech(const nov_spob *s, nov_i16 tech_level);
+
+int nov_spob_has_outfit(const nov_spob *s);
+int nov_spob_has_shipyard(const nov_spob *s);
+int nov_spob_has_bar(const nov_spob *s);
+
+/*
+ * dësc IDs (Nova Bible + PE FUN_004bd3c0 validation):
+ *   landing: spob id (128–2175)
+ *   bar:     10000 + (spob_id - 128)  when HasBar
+ */
+nov_i16 nov_spob_landing_desc_id(nov_i16 spob_id);
+nov_i16 nov_spob_bar_desc_id(nov_i16 spob_id);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_SPOB_H */

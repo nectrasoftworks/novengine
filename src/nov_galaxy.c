@@ -1,0 +1,266 @@
+#include "nov_galaxy.h"
+
+#include "nov_rmap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+void nov_galaxy_init(nov_galaxy *g)
+{
+    if (g == NULL) {
+        return;
+    }
+    memset(g, 0, sizeof(*g));
+    g->selected = -1;
+}
+
+void nov_galaxy_free(nov_galaxy *g)
+{
+    nov_galaxy_init(g);
+}
+
+static int find_by_name(const nov_galaxy *g, const char *name)
+{
+    int i;
+    if (g == NULL || name == NULL) {
+        return -1;
+    }
+    for (i = 0; i < g->count; i++) {
+        if (strcmp(g->sys[i].name, name) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id)
+{
+    int i;
+    if (g == NULL) {
+        return -1;
+    }
+    for (i = 0; i < g->count; i++) {
+        if (g->sys[i].id == syst_id) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* Resolve any system resource id to a galaxy index via name (handles 531→Sol). */
+static int resolve_index(const nov_galaxy *g,
+                         const nov_store *store,
+                         nov_i16 syst_id)
+{
+    int i;
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_syst s;
+
+    i = nov_galaxy_find(g, syst_id);
+    if (i >= 0) {
+        return i;
+    }
+    if (store == NULL) {
+        return -1;
+    }
+    (void)nov_type_parse("syst", &t);
+    ref = nov_store_find(store, &t, syst_id);
+    if (ref == NULL) {
+        return -1;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL ||
+        nov_syst_parse(&s, syst_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return -1;
+    }
+    return find_by_name(g, s.name);
+}
+
+int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
+{
+    nov_type t;
+    int id;
+    int first = 1;
+    int i;
+    int j;
+
+    if (g == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    nov_galaxy_init(g);
+    (void)nov_type_parse("syst", &t);
+
+    for (id = 128; id < 900 && g->count < NOV_GALAXY_MAX; id++) {
+        const nov_res_ref *ref = nov_store_find(store, &t, (nov_i16)id);
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_syst s;
+        nov_galaxy_sys *gs;
+
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_syst_parse(&s, (nov_i16)id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        if (find_by_name(g, s.name) >= 0) {
+            continue; /* keep lowest id per name */
+        }
+
+        gs = &g->sys[g->count];
+        memset(gs, 0, sizeof(*gs));
+        gs->id = s.id;
+        gs->gx = s.galaxy_x;
+        gs->gy = s.galaxy_y;
+        snprintf(gs->name, sizeof(gs->name), "%s", s.name);
+        gs->link_count = 0;
+        for (j = 0; j < NOV_SYST_MAX_HYPER && gs->link_count < NOV_SYST_MAX_HYPER;
+             j++) {
+            if (s.hyperlinks[j] > 0) {
+                gs->links[gs->link_count++] = s.hyperlinks[j];
+            }
+        }
+        gs->visited = 0;
+
+        if (first) {
+            g->min_x = gs->gx;
+            g->max_x = gs->gx;
+            g->min_y = gs->gy;
+            g->max_y = gs->gy;
+            first = 0;
+        } else {
+            if (gs->gx < g->min_x) {
+                g->min_x = gs->gx;
+            }
+            if (gs->gx > g->max_x) {
+                g->max_x = gs->gx;
+            }
+            if (gs->gy < g->min_y) {
+                g->min_y = gs->gy;
+            }
+            if (gs->gy > g->max_y) {
+                g->max_y = gs->gy;
+            }
+        }
+        g->count++;
+    }
+
+    /* Re-resolve link ids to canonical map ids (name dedupe). */
+    for (i = 0; i < g->count; i++) {
+        int out = 0;
+        for (j = 0; j < g->sys[i].link_count; j++) {
+            int di = resolve_index(g, store, g->sys[i].links[j]);
+            int k;
+            int seen = 0;
+            if (di < 0) {
+                continue;
+            }
+            for (k = 0; k < out; k++) {
+                if (g->sys[i].links[k] == g->sys[di].id) {
+                    seen = 1;
+                    break;
+                }
+            }
+            if (!seen) {
+                g->sys[i].links[out++] = g->sys[di].id;
+            }
+        }
+        g->sys[i].link_count = out;
+    }
+
+    if (g->count > 0) {
+        g->selected = 0;
+    }
+    printf("Galaxy map: %d systems  bounds x[%d..%d] y[%d..%d]\n", g->count,
+           g->min_x, g->max_x, g->min_y, g->max_y);
+    return g->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
+}
+
+void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
+{
+    int i = nov_galaxy_find(g, syst_id);
+    if (i < 0) {
+        return;
+    }
+    g->sys[i].visited = 1;
+    g->selected = i;
+}
+
+int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id)
+{
+    int fi;
+    int j;
+    if (g == NULL) {
+        return 0;
+    }
+    fi = nov_galaxy_find(g, from_id);
+    if (fi < 0) {
+        return 0;
+    }
+    for (j = 0; j < g->sys[fi].link_count; j++) {
+        if (g->sys[fi].links[j] == dest_id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+void nov_galaxy_select_delta(nov_galaxy *g,
+                             nov_i16 from_id,
+                             int delta,
+                             int only_linked)
+{
+    int fi;
+    int n;
+    int idx;
+    int tries;
+
+    if (g == NULL || g->count <= 0) {
+        return;
+    }
+    if (delta == 0) {
+        return;
+    }
+    if (!only_linked) {
+        if (g->selected < 0) {
+            g->selected = 0;
+        }
+        g->selected = (g->selected + delta) % g->count;
+        if (g->selected < 0) {
+            g->selected += g->count;
+        }
+        return;
+    }
+
+    fi = nov_galaxy_find(g, from_id);
+    if (fi < 0 || g->sys[fi].link_count <= 0) {
+        return;
+    }
+    n = g->sys[fi].link_count;
+    idx = 0;
+    if (g->selected >= 0) {
+        nov_i16 cur = g->sys[g->selected].id;
+        for (tries = 0; tries < n; tries++) {
+            if (g->sys[fi].links[tries] == cur) {
+                idx = tries;
+                break;
+            }
+        }
+    }
+    idx = (idx + delta) % n;
+    if (idx < 0) {
+        idx += n;
+    }
+    {
+        int di = nov_galaxy_find(g, g->sys[fi].links[idx]);
+        if (di >= 0) {
+            g->selected = di;
+        }
+    }
+}

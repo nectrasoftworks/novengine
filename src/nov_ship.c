@@ -1,0 +1,124 @@
+#include "nov_ship.h"
+
+#include "nov_endian.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * shïp binary prefix (EVNEW CShipResource::Load), big-endian:
+ *  0  cargo … 16 shield_rech
+ * 18  WeapType[4], WeapCount[4], AmmoLoad[4]  (first four stock mounts)
+ * 42  MaxGun, MaxTur, TechLevel
+ * 48  Cost (i32)
+ */
+
+int nov_ship_parse(nov_ship_class *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size)
+{
+    if (out == NULL || data == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (size < 18u) {
+        return NOV_ERR_FORMAT;
+    }
+
+    out->id = id;
+    out->cargo = nov_read_be16s(data + 0);
+    out->shields = nov_read_be16s(data + 2);
+    out->accel = nov_read_be16s(data + 4);
+    out->speed = nov_read_be16s(data + 6);
+    out->turn = nov_read_be16s(data + 8);
+    out->fuel = nov_read_be16s(data + 10);
+    out->free_mass = nov_read_be16s(data + 12);
+    out->armor = nov_read_be16s(data + 14);
+    out->shield_rech = nov_read_be16s(data + 16);
+
+    /*
+     * Stock weapons (first four) immediately after shield_rech:
+     *   WeapType[4], WeapCount[4], AmmoLoad[4]  — 24 bytes, BE shorts.
+     */
+    out->weapon_count = 0;
+    if (size >= 42u) {
+        int i;
+        for (i = 0; i < 4; i++) {
+            nov_ship_weapon_slot *slot = &out->weapons[i];
+            slot->weap_id = nov_read_be16s(data + 18 + (size_t)i * 2u);
+            slot->count = nov_read_be16s(data + 26 + (size_t)i * 2u);
+            slot->ammo = nov_read_be16s(data + 34 + (size_t)i * 2u);
+            if (slot->weap_id > 0 && slot->count > 0) {
+                out->weapon_count++;
+            }
+        }
+    }
+    if (size >= 48u) {
+        out->max_gun = nov_read_be16s(data + 42);
+        out->max_tur = nov_read_be16s(data + 44);
+        out->tech_level = nov_read_be16s(data + 46);
+    }
+    if (size >= 52u) {
+        out->cost = (nov_i32)nov_read_be32(data + 48);
+    }
+    /* Mass field used by proportional outfits (PE loads disk +0x3e → +0x9ee). */
+    if (size >= 0x40u) {
+        out->mass = nov_read_be16s(data + 0x3e);
+    }
+    if (out->mass < 0) {
+        out->mass = 0;
+    }
+
+    if (name != NULL) {
+        snprintf(out->name, sizeof(out->name), "%s", name);
+    } else {
+        snprintf(out->name, sizeof(out->name), "ship %d", (int)id);
+    }
+    return NOV_OK;
+}
+
+void nov_ship_motion_params(const nov_ship_class *cls,
+                            float *out_max_speed,
+                            float *out_accel,
+                            float *out_turn_rate)
+{
+    float speed;
+    float accel;
+    float turn;
+    float hz = NOV_TICK_HZ;
+
+    /* Verified against EV Nova.exe land-velocity units + Nova Bible. */
+    speed = (float)(cls != NULL ? cls->speed : 300);
+    accel = (float)(cls != NULL ? cls->accel : 300);
+    turn = (float)(cls != NULL ? cls->turn : 10);
+
+    if (speed < 1.0f) {
+        speed = 1.0f;
+    }
+    if (accel < 1.0f) {
+        accel = 1.0f;
+    }
+    if (turn < 0.0f) {
+        turn = 0.0f;
+    }
+
+    if (out_max_speed != NULL) {
+        /* per-frame speed/100 → px/s (PE DAT_00575e48) */
+        *out_max_speed = (speed / 100.0f) * hz;
+    }
+    if (out_accel != NULL) {
+        /* per-frame accel/10000 → px/s² (PE DAT_00575e68; not /1000) */
+        *out_accel = (accel / 10000.0f) * hz * hz;
+    }
+    if (out_turn_rate != NULL) {
+        /* Maneuver 10 = 30°/s */
+        *out_turn_rate = turn * 3.0f;
+    }
+}
+
+nov_i16 nov_ship_desc_id(nov_i16 ship_id)
+{
+    return (nov_i16)(13000 + ((int)ship_id - 128));
+}

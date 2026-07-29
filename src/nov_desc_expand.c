@@ -1,0 +1,162 @@
+#include "nov_desc_expand.h"
+
+#include <stdio.h>
+#include <string.h>
+
+void nov_desc_ctx_defaults(nov_desc_ctx *ctx)
+{
+    if (ctx == NULL) {
+        return;
+    }
+    memset(ctx, 0, sizeof(*ctx));
+    ctx->player_name = "Pilot";
+    ctx->player_nick = NULL;
+    ctx->ship_name = "Ship";
+    ctx->ship_type = "ship";
+    ctx->dest_system = "unknown";
+    ctx->dest_stellar = "unknown";
+    ctx->return_system = "unknown";
+    ctx->return_stellar = "unknown";
+    ctx->cargo_type = "cargo";
+    ctx->cargo_qty = 0;
+    ctx->pay = 0;
+    ctx->rank_long = "captain";
+    ctx->rank_short = "captain";
+}
+
+static int append(char *out, size_t out_sz, size_t *oi, const char *s)
+{
+    size_t n;
+    if (s == NULL) {
+        s = "";
+    }
+    n = strlen(s);
+    if (*oi + n + 1u > out_sz) {
+        n = (out_sz > *oi + 1u) ? (out_sz - *oi - 1u) : 0u;
+    }
+    if (n > 0u) {
+        memcpy(out + *oi, s, n);
+        *oi += n;
+    }
+    out[*oi] = '\0';
+    return n > 0 || s[0] == '\0';
+}
+
+static int append_int(char *out, size_t out_sz, size_t *oi, int v)
+{
+    char buf[32];
+    snprintf(buf, sizeof(buf), "%d", v);
+    return append(out, out_sz, oi, buf);
+}
+
+/* Match token at p starting with '<'; returns length of token incl. brackets, or 0. */
+static size_t token_len(const char *p)
+{
+    size_t i;
+    if (p == NULL || p[0] != '<') {
+        return 0;
+    }
+    for (i = 1; p[i] != '\0' && i < 16u; i++) {
+        if (p[i] == '>') {
+            return i + 1u;
+        }
+        /* alnum only inside */
+        if (!((p[i] >= 'A' && p[i] <= 'Z') || (p[i] >= 'a' && p[i] <= 'z') ||
+              (p[i] >= '0' && p[i] <= '9'))) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+static int token_eq(const char *p, size_t len, const char *lit)
+{
+    size_t n = strlen(lit);
+    return len == n && strncmp(p, lit, n) == 0;
+}
+
+int nov_desc_expand(char *out,
+                    size_t out_sz,
+                    const char *src,
+                    const nov_desc_ctx *ctx)
+{
+    size_t oi = 0;
+    const char *p;
+    nov_desc_ctx def;
+    const nov_desc_ctx *c;
+
+    if (out == NULL || out_sz == 0u) {
+        return NOV_ERR_ARG;
+    }
+    out[0] = '\0';
+    if (src == NULL) {
+        return NOV_OK;
+    }
+    if (ctx == NULL) {
+        nov_desc_ctx_defaults(&def);
+        c = &def;
+    } else {
+        c = ctx;
+    }
+
+    p = src;
+    while (*p && oi + 1u < out_sz) {
+        size_t tl = token_len(p);
+        if (tl == 0u) {
+            out[oi++] = *p++;
+            out[oi] = '\0';
+            continue;
+        }
+        /* Expand known Bible tokens (case-sensitive as in data). */
+        if (token_eq(p, tl, "<PN>")) {
+            append(out, out_sz, &oi, c->player_name ? c->player_name : "Pilot");
+        } else if (token_eq(p, tl, "<PNN>")) {
+            append(out, out_sz, &oi,
+                   (c->player_nick && c->player_nick[0]) ? c->player_nick
+                   : (c->player_name ? c->player_name : "Pilot"));
+        } else if (token_eq(p, tl, "<PSN>")) {
+            append(out, out_sz, &oi, c->ship_name ? c->ship_name : "Ship");
+        } else if (token_eq(p, tl, "<PST>")) {
+            append(out, out_sz, &oi, c->ship_type ? c->ship_type : "ship");
+        } else if (token_eq(p, tl, "<DST>")) {
+            append(out, out_sz, &oi,
+                   c->dest_stellar ? c->dest_stellar : "unknown");
+        } else if (token_eq(p, tl, "<DSY>")) {
+            append(out, out_sz, &oi,
+                   c->dest_system ? c->dest_system : "unknown system");
+        } else if (token_eq(p, tl, "<RST>")) {
+            append(out, out_sz, &oi,
+                   c->return_stellar ? c->return_stellar : "unknown");
+        } else if (token_eq(p, tl, "<RSY>")) {
+            append(out, out_sz, &oi,
+                   c->return_system ? c->return_system : "unknown system");
+        } else if (token_eq(p, tl, "<CT>")) {
+            append(out, out_sz, &oi, c->cargo_type ? c->cargo_type : "cargo");
+        } else if (token_eq(p, tl, "<CQ>")) {
+            append_int(out, out_sz, &oi, c->cargo_qty);
+        } else if (token_eq(p, tl, "<PAY>")) {
+            int pay = c->pay;
+            if (pay < 0) {
+                pay = -pay;
+            }
+            append_int(out, out_sz, &oi, pay);
+        } else if (token_eq(p, tl, "<PRK>") || token_eq(p, tl, "<RRK>")) {
+            append(out, out_sz, &oi,
+                   c->rank_long ? c->rank_long : "captain");
+        } else if (token_eq(p, tl, "<SRK>")) {
+            append(out, out_sz, &oi,
+                   c->rank_short ? c->rank_short : "captain");
+        } else if (token_eq(p, tl, "<REG>")) {
+            append(out, out_sz, &oi, "UNREGISTERED");
+        } else {
+            /* Unknown or <PRKnnn>: copy through. */
+            size_t k;
+            for (k = 0; k < tl && oi + 1u < out_sz; k++) {
+                out[oi++] = p[k];
+            }
+            out[oi] = '\0';
+        }
+        p += tl;
+    }
+    return NOV_OK;
+}

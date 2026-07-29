@@ -1,0 +1,75 @@
+cmake_minimum_required(VERSION 3.16)
+project(novengine C)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "Build type" FORCE)
+endif()
+
+# Warnings
+if(CMAKE_C_COMPILER_ID MATCHES "Clang|GNU")
+  add_compile_options(-Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+endif()
+
+find_package(SDL2 REQUIRED)
+
+set(NOV_CORE_SOURCES
+  src/nov_endian.c
+  src/nov_rez.c
+  src/nov_rmap.c
+  src/nov_store.c
+  src/nov_path.c
+  src/nov_rle.c
+  src/nov_shan.c
+  src/nov_ship.c
+  src/nov_phys.c
+  src/nov_syst.c
+  src/nov_spob.c
+  src/nov_world.c
+  src/nov_weap.c
+  src/nov_combat.c
+  src/nov_traffic.c
+  src/nov_pict.c
+  src/nov_nebu.c
+  src/nov_outf.c
+  src/nov_desc.c
+  src/nov_port.c
+  src/nov_galaxy.c
+  src/nov_misn.c
+  src/nov_intf.c
+  src/nov_ditl.c
+  src/nov_strl.c
+  src/nov_trade.c
+  src/nov_desc_expand.c
+)
+
+add_library(novcore STATIC ${NOV_CORE_SOURCES})
+target_include_directories(novcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
+# libm for nov_phys (sin/cos/sqrt); needed on Linux, harmless elsewhere.
+find_library(NOV_LIBM m)
+if(NOV_LIBM)
+  target_link_libraries(novcore PUBLIC ${NOV_LIBM})
+endif()
+
+add_executable(nov-list tools/nov_list.c)
+target_link_libraries(nov-list PRIVATE novcore)
+
+add_executable(nov-export-sprite tools/nov_export_sprite.c)
+target_link_libraries(nov-export-sprite PRIVATE novcore)
+
+# Bitmap font needs SDL headers/link; keep it out of novcore.
+add_executable(novengine src/main.c src/nov_font.c)
+target_link_libraries(novengine PRIVATE novcore SDL2::SDL2)
+
+# On some Homebrew installs the imported target is SDL2::SDL2, on others
+# only the legacy SDL2_LIBRARIES variables exist.
+if(NOT TARGET SDL2::SDL2)
+  target_include_directories(novengine PRIVATE ${SDL2_INCLUDE_DIRS})
+  target_link_libraries(novengine PRIVATE ${SDL2_LIBRARIES})
+endif()
+
+install(TARGETS novengine nov-list nov-export-sprite RUNTIME DESTINATION bin)

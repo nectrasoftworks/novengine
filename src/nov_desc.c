@@ -1,0 +1,57 @@
+#include "nov_desc.h"
+
+#include "nov_rmap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int nov_desc_load(nov_desc *out, const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    size_t n;
+    size_t i;
+
+    if (out == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    out->id = id;
+
+    (void)nov_type_parse("desc", &t);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL || len == 0u) {
+        return NOV_ERR_NOTFOUND;
+    }
+
+    n = (size_t)len;
+    if (n >= NOV_DESC_MAX) {
+        n = NOV_DESC_MAX - 1u;
+    }
+    /* Strip trailing NULs / CR; keep printable text. */
+    memcpy(out->text, blob, n);
+    out->text[n] = '\0';
+    for (i = 0; i < n; i++) {
+        if (out->text[i] == '\r') {
+            out->text[i] = '\n';
+        }
+        if ((unsigned char)out->text[i] < 32u && out->text[i] != '\n' &&
+            out->text[i] != '\t') {
+            out->text[i] = ' ';
+        }
+    }
+    /* Trim trailing whitespace. */
+    i = strlen(out->text);
+    while (i > 0u &&
+           (out->text[i - 1u] == ' ' || out->text[i - 1u] == '\n' ||
+            out->text[i - 1u] == '\t')) {
+        out->text[--i] = '\0';
+    }
+    return NOV_OK;
+}

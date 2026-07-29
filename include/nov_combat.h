@@ -1,0 +1,87 @@
+#ifndef NOV_COMBAT_H
+#define NOV_COMBAT_H
+
+#include "nov_rle.h"
+#include "nov_shan.h"
+#include "nov_ship.h"
+#include "nov_store.h"
+#include "nov_weap.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    NOV_MAX_SHOTS = 128,
+    NOV_TEAM_PLAYER = 0,
+    NOV_TEAM_ENEMY = 1
+};
+
+typedef struct nov_shot {
+    int       alive;
+    int       team; /* NOV_TEAM_PLAYER or NOV_TEAM_ENEMY */
+    float     x;
+    float     y;
+    float     vx;
+    float     vy;
+    float     heading_deg;
+    float     life_left; /* seconds */
+    nov_i16   weap_id;
+    nov_i16   mass_damage;
+    nov_i16   energy_damage;
+    nov_i16   explode_type; /* for hit FX */
+    float     impact;       /* knockback magnitude (Bible Impact) */
+    int       frame; /* sprite frame */
+} nov_shot;
+
+typedef struct nov_weapon_runtime {
+    nov_weap    def;
+    nov_sprite  sprite; /* may be empty (pixels NULL) */
+    int         has_sprite;
+    float       cooldown; /* seconds until can fire again */
+    int         loaded;   /* 1 if def is valid */
+} nov_weapon_runtime;
+
+typedef struct nov_combat {
+    nov_shot            shots[NOV_MAX_SHOTS];
+    int                 shot_count; /* high-water; scan for alive */
+    nov_weapon_runtime  weapons[NOV_SHIP_MAX_WEAPONS];
+    int                 primary;   /* index into ship weapons[] */
+    int                 secondary;
+} nov_combat;
+
+void nov_combat_init(nov_combat *c);
+void nov_combat_free(nov_combat *c);
+
+/* Kill all live projectiles (keep weapon loadout). */
+void nov_combat_clear_shots(nov_combat *c);
+
+/* Load weapon defs + optional rleD for a ship's stock loadout. */
+int nov_combat_load_ship(nov_combat *c,
+                         const nov_store *store,
+                         const nov_ship_class *ship);
+
+void nov_combat_step(nov_combat *c, float dt);
+
+/*
+ * Fire a weapon slot.
+ * WeapCount mounts use successive shän gun exits (not angular fan).
+ * Inaccuracy is applied once at fire time as ±degrees (Bible), not per frame.
+ * Returns number of shots spawned.
+ */
+int nov_combat_fire(nov_combat *c,
+                    const nov_ship_class *ship,
+                    const nov_shan *shan,
+                    int slot_index,
+                    float x,
+                    float y,
+                    float heading_deg,
+                    float ship_vx,
+                    float ship_vy,
+                    int team);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_COMBAT_H */

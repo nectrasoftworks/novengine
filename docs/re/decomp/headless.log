@@ -1,0 +1,372 @@
+2026-07-28 23:37:39 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-28 23:37:39 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-28 23:37:39 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-28 23:37:39 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-28 23:37:39 INFO  (ClassSearcher) Searching for classes...  
+2026-07-28 23:37:40 INFO  (ClassSearcher) Class search complete (769 ms)  
+2026-07-28 23:37:40 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-28 23:37:40 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-28 23:37:40 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-28 23:37:40 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-28 23:37:40 INFO  (AnalyzeHeadless) Headless startup complete (1400 ms)  
+2026-07-28 23:37:40 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-28 23:37:40 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-28 23:37:40 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-28 23:37:40 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:37:40 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:37:41 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-28 23:37:41 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.py   
+2026-07-28 23:37:41 ERROR (HeadlessAnalyzer) REPORT SCRIPT ERROR: ExportAnchors.py : Ghidra was not started with PyGhidra. Python is not available ghidra.app.script.GhidraScriptLoadException: Ghidra was not started with PyGhidra. Python is not available
+	at ghidra.pyghidra.PyGhidraScriptProvider.getScriptInstance(PyGhidraScriptProvider.java:75)
+	at ghidra.app.util.headless.HeadlessAnalyzer.runScriptsList(HeadlessAnalyzer.java:924)
+	at ghidra.app.util.headless.HeadlessAnalyzer.analyzeProgram(HeadlessAnalyzer.java:1086)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processFileNoImport(HeadlessAnalyzer.java:1184)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processFolderNoImport(HeadlessAnalyzer.java:1356)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processNoImport(HeadlessAnalyzer.java:1385)
+	at ghidra.app.util.headless.HeadlessAnalyzer.processLocal(HeadlessAnalyzer.java:459)
+	at ghidra.app.util.headless.AnalyzeHeadless.launch(AnalyzeHeadless.java:199)
+	at ghidra.GhidraLauncher.launch(GhidraLauncher.java:81)
+	at ghidra.Ghidra.main(Ghidra.java:54)
+ 
+2026-07-28 23:38:09 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-28 23:38:09 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-28 23:38:09 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-28 23:38:09 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-28 23:38:09 INFO  (ClassSearcher) Searching for classes...  
+2026-07-28 23:38:10 INFO  (ClassSearcher) Class search complete (786 ms)  
+2026-07-28 23:38:10 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-28 23:38:10 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-28 23:38:10 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-28 23:38:10 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-28 23:38:10 INFO  (AnalyzeHeadless) Headless startup complete (1395 ms)  
+2026-07-28 23:38:10 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-28 23:38:10 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-28 23:38:10 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-28 23:38:10 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:38:10 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:38:11 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-28 23:38:11 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java   
+2026-07-28 23:38:12 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-28 23:38:12 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-28 23:38:12 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00457580 @ 00457580 -> /Users/slava/evnova/docs/re/decomp/00457580_TryLandOrDock.c  
+2026-07-28 23:38:13 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00417600 @ 00417600 -> /Users/slava/evnova/docs/re/decomp/00417600_HandleShip.c  
+2026-07-28 23:38:13 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004ce4d0 @ 004ce4d0 -> /Users/slava/evnova/docs/re/decomp/004ce4d0_LoadResourceMap.c  
+2026-07-28 23:38:14 INFO  (GhidraScript) ExportAnchors.java> Done.  
+2026-07-28 23:38:34 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-28 23:38:34 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-28 23:38:34 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-28 23:38:34 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-28 23:38:34 INFO  (ClassSearcher) Searching for classes...  
+2026-07-28 23:38:35 INFO  (ClassSearcher) Class search complete (759 ms)  
+2026-07-28 23:38:35 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-28 23:38:35 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-28 23:38:35 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-28 23:38:35 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-28 23:38:35 INFO  (AnalyzeHeadless) Headless startup complete (1320 ms)  
+2026-07-28 23:38:35 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-28 23:38:35 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-28 23:38:35 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-28 23:38:35 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:38:35 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:38:36 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-28 23:38:36 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java '0048ea70' '004bd3c0' '004ca2c0'   
+2026-07-28 23:38:36 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-28 23:38:36 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-28 23:38:36 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0048ea70 @ 0048ea70 -> /Users/slava/evnova/docs/re/decomp/0048ea70_FUN_0048ea70.c  
+2026-07-28 23:38:37 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004bd3c0 @ 004bd3c0 -> /Users/slava/evnova/docs/re/decomp/004bd3c0_FUN_004bd3c0.c  
+2026-07-28 23:38:46 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004ca2c0 @ 004ca2c0 -> /Users/slava/evnova/docs/re/decomp/004ca2c0_FUN_004ca2c0.c  
+2026-07-28 23:38:46 INFO  (GhidraScript) ExportAnchors.java> Done.  
+2026-07-28 23:44:53 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-28 23:44:53 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-28 23:44:53 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-28 23:44:53 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-28 23:44:53 INFO  (ClassSearcher) Searching for classes...  
+2026-07-28 23:44:54 INFO  (ClassSearcher) Class search complete (706 ms)  
+2026-07-28 23:44:54 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-28 23:44:54 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-28 23:44:54 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-28 23:44:54 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-28 23:44:54 INFO  (AnalyzeHeadless) Headless startup complete (1438 ms)  
+2026-07-28 23:44:54 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-28 23:44:54 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-28 23:44:54 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-28 23:44:54 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:44:54 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:44:55 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-28 23:44:56 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java '00462410'   
+2026-07-28 23:44:56 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-28 23:44:56 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-28 23:44:56 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00462410 @ 00462410 -> /Users/slava/evnova/docs/re/decomp/00462410_FUN_00462410.c  
+2026-07-28 23:44:56 INFO  (GhidraScript) ExportAnchors.java> Done.  
+2026-07-28 23:45:28 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-28 23:45:28 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-28 23:45:28 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-28 23:45:28 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-28 23:45:28 INFO  (ClassSearcher) Searching for classes...  
+2026-07-28 23:45:28 INFO  (ClassSearcher) Class search complete (774 ms)  
+2026-07-28 23:45:28 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-28 23:45:28 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-28 23:45:28 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-28 23:45:28 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-28 23:45:29 INFO  (AnalyzeHeadless) Headless startup complete (1323 ms)  
+2026-07-28 23:45:29 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-28 23:45:29 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-28 23:45:29 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-28 23:45:29 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:45:29 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-28 23:45:30 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-28 23:45:30 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java '00462390' '0046e910' '0046e950'   
+2026-07-28 23:45:30 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-28 23:45:30 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-28 23:45:30 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00462390 @ 00462390 -> /Users/slava/evnova/docs/re/decomp/00462390_FUN_00462390.c  
+2026-07-28 23:45:30 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0046e910 @ 0046e910 -> /Users/slava/evnova/docs/re/decomp/0046e910_FUN_0046e910.c  
+2026-07-28 23:45:30 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0046e950 @ 0046e950 -> /Users/slava/evnova/docs/re/decomp/0046e950_FUN_0046e950.c  
+2026-07-28 23:45:31 INFO  (GhidraScript) ExportAnchors.java> Done.  
+2026-07-29 07:50:47 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-29 07:50:47 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-29 07:50:47 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-29 07:50:47 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-29 07:50:47 INFO  (ClassSearcher) Searching for classes...  
+2026-07-29 07:50:48 INFO  (ClassSearcher) Class search complete (746 ms)  
+2026-07-29 07:50:48 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-29 07:50:48 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-29 07:50:48 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-29 07:50:48 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-29 07:50:48 INFO  (AnalyzeHeadless) Headless startup complete (1473 ms)  
+2026-07-29 07:50:48 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-29 07:50:49 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-29 07:50:49 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-29 07:50:49 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-29 07:50:49 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-29 07:50:50 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-29 07:50:50 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java '004b68d0' '004cfdb0' '0046e8b0' '004a2810' '004cfd30' '004b9070' '00492f10' '0047cdb0' '0046f740' '004cef50' '004b8a70' '0048bc90'   
+2026-07-29 07:50:50 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004b68d0 @ 004b68d0 -> /Users/slava/evnova/docs/re/decomp/004b68d0_FUN_004b68d0.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004cfdb0 @ 004cfdb0 -> /Users/slava/evnova/docs/re/decomp/004cfdb0_FUN_004cfdb0.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0046e8b0 @ 0046e8b0 -> /Users/slava/evnova/docs/re/decomp/0046e8b0_FUN_0046e8b0.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004a2810 @ 004a2810 -> /Users/slava/evnova/docs/re/decomp/004a2810_FUN_004a2810.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004cfd30 @ 004cfd30 -> /Users/slava/evnova/docs/re/decomp/004cfd30_FUN_004cfd30.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004b9070 @ 004b9070 -> /Users/slava/evnova/docs/re/decomp/004b9070_FUN_004b9070.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00492f10 @ 00492f10 -> /Users/slava/evnova/docs/re/decomp/00492f10_FUN_00492f10.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> MISS: 0047cdb0  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0046f740 @ 0046f740 -> /Users/slava/evnova/docs/re/decomp/0046f740_FUN_0046f740.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004cef50 @ 004cef50 -> /Users/slava/evnova/docs/re/decomp/004cef50_FUN_004cef50.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004b8a70 @ 004b8a70 -> /Users/slava/evnova/docs/re/decomp/004b8a70_FUN_004b8a70.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0048bc90 @ 0048bc90 -> /Users/slava/evnova/docs/re/decomp/0048bc90_FUN_0048bc90.c  
+2026-07-29 07:50:50 INFO  (GhidraScript) ExportAnchors.java> Done.  
+2026-07-29 07:52:05 INFO  (LoggingInitialization) Using log config file: jar:file:/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Framework/Generic/lib/Generic.jar!/generic.log4j.xml  
+2026-07-29 07:52:05 INFO  (LoggingInitialization) Using log file: /Users/slava/evnova/docs/re/decomp/headless.log  
+2026-07-29 07:52:05 INFO  (Preferences) Loading user preferences: /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/preferences  
+2026-07-29 07:52:05 INFO  (Preferences) Loading previous preferences: /Users/slava/Library/ghidra/ghidra_12.0_PUBLIC/preferences  
+2026-07-29 07:52:05 INFO  (ClassSearcher) Searching for classes...  
+2026-07-29 07:52:06 INFO  (ClassSearcher) Class search complete (744 ms)  
+2026-07-29 07:52:06 INFO  (DefaultSSLContextInitializer) Initializing SSL Context  
+2026-07-29 07:52:06 INFO  (SecureRandomFactory) Initializing Random Number Generator...  
+2026-07-29 07:52:06 INFO  (SecureRandomFactory) Random Number Generator initialization complete: NativePRNGNonBlocking  
+2026-07-29 07:52:06 INFO  (DefaultTrustManagerFactory) Trust manager disabled, cacerts have not been set  
+2026-07-29 07:52:06 INFO  (AnalyzeHeadless) Headless startup complete (1297 ms)  
+2026-07-29 07:52:06 INFO  (ClassSearcher) Class searcher loaded 59 extension points (18 false positives)  
+2026-07-29 07:52:06 INFO  (HeadlessAnalyzer) HEADLESS Script Paths:
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/SnesLoader/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/WildcardAssembler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/GnuDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/8051/ghidra_scripts
+    /Users/slava/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FunctionID/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/VersionTracking/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Decompiler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PDB/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/MicrosoftCodeAnalyzer/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/DATA/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SystemEmulation/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BSim/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/FileFormats/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Jython/ghidra_scripts
+    /Users/slava/evnova/tools/ghidra
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/Base/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/SwiftDemangler/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/PIC/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/Atmel/ghidra_scripts
+    /Users/slava/Library/ghidra/ghidra_12.0.4_PUBLIC/Extensions/MachineLearning/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/DecompilerDependent/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/PyGhidra/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Processors/JVM/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Debug/Debugger-rmi-trace/ghidra_scripts
+    /Users/slava/ghidra/ghidra_12.0.4_PUBLIC/Ghidra/Features/BytePatterns/ghidra_scripts  
+2026-07-29 07:52:06 INFO  (HeadlessAnalyzer) HEADLESS: execution starts  
+2026-07-29 07:52:06 INFO  (HeadlessAnalyzer) Opening existing project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-29 07:52:06 INFO  (HeadlessProject) Opening project: /Users/slava/evnova/ghidra/EVNova  
+2026-07-29 07:52:07 INFO  (HeadlessAnalyzer) REPORT: Processing read-only project file: /EV Nova.exe  
+2026-07-29 07:52:07 INFO  (HeadlessAnalyzer) REPORT: Execute script: ExportAnchors.java '004a3340' '004d17c0' '004cf960' '0047d600' '00448660'   
+2026-07-29 07:52:07 INFO  (HeadlessAnalyzer) SCRIPT: /Users/slava/evnova/tools/ghidra/ExportAnchors.java  
+2026-07-29 07:52:07 INFO  (GhidraScript) ExportAnchors.java> Export dir: /Users/slava/evnova/docs/re/decomp  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004a3340 @ 004a3340 -> /Users/slava/evnova/docs/re/decomp/004a3340_FUN_004a3340.c  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004d17c0 @ 004d17c0 -> /Users/slava/evnova/docs/re/decomp/004d17c0_FUN_004d17c0.c  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_004cf960 @ 004cf960 -> /Users/slava/evnova/docs/re/decomp/004cf960_FUN_004cf960.c  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_0047d600 @ 0047d600 -> /Users/slava/evnova/docs/re/decomp/0047d600_FUN_0047d600.c  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Decompiling FUN_00448660 @ 00448660 -> /Users/slava/evnova/docs/re/decomp/00448660_FUN_00448660.c  
+2026-07-29 07:52:08 INFO  (GhidraScript) ExportAnchors.java> Done.  

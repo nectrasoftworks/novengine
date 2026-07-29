@@ -1,0 +1,723 @@
+#include "nov_traffic.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+#include "nov_ship.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+void nov_traffic_init(nov_traffic *t)
+{
+    if (t == NULL) {
+        return;
+    }
+    memset(t, 0, sizeof(*t));
+}
+
+void nov_traffic_free(nov_traffic *t)
+{
+    int i;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        nov_sprite_free(&t->npcs[i].sprite);
+        nov_sprite_free(&t->npcs[i].glow);
+        nov_combat_free(&t->npcs[i].combat);
+    }
+    for (i = 0; i < NOV_MAX_FX; i++) {
+        nov_sprite_free(&t->fx[i].sprite);
+    }
+    memset(t, 0, sizeof(*t));
+}
+
+void nov_player_vitals_init(nov_player_vitals *p, const nov_ship_class *cls)
+{
+    if (p == NULL) {
+        return;
+    }
+    memset(p, 0, sizeof(*p));
+    p->max_shields = (float)(cls && cls->shields > 0 ? cls->shields : 0);
+    p->max_armor = (float)(cls && cls->armor > 0 ? cls->armor : 100);
+    p->shields = p->max_shields;
+    p->armor = p->max_armor;
+    p->max_fuel = (cls && cls->fuel > 0) ? (int)cls->fuel : 100;
+    p->fuel = p->max_fuel;
+    p->radius = 18.0f;
+    p->alive = 1;
+    p->deaths = 0;
+}
+
+void nov_player_vitals_refill(nov_player_vitals *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    p->shields = p->max_shields;
+    p->armor = p->max_armor;
+    p->fuel = p->max_fuel;
+    p->alive = 1;
+}
+
+void nov_player_vitals_recharge(nov_player_vitals *p,
+                                const nov_ship_class *cls,
+                                float dt)
+{
+    float rate;
+    if (p == NULL || !p->alive || dt <= 0.0f) {
+        return;
+    }
+    /* PE/Bible: ShieldRech 1000 = 1 shield point per frame @ 30 Hz. */
+    if (cls != NULL && cls->shield_rech > 0 && p->max_shields > 0.0f &&
+        p->shields < p->max_shields) {
+        rate = ((float)cls->shield_rech / 1000.0f) * NOV_TICK_HZ;
+        p->shields += rate * dt;
+        if (p->shields > p->max_shields) {
+            p->shields = p->max_shields;
+        }
+    }
+    if (cls != NULL && cls->armor_rech > 0 && p->max_armor > 0.0f &&
+        p->armor < p->max_armor) {
+        rate = ((float)cls->armor_rech / 1000.0f) * NOV_TICK_HZ;
+        p->armor += rate * dt;
+        if (p->armor > p->max_armor) {
+            p->armor = p->max_armor;
+        }
+    }
+}
+
+static int load_ship_visual(const nov_store *store,
+                            nov_i16 ship_id,
+                            nov_ship_class *cls,
+                            nov_shan *shan,
+                            nov_sprite *sp,
+                            char *name,
+                            size_t name_sz)
+{
+    nov_type t_ship;
+    nov_type t_shan;
+    nov_type t_rled;
+    nov_type t_rle8;
+    const nov_res_ref *ship_ref;
+    const nov_res_ref *shan_ref;
+    const nov_res_ref *img;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    (void)nov_type_parse("ship", &t_ship);
+    (void)nov_type_parse("shan", &t_shan);
+    (void)nov_type_parse("rled", &t_rled);
+    (void)nov_type_parse("rle8", &t_rle8);
+
+    ship_ref = nov_store_find(store, &t_ship, ship_id);
+    shan_ref = nov_store_find(store, &t_shan, ship_id);
+    if (ship_ref == NULL || shan_ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ship_ref, &len);
+    if (blob == NULL ||
+        nov_ship_parse(cls, ship_id, ship_ref->name, blob, (size_t)len) !=
+            NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    blob = nov_store_data(store, shan_ref, &len);
+    if (blob == NULL || nov_shan_parse(shan, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    img = nov_store_find(store, &t_rled, shan->base_image_id);
+    if (img == NULL) {
+        img = nov_store_find(store, &t_rle8, shan->base_image_id);
+    }
+    if (img == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, img, &len);
+    if (blob == NULL || nov_rle_decode(sp, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    if (name != NULL && name_sz > 0) {
+        snprintf(name, name_sz, "%s", cls->name);
+    }
+    return NOV_OK;
+}
+
+static int load_glow_sprite(const nov_store *store,
+                            nov_i16 image_id,
+                            nov_sprite *out)
+{
+    nov_type t_rled;
+    nov_type t_rle8;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (out == NULL || image_id < 128) {
+        return NOV_ERR_ARG;
+    }
+    nov_sprite_free(out);
+    memset(out, 0, sizeof(*out));
+    (void)nov_type_parse("rled", &t_rled);
+    (void)nov_type_parse("rle8", &t_rle8);
+    ref = nov_store_find(store, &t_rled, image_id);
+    if (ref == NULL) {
+        ref = nov_store_find(store, &t_rle8, image_id);
+    }
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL || nov_rle_decode(out, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    return NOV_OK;
+}
+
+static nov_i16 dude_first_ship(const nov_store *store, nov_i16 dude_id)
+{
+    nov_type t_dude;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    int i;
+
+    (void)nov_type_parse("dude", &t_dude);
+    ref = nov_store_find(store, &t_dude, dude_id);
+    if (ref == NULL) {
+        return -1;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL || len < 40u) {
+        return -1;
+    }
+    for (i = 0; i < 16; i++) {
+        nov_i16 sid = nov_read_be16s(blob + 8 + (size_t)i * 2u);
+        if (sid >= 128) {
+            return sid;
+        }
+    }
+    return -1;
+}
+
+static float heading_to(float from_x, float from_y, float to_x, float to_y)
+{
+    float dx = to_x - from_x;
+    float dy = to_y - from_y;
+    float deg = atan2f(dx, -dy) * (float)(180.0 / M_PI);
+    while (deg < 0.0f) {
+        deg += 360.0f;
+    }
+    while (deg >= 360.0f) {
+        deg -= 360.0f;
+    }
+    return deg;
+}
+
+/* Signed shortest turn delta in (-180, 180]. */
+static float angle_delta(float from_deg, float to_deg)
+{
+    float d = to_deg - from_deg;
+    while (d > 180.0f) {
+        d -= 360.0f;
+    }
+    while (d <= -180.0f) {
+        d += 360.0f;
+    }
+    return d;
+}
+
+static int spawn_one(nov_traffic *t,
+                     const nov_store *store,
+                     nov_i16 ship_id,
+                     float x,
+                     float y,
+                     float heading)
+{
+    int i;
+    nov_npc *n;
+    float hx;
+    float hy;
+
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (!t->npcs[i].alive) {
+            break;
+        }
+    }
+    if (i >= NOV_MAX_NPCS) {
+        return NOV_ERR_NOMEM;
+    }
+    n = &t->npcs[i];
+    memset(n, 0, sizeof(*n));
+    nov_combat_init(&n->combat);
+    if (load_ship_visual(store, ship_id, &n->cls, &n->shan, &n->sprite, n->name,
+                         sizeof(n->name)) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    n->has_glow = 0;
+    n->glow_w = 0;
+    n->glow_h = 0;
+    if (n->shan.glow_image_id >= 128) {
+        if (load_glow_sprite(store, n->shan.glow_image_id, &n->glow) ==
+            NOV_OK) {
+            n->has_glow = 1;
+            n->glow_w = n->shan.glow_x_size > 0 ? n->shan.glow_x_size
+                                                : n->glow.width;
+            n->glow_h = n->shan.glow_y_size > 0 ? n->shan.glow_y_size
+                                                : n->glow.height;
+        }
+    }
+    (void)nov_combat_load_ship(&n->combat, store, &n->cls);
+    nov_body_init(&n->body, x, y, heading);
+    n->ship_id = ship_id;
+    n->shields = (float)(n->cls.shields > 0 ? n->cls.shields : 0);
+    n->armor = (float)(n->cls.armor > 0 ? n->cls.armor : 1);
+    hx = (float)(n->shan.base_x_size > 0 ? n->shan.base_x_size : 32);
+    hy = (float)(n->shan.base_y_size > 0 ? n->shan.base_y_size : 32);
+    n->radius = (hx < hy ? hx : hy) * 0.40f;
+    if (n->radius < 10.0f) {
+        n->radius = 10.0f;
+    }
+    n->aggro_range = 900.0f;
+    n->fire_range = 650.0f;
+    n->alive = 1;
+    return NOV_OK;
+}
+
+int nov_traffic_spawn_system(nov_traffic *t,
+                             const nov_store *store,
+                             nov_i16 syst_id,
+                             float cx,
+                             float cy,
+                             int count)
+{
+    nov_type t_syst;
+    const nov_res_ref *sref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_i16 dudes[8];
+    int i;
+    int spawned = 0;
+    static const nov_i16 fallback_ships[] = {128, 129, 133, 142, 144};
+
+    if (t == NULL || store == NULL || count <= 0) {
+        return NOV_ERR_ARG;
+    }
+
+    memset(dudes, 0, sizeof(dudes));
+    (void)nov_type_parse("syst", &t_syst);
+    sref = nov_store_find(store, &t_syst, syst_id);
+    if (sref != NULL) {
+        blob = nov_store_data(store, sref, &len);
+        if (blob != NULL && len >= 100u) {
+            for (i = 0; i < 8; i++) {
+                dudes[i] = nov_read_be16s(blob + 68 + (size_t)i * 2u);
+            }
+        }
+    }
+
+    for (i = 0; i < count && spawned < count; i++) {
+        nov_i16 ship_id = -1;
+        float ang = (float)i * (float)(2.0 * M_PI / (double)count);
+        float dist = 220.0f + (float)(i % 3) * 70.0f;
+        float x = cx + cosf(ang) * dist;
+        float y = cy + sinf(ang) * dist;
+        float h = ang * (float)(180.0 / M_PI) + 90.0f;
+
+        if (dudes[i % 8] > 0) {
+            ship_id = dude_first_ship(store, dudes[i % 8]);
+        }
+        if (ship_id < 128) {
+            ship_id = fallback_ships[i % 5];
+        }
+        if (spawn_one(t, store, ship_id, x, y, h) == NOV_OK) {
+            int k;
+            spawned++;
+            for (k = NOV_MAX_NPCS - 1; k >= 0; k--) {
+                if (t->npcs[k].alive && t->npcs[k].ship_id == ship_id) {
+                    printf("  traffic: %s (#%d) at (%.0f,%.0f)  S/A %.0f/%.0f  "
+                           "guns=%s\n",
+                           t->npcs[k].name, (int)ship_id, (double)x, (double)y,
+                           (double)t->npcs[k].shields,
+                           (double)t->npcs[k].armor,
+                           t->npcs[k].combat.primary >= 0 &&
+                                   t->npcs[k]
+                                       .combat.weapons[t->npcs[k].combat.primary]
+                                       .loaded
+                               ? t->npcs[k]
+                                     .combat.weapons[t->npcs[k].combat.primary]
+                                     .def.name
+                               : "none");
+                    break;
+                }
+            }
+        }
+    }
+    printf("Spawned %d NPC ships (they shoot back)\n", spawned);
+    return spawned > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
+}
+
+void nov_traffic_step(nov_traffic *t,
+                      float dt,
+                      float world_w,
+                      float world_h,
+                      float player_x,
+                      float player_y)
+{
+    int i;
+
+    if (t == NULL || dt <= 0.0f) {
+        return;
+    }
+
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        nov_npc *n = &t->npcs[i];
+        float dx;
+        float dy;
+        float dist;
+        float want;
+        float err;
+
+        if (!n->alive) {
+            continue;
+        }
+
+        dx = player_x - n->body.x;
+        dy = player_y - n->body.y;
+        dist = sqrtf(dx * dx + dy * dy);
+
+        n->body.thrust = 0;
+        n->body.turn = 0;
+
+        if (dist < n->aggro_range && dist > 1.0f) {
+            want = heading_to(n->body.x, n->body.y, player_x, player_y);
+            err = angle_delta(n->body.heading_deg, want);
+
+            if (err > 8.0f) {
+                n->body.turn = 1;
+            } else if (err < -8.0f) {
+                n->body.turn = -1;
+            }
+
+            if (dist > 280.0f) {
+                n->body.thrust = 1;
+            } else if (dist < 140.0f) {
+                n->body.thrust = -1; /* come about / brake toward reverse */
+            }
+
+            /* Fire when roughly aimed and in range. */
+            if (dist < n->fire_range && fabsf(err) < 18.0f &&
+                n->combat.primary >= 0) {
+                (void)nov_combat_fire(&n->combat, &n->cls, &n->shan,
+                                      n->combat.primary, n->body.x, n->body.y,
+                                      n->body.heading_deg, n->body.vx,
+                                      n->body.vy, NOV_TEAM_ENEMY);
+            }
+        } else {
+            /* Idle patrol */
+            n->body.thrust = 1;
+            if ((i * 17 + (int)(n->body.x)) % 90 < 15) {
+                n->body.turn = (i & 1) ? 1 : -1;
+            }
+        }
+
+        nov_body_step(&n->body, &n->cls, dt);
+        nov_body_wrap(&n->body, world_w, world_h);
+        nov_combat_step(&n->combat, dt);
+    }
+
+    for (i = 0; i < NOV_MAX_FX; i++) {
+        nov_fx *f = &t->fx[i];
+        if (!f->alive) {
+            continue;
+        }
+        f->age += dt;
+        if (f->age >= f->duration) {
+            f->alive = 0;
+            nov_sprite_free(&f->sprite);
+            f->has_sprite = 0;
+        }
+    }
+}
+
+static int spawn_boom_id(nov_traffic *t,
+                         const nov_store *store,
+                         float x,
+                         float y,
+                         nov_i16 boom_id)
+{
+    nov_type t_boom;
+    nov_type t_spin;
+    nov_type t_rled;
+    const nov_res_ref *bref;
+    const nov_res_ref *sref;
+    const nov_res_ref *rref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_i16 frame_adv = 100;
+    nov_i16 gfx = 0;
+    nov_i16 spin_id;
+    nov_i16 rled_id;
+    int i;
+    nov_fx *f;
+
+    for (i = 0; i < NOV_MAX_FX; i++) {
+        if (!t->fx[i].alive) {
+            break;
+        }
+    }
+    if (i >= NOV_MAX_FX) {
+        return NOV_ERR_NOMEM;
+    }
+    f = &t->fx[i];
+    memset(f, 0, sizeof(*f));
+
+    if (boom_id < 128) {
+        boom_id = 128;
+    }
+    if (boom_id > 191) {
+        if (boom_id >= 1000 && boom_id <= 1063) {
+            boom_id = (nov_i16)(128 + (boom_id - 1000));
+        } else {
+            boom_id = 128;
+        }
+    }
+
+    (void)nov_type_parse("boom", &t_boom);
+    (void)nov_type_parse("spin", &t_spin);
+    (void)nov_type_parse("rled", &t_rled);
+    bref = nov_store_find(store, &t_boom, boom_id);
+    if (bref != NULL) {
+        blob = nov_store_data(store, bref, &len);
+        if (blob != NULL && len >= 6u) {
+            frame_adv = nov_read_be16s(blob + 0);
+            gfx = nov_read_be16s(blob + 4);
+            if (frame_adv <= 0) {
+                frame_adv = 100;
+            }
+            if (gfx < 0) {
+                gfx = 0;
+            }
+        }
+    }
+    spin_id = (nov_i16)(400 + gfx);
+    sref = nov_store_find(store, &t_spin, spin_id);
+    if (sref == NULL) {
+        sref = nov_store_find(store, &t_spin, 400);
+    }
+    if (sref != NULL) {
+        blob = nov_store_data(store, sref, &len);
+        if (blob != NULL && len >= 4u) {
+            rled_id = nov_read_be16s(blob + 0);
+            rref = nov_store_find(store, &t_rled, rled_id);
+            if (rref != NULL) {
+                blob = nov_store_data(store, rref, &len);
+                if (blob != NULL &&
+                    nov_rle_decode(&f->sprite, blob, (size_t)len) == NOV_OK) {
+                    f->has_sprite = 1;
+                }
+            }
+        }
+    }
+
+    f->alive = 1;
+    f->x = x;
+    f->y = y;
+    f->age = 0.0f;
+    f->frame_adv = (float)frame_adv;
+    if (f->has_sprite && f->sprite.frame_count > 0) {
+        f->duration = (float)f->sprite.frame_count * (100.0f / f->frame_adv) /
+                      30.0f;
+        if (f->duration < 0.15f) {
+            f->duration = 0.15f;
+        }
+    } else {
+        f->duration = 0.45f;
+    }
+    return NOV_OK;
+}
+
+/*
+ * Bible: energy → shields first (overflow to armor); mass → armor.
+ */
+static void apply_damage_ship(float *shields,
+                              float *armor,
+                              nov_i16 energy,
+                              nov_i16 mass)
+{
+    float e = (float)(energy > 0 ? energy : 0);
+    float m = (float)(mass > 0 ? mass : 0);
+
+    if (e > 0.0f && *shields > 0.0f) {
+        if (e <= *shields) {
+            *shields -= e;
+            e = 0.0f;
+        } else {
+            e -= *shields;
+            *shields = 0.0f;
+        }
+    }
+    if (e > 0.0f) {
+        *armor -= e;
+    }
+    if (m > 0.0f) {
+        *armor -= m;
+    }
+    if (*armor < 0.0f) {
+        *armor = 0.0f;
+    }
+}
+
+int nov_traffic_apply_hits(nov_traffic *t,
+                           nov_combat *player_combat,
+                           const nov_store *store)
+{
+    int hits = 0;
+    int si;
+    int ni;
+
+    if (t == NULL || player_combat == NULL) {
+        return 0;
+    }
+
+    for (si = 0; si < NOV_MAX_SHOTS; si++) {
+        nov_shot *s = &player_combat->shots[si];
+        if (!s->alive || s->team != NOV_TEAM_PLAYER) {
+            continue;
+        }
+        for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+            nov_npc *n = &t->npcs[ni];
+            float dx;
+            float dy;
+            float r2;
+            float spd;
+            nov_i16 boom_id;
+
+            if (!n->alive) {
+                continue;
+            }
+            dx = s->x - n->body.x;
+            dy = s->y - n->body.y;
+            r2 = n->radius * n->radius;
+            if (dx * dx + dy * dy > r2) {
+                continue;
+            }
+
+            apply_damage_ship(&n->shields, &n->armor, s->energy_damage,
+                              s->mass_damage);
+
+            if (s->impact > 0.0f) {
+                spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                if (spd > 0.1f) {
+                    float mass = (float)(n->cls.free_mass > 0 ? n->cls.free_mass
+                                                              : 20);
+                    float k = (s->impact / mass) * 8.0f;
+                    n->body.vx += (s->vx / spd) * k;
+                    n->body.vy += (s->vy / spd) * k;
+                }
+            }
+
+            boom_id = s->explode_type;
+            if (boom_id < 0) {
+                boom_id = 128;
+            } else if (boom_id < 64) {
+                boom_id = (nov_i16)(128 + boom_id);
+            }
+            (void)spawn_boom_id(t, store, s->x, s->y, boom_id);
+
+            s->alive = 0;
+            hits++;
+
+            if (n->armor <= 0.0f) {
+                printf("Destroyed %s  (kills=%d)\n", n->name,
+                       t->kill_count + 1);
+                (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+                n->alive = 0;
+                nov_sprite_free(&n->sprite);
+                nov_sprite_free(&n->glow);
+                n->has_glow = 0;
+                nov_combat_free(&n->combat);
+                t->kill_count++;
+            }
+            break;
+        }
+    }
+    return hits;
+}
+
+int nov_traffic_apply_hits_player(nov_traffic *t,
+                                  nov_player_vitals *player,
+                                  float player_x,
+                                  float player_y,
+                                  float *player_vx,
+                                  float *player_vy,
+                                  const nov_store *store)
+{
+    int ni;
+    int si;
+    int killed = 0;
+
+    if (t == NULL || player == NULL || !player->alive) {
+        return 0;
+    }
+
+    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+        nov_npc *n = &t->npcs[ni];
+        if (!n->alive) {
+            continue;
+        }
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            nov_shot *s = &n->combat.shots[si];
+            float dx;
+            float dy;
+            float r2;
+            float spd;
+            nov_i16 boom_id;
+
+            if (!s->alive || s->team != NOV_TEAM_ENEMY) {
+                continue;
+            }
+            dx = s->x - player_x;
+            dy = s->y - player_y;
+            r2 = player->radius * player->radius;
+            if (dx * dx + dy * dy > r2) {
+                continue;
+            }
+
+            apply_damage_ship(&player->shields, &player->armor, s->energy_damage,
+                              s->mass_damage);
+
+            if (s->impact > 0.0f && player_vx != NULL && player_vy != NULL) {
+                spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                if (spd > 0.1f) {
+                    float k = (s->impact / 40.0f) * 10.0f;
+                    *player_vx += (s->vx / spd) * k;
+                    *player_vy += (s->vy / spd) * k;
+                }
+            }
+
+            boom_id = s->explode_type;
+            if (boom_id < 0) {
+                boom_id = 128;
+            } else if (boom_id < 64) {
+                boom_id = (nov_i16)(128 + boom_id);
+            }
+            (void)spawn_boom_id(t, store, s->x, s->y, boom_id);
+            s->alive = 0;
+
+            if (player->armor <= 0.0f) {
+                printf("*** You were destroyed by %s ***\n", n->name);
+                (void)spawn_boom_id(t, store, player_x, player_y, 133);
+                player->alive = 0;
+                player->deaths++;
+                killed = 1;
+                return killed;
+            }
+        }
+    }
+    return killed;
+}

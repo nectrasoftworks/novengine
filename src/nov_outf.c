@@ -1,0 +1,92 @@
+#include "nov_outf.h"
+
+#include "nov_endian.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * oütf binary prefix (EVNEW / CE data):
+ *  0  DispWeight
+ *  2  Mass
+ *  4  TechLevel
+ *  6  ModType
+ *  8  ModVal
+ * 10  Max
+ * 12  Flags
+ * 14  Cost (i32)
+ */
+int nov_outf_parse(nov_outf *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size)
+{
+    if (out == NULL || data == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (size < 18u) {
+        return NOV_ERR_FORMAT;
+    }
+
+    out->id = id;
+    out->disp_weight = nov_read_be16s(data + 0);
+    out->mass = nov_read_be16s(data + 2);
+    out->tech_level = nov_read_be16s(data + 4);
+    out->mod_type = nov_read_be16s(data + 6);
+    out->mod_val = nov_read_be16s(data + 8);
+    out->max = nov_read_be16s(data + 10);
+    out->flags = nov_read_be16s(data + 12);
+    out->cost = (nov_i32)nov_read_be32(data + 14);
+
+    if (name != NULL) {
+        snprintf(out->name, sizeof(out->name), "%s", name);
+    } else {
+        snprintf(out->name, sizeof(out->name), "outf %d", (int)id);
+    }
+    return NOV_OK;
+}
+
+nov_i16 nov_outf_desc_id(nov_i16 outf_id)
+{
+    return (nov_i16)(3000 + ((int)outf_id - 128));
+}
+
+nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field)
+{
+    nov_i32 price;
+    nov_i32 scaled;
+    if (item == NULL || item->cost <= 0) {
+        return 0;
+    }
+    price = item->cost;
+    if ((item->flags & NOV_OUTF_FLAG_PRICE_X_SHIP) != 0 && ship_mass_field > 0) {
+        scaled = price * (nov_i32)ship_mass_field;
+        if (scaled > price) {
+            price = scaled;
+        }
+    }
+    return price;
+}
+
+int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
+{
+    int mass;
+    int scaled;
+    if (item == NULL) {
+        return 0;
+    }
+    mass = item->mass > 0 ? (int)item->mass : 0;
+    if (mass <= 0) {
+        return 0;
+    }
+    if ((item->flags & NOV_OUTF_FLAG_MASS_X_SHIP) != 0 && ship_mass_field > 0) {
+        /* PE: round(mass * ship_field * 0.01), not below base mass. */
+        scaled = (int)((float)mass * (float)ship_mass_field * 0.01f + 0.5f);
+        if (scaled > mass) {
+            mass = scaled;
+        }
+    }
+    return mass;
+}

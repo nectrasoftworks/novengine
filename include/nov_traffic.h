@@ -1,0 +1,127 @@
+#ifndef NOV_TRAFFIC_H
+#define NOV_TRAFFIC_H
+
+#include "nov_combat.h"
+#include "nov_phys.h"
+#include "nov_rle.h"
+#include "nov_shan.h"
+#include "nov_ship.h"
+#include "nov_store.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    NOV_MAX_NPCS = 24,
+    NOV_MAX_FX = 32
+};
+
+typedef struct nov_npc {
+    int            alive;
+    nov_i16        ship_id;
+    char           name[64];
+    nov_ship_class cls;
+    nov_shan       shan;
+    nov_sprite     sprite;
+    nov_sprite     glow; /* engine glow; optional */
+    int            has_glow;
+    int            glow_w;
+    int            glow_h;
+    nov_body       body;
+    nov_combat     combat; /* own weapons + shot pool */
+    float          shields;
+    float          armor;
+    float          radius; /* hit radius in world px */
+    float          aggro_range;
+    float          fire_range;
+} nov_npc;
+
+typedef struct nov_fx {
+    int        alive;
+    float      x;
+    float      y;
+    float      age;
+    float      duration;
+    float      frame_adv; /* Bible FrameAdvance; 100 = 1 game frame per sprite frame */
+    nov_sprite sprite;    /* owned */
+    int        has_sprite;
+} nov_fx;
+
+typedef struct nov_player_vitals {
+    float shields;
+    float armor;
+    float max_shields;
+    float max_armor;
+    float radius;
+    int   fuel;     /* ship fuel units; Bible 100 ≈ 1 hyper jump */
+    int   max_fuel;
+    int   alive;
+    int   deaths;
+} nov_player_vitals;
+
+/* Fuel consumed per hyperspace jump (Nova convention). */
+#define NOV_FUEL_PER_JUMP 100
+
+typedef struct nov_traffic {
+    nov_npc npcs[NOV_MAX_NPCS];
+    nov_fx  fx[NOV_MAX_FX];
+    int     kill_count;
+} nov_traffic;
+
+void nov_traffic_init(nov_traffic *t);
+void nov_traffic_free(nov_traffic *t);
+
+void nov_player_vitals_init(nov_player_vitals *p, const nov_ship_class *cls);
+void nov_player_vitals_refill(nov_player_vitals *p);
+
+/* Shield/armor recharge from ship fields (ShieldRech: 1000 = 1/frame). */
+void nov_player_vitals_recharge(nov_player_vitals *p,
+                                const nov_ship_class *cls,
+                                float dt);
+
+/*
+ * Spawn up to `count` NPC ships near (cx,cy) using system dude tables when
+ * available; falls back to a few stock Fed/trader hulls.
+ */
+int nov_traffic_spawn_system(nov_traffic *t,
+                             const nov_store *store,
+                             nov_i16 syst_id,
+                             float cx,
+                             float cy,
+                             int count);
+
+/*
+ * AI step: move, turn toward player when in aggro, fire when lined up.
+ * Also advances NPC shot lifetimes and explosion FX.
+ */
+void nov_traffic_step(nov_traffic *t,
+                      float dt,
+                      float world_w,
+                      float world_h,
+                      float player_x,
+                      float player_y);
+
+/*
+ * Player shots (team player) vs NPCs.
+ */
+int nov_traffic_apply_hits(nov_traffic *t,
+                           nov_combat *player_combat,
+                           const nov_store *store);
+
+/*
+ * Enemy shots vs player vitals. Returns 1 if player was destroyed this frame.
+ */
+int nov_traffic_apply_hits_player(nov_traffic *t,
+                                  nov_player_vitals *player,
+                                  float player_x,
+                                  float player_y,
+                                  float *player_vx,
+                                  float *player_vy,
+                                  const nov_store *store);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_TRAFFIC_H */
