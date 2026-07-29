@@ -10,9 +10,19 @@
 - Max **6** escorts (PE threshold in `FUN_00468920`).
 - Slot: ship_id, name, alive, world position (when in space), AI as friendly wingman (FOF_FRIENDLY, role=escort).
 - Hire: deduct credits (ship cost/4 MVP), add slot if under max.
-- In space: escort NPCs spawn with player, ENGAGE hostiles, form-up when idle.
+- In space: escort NPCs spawn with player (`role=1`).
+  - **Fight path:** `nov_traffic_nearest_hostile` → `nov_npc_ai_think(..., wingman=1)` → ENGAGE nearest `FOF_HOSTILE`; fire as `NOV_TEAM_PLAYER`. Player-team shots skip friendly-fire on escorts.
+  - **Form-up:** CRUISE when no hostile in aggro; thrust toward player beyond ~80 px.
+  - Traffic friendlies (`role=0`, FOF_FRIENDLY) still never engage the player.
 - Hyper: escorts dismissed from system traffic and re-spawn after jump with player.
+- **Mission escort goals:** `escort_required` missions fail if no living wingman (`escort_alive==0`); complete on land only if `escort_fleet_count > 0`.
+
+## Tests
+
+- `nov-test-ai`: escort ENGAGE + player-team shot count.
+- `nov-test-goals`: fail on escort lost; no complete with fleet 0; complete with fleet ≥1.
 
 ## Deferrals
 
 - Full DLOG 1012 UI chrome; upgrade/sell escort STR# paths.
+- PE-accurate escort AI weights from `FUN_00417600` / fleet AI (beyond nearest-hostile ENGAGE).

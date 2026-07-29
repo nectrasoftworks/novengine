@@ -606,6 +606,7 @@ int nov_misn_on_land(nov_misn_log *log,
                      nov_i16 spob_id,
                      nov_pilot *pilot,
                      const nov_calendar *cal,
+                     int escort_fleet_count,
                      int *out_completed)
 {
     int i;
@@ -667,7 +668,11 @@ int nov_misn_on_land(nov_misn_log *log,
         if (a->kills_needed > 0 && !a->combat_goal_done) {
             continue;
         }
-        if (a->escort_required && a->kills_needed == 0) {
+        if (a->escort_required) {
+            /* Campaign escort goals need a hired wingman still on the roster. */
+            if (escort_fleet_count <= 0) {
+                continue;
+            }
             if (!a->visited_travel) {
                 continue;
             }

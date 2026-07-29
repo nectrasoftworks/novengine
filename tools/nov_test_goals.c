@@ -50,6 +50,11 @@ int main(void)
     expect(log.active[slot].combat_goal_done == 0, "not enough kills yet");
     nov_misn_update_combat_goals(&log, 13, 1, &pilot);
     expect(log.active[slot].combat_goal_done == 1, "kills goal met");
+    {
+        int done = 0;
+        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
+        expect(done == 1 && pay == 5000, "bounty completes on return");
+    }
 
     memset(&def, 0, sizeof(def));
     snprintf(def.name, sizeof(def.name), "Escort Merchant to X");
@@ -61,6 +66,27 @@ int main(void)
     expect(slot >= 0 && log.active[slot].escort_required == 1, "escort flag");
     nov_misn_update_combat_goals(&log, 0, 0, &pilot);
     expect(log.active[slot].used == 0, "escort lost fails mission");
+
+    /* Escort mission cannot complete without hired wingman on roster */
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Escort Merchant to Y");
+    def.id = 302;
+    def.return_stel = 128;
+    def.travel_stel = -1;
+    def.can_abort = 1;
+    def.pay_val = 100;
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0 && log.active[slot].escort_required == 1, "escort misn 2");
+    log.active[slot].visited_travel = 1;
+    {
+        int done = 0;
+        int pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
+        expect(done == 0 && pay == 0, "no complete without escort fleet");
+        expect(log.active[slot].used == 1, "still active without escort");
+        pay = nov_misn_on_land(&log, 128, &pilot, &cal, 1, &done);
+        expect(done == 1 && pay == 100, "completes with escort fleet count");
+        expect(log.active[slot].used == 0, "escort slot cleared on complete");
+    }
 
     if (fails == 0) {
         printf("nov_test_goals: ALL PASS\n");

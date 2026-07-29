@@ -145,6 +145,7 @@ int nov_misn_on_land(nov_misn_log *log,
                      nov_i16 spob_id,
                      nov_pilot *pilot,
                      const nov_calendar *cal,
+                     int escort_fleet_count, /* hired escorts; 0 fails escort goals */
                      int *out_completed);
 
 /*

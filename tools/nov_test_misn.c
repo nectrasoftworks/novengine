@@ -58,12 +58,12 @@ int main(void)
     /* Travel land */
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
-    pay = nov_misn_on_land(&log, 200, &pilot, &cal, &done);
+    pay = nov_misn_on_land(&log, 200, &pilot, &cal, 0, &done);
     expect(log.active[slot].visited_travel == 1, "visited travel");
     expect(pay == 0, "no pay at travel when drop is return");
 
     /* Return land completes */
-    pay = nov_misn_on_land(&log, 128, &pilot, &cal, &done);
+    pay = nov_misn_on_land(&log, 128, &pilot, &cal, 0, &done);
     expect(done == 1, "completed on return");
     expect(pay == 1000, "paid 1000");
     expect(pilot.cargo[0] == 0, "cargo unloaded");

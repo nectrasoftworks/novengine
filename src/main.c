@@ -1202,7 +1202,8 @@ static void enter_landed(const nov_stellar *st,
                          nov_player_vitals *vitals,
                          nov_misn_log *missions,
                          nov_pilot *pilot,
-                         nov_calendar *cal)
+                         nov_calendar *cal,
+                         int escort_fleet_count)
 {
     nov_desc d;
 
@@ -1219,7 +1220,8 @@ static void enter_landed(const nov_stellar *st,
 
     if (missions != NULL && pilot != NULL) {
         int ncomp = 0;
-        int pay = nov_misn_on_land(missions, st->spob.id, pilot, cal, &ncomp);
+        int pay = nov_misn_on_land(missions, st->spob.id, pilot, cal,
+                                   escort_fleet_count, &ncomp);
         if (pay > 0) {
             pilot->credits += pay;
             printf("  Mission pay +%d cr (credits %d)\n", pay, pilot->credits);
@@ -2528,7 +2530,7 @@ int main(int argc, char **argv)
                             enter_landed(land_tgt, &store, ren, &land_tex,
                                          &land_screen, hub_ids, &hub_n,
                                          &hub_sel, &vitals, &missions, &pilot,
-                                         &cal);
+                                         &cal, escorts.count);
                             nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                         } else if (near == NULL) {
                             printf("Land: no stellar nearby.\n");
@@ -2901,7 +2903,7 @@ int main(int argc, char **argv)
                                 enter_landed(land_tgt, &store, ren, &land_tex,
                                              &land_screen, hub_ids, &hub_n,
                                              &hub_sel, &vitals, &missions,
-                                             &pilot, &cal);
+                                             &pilot, &cal, escorts.count);
                                 nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                             }
                         }
@@ -3131,15 +3133,12 @@ int main(int argc, char **argv)
             }
             {
                 int ei;
-                int escort_alive = 1;
-                if (escorts.count > 0) {
-                    escort_alive = 0;
-                    for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
-                        if (traffic.npcs[ei].alive &&
-                            traffic.npcs[ei].role == 1) {
-                            escort_alive = 1;
-                            break;
-                        }
+                /* 0 = no living wingman (also when none hired). */
+                int escort_alive = 0;
+                for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
+                    if (traffic.npcs[ei].alive && traffic.npcs[ei].role == 1) {
+                        escort_alive = 1;
+                        break;
                     }
                 }
                 nov_misn_update_combat_goals(&missions, traffic.kill_count,

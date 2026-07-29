@@ -131,11 +131,24 @@ void nov_traffic_step(nov_traffic *t,
                       float player_x,
                       float player_y);
 
-/* Pure AI transition for tests: update n->ai_state from vitals/FOF/dist. */
-void nov_npc_ai_think(nov_npc *n, float dist_to_player, int player_alive);
+/*
+ * Pure AI transition for tests.
+ * wingman=0: hostile traffic vs player (FOF_HOSTILE engages player).
+ * wingman=1: escort (role=1) — engage nearest hostile at dist_to_focus; never
+ * permanently locked to CRUISE (docs/re/escorts.md).
+ */
+void nov_npc_ai_think(nov_npc *n,
+                      float dist_to_focus,
+                      int focus_alive,
+                      int wingman);
 
 /* Heading error deg in [-180,180] toward target point. */
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty);
+
+/* Index of nearest HOSTILE non-escort NPC, or -1. */
+int nov_traffic_nearest_hostile(const nov_traffic *t,
+                                int self_index,
+                                float *out_dist);
 
 /*
  * Player shots (team player) vs NPCs.

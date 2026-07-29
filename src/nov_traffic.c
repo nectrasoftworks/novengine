@@ -305,7 +305,53 @@ float nov_npc_heading_err(const nov_npc *n, float tx, float ty)
     return angle_delta(n->body.heading_deg, want);
 }
 
-void nov_npc_ai_think(nov_npc *n, float dist_to_player, int player_alive)
+int nov_traffic_nearest_hostile(const nov_traffic *t,
+                                int self_index,
+                                float *out_dist)
+{
+    int i;
+    int best = -1;
+    float best_d = 1.0e12f;
+    const nov_npc *self;
+    if (t == NULL || self_index < 0 || self_index >= NOV_MAX_NPCS) {
+        return -1;
+    }
+    self = &t->npcs[self_index];
+    if (!self->alive) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        const nov_npc *o = &t->npcs[i];
+        float dx;
+        float dy;
+        float d;
+        if (i == self_index || !o->alive) {
+            continue;
+        }
+        if (o->role == 1) {
+            continue; /* other escorts */
+        }
+        if (o->fof != NOV_FOF_HOSTILE) {
+            continue;
+        }
+        dx = o->body.x - self->body.x;
+        dy = o->body.y - self->body.y;
+        d = sqrtf(dx * dx + dy * dy);
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    if (out_dist != NULL && best >= 0) {
+        *out_dist = best_d;
+    }
+    return best;
+}
+
+void nov_npc_ai_think(nov_npc *n,
+                      float dist_to_focus,
+                      int focus_alive,
+                      int wingman)
 {
     float armor_frac;
     if (n == NULL || !n->alive) {
@@ -314,29 +360,45 @@ void nov_npc_ai_think(nov_npc *n, float dist_to_player, int player_alive)
     armor_frac =
         n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
 
-    /* Flee when critically damaged (calc AI odds MVP). */
-    if (armor_frac < n->courage && n->fof != NOV_FOF_FRIENDLY) {
+    /* Flee when critically damaged (PE "calc AI odds" MVP). */
+    if (armor_frac < n->courage) {
         n->ai_state = NOV_AI_FLEE;
-        return;
-    }
-
-    if (n->fof == NOV_FOF_FRIENDLY || n->fof == NOV_FOF_NEUTRAL) {
-        n->ai_state = NOV_AI_CRUISE;
-        return;
-    }
-
-    /* HOSTILE */
-    if (!player_alive) {
-        n->ai_state = NOV_AI_CRUISE;
         return;
     }
     if (n->ai_state == NOV_AI_FLEE && armor_frac >= n->courage + 0.15f) {
         n->ai_state = NOV_AI_CRUISE;
     }
-    if (dist_to_player < n->aggro_range) {
+
+    if (wingman) {
+        /* Escort wingman: fight hostiles; form-up (cruise) when none. */
+        if (!focus_alive) {
+            n->ai_state = NOV_AI_CRUISE;
+            return;
+        }
+        if (dist_to_focus < n->aggro_range) {
+            n->ai_state = NOV_AI_ENGAGE;
+        } else if (n->ai_state == NOV_AI_ENGAGE &&
+                   dist_to_focus > n->aggro_range * 1.25f) {
+            n->ai_state = NOV_AI_CRUISE;
+        } else if (n->ai_state != NOV_AI_ENGAGE) {
+            n->ai_state = NOV_AI_CRUISE;
+        }
+        return;
+    }
+
+    /* Traffic vs player: FOF_FRIENDLY never engages player. */
+    if (n->fof == NOV_FOF_FRIENDLY || n->fof == NOV_FOF_NEUTRAL) {
+        n->ai_state = NOV_AI_CRUISE;
+        return;
+    }
+    if (!focus_alive) {
+        n->ai_state = NOV_AI_CRUISE;
+        return;
+    }
+    if (dist_to_focus < n->aggro_range) {
         n->ai_state = NOV_AI_ENGAGE;
     } else if (n->ai_state == NOV_AI_ENGAGE &&
-               dist_to_player > n->aggro_range * 1.25f) {
+               dist_to_focus > n->aggro_range * 1.25f) {
         n->ai_state = NOV_AI_CRUISE;
     }
 }
@@ -433,21 +495,51 @@ void nov_traffic_step(nov_traffic *t,
         float dy;
         float dist;
         float err;
+        float tx;
+        float ty;
+        int wingman;
+        int fire_team;
+        int hi;
 
         if (!n->alive) {
             continue;
         }
 
-        dx = player_x - n->body.x;
-        dy = player_y - n->body.y;
-        dist = sqrtf(dx * dx + dy * dy);
-        nov_npc_ai_think(n, dist, 1);
+        wingman = (n->role == 1) ? 1 : 0;
+        tx = player_x;
+        ty = player_y;
+        fire_team = NOV_TEAM_ENEMY;
+        dist = 0.0f;
+
+        if (wingman) {
+            /* Escort: fight nearest HOSTILE; form-up on player when idle. */
+            hi = nov_traffic_nearest_hostile(t, i, &dist);
+            if (hi >= 0) {
+                tx = t->npcs[hi].body.x;
+                ty = t->npcs[hi].body.y;
+                nov_npc_ai_think(n, dist, 1, 1);
+                fire_team = NOV_TEAM_PLAYER; /* wingman shots hurt hostiles */
+            } else {
+                dx = player_x - n->body.x;
+                dy = player_y - n->body.y;
+                dist = sqrtf(dx * dx + dy * dy);
+                nov_npc_ai_think(n, dist, 0, 1); /* no hostile → cruise */
+                tx = player_x;
+                ty = player_y;
+            }
+        } else {
+            dx = player_x - n->body.x;
+            dy = player_y - n->body.y;
+            dist = sqrtf(dx * dx + dy * dy);
+            nov_npc_ai_think(n, dist, 1, 0);
+            fire_team = NOV_TEAM_ENEMY;
+        }
 
         n->body.thrust = 0;
         n->body.turn = 0;
 
         if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
-            err = nov_npc_heading_err(n, player_x, player_y);
+            err = nov_npc_heading_err(n, tx, ty);
             if (err > 8.0f) {
                 n->body.turn = 1;
             } else if (err < -8.0f) {
@@ -463,26 +555,32 @@ void nov_traffic_step(nov_traffic *t,
                 (void)nov_combat_fire(&n->combat, &n->cls, &n->shan,
                                       n->combat.primary, n->body.x, n->body.y,
                                       n->body.heading_deg, n->body.vx,
-                                      n->body.vy, NOV_TEAM_ENEMY);
+                                      n->body.vy, fire_team);
             }
         } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
-            /* Turn away from player and burn. */
-            err = nov_npc_heading_err(n, player_x, player_y);
-            /* Want opposite heading: flip error. */
+            err = nov_npc_heading_err(n, tx, ty);
             if (err > 0.0f) {
                 n->body.turn = -1;
             } else {
                 n->body.turn = 1;
             }
-            /* When roughly facing away, thrust. */
-            if (fabsf(err) > 120.0f) {
+            n->body.thrust = 1;
+        } else if (wingman) {
+            /* Form-up on player when cruising. */
+            dx = player_x - n->body.x;
+            dy = player_y - n->body.y;
+            dist = sqrtf(dx * dx + dy * dy);
+            if (dist > 80.0f) {
+                err = nov_npc_heading_err(n, player_x, player_y);
+                if (err > 8.0f) {
+                    n->body.turn = 1;
+                } else if (err < -8.0f) {
+                    n->body.turn = -1;
+                }
                 n->body.thrust = 1;
-            } else {
-                n->body.thrust = 1;
-                n->body.turn = (err > 0.0f) ? -1 : 1;
             }
         } else {
-            /* CRUISE / HOLD: patrol */
+            /* CRUISE patrol */
             n->body.thrust = 1;
             if ((i * 17 + (int)(n->body.x)) % 90 < 15) {
                 n->body.turn = (i & 1) ? 1 : -1;
@@ -662,6 +760,10 @@ int nov_traffic_apply_hits(nov_traffic *t,
             nov_i16 boom_id;
 
             if (!n->alive) {
+                continue;
+            }
+            /* Player-team shots (incl. escorts) do not friendly-fire wingmen. */
+            if (n->role == 1 && s->team == NOV_TEAM_PLAYER) {
                 continue;
             }
             dx = s->x - n->body.x;
