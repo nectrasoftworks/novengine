@@ -1,0 +1,127 @@
+/*
+ * Shipyard Availability gate via shipped nov_port_build_ships + nov_ship_parse.
+ * CE Fed Destroyer 141 Availability "b78 & P30" (PLAY-GAPS R21).
+ */
+#include "nov_bits.h"
+#include "nov_port.h"
+#include "nov_ship.h"
+#include "nov_spob.h"
+#include "nov_store.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(const char *name, int cond)
+{
+    if (!cond) {
+        fprintf(stderr, "FAIL %s\n", name);
+        fails++;
+    } else {
+        printf("ok: %s\n", name);
+    }
+}
+
+static int list_has(const nov_port_ship_list *list, nov_i16 id)
+{
+    int i;
+    for (i = 0; i < list->count; i++) {
+        if (list->items[i].id == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int main(void)
+{
+    nov_store store;
+    nov_type t_ship;
+    nov_type t_spob;
+    const nov_res_ref *sref;
+    const nov_res_ref *pref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_ship_class cls;
+    nov_spob spob;
+    nov_port_ship_list list;
+    nov_bits bits;
+    int rc;
+
+    fails = 0;
+    if (nov_store_load_game_dir(&store, "EV Nova") != NOV_OK) {
+        fprintf(stderr, "skip: no EV Nova data\n");
+        return 0;
+    }
+    (void)nov_type_parse("ship", &t_ship);
+    sref = nov_store_find(&store, &t_ship, 141);
+    expect("CE ship 141 present", sref != NULL);
+    if (sref == NULL) {
+        nov_store_free(&store);
+        return fails ? 1 : 0;
+    }
+    blob = nov_store_data(&store, sref, &len);
+    expect("blob", blob != NULL && len > 108u);
+    rc = nov_ship_parse(&cls, 141, sref->name, blob, (size_t)len);
+    expect("parse 141", rc == NOV_OK);
+    expect("Availability has b78", strstr(cls.availability, "b78") != NULL);
+    printf("  availability=[%s]\n", cls.availability);
+
+    /* High-tech spob so tech_level 14 is offered. */
+    memset(&spob, 0, sizeof(spob));
+    (void)nov_type_parse("spob", &t_spob);
+    pref = nov_store_find(&store, &t_spob, 128);
+    if (pref != NULL) {
+        const nov_u8 *pb;
+        nov_u32 plen = 0;
+        pb = nov_store_data(&store, pref, &plen);
+        if (pb != NULL) {
+            (void)nov_spob_parse(&spob, 128, pref->name, pb, (size_t)plen);
+        }
+    }
+    /* Force tech high enough for Fed Destroyer if parse left it low. */
+    if (spob.tech_level < cls.tech_level) {
+        spob.tech_level = cls.tech_level;
+    }
+    printf("  spob tech=%d ship tech=%d\n", (int)spob.tech_level,
+           (int)cls.tech_level);
+
+    nov_bits_clear_all(&bits);
+    rc = nov_port_build_ships(&list, &store, &spob, &bits);
+    expect("build without b78", rc == NOV_OK || rc == NOV_ERR_NOTFOUND);
+    expect("141 omitted without bits", !list_has(&list, 141));
+
+    nov_bits_set(&bits, 78);
+    /* P30 in Availability is registration (nov_bits_eval default paid=1). */
+    rc = nov_port_build_ships(&list, &store, &spob, &bits);
+    expect("build with b78", rc == NOV_OK);
+    expect("141 present with b78", list_has(&list, 141));
+
+    /* Shuttle 128 should always appear (blank Availability) at low tech. */
+    {
+        nov_ship_class sh;
+        const nov_res_ref *r128 = nov_store_find(&store, &t_ship, 128);
+        if (r128 != NULL) {
+            nov_u32 l128 = 0;
+            const nov_u8 *b128 = nov_store_data(&store, r128, &l128);
+            if (b128 != NULL &&
+                nov_ship_parse(&sh, 128, r128->name, b128, (size_t)l128) ==
+                    NOV_OK) {
+                expect("shuttle blank avail", sh.availability[0] == '\0');
+                spob.tech_level = sh.tech_level;
+                nov_bits_clear_all(&bits);
+                (void)nov_port_build_ships(&list, &store, &spob, &bits);
+                expect("shuttle listed", list_has(&list, 128));
+            }
+        }
+    }
+
+    nov_store_free(&store);
+    if (fails != 0) {
+        fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);
+        return 1;
+    }
+    printf("nov_test_ships: ALL PASS\n");
+    return 0;
+}

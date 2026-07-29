@@ -191,7 +191,8 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
 
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
-                         const nov_spob *spob)
+                         const nov_spob *spob,
+                         const nov_bits *bits)
 {
     nov_type t;
     int id;
@@ -223,7 +224,11 @@ int nov_port_build_ships(nov_port_ship_list *list,
         if (!nov_spob_offers_tech(spob, cls.tech_level)) {
             continue;
         }
-        /* Skip current duplicates later; list all offered hulls. */
+        /* Bible Availability: blank true; false → omit from buy list. */
+        if (bits != NULL && cls.availability[0] != '\0' &&
+            !nov_bits_eval(bits, cls.availability)) {
+            continue;
+        }
         list->items[list->count++] = cls;
     }
     list->selected = 0;

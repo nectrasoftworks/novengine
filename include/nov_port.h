@@ -83,9 +83,15 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
                            int stats_only,
                            const nov_bits *bits);
 
+/*
+ * Build shipyard catalog (tech + optional Availability bits).
+ * When bits != NULL, blank Availability is true; failed test omits hull
+ * (Bible + Flags3 0x0100 spirit; matches outfit list policy).
+ */
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
-                         const nov_spob *spob);
+                         const nov_spob *spob,
+                         const nov_bits *bits);
 
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);

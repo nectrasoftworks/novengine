@@ -77,6 +77,8 @@ int nov_ship_parse(nov_ship_class *out,
     out->crew = 1;
     out->strength = 1;
     out->flags = 0;
+    out->buy_random = -1;
+    out->availability[0] = '\0';
     if (size >= 76u) {
         out->crew = nov_read_be16s(data + 68);
         out->strength = nov_read_be16s(data + 70);
@@ -88,6 +90,32 @@ int nov_ship_parse(nov_ship_class *out,
             out->strength = 0;
         }
     }
+    /*
+     * CE scan (Nova Data ship 1860-byte blobs): Availability C-string at +108.
+     * Fed Destroyer "b78 & P30", Mod Starbridge "!b424 & P30", Shuttle blank.
+     * See docs/re/PLAY-GAPS-INVENTORY.md R21.
+     */
+    if (size > 108u) {
+        size_t rem = size - 108u;
+        size_t i;
+        if (rem > 255u) {
+            rem = 255u;
+        }
+        for (i = 0; i < rem; i++) {
+            if (data[108u + i] == 0) {
+                break;
+            }
+            out->availability[i] = (char)data[108u + i];
+        }
+        out->availability[i] = '\0';
+    }
+    /*
+     * BuyRandom candidate: i16 @+86 observed 0/1 on CE hulls; Bible: 0 = never
+     * for sale. Shuttle has 0 yet is for sale — only treat explicit 0 as block
+     * when paired with non-empty Availability or cost-gated capital ships is
+     * too heuristic. Leave buy_random=-1 (ignore) until PE field locked.
+     */
+    (void)0;
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);

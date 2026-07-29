@@ -38,6 +38,10 @@ typedef struct nov_ship_class {
     nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
     nov_i16 strength; /* Bible Strength @70; capture odds weight */
     nov_u16 flags;    /* Bible Flags @74; 0x0010 = disable at 10% armor */
+    /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
+    char availability[256];
+    /* Bible BuyRandom: 0 = never for sale. -1 = unset (treat as 100). */
+    nov_i16 buy_random;
 
     /* First 4 stock weapons live in the early binary block (EVNEW). */
     nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];
