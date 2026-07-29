@@ -49,12 +49,13 @@ typedef struct nov_npc {
     float          armor;
     float          max_shields;
     float          max_armor;
-    float          radius; /* hit radius in world px */
+    float          radius; /* hit half-extent (PE ABS AABB uses same R) */
     float          aggro_range;
     float          fire_range;
     int            ai_state;   /* NOV_AI_* */
     int            fof;        /* NOV_FOF_* vs player */
     float          courage;    /* flee when armor/max < courage */
+    float          odds;       /* PE CalcAIOdds score (ship+0xc914) */
     int            role;       /* 0 traffic, 1 escort, 2 mission */
     int            disabled;   /* 1 when armor below PE disable threshold */
 } nov_npc;
@@ -113,6 +114,18 @@ int nov_traffic_spawn_system(nov_traffic *t,
                              float cy,
                              int count);
 
+/*
+ * Leave/hyper-style system refresh: free + init + spawn_system.
+ * Prevents NPC accumulation when re-entering space (must not stack on top of
+ * prior traffic). Returns spawn_system result.
+ */
+int nov_traffic_refresh_system(nov_traffic *t,
+                               const nov_store *store,
+                               nov_i16 syst_id,
+                               float cx,
+                               float cy,
+                               int count);
+
 /* Spawn one ship at world position (escorts / specials). */
 int nov_traffic_spawn_ship(nov_traffic *t,
                            const nov_store *store,
@@ -138,15 +151,39 @@ int nov_traffic_spawn_special(nov_traffic *t,
 nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id);
 
 /*
+ * Radar blip RGB for an NPC (PLAY-GAPS R19 / status bar).
+ * Escort (role=1) or FOF_FRIENDLY → green; NEUTRAL → amber; else hostile red.
+ * Pure rule for unit tests; used by nov_status radar draw.
+ */
+void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b);
+
+/*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
+ */
+/*
+ * Per-frame AI + motion. player_heading_deg is for escort form-up slots
+ * (0° = up, CW+; same as nov_body). Pass 0 if unknown.
  */
 void nov_traffic_step(nov_traffic *t,
                       float dt,
                       float world_w,
                       float world_h,
                       float player_x,
-                      float player_y);
+                      float player_y,
+                      float player_heading_deg);
+
+/*
+ * Escort form-up world point for wingman slot (0..n). Clean-room diamond trail
+ * behind player (PLAY-GAPS R17; PE slot matrix unexported).
+ * hold_dist ≈ 80 px for slot 0.
+ */
+void nov_escort_formup_point(int slot_index,
+                             float player_x,
+                             float player_y,
+                             float player_heading_deg,
+                             float *out_x,
+                             float *out_y);
 
 /*
  * Pure AI transition for tests.
@@ -158,6 +195,22 @@ void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
                       int focus_alive,
                       int wingman);
+
+/*
+ * PE CalcAIOdds 004133f0 (clean-room):
+ *   odds = hostile_strength_sum / max(self_strength + ally_strength, 1)
+ * Stored at ship+0xc914 in PE (npc.odds here).
+ */
+float nov_ai_calc_odds(float self_strength,
+                       float ally_strength,
+                       float hostile_strength);
+
+/*
+ * PE courage flee only (docs/re/ai-and-npcs.md): armor/max < courage.
+ * `odds` is accepted for API stability / future PE export; not used for the
+ * flee decision until PE names odds→FLEE constants.
+ */
+int nov_ai_should_flee(float armor, float max_armor, float courage, float odds);
 
 /* Heading error deg in [-180,180] toward target point. */
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty);

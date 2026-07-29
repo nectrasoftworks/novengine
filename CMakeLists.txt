@@ -48,6 +48,7 @@ set(NOV_CORE_SOURCES
   src/nov_bits.c
   src/nov_save.c
   src/nov_sound.c
+  src/nov_menu.c
 )
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})
@@ -94,6 +95,27 @@ target_link_libraries(nov-test-sound PRIVATE novcore)
 
 add_executable(nov-test-specials tools/nov_test_specials.c)
 target_link_libraries(nov-test-specials PRIVATE novcore)
+
+# PE function census integrity (docs/re/functions-census.tsv).
+add_executable(nov-test-census tools/nov_test_census.c)
+add_executable(nov-test-pe-map tools/nov_test_pe_map.c)
+add_executable(nov-test-phys tools/nov_test_phys.c)
+target_link_libraries(nov-test-phys PRIVATE novcore)
+add_executable(nov-test-odds tools/nov_test_odds.c)
+target_link_libraries(nov-test-odds PRIVATE novcore)
+add_executable(nov-test-hits tools/nov_test_hits.c)
+target_link_libraries(nov-test-hits PRIVATE novcore)
+add_executable(nov-test-playloop tools/nov_test_playloop.c)
+target_link_libraries(nov-test-playloop PRIVATE novcore)
+add_executable(nov-test-desc tools/nov_test_desc.c)
+target_link_libraries(nov-test-desc PRIVATE novcore)
+add_executable(nov-test-ships tools/nov_test_ships.c)
+target_link_libraries(nov-test-ships PRIVATE novcore)
+add_executable(nov-test-traffic tools/nov_test_traffic.c)
+target_link_libraries(nov-test-traffic PRIVATE novcore)
+add_executable(nov-test-menu tools/nov_test_menu.c)
+target_link_libraries(nov-test-menu PRIVATE novcore)
+# No novcore link: pure census TSV validation.
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine

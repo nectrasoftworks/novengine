@@ -20,6 +20,31 @@ void nov_traffic_init(nov_traffic *t)
     memset(t, 0, sizeof(*t));
 }
 
+void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b)
+{
+    int r = 220, g = 60, b = 50; /* hostile default */
+    if (n != NULL) {
+        if (n->role == 1 || n->fof == NOV_FOF_FRIENDLY) {
+            r = 80;
+            g = 220;
+            b = 120;
+        } else if (n->fof == NOV_FOF_NEUTRAL) {
+            r = 220;
+            g = 200;
+            b = 60;
+        }
+    }
+    if (out_r) {
+        *out_r = r;
+    }
+    if (out_g) {
+        *out_g = g;
+    }
+    if (out_b) {
+        *out_b = b;
+    }
+}
+
 void nov_traffic_free(nov_traffic *t)
 {
     int i;
@@ -394,6 +419,37 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
     return best;
 }
 
+float nov_ai_calc_odds(float self_strength,
+                       float ally_strength,
+                       float hostile_strength)
+{
+    float denom;
+    if (self_strength < 0.0f) {
+        self_strength = 0.0f;
+    }
+    if (ally_strength < 0.0f) {
+        ally_strength = 0.0f;
+    }
+    if (hostile_strength < 0.0f) {
+        hostile_strength = 0.0f;
+    }
+    /* PE: if sVar1 == 0 then sVar1 = 1 before divide. */
+    denom = self_strength + ally_strength;
+    if (denom < 1.0f) {
+        denom = 1.0f;
+    }
+    return hostile_strength / denom;
+}
+
+int nov_ai_should_flee(float armor, float max_armor, float courage, float odds)
+{
+    float armor_frac;
+    (void)odds; /* PE does not export odds→FLEE constants yet */
+    armor_frac = max_armor > 0.0f ? (armor / max_armor) : 1.0f;
+    /* PE courage flee only (docs/re/ai-and-npcs.md). */
+    return armor_frac < courage ? 1 : 0;
+}
+
 void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
                       int focus_alive,
@@ -406,11 +462,12 @@ void nov_npc_ai_think(nov_npc *n,
     armor_frac =
         n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
 
-    /* Flee when critically damaged (PE "calc AI odds" MVP). */
-    if (armor_frac < n->courage) {
+    /* PE courage flee (AI_Routines); odds field written separately (CalcAIOdds). */
+    if (nov_ai_should_flee(n->armor, n->max_armor, n->courage, n->odds)) {
         n->ai_state = NOV_AI_FLEE;
         return;
     }
+    /* Leave FLEE once armor recovers past courage (+ hysteresis 0.15 bible MVP). */
     if (n->ai_state == NOV_AI_FLEE && armor_frac >= n->courage + 0.15f) {
         n->ai_state = NOV_AI_CRUISE;
     }
@@ -522,14 +579,62 @@ int nov_traffic_spawn_system(nov_traffic *t,
     return spawned > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+int nov_traffic_refresh_system(nov_traffic *t,
+                               const nov_store *store,
+                               nov_i16 syst_id,
+                               float cx,
+                               float cy,
+                               int count)
+{
+    if (t == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    nov_traffic_free(t);
+    nov_traffic_init(t);
+    return nov_traffic_spawn_system(t, store, syst_id, cx, cy, count);
+}
+
+void nov_escort_formup_point(int slot_index,
+                             float player_x,
+                             float player_y,
+                             float player_heading_deg,
+                             float *out_x,
+                             float *out_y)
+{
+    float rad;
+    float sin_h;
+    float cos_h;
+    float behind;
+    float side;
+    int s = slot_index;
+    if (s < 0) {
+        s = 0;
+    }
+    /* PE heading 0° = up (-Y), CW+. Forward=(sin,-cos); behind=(-sin,cos). */
+    rad = player_heading_deg * (float)(M_PI / 180.0);
+    sin_h = sinf(rad);
+    cos_h = cosf(rad);
+    /* Trail: 80 + 35*slot behind; alternate left/right lateral. */
+    behind = 80.0f + 35.0f * (float)s;
+    side = ((s % 2) == 0 ? -1.0f : 1.0f) * (30.0f + 20.0f * (float)(s / 2));
+    if (out_x != NULL) {
+        *out_x = player_x + (-sin_h) * behind + cos_h * side;
+    }
+    if (out_y != NULL) {
+        *out_y = player_y + cos_h * behind + sin_h * side;
+    }
+}
+
 void nov_traffic_step(nov_traffic *t,
                       float dt,
                       float world_w,
                       float world_h,
                       float player_x,
-                      float player_y)
+                      float player_y,
+                      float player_heading_deg)
 {
     int i;
+    int escort_seq = 0;
 
     if (t == NULL || dt <= 0.0f) {
         return;
@@ -546,16 +651,57 @@ void nov_traffic_step(nov_traffic *t,
         int wingman;
         int fire_team;
         int hi;
+        int my_escort_slot = 0;
 
         if (!n->alive) {
             continue;
         }
 
         wingman = (n->role == 1) ? 1 : 0;
+        if (wingman) {
+            my_escort_slot = escort_seq;
+            escort_seq++;
+        }
         tx = player_x;
         ty = player_y;
         fire_team = NOV_TEAM_ENEMY;
         dist = 0.0f;
+
+        /*
+         * PE CalcAIOdds 004133f0: walk all live ships (same-system pool here),
+         * accumulate class Strength for friendlies vs hostiles, write ratio.
+         * No invented player weight or aggro filter — PE uses class/visibility
+         * helpers (FUN_0040faa0) for the player; those constants stay RE-first.
+         */
+        {
+            float self_s = (float)(n->cls.strength > 0 ? n->cls.strength : 1);
+            float ally_s = 0.0f;
+            float host_s = 0.0f;
+            int j;
+            for (j = 0; j < NOV_MAX_NPCS; j++) {
+                const nov_npc *o = &t->npcs[j];
+                float os;
+                if (j == i || !o->alive) {
+                    continue;
+                }
+                os = (float)(o->cls.strength > 0 ? o->cls.strength : 1);
+                /* From n's view: escorts/friendly vs hostiles. */
+                if (o->role == 1 || o->fof == NOV_FOF_FRIENDLY) {
+                    if (n->fof == NOV_FOF_HOSTILE) {
+                        host_s += os; /* escort opposes hostiles */
+                    } else {
+                        ally_s += os;
+                    }
+                } else if (o->fof == NOV_FOF_HOSTILE) {
+                    if (n->fof == NOV_FOF_HOSTILE) {
+                        ally_s += os;
+                    } else {
+                        host_s += os;
+                    }
+                }
+            }
+            n->odds = nov_ai_calc_odds(self_s, ally_s, host_s);
+        }
 
         if (wingman) {
             /* Escort: fight nearest HOSTILE; form-up on player when idle. */
@@ -590,6 +736,10 @@ void nov_traffic_step(nov_traffic *t,
             float af =
                 n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
             n->disabled = (af < thr) ? 1 : 0;
+            if (n->disabled) {
+                /* PE HandleShip: damp vx/vy by 0.995/frame when disabled. */
+                nov_body_damp_disabled(&n->body, dt);
+            }
         }
         if (n->disabled) {
             n->ai_state = NOV_AI_HOLD;
@@ -629,18 +779,67 @@ void nov_traffic_step(nov_traffic *t,
             }
             n->body.thrust = 1;
         } else if (wingman) {
-            /* Form-up on player when cruising. */
-            dx = player_x - n->body.x;
-            dy = player_y - n->body.y;
+            /*
+             * Form-up on fleet slot behind player (not pure chase → orbit).
+             * Thrust only when roughly facing the slot; brake when overshooting.
+             */
+            float fx = player_x;
+            float fy = player_y;
+            float hold = 45.0f;
+            float spd;
+            float approach;
+            nov_escort_formup_point(my_escort_slot, player_x, player_y,
+                                    player_heading_deg, &fx, &fy);
+            dx = fx - n->body.x;
+            dy = fy - n->body.y;
             dist = sqrtf(dx * dx + dy * dy);
-            if (dist > 80.0f) {
-                err = nov_npc_heading_err(n, player_x, player_y);
-                if (err > 8.0f) {
+            spd = sqrtf(n->body.vx * n->body.vx + n->body.vy * n->body.vy);
+            /* Closing rate toward slot (positive = approaching). */
+            approach = 0.0f;
+            if (dist > 1.0f) {
+                approach = -(n->body.vx * dx + n->body.vy * dy) / dist;
+            }
+            err = nov_npc_heading_err(n, fx, fy);
+            if (err > 8.0f) {
+                n->body.turn = 1;
+            } else if (err < -8.0f) {
+                n->body.turn = -1;
+            }
+            if (dist > 200.0f) {
+                /* Far: burn toward slot only when nosed-in. */
+                if (fabsf(err) < 25.0f) {
+                    n->body.thrust = 1;
+                }
+            } else if (dist > hold) {
+                /* Near: creep in; reverse if closing too fast. */
+                if (approach > 50.0f || spd > 60.0f) {
+                    n->body.thrust = -1;
+                } else if (fabsf(err) < 20.0f && spd < 45.0f) {
+                    n->body.thrust = 1;
+                }
+            } else {
+                /* In slot: align with player; kill residual speed. */
+                float herr = player_heading_deg - n->body.heading_deg;
+                while (herr > 180.0f) {
+                    herr -= 360.0f;
+                }
+                while (herr <= -180.0f) {
+                    herr += 360.0f;
+                }
+                n->body.turn = 0;
+                if (herr > 8.0f) {
                     n->body.turn = 1;
-                } else if (err < -8.0f) {
+                } else if (herr < -8.0f) {
                     n->body.turn = -1;
                 }
-                n->body.thrust = 1;
+                if (spd > 15.0f) {
+                    n->body.thrust = -1;
+                } else {
+                    n->body.thrust = 0;
+                    /* Soft hold: bleed velocity so we do not orbit out. */
+                    n->body.vx *= 0.90f;
+                    n->body.vy *= 0.90f;
+                }
             }
         } else {
             /* CRUISE patrol */
@@ -825,7 +1024,6 @@ static int apply_player_team_pool(nov_traffic *t,
             nov_npc *n = &t->npcs[ni];
             float dx;
             float dy;
-            float r2;
             float spd;
             nov_i16 boom_id;
 
@@ -838,8 +1036,11 @@ static int apply_player_team_pool(nov_traffic *t,
             }
             dx = s->x - n->body.x;
             dy = s->y - n->body.y;
-            r2 = n->radius * n->radius;
-            if (dx * dx + dy * dy > r2) {
+            /*
+             * PE HandleShot blast path: ABS(dx) <= R && ABS(dy) <= R
+             * (Chebyshev / square AABB). Same R as ship hit half-extent.
+             */
+            if (fabsf(dx) > n->radius || fabsf(dy) > n->radius) {
                 continue;
             }
 
@@ -934,7 +1135,6 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             nov_shot *s = &n->combat.shots[si];
             float dx;
             float dy;
-            float r2;
             float spd;
             nov_i16 boom_id;
 
@@ -943,8 +1143,8 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             }
             dx = s->x - player_x;
             dy = s->y - player_y;
-            r2 = player->radius * player->radius;
-            if (dx * dx + dy * dy > r2) {
+            /* PE HandleShot ABS AABB hit (same as NPC path). */
+            if (fabsf(dx) > player->radius || fabsf(dy) > player->radius) {
                 continue;
             }
 

@@ -1,0 +1,211 @@
+#ifndef NOV_MENU_H
+#define NOV_MENU_H
+
+#include "nov_store.h"
+#include "nov_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * PE main-screen action set (FUN_00486ed0 param / FUN_004872a0 hotkeys).
+ * Docs: docs/re/PLAY-GAPS-INVENTORY.md § main menu.
+ *
+ *   0 n  New pilot
+ *   1 o  Open pilot
+ *   2 q  Quit
+ *   3 e  Resume / enter game when pilot loaded (FUN_00489210)
+ *   4 p  Preferences (FUN_00488650 / DLOG 0xfa3)
+ *   5 a  About / extra main-screen action (FUN_00486120)
+ */
+enum {
+    NOV_MENU_NEW = 0,
+    NOV_MENU_OPEN = 1,
+    NOV_MENU_QUIT = 2,
+    NOV_MENU_RESUME = 3, /* hotkey e */
+    NOV_MENU_PREFS = 4,  /* hotkey p */
+    NOV_MENU_ABOUT = 5,  /* hotkey a */
+    NOV_MENU_ACTION_COUNT = 6
+};
+
+/*
+ * PE main-screen art (Nova Bible spin reserved IDs + FUN_0048bc90 / 004ad960):
+ *   spïn 600–605  main menu buttons (rleD, 2 frames idle/selected)
+ *   spïn 606      main screen logo (PICT strip, animated)
+ *   spïn 607      main screen rollover
+ *   spïn 608–610  main screen sliding buttons (PICT grids)
+ *   PICT 8000     title background (FUN_00488380)
+ *   PICT 131      splash (FUN_004aaf60)
+ *   cölr 128      button + logo/slide positions (@+0x72, @+0xe0)
+ * Port DITL chrome PICT 7500–02 is for dialogs only — not main menu buttons.
+ */
+enum {
+    NOV_MENU_PICT_TITLE = 8000,
+    NOV_MENU_PICT_SPLASH = 131, /* 0x83 */
+    NOV_MENU_SPIN_BTN0 = 600,
+    NOV_MENU_SPIN_BTN_COUNT = 6,
+    NOV_MENU_SPIN_LOGO = 606,   /* 0x25e */
+    NOV_MENU_SPIN_ROLLOVER = 607,
+    NOV_MENU_SPIN_SLIDE0 = 608, /* 0x260 */
+    NOV_MENU_SPIN_SLIDE_COUNT = 3,
+    NOV_MENU_COLR_ID = 128,
+    /* Dialog chrome (land/port only; not main screen). */
+    NOV_MENU_PICT_BTN_L = 7500,
+    NOV_MENU_PICT_BTN_M = 7501,
+    NOV_MENU_PICT_BTN_R = 7502
+};
+
+/* CE spin resource: 6× BE i16 (Bible SpritesID/MasksID/xSize/ySize/xTiles/yTiles). */
+typedef struct nov_menu_spin {
+    nov_i16 sprites_id;
+    nov_i16 masks_id;
+    nov_i16 x_size;
+    nov_i16 y_size;
+    nov_i16 x_tiles;
+    nov_i16 y_tiles;
+} nov_menu_spin;
+
+/* Parse spin blob (12 bytes). Returns NOV_OK. */
+int nov_menu_spin_parse(nov_menu_spin *out, const nov_u8 *data, size_t size);
+
+/* Load spin by id from store (type spïn). */
+int nov_menu_spin_load(nov_menu_spin *out, const nov_store *store, nov_i16 spin_id);
+
+/* Default NOVP slot path segment under Pilots/ (engine multi-session). */
+#define NOV_MENU_SAVE_SLOT "novslot0.npil"
+
+/* Axis-aligned button target in view pixels (left/top origin). */
+typedef struct nov_menu_btn_rect {
+    int x;
+    int y;
+    int w;
+    int h;
+} nov_menu_btn_rect;
+
+/*
+ * PE cölr 128 layout (FUN_004bd3c0 → DAT_007d24cc / 2524 family).
+ * Offsets are relative to title origin (view center − 512, center − 384)
+ * on a 1024×768 design rect — on full-bleed 1024×768 they are absolute.
+ */
+typedef struct nov_menu_colr_layout {
+    int btn_x[6];
+    int btn_y[6];
+    int logo_x;
+    int logo_y;
+    /* Extra rect from cölr +0xe4/+0xe6 (drawn with logo path). */
+    int logo2_x;
+    int logo2_y;
+    int slide_x[3];
+    int slide_y[3];
+    int loaded;
+} nov_menu_colr_layout;
+
+/* Load cölr 128 button/logo/slide positions. */
+int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store);
+
+/*
+ * Layout six PE main-menu buttons.
+ * If colr is loaded, uses PE offsets scaled from 1024×768 design to view.
+ * Else falls back to stacked New/Open/Quit + right-column Resume/Prefs/About
+ * using sizes[] (from spin xSize/ySize) or PE-typical defaults.
+ */
+void nov_menu_layout_buttons6(int view_w,
+                              int view_h,
+                              const nov_menu_colr_layout *colr,
+                              const int (*sizes)[2],
+                              nov_menu_btn_rect out_rects[6]);
+
+/* Backward-compatible 3-button layout (600–602 only). */
+void nov_menu_layout_buttons(int view_w,
+                             int view_h,
+                             const int (*sizes)[2],
+                             nov_menu_btn_rect out_rects[3]);
+
+/* Return NOV_MENU_* if (mx,my) is inside a button, else -1. */
+int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6]);
+int nov_menu_hit_button(int mx, int my, const nov_menu_btn_rect rects[3]);
+
+/*
+ * Map PE-style lowercase hotkey to NOV_MENU_* or -1.
+ * n/o/c/q/e/p/a (c = Continue alias for open).
+ */
+int nov_menu_hotkey_to_action(int ch);
+
+/* Wrap selection in [0, n_items). delta ±1. */
+int nov_menu_nav(int selected, int delta, int n_items);
+
+/*
+ * Pure PE action decision (no I/O, no SDL).
+ *
+ * pilot_loaded  — PE DAT_00596d28: pilot already in memory
+ * save_exists   — on-disk pilot file present (or file dialog would succeed)
+ * confirm_new   — user confirmed New when pilot_loaded (PE STR# 0x8c idx 8)
+ */
+typedef struct nov_menu_decision {
+    int quit;                /* exit process / leave main screen */
+    int enter_space;         /* leave menu into play */
+    int start_new;           /* reset to fresh pilot then enter_space */
+    int open_save;           /* load save then enter_space */
+    int wait_confirm_new;    /* New blocked until confirm_new */
+    int open_failed_no_save; /* Open with no file — stay on menu */
+    int resume;              /* e: enter with already-loaded pilot */
+    int resume_blocked;      /* e with no pilot — stay, PE beeps */
+    int open_prefs;          /* p: show prefs UI */
+    int open_about;          /* a: show about / calendar path */
+} nov_menu_decision;
+
+void nov_menu_decide(int action,
+                     int pilot_loaded,
+                     int save_exists,
+                     int confirm_new,
+                     nov_menu_decision *out);
+
+/* Build absolute path to default save under root/Pilots/. */
+void nov_menu_save_path(char *out, size_t out_sz, const char *game_root);
+
+/* 1 if default save file exists and is readable. */
+int nov_menu_save_exists(const char *game_root);
+
+/*
+ * Slide-in / logo animation (FUN_0048bc90 + FUN_0048bfb0).
+ *
+ * PE: start frames staggered (slide0 = -1, next = prev − frames*0.5);
+ * advance one frame per ms on all three slides; logo random frame every 5 ms.
+ * Buttons i and i+3 appear when slide i frame >= max (FUN_004873b0).
+ */
+typedef struct nov_menu_anim {
+    int slide_frame[3]; /* current; may be negative while staggered */
+    int slide_max[3];   /* y_tiles from spïn 608–610 */
+    int logo_frame;
+    int logo_max;       /* y_tiles from spïn 606 */
+    int slide_done;     /* 1 when all slides finished */
+    unsigned last_slide_ms;
+    unsigned last_logo_ms;
+} nov_menu_anim;
+
+/* Init from slide/logo frame counts (y_tiles). zeros if counts invalid. */
+void nov_menu_anim_init(nov_menu_anim *a,
+                        const int slide_max[3],
+                        int logo_max);
+
+/*
+ * Advance animation using ms clock (PE timeGetTime).
+ * skip_anim=1 jumps all slides to done (click-through).
+ */
+void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim);
+
+/* 1 if button index 0..5 should be drawn (slide group finished). */
+int nov_menu_anim_btn_visible(const nov_menu_anim *a, int btn_index);
+
+/* Clamp logo frame for drawing; random when animating if logo_max>1. */
+int nov_menu_anim_logo_frame(const nov_menu_anim *a);
+
+/* Current slide frame for drawing, or -1 if not yet started / done-hidden. */
+int nov_menu_anim_slide_draw_frame(const nov_menu_anim *a, int slide_index);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_MENU_H */

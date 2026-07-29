@@ -4,6 +4,7 @@
 #include "nov_ditl.h"
 #include "nov_escort.h"
 #include "nov_font.h"
+#include "nov_menu.h"
 #include "nov_save.h"
 #include "nov_sound.h"
 #include "nov_galaxy.h"
@@ -41,8 +42,20 @@ enum {
     MODE_SPACE = 0,
     MODE_LANDED = 1,
     MODE_HYPER = 2,
-    MODE_MAP = 3
+    MODE_MAP = 3,
+    MODE_MENU = 4 /* PE main screen: New / Open / Quit (FUN_00486ed0) */
 };
+
+/* PE default save slot path — shipped helper. */
+static void pilot_save_path(char *out, size_t out_sz, const char *root)
+{
+    nov_menu_save_path(out, out_sz, root);
+}
+
+static int pilot_save_exists(const char *root)
+{
+    return nov_menu_save_exists(root);
+}
 
 #include "nov_port_ui.h"
 #include "nov_status.h"
@@ -1191,6 +1204,94 @@ static int load_landscape_tex(SDL_Renderer *ren,
     return *out_tex != NULL ? NOV_OK : NOV_ERR_FORMAT;
 }
 
+/*
+ * PE main-menu logo/slides: spïn points at a PICT vertical strip
+ * (x_tiles=1, y_tiles=N, y_size=frame height). Build one texture per frame.
+ */
+static int load_pict_strip_frames(SDL_Renderer *ren,
+                                  const nov_store *store,
+                                  nov_i16 pict_id,
+                                  int frame_h,
+                                  int max_frames,
+                                  SDL_Texture **out_tex,
+                                  int *out_n,
+                                  int *out_fw,
+                                  int *out_fh)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_image img;
+    int n;
+    int i;
+
+    if (out_tex == NULL || out_n == NULL || ren == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    *out_n = 0;
+    if (out_fw) {
+        *out_fw = 0;
+    }
+    if (out_fh) {
+        *out_fh = 0;
+    }
+    if (pict_id < 128 || frame_h <= 0 || max_frames <= 0) {
+        return NOV_ERR_ARG;
+    }
+    (void)nov_type_parse("pict", &t);
+    ref = nov_store_find(store, &t, pict_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL || nov_pict_decode(&img, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    n = img.height / frame_h;
+    if (n < 1) {
+        n = 1;
+        frame_h = img.height;
+    }
+    if (n > max_frames) {
+        n = max_frames;
+    }
+    for (i = 0; i < n; i++) {
+        nov_image fr;
+        int y0 = i * frame_h;
+        int row;
+        memset(&fr, 0, sizeof(fr));
+        fr.width = img.width;
+        fr.height = frame_h;
+        fr.pixels_size = (size_t)img.width * (size_t)frame_h * 4u;
+        fr.pixels = (nov_u8 *)malloc(fr.pixels_size);
+        if (fr.pixels == NULL) {
+            nov_image_free(&img);
+            return NOV_ERR_NOMEM;
+        }
+        for (row = 0; row < frame_h; row++) {
+            memcpy(fr.pixels + (size_t)row * (size_t)img.width * 4u,
+                   img.pixels + (size_t)(y0 + row) * (size_t)img.width * 4u,
+                   (size_t)img.width * 4u);
+        }
+        out_tex[i] = image_texture(ren, &fr);
+        nov_image_free(&fr);
+        if (out_tex[i] == NULL) {
+            nov_image_free(&img);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    *out_n = n;
+    if (out_fw) {
+        *out_fw = img.width;
+    }
+    if (out_fh) {
+        *out_fh = frame_h;
+    }
+    nov_image_free(&img);
+    return NOV_OK;
+}
+
 static void enter_landed(const nov_stellar *st,
                          const nov_store *store,
                          SDL_Renderer *ren,
@@ -1225,8 +1326,8 @@ static void enter_landed(const nov_stellar *st,
         nov_misn_world_init(&mw, store, syst_id, st->spob.id, cal);
         int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
                                    &ncomp);
+        /* pay already applied to pilot->credits inside nov_misn_on_land */
         if (pay > 0) {
-            pilot->credits += pay;
             printf("  Mission pay +%d cr (credits %d)\n", pay, pilot->credits);
         }
     }
@@ -1269,6 +1370,19 @@ static void leave_landed(int *mode,
     printf("Lifted off.\n");
 }
 
+/* Forward: defined with traffic helpers; used by hub Leave. */
+static void leave_and_form_escorts(int *mode,
+                                   const nov_stellar **landed,
+                                   int *land_screen,
+                                   SDL_Texture **land_tex,
+                                   nov_escort_fleet *fleet,
+                                   nov_traffic *traffic,
+                                   const nov_store *store,
+                                   nov_misn_log *missions,
+                                   nov_i16 syst_id,
+                                   float px,
+                                   float py);
+
 /* Activate a hub service (keyboard Enter or mouse DITL hit). */
 static void activate_hub_service(int svc,
                                  int *mode,
@@ -1285,13 +1399,21 @@ static void activate_hub_service(int svc,
                                  int *misn_offer_sel,
                                  int *misn_offer_loc,
                                  nov_misn_log *missions,
-                                 const nov_world *world)
+                                 const nov_world *world,
+                                 nov_escort_fleet *fleet,
+                                 nov_traffic *traffic,
+                                 float player_x,
+                                 float player_y)
 {
     if (landed == NULL || *landed == NULL) {
         return;
     }
     if (svc == HUB_LEAVE) {
-        leave_landed(mode, landed, land_screen, land_tex);
+        /* Port Leave must re-form fleet + system traffic (same as Esc/L). */
+        leave_and_form_escorts(mode, landed, land_screen, land_tex, fleet,
+                               traffic, store, missions,
+                               world != NULL ? world->syst.id : 0, player_x,
+                               player_y);
         return;
     }
     if (svc == HUB_OUTFIT) {
@@ -1308,7 +1430,8 @@ static void activate_hub_service(int svc,
         return;
     }
     if (svc == HUB_SHIPYARD) {
-        if (nov_port_build_ships(ship_shop, store, &(*landed)->spob) == NOV_OK) {
+        if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
+                                 &pilot->bits) == NOV_OK) {
             *land_screen = LAND_SHIPYARD;
             printf("Shipyard: %d hulls  credits %d  trade-in %d\n",
                    ship_shop->count, pilot->credits,
@@ -1513,7 +1636,23 @@ static void respawn_escorts(nov_escort_fleet *fleet,
     }
 }
 
-/* Call after leave_landed to re-form escort wing. */
+/*
+ * System NPC traffic (syst dudes). Always free+init first so leave/hyper/menu
+ * never stack NPCs on an existing table.
+ */
+static void respawn_system_traffic(nov_traffic *traffic,
+                                   const nov_store *store,
+                                   nov_i16 syst_id,
+                                   float cx,
+                                   float cy)
+{
+    if (traffic == NULL || store == NULL) {
+        return;
+    }
+    (void)nov_traffic_refresh_system(traffic, store, syst_id, cx, cy, 6);
+}
+
+/* Call after leave_landed to re-form escort wing + system traffic. */
 static void leave_and_form_escorts(int *mode,
                                    const nov_stellar **landed,
                                    int *land_screen,
@@ -1527,6 +1666,8 @@ static void leave_and_form_escorts(int *mode,
                                    float py)
 {
     leave_landed(mode, landed, land_screen, land_tex);
+    /* free+init like hyper/menu — do not stack traffic or ghost escorts. */
+    respawn_system_traffic(traffic, store, syst_id, px, py);
     respawn_escorts(fleet, traffic, store, px, py);
     respawn_mission_specials(missions, traffic, store, syst_id, px, py);
 }
@@ -1729,7 +1870,36 @@ int main(int argc, char **argv)
     int nebu_h = 0;
     int last_frame = -1;
     int scale = 1; /* Original draws 1:1 world pixels (BaseXSize). */
-    int mode = MODE_SPACE;
+    int mode = MODE_MENU; /* PE main screen before space (FUN_00486880) */
+    int menu_sel = 0;     /* NOV_MENU_* 0..5 — PE params */
+    int menu_pilot_loaded = 0; /* PE DAT_00596d28 */
+    int menu_confirm_new = 0;  /* PE New confirm after pilot loaded */
+    int menu_phase = 0; /* 0=splash PICT 131, 1=main screen (PE boot order) */
+    int menu_overlay = 0; /* 0=none 1=prefs 2=about (PE p/a paths) */
+    Uint32 menu_splash_until = 0;
+    SDL_Texture *menu_title_tex = NULL;
+    SDL_Texture *menu_splash_tex = NULL;
+    int menu_title_w = 0;
+    int menu_title_h = 0;
+    int menu_splash_w = 0;
+    int menu_splash_h = 0;
+    nov_menu_btn_rect menu_btns[6];
+    /* PE spïn 600–605 → rleD main-menu button sprites (2 frames each). */
+    nov_sprite menu_btn_sp[6];
+    SDL_Texture *menu_btn_tex[6][2]; /* [btn][frame] idle/selected */
+    int menu_btn_sizes[6][2];
+    int menu_btn_loaded = 0;
+    /* PE spïn 606 logo + 608–610 slides (PICT strips) + cölr layout. */
+    nov_menu_colr_layout menu_colr;
+    nov_menu_anim menu_anim;
+    SDL_Texture *menu_logo_tex[16];
+    int menu_logo_n = 0;
+    int menu_logo_cw = 0;
+    int menu_logo_ch = 0;
+    SDL_Texture *menu_slide_tex[3][16];
+    int menu_slide_n[3];
+    int menu_slide_cw[3];
+    int menu_slide_ch[3];
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
     int map_links_only = 1;
@@ -1900,9 +2070,148 @@ int main(int argc, char **argv)
         fprintf(stderr, "Warning: port DITL/PICT dialogs failed to load\n");
     }
 
-    printf("In %s: Space fire, L land, H hyper, S brake, W engines.\n",
-           world.syst.name);
+    printf("Main screen (PE FUN_00486ed0): N=New O/C=Open Q=Quit E=Resume "
+           "P=Prefs A=About.\n");
+    printf("In space: Space fire, L land, H hyper, S brake, W engines.\n");
     printf("Port UI: PE DLOG+DITL+PICT chrome; mouse + keyboard.\n");
+    /* PE FUN_004aaf60 splash PICT 131 then FUN_00488380 title 8000. */
+    memset(&menu_colr, 0, sizeof(menu_colr));
+    memset(&menu_anim, 0, sizeof(menu_anim));
+    memset(menu_logo_tex, 0, sizeof(menu_logo_tex));
+    memset(menu_slide_tex, 0, sizeof(menu_slide_tex));
+    memset(menu_slide_n, 0, sizeof(menu_slide_n));
+    if (load_landscape_tex(ren, &store, (nov_i16)NOV_MENU_PICT_SPLASH,
+                           &menu_splash_tex) == NOV_OK &&
+        menu_splash_tex != NULL) {
+        SDL_QueryTexture(menu_splash_tex, NULL, NULL, &menu_splash_w,
+                         &menu_splash_h);
+        printf("  splash PICT %d (%dx%d)\n", NOV_MENU_PICT_SPLASH, menu_splash_w,
+               menu_splash_h);
+        menu_phase = 0;
+        menu_splash_until = SDL_GetTicks() + 1500u; /* brief PE splash */
+    } else {
+        printf("  splash PICT %d not loaded — skip to main screen\n",
+               NOV_MENU_PICT_SPLASH);
+        menu_phase = 1;
+        menu_splash_until = 0;
+    }
+    if (load_landscape_tex(ren, &store, (nov_i16)NOV_MENU_PICT_TITLE,
+                           &menu_title_tex) == NOV_OK &&
+        menu_title_tex != NULL) {
+        SDL_QueryTexture(menu_title_tex, NULL, NULL, &menu_title_w,
+                         &menu_title_h);
+        printf("  main screen title PICT %d (%dx%d)\n", NOV_MENU_PICT_TITLE,
+               menu_title_w, menu_title_h);
+    } else {
+        printf("  title PICT %d not loaded (text menu fallback)\n",
+               NOV_MENU_PICT_TITLE);
+    }
+    /* PE cölr 128 button/logo/slide positions (FUN_004bd3c0). */
+    if (nov_menu_colr_load(&menu_colr, &store) == NOV_OK) {
+        printf("  cölr %d layout: btn0=(%d,%d) logo=(%d,%d) slide0=(%d,%d)\n",
+               NOV_MENU_COLR_ID, menu_colr.btn_x[0], menu_colr.btn_y[0],
+               menu_colr.logo_x, menu_colr.logo_y, menu_colr.slide_x[0],
+               menu_colr.slide_y[0]);
+    } else {
+        printf("  cölr %d not loaded — fallback button layout\n",
+               NOV_MENU_COLR_ID);
+    }
+    /* PE spïn 600–605 main menu buttons (Bible + FUN_004ad960), not port 7500. */
+    {
+        int bi;
+        memset(menu_btn_sp, 0, sizeof(menu_btn_sp));
+        memset(menu_btn_tex, 0, sizeof(menu_btn_tex));
+        menu_btn_loaded = 0;
+        for (bi = 0; bi < NOV_MENU_SPIN_BTN_COUNT; bi++) {
+            nov_menu_spin spn;
+            menu_btn_sizes[bi][0] = 0;
+            menu_btn_sizes[bi][1] = 0;
+            if (nov_menu_spin_load(&spn, &store,
+                                  (nov_i16)(NOV_MENU_SPIN_BTN0 + bi)) !=
+                NOV_OK) {
+                continue;
+            }
+            menu_btn_sizes[bi][0] = spn.x_size > 0 ? spn.x_size : 100;
+            menu_btn_sizes[bi][1] = spn.y_size > 0 ? spn.y_size : 60;
+            if (load_glow_sprite(&store, spn.sprites_id, &menu_btn_sp[bi], NULL,
+                                 NULL) == NOV_OK) {
+                int fr;
+                int nfr = menu_btn_sp[bi].frame_count;
+                if (nfr > 2) {
+                    nfr = 2;
+                }
+                for (fr = 0; fr < nfr; fr++) {
+                    menu_btn_tex[bi][fr] =
+                        frame_texture(ren, &menu_btn_sp[bi], fr);
+                }
+                if (menu_btn_tex[bi][0] != NULL) {
+                    menu_btn_loaded++;
+                    printf("  main menu button spin %d → rle %d (%dx%d, %d fr)\n",
+                           NOV_MENU_SPIN_BTN0 + bi, (int)spn.sprites_id,
+                           menu_btn_sizes[bi][0], menu_btn_sizes[bi][1],
+                           menu_btn_sp[bi].frame_count);
+                }
+            }
+        }
+        if (menu_btn_loaded < NOV_MENU_SPIN_BTN_COUNT) {
+            printf("  main menu buttons: %d/%d PE spins loaded\n",
+                   menu_btn_loaded, NOV_MENU_SPIN_BTN_COUNT);
+        }
+    }
+    /* PE spïn 606 logo + 608–610 slides (FUN_0048bc90 PICT strips). */
+    {
+        nov_menu_spin lsp;
+        int slide_max[3] = {1, 1, 1};
+        int logo_max = 1;
+        int si;
+        if (nov_menu_spin_load(&lsp, &store, (nov_i16)NOV_MENU_SPIN_LOGO) ==
+                NOV_OK &&
+            lsp.sprites_id > 0 && lsp.y_size > 0) {
+            logo_max = lsp.y_tiles > 0 ? lsp.y_tiles : 1;
+            if (load_pict_strip_frames(ren, &store, lsp.sprites_id, lsp.y_size,
+                                       16, menu_logo_tex, &menu_logo_n,
+                                       &menu_logo_cw, &menu_logo_ch) ==
+                NOV_OK) {
+                logo_max = menu_logo_n > 0 ? menu_logo_n : logo_max;
+                printf("  logo spin %d → PICT %d (%dx%d × %d fr)\n",
+                       NOV_MENU_SPIN_LOGO, (int)lsp.sprites_id, menu_logo_cw,
+                       menu_logo_ch, menu_logo_n);
+            }
+        }
+        for (si = 0; si < NOV_MENU_SPIN_SLIDE_COUNT; si++) {
+            nov_menu_spin ssp;
+            if (nov_menu_spin_load(
+                    &ssp, &store,
+                    (nov_i16)(NOV_MENU_SPIN_SLIDE0 + si)) != NOV_OK) {
+                continue;
+            }
+            slide_max[si] = ssp.y_tiles > 0 ? ssp.y_tiles : 1;
+            if (ssp.sprites_id > 0 && ssp.y_size > 0 &&
+                load_pict_strip_frames(ren, &store, ssp.sprites_id, ssp.y_size,
+                                       16, menu_slide_tex[si], &menu_slide_n[si],
+                                       &menu_slide_cw[si],
+                                       &menu_slide_ch[si]) == NOV_OK) {
+                slide_max[si] =
+                    menu_slide_n[si] > 0 ? menu_slide_n[si] : slide_max[si];
+                printf("  slide spin %d → PICT %d (%dx%d × %d fr)\n",
+                       NOV_MENU_SPIN_SLIDE0 + si, (int)ssp.sprites_id,
+                       menu_slide_cw[si], menu_slide_ch[si], menu_slide_n[si]);
+            }
+        }
+        nov_menu_anim_init(&menu_anim, slide_max, logo_max);
+    }
+    if (pilot_save_exists(root)) {
+        menu_sel = NOV_MENU_OPEN; /* highlight Open when save present */
+        printf("  Save found: Pilots/%s — Open/Continue available.\n",
+               NOV_MENU_SAVE_SLOT);
+    } else {
+        menu_sel = NOV_MENU_NEW;
+        printf("  No save yet — choose New Pilot.\n");
+    }
+    menu_pilot_loaded = 0;
+    menu_confirm_new = 0;
+    menu_overlay = 0;
+    /* Traffic spawns when leaving menu into space (not at boot). */
     prev_ticks = SDL_GetTicks();
 
     while (running) {
@@ -1925,8 +2234,40 @@ int main(int argc, char **argv)
                 running = 0;
             } else if (ev.type == SDL_MOUSEBUTTONDOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
+                /* PE main screen: splash dismiss or button hit (004861b0 path). */
+                if (mode == MODE_MENU) {
+                    int mx = ev.button.x;
+                    int my = ev.button.y;
+                    if (menu_phase == 0) {
+                        menu_phase = 1;
+                        menu_splash_until = 0;
+                        printf("  main screen (splash dismissed)\n");
+                    } else if (menu_overlay != 0) {
+                        /* Click dismisses prefs/about overlay. */
+                        menu_overlay = 0;
+                    } else {
+                        int hit;
+                        if (!menu_anim.slide_done) {
+                            nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
+                        }
+                        nov_menu_layout_buttons6(
+                            win_w, win_h,
+                            menu_colr.loaded ? &menu_colr : NULL,
+                            menu_btn_loaded ? menu_btn_sizes : NULL, menu_btns);
+                        hit = nov_menu_hit_button6(mx, my, menu_btns);
+                        if (hit >= 0 &&
+                            nov_menu_anim_btn_visible(&menu_anim, hit)) {
+                            /* Synthesize key path: set selection + Enter. */
+                            SDL_Event ke;
+                            menu_sel = hit;
+                            memset(&ke, 0, sizeof(ke));
+                            ke.type = SDL_KEYDOWN;
+                            ke.key.keysym.sym = SDLK_RETURN;
+                            SDL_PushEvent(&ke);
+                        }
+                    }
+                } else if (mode == MODE_LANDED && landed != NULL) {
                 /* PE: DITL userItem hit-test (GetCursorPos path). */
-                if (mode == MODE_LANDED && landed != NULL) {
                     int mx = ev.button.x;
                     int my = ev.button.y;
                     if (land_screen == LAND_HUB && pui.spaceport.loaded) {
@@ -1944,7 +2285,8 @@ int main(int argc, char **argv)
                                 &store, &outfit_shop, &ship_shop, &player,
                                 &pilot, misn_offers, &misn_offer_count,
                                 &misn_offer_sel, &misn_offer_loc, &missions,
-                                &world);
+                                &world, &escorts, &traffic, player.body.x,
+                                player.body.y);
                         }
                     } else if (land_screen == LAND_OUTFIT &&
                                pui.outfit.loaded && outfit_shop.count > 0) {
@@ -2222,6 +2564,219 @@ int main(int argc, char **argv)
                     }
                 }
             } else if (ev.type == SDL_KEYDOWN) {
+                /* PE main screen FUN_00486ed0 / 004872a0 via nov_menu_*. */
+                if (mode == MODE_MENU) {
+                    int action = -1;
+                    int confirm = menu_confirm_new;
+                    nov_menu_decision dec;
+                    int sym = (int)ev.key.keysym.sym;
+
+                    /* Any key ends splash (PE click-through). */
+                    if (menu_phase == 0) {
+                        menu_phase = 1;
+                        menu_splash_until = 0;
+                        printf("  main screen (splash dismissed)\n");
+                        continue;
+                    }
+                    /* Prefs / About overlays: Esc/Enter/Space dismiss. */
+                    if (menu_overlay != 0) {
+                        if (ev.key.keysym.sym == SDLK_ESCAPE ||
+                            ev.key.keysym.sym == SDLK_RETURN ||
+                            ev.key.keysym.sym == SDLK_SPACE) {
+                            menu_overlay = 0;
+                            printf("  menu overlay closed\n");
+                        }
+                        continue;
+                    }
+                    /* Skip remaining slide-in on first key (PE click-through). */
+                    if (!menu_anim.slide_done) {
+                        nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
+                    }
+
+                    switch (ev.key.keysym.sym) {
+                    case SDLK_UP:
+                        menu_sel = nov_menu_nav(menu_sel, -1, 6);
+                        menu_confirm_new = 0;
+                        break;
+                    case SDLK_DOWN:
+                        menu_sel = nov_menu_nav(menu_sel, 1, 6);
+                        menu_confirm_new = 0;
+                        break;
+                    case SDLK_n:
+                    case SDLK_o:
+                    case SDLK_c:
+                    case SDLK_q:
+                    case SDLK_e:
+                    case SDLK_p:
+                    case SDLK_a:
+                        action = nov_menu_hotkey_to_action(
+                            sym == SDLK_n   ? 'n'
+                            : sym == SDLK_o ? 'o'
+                            : sym == SDLK_c ? 'c'
+                            : sym == SDLK_q ? 'q'
+                            : sym == SDLK_e ? 'e'
+                            : sym == SDLK_p ? 'p'
+                                            : 'a');
+                        if (action >= 0) {
+                            menu_sel = action;
+                        }
+                        break;
+                    case SDLK_RETURN:
+                    case SDLK_SPACE:
+                    case SDLK_y: /* confirm New when PE would show dialog */
+                        if (menu_confirm_new &&
+                            (ev.key.keysym.sym == SDLK_y ||
+                             ev.key.keysym.sym == SDLK_RETURN ||
+                             ev.key.keysym.sym == SDLK_SPACE)) {
+                            confirm = 1;
+                            action = NOV_MENU_NEW;
+                        } else {
+                            action = menu_sel;
+                        }
+                        break;
+                    case SDLK_ESCAPE:
+                        if (menu_confirm_new) {
+                            menu_confirm_new = 0;
+                            printf("New cancelled.\n");
+                        } else {
+                            action = NOV_MENU_QUIT;
+                        }
+                        break;
+                    default:
+                        break;
+                    }
+
+                    if (action < 0) {
+                        continue;
+                    }
+
+                    nov_menu_decide(action, menu_pilot_loaded,
+                                    pilot_save_exists(root), confirm, &dec);
+
+                    if (dec.wait_confirm_new) {
+                        menu_confirm_new = 1;
+                        printf("New Pilot: confirm abandon current pilot? "
+                               "(Y/Enter=yes Esc=no)\n");
+                        continue;
+                    }
+                    menu_confirm_new = 0;
+
+                    if (dec.quit) {
+                        running = 0;
+                        continue;
+                    }
+
+                    if (dec.open_failed_no_save) {
+                        printf("Open pilot: no save at Pilots/%s\n",
+                               NOV_MENU_SAVE_SLOT);
+                        continue;
+                    }
+
+                    if (dec.resume_blocked) {
+                        printf("Resume (E): no pilot loaded — New or Open "
+                               "first.\n");
+                        continue;
+                    }
+
+                    if (dec.open_prefs) {
+                        menu_overlay = 1;
+                        printf("Preferences (PE FUN_00488650 / DLOG 0xfa3) — "
+                               "Esc/Enter to close.\n");
+                        continue;
+                    }
+
+                    if (dec.open_about) {
+                        menu_overlay = 2;
+                        printf("About (PE FUN_00486120) — Esc/Enter to close.\n");
+                        continue;
+                    }
+
+                    if (dec.start_new) {
+                        /* Fresh pilot — PE FUN_00489d70 path clean-room. */
+                        nov_pilot_init(&pilot, &player.cls, NOV_START_CREDITS);
+                        nov_pilot_seed_stock(&pilot, &store, &player.cls);
+                        nov_player_vitals_init(&vitals, &player.cls);
+                        nov_misn_log_init(&missions);
+                        nov_escort_init(&escorts);
+                        nov_calendar_init(&cal);
+                        place_at_first_stellar(&player, &world);
+                        menu_pilot_loaded = 1;
+                        printf("New pilot — $%d in %s.\n", pilot.credits,
+                               world.syst.name);
+                    }
+
+                    if (dec.resume) {
+                        /* PE e / FUN_00489210: enter with in-memory pilot. */
+                        printf("Resume pilot — entering space.\n");
+                    }
+
+                    if (dec.open_save) {
+                        char path[512];
+                        nov_save_blob blob;
+                        pilot_save_path(path, sizeof(path), root);
+                        if (nov_save_read(path, &blob) == NOV_OK) {
+                            int saved_fuel;
+                            int deaths;
+                            int ii;
+                            pilot.credits = blob.credits;
+                            for (ii = 0; ii < 6; ii++) {
+                                pilot.cargo[ii] = blob.cargo[ii];
+                            }
+                            pilot.bits = blob.bits;
+                            pilot.inv_count = blob.inv_count;
+                            memcpy(pilot.inv, blob.inv, sizeof(pilot.inv));
+                            escorts = blob.escorts;
+                            cal.day = blob.day;
+                            saved_fuel = blob.fuel;
+                            deaths = vitals.deaths;
+                            nov_save_unpack_pilot_meta(&blob, &pilot);
+                            nov_save_unpack_missions(&blob, &missions, &store);
+                            if (blob.ship_id >= 128) {
+                                (void)game_ship_load(&player, &store,
+                                                     blob.ship_id);
+                            }
+                            (void)nov_port_rebuild_ship(&player.cls, &store,
+                                                        player.id, &pilot);
+                            nov_combat_free(&combat);
+                            nov_combat_init(&combat);
+                            (void)nov_combat_load_ship(&combat, &store,
+                                                       &player.cls);
+                            nov_player_vitals_init(&vitals, &player.cls);
+                            vitals.fuel = saved_fuel > vitals.max_fuel
+                                              ? vitals.max_fuel
+                                              : saved_fuel;
+                            vitals.deaths = deaths;
+                            if (blob.syst_id >= 128 &&
+                                blob.syst_id != world.syst.id) {
+                                (void)nov_world_load_system(&world, &store,
+                                                            blob.syst_id);
+                                place_at_first_stellar(&player, &world);
+                                hyper_dests_build(&hyper, &store, &world.syst);
+                            }
+                            menu_pilot_loaded = 1;
+                            printf("Open pilot: loaded %s  $%d day %d\n", path,
+                                   pilot.credits, cal.day + 1);
+                        } else {
+                            printf("Open pilot: failed to read %s\n", path);
+                            continue;
+                        }
+                    }
+
+                    if (dec.enter_space && running) {
+                        mode = MODE_SPACE;
+                        nov_traffic_free(&traffic);
+                        nov_traffic_init(&traffic);
+                        respawn_system_traffic(&traffic, &store, world.syst.id,
+                                               player.body.x, player.body.y);
+                        respawn_escorts(&escorts, &traffic, &store,
+                                        player.body.x, player.body.y);
+                        respawn_mission_specials(&missions, &traffic, &store,
+                                                 world.syst.id, player.body.x,
+                                                 player.body.y);
+                        printf("Entering space in %s.\n", world.syst.name);
+                    }
+                    continue; /* menu keys only */
+                }
                 switch (ev.key.keysym.sym) {
                 case SDLK_ESCAPE:
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
@@ -2471,6 +3026,8 @@ int main(int argc, char **argv)
                                        ren, &nebu_tex, &nebu_w, &nebu_h,
                                        dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            respawn_system_traffic(&traffic, &store, world.syst.id,
+                                                   player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
                             respawn_mission_specials(&missions, &traffic, &store,
@@ -2493,6 +3050,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            respawn_system_traffic(&traffic, &store, world.syst.id,
+                                                   player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
                             respawn_mission_specials(&missions, &traffic, &store,
@@ -2573,6 +3132,8 @@ int main(int argc, char **argv)
                                         ren, &nebu_tex, &nebu_w, &nebu_h,
                                         dest) == NOV_OK) {
                                     after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                                    respawn_system_traffic(&traffic, &store, world.syst.id,
+                                                           player.body.x, player.body.y);
                                     respawn_escorts(&escorts, &traffic, &store,
                                                     player.body.x,
                                                     player.body.y);
@@ -2725,9 +3286,10 @@ int main(int argc, char **argv)
                                 &traffic, bi, pcrew, pstr,
                                 (unsigned)SDL_GetTicks() + (unsigned)bi * 17u,
                                 &loot);
-                            /* ShipGoal BOARD: successful board of mission special. */
+                            /* ShipGoal BOARD + PickupMode BOARD cargo pickup. */
                             if (outcome == 1 || outcome == 2) {
-                                nov_misn_note_boarded(&missions, bn->role);
+                                nov_misn_note_boarded(&missions, &pilot,
+                                                      bn->role);
                             }
                             if (outcome == 1 && nov_escort_can_hire(&escorts)) {
                                 int cr = pilot.credits;
@@ -2762,6 +3324,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            respawn_system_traffic(&traffic, &store, world.syst.id,
+                                                   player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
                                             player.body.x, player.body.y);
                             respawn_mission_specials(&missions, &traffic, &store,
@@ -2805,7 +3369,8 @@ int main(int argc, char **argv)
                                 &land_tex, &store, &outfit_shop, &ship_shop,
                                 &player, &pilot, misn_offers, &misn_offer_count,
                                 &misn_offer_sel, &misn_offer_loc, &missions,
-                                &world);
+                                &world, &escorts, &traffic, player.body.x,
+                                player.body.y);
                         } else if (land_screen == LAND_OUTFIT &&
                                    outfit_shop.count > 0) {
                             const nov_outf *o =
@@ -3046,7 +3611,7 @@ int main(int argc, char **argv)
                     }
                     break;
                 case SDLK_F5: {
-                    /* S8 pilot save (docs/re/pilot-save.md). */
+                    /* S8 pilot save — NOVP v2 (docs/re/pilot-save.md). */
                     nov_save_blob blob;
                     char path[512];
                     int i;
@@ -3063,10 +3628,12 @@ int main(int argc, char **argv)
                     blob.inv_count = pilot.inv_count;
                     memcpy(blob.inv, pilot.inv, sizeof(blob.inv));
                     blob.escorts = escorts;
-                    snprintf(path, sizeof(path), "%s/Pilots/novslot0.npil",
-                             root);
+                    nov_save_pack_pilot_meta(&blob, &pilot);
+                    nov_save_pack_missions(&blob, &missions);
+                    pilot_save_path(path, sizeof(path), root);
                     if (nov_save_write(path, &blob) == NOV_OK) {
-                        printf("Saved pilot → %s\n", path);
+                        printf("Saved pilot → %s  (missions %d)\n", path,
+                               blob.mission_count);
                     } else {
                         printf("Save failed: %s\n", path);
                     }
@@ -3076,8 +3643,9 @@ int main(int argc, char **argv)
                     nov_save_blob blob;
                     char path[512];
                     int i;
-                    snprintf(path, sizeof(path), "%s/Pilots/novslot0.npil",
-                             root);
+                    int saved_fuel;
+                    int deaths;
+                    pilot_save_path(path, sizeof(path), root);
                     if (nov_save_read(path, &blob) != NOV_OK) {
                         printf("Load failed: %s\n", path);
                         break;
@@ -3091,24 +3659,45 @@ int main(int argc, char **argv)
                     memcpy(pilot.inv, blob.inv, sizeof(pilot.inv));
                     escorts = blob.escorts;
                     cal.day = blob.day;
-                    vitals.fuel = blob.fuel;
-                    if (blob.ship_id >= 128 && blob.ship_id != player.id) {
+                    saved_fuel = blob.fuel;
+                    deaths = vitals.deaths;
+                    nov_save_unpack_pilot_meta(&blob, &pilot);
+                    nov_save_unpack_missions(&blob, &missions, &store);
+                    if (blob.ship_id >= 128) {
                         (void)game_ship_load(&player, &store, blob.ship_id);
-                        (void)nov_combat_load_ship(&combat, &store, &player.cls);
                     }
                     (void)nov_port_rebuild_ship(&player.cls, &store, player.id,
                                                 &pilot);
+                    nov_combat_free(&combat);
+                    nov_combat_init(&combat);
                     (void)nov_combat_load_ship(&combat, &store, &player.cls);
-                    if (blob.syst_id >= 128 && blob.syst_id != world.syst.id) {
-                        (void)nov_world_load_system(&world, &store, blob.syst_id);
-                        place_at_first_stellar(&player, &world);
-                        nov_traffic_free(&traffic);
-                        nov_traffic_init(&traffic);
-                        respawn_escorts(&escorts, &traffic, &store,
-                                        player.body.x, player.body.y);
+                    /* Match outfit-buy path: re-init vitals from rebuilt hull. */
+                    nov_player_vitals_init(&vitals, &player.cls);
+                    vitals.fuel = saved_fuel > vitals.max_fuel ? vitals.max_fuel
+                                                              : saved_fuel;
+                    vitals.deaths = deaths;
+                    if (blob.syst_id >= 128) {
+                        if (blob.syst_id != world.syst.id) {
+                            (void)nov_world_load_system(&world, &store,
+                                                        blob.syst_id);
+                            place_at_first_stellar(&player, &world);
+                        }
+                        if (mode == MODE_SPACE) {
+                            nov_traffic_free(&traffic);
+                            nov_traffic_init(&traffic);
+                            respawn_system_traffic(&traffic, &store, world.syst.id,
+                                                   player.body.x, player.body.y);
+                            respawn_escorts(&escorts, &traffic, &store,
+                                            player.body.x, player.body.y);
+                            /* Clear spawn flags so mid-mission specials reappear. */
+                            respawn_mission_specials(&missions, &traffic, &store,
+                                                     world.syst.id, player.body.x,
+                                                     player.body.y);
+                        }
                     }
-                    printf("Loaded pilot from %s  $%d day %d ship %d\n", path,
-                           pilot.credits, cal.day + 1, (int)player.id);
+                    printf("Loaded pilot from %s  $%d day %d ship %d misn %d\n",
+                           path, pilot.credits, cal.day + 1, (int)player.id,
+                           missions.active_count);
                     break;
                 }
                 case SDLK_r:
@@ -3246,7 +3835,8 @@ int main(int argc, char **argv)
             nov_combat_step(&combat, dt);
             nov_world_step(&world, dt);
             nov_traffic_step(&traffic, dt, world.width, world.height,
-                             player.body.x, player.body.y);
+                             player.body.x, player.body.y,
+                             player.body.heading_deg);
             (void)nov_traffic_apply_hits(&traffic, &combat, &store);
             if (nov_traffic_apply_hits_player(&traffic, &vitals, player.body.x,
                                               player.body.y, &player.body.vx,
@@ -3396,6 +3986,9 @@ int main(int argc, char **argv)
                          (int)landed->spob.tech_level, pilot.credits,
                          vitals.fuel);
             }
+        } else if (mode == MODE_MENU) {
+            snprintf(title, sizeof(title),
+                     "EV Nova — Main Menu  ↑↓ Enter  N/O/Q/E/P/A");
         } else if (mode == MODE_MAP && galaxy.selected >= 0) {
             const nov_galaxy_sys *gs = &galaxy.sys[galaxy.selected];
             int linked = nov_galaxy_linked(&galaxy, world.syst.id, gs->id);
@@ -3425,6 +4018,197 @@ int main(int argc, char **argv)
                      land_tgt ? " [L]" : "");
         }
         SDL_SetWindowTitle(win, title);
+
+        if (mode == MODE_MENU) {
+            static const char *items[6] = {
+                "New Pilot", "Open Pilot", "Quit",
+                "Resume", "Preferences", "About"};
+            int yi;
+            int si;
+            Uint32 menu_now = SDL_GetTicks();
+            /* Splash auto-advance (PE FUN_004aaf60 then main screen). */
+            if (menu_phase == 0 && menu_splash_until != 0 &&
+                menu_now >= menu_splash_until) {
+                menu_phase = 1;
+                printf("  main screen (after splash)\n");
+            }
+            SDL_SetRenderDrawColor(ren, 8, 10, 22, 255);
+            SDL_RenderClear(ren);
+            if (menu_phase == 0 && menu_splash_tex != NULL) {
+                SDL_Rect dst;
+                float sx = (float)win_w /
+                           (float)(menu_splash_w > 0 ? menu_splash_w : 1);
+                float sy = (float)win_h /
+                           (float)(menu_splash_h > 0 ? menu_splash_h : 1);
+                float sc = sx > sy ? sx : sy;
+                int dw = (int)((float)menu_splash_w * sc + 0.5f);
+                int dh = (int)((float)menu_splash_h * sc + 0.5f);
+                dst.w = dw;
+                dst.h = dh;
+                dst.x = (win_w - dw) / 2;
+                dst.y = (win_h - dh) / 2;
+                SDL_RenderCopy(ren, menu_splash_tex, NULL, &dst);
+                SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+                nov_font_draw(ren, 40, win_h - 40, "Click or key to continue", 1);
+                SDL_RenderPresent(ren);
+                continue;
+            }
+            /* PE FUN_0048bfb0: advance logo/slide animation each frame. */
+            nov_menu_anim_tick(&menu_anim, menu_now, 0);
+            /* PE FUN_00488380: title PICT 8000 full-bleed when available. */
+            if (menu_title_tex != NULL && menu_title_w > 0 && menu_title_h > 0) {
+                SDL_Rect dst;
+                float sx = (float)win_w / (float)menu_title_w;
+                float sy = (float)win_h / (float)menu_title_h;
+                float sc = sx > sy ? sx : sy;
+                int dw = (int)((float)menu_title_w * sc + 0.5f);
+                int dh = (int)((float)menu_title_h * sc + 0.5f);
+                dst.w = dw;
+                dst.h = dh;
+                dst.x = (win_w - dw) / 2;
+                dst.y = (win_h - dh) / 2;
+                SDL_RenderCopy(ren, menu_title_tex, NULL, &dst);
+            }
+            /* PE logo spïn 606 (FUN_0048c3c0). */
+            if (menu_logo_n > 0) {
+                int lf = nov_menu_anim_logo_frame(&menu_anim);
+                SDL_Texture *ltx =
+                    (lf >= 0 && lf < menu_logo_n) ? menu_logo_tex[lf] : NULL;
+                if (ltx != NULL) {
+                    SDL_Rect dst;
+                    int lx = menu_colr.loaded ? menu_colr.logo_x : (win_w - menu_logo_cw) / 2;
+                    int ly = menu_colr.loaded ? menu_colr.logo_y : 40;
+                    if (menu_colr.loaded) {
+                        lx = (int)((long)lx * (long)win_w / 1024L);
+                        ly = (int)((long)ly * (long)win_h / 768L);
+                    }
+                    dst.x = lx;
+                    dst.y = ly;
+                    dst.w = (int)((long)menu_logo_cw * (long)win_w / 1024L);
+                    dst.h = (int)((long)menu_logo_ch * (long)win_h / 768L);
+                    if (dst.w < 1) {
+                        dst.w = menu_logo_cw;
+                    }
+                    if (dst.h < 1) {
+                        dst.h = menu_logo_ch;
+                    }
+                    SDL_SetTextureBlendMode(ltx, SDL_BLENDMODE_BLEND);
+                    SDL_RenderCopy(ren, ltx, NULL, &dst);
+                }
+            }
+            /* PE slides spïn 608–610 while animating (FUN_0048c3c0). */
+            for (si = 0; si < 3; si++) {
+                int sf = nov_menu_anim_slide_draw_frame(&menu_anim, si);
+                if (sf < 0 || sf >= menu_slide_n[si]) {
+                    continue;
+                }
+                if (menu_slide_tex[si][sf] == NULL) {
+                    continue;
+                }
+                {
+                    SDL_Rect dst;
+                    int sx = menu_colr.loaded ? menu_colr.slide_x[si]
+                                              : menu_colr.btn_x[si];
+                    int sy = menu_colr.loaded ? menu_colr.slide_y[si]
+                                              : menu_colr.btn_y[si];
+                    if (menu_colr.loaded) {
+                        sx = (int)((long)sx * (long)win_w / 1024L);
+                        sy = (int)((long)sy * (long)win_h / 768L);
+                    } else {
+                        sx = 40;
+                        sy = win_h / 2 + si * 70;
+                    }
+                    dst.x = sx;
+                    dst.y = sy;
+                    dst.w = (int)((long)menu_slide_cw[si] * (long)win_w / 1024L);
+                    dst.h = (int)((long)menu_slide_ch[si] * (long)win_h / 768L);
+                    if (dst.w < 1) {
+                        dst.w = menu_slide_cw[si];
+                    }
+                    if (dst.h < 1) {
+                        dst.h = menu_slide_ch[si];
+                    }
+                    SDL_SetTextureBlendMode(menu_slide_tex[si][sf],
+                                            SDL_BLENDMODE_BLEND);
+                    SDL_RenderCopy(ren, menu_slide_tex[si][sf], NULL, &dst);
+                }
+            }
+            nov_menu_layout_buttons6(win_w, win_h,
+                                     menu_colr.loaded ? &menu_colr : NULL,
+                                     menu_btn_loaded ? menu_btn_sizes : NULL,
+                                     menu_btns);
+            /*
+             * PE main menu buttons = spïn 600–605 → rleD sprites (Bible).
+             * Frame 0 idle, frame 1 selected/rollover. Visible after slide group.
+             */
+            for (yi = 0; yi < 6; yi++) {
+                SDL_Rect r;
+                int fr = (yi == menu_sel) ? 1 : 0;
+                if (!nov_menu_anim_btn_visible(&menu_anim, yi)) {
+                    continue;
+                }
+                r.x = menu_btns[yi].x;
+                r.y = menu_btns[yi].y;
+                r.w = menu_btns[yi].w;
+                r.h = menu_btns[yi].h;
+                if (menu_btn_tex[yi][0] != NULL) {
+                    SDL_Texture *tx = menu_btn_tex[yi][fr];
+                    if (tx == NULL) {
+                        tx = menu_btn_tex[yi][0];
+                    }
+                    SDL_SetTextureBlendMode(tx, SDL_BLENDMODE_BLEND);
+                    SDL_RenderCopy(ren, tx, NULL, &r);
+                } else {
+                    nov_port_draw_slice_btn(ren, &pui, &r, items[yi],
+                                            yi == menu_sel);
+                }
+            }
+            if (menu_overlay == 1) {
+                SDL_Rect box;
+                box.x = win_w / 4;
+                box.y = win_h / 4;
+                box.w = win_w / 2;
+                box.h = win_h / 3;
+                SDL_SetRenderDrawColor(ren, 12, 16, 36, 230);
+                SDL_RenderFillRect(ren, &box);
+                SDL_SetRenderDrawColor(ren, 180, 200, 255, 255);
+                SDL_RenderDrawRect(ren, &box);
+                SDL_SetRenderDrawColor(ren, 230, 240, 255, 255);
+                nov_font_draw(ren, box.x + 24, box.y + 24,
+                              "Preferences (PE DLOG 4003)", 1);
+                nov_font_draw(ren, box.x + 24, box.y + 56,
+                              "Sound / display options (stub UI)", 1);
+                nov_font_draw(ren, box.x + 24, box.y + box.h - 36,
+                              "Esc / Enter to close", 1);
+            } else if (menu_overlay == 2) {
+                SDL_Rect box;
+                box.x = win_w / 4;
+                box.y = win_h / 4;
+                box.w = win_w / 2;
+                box.h = win_h / 3;
+                SDL_SetRenderDrawColor(ren, 12, 16, 36, 230);
+                SDL_RenderFillRect(ren, &box);
+                SDL_SetRenderDrawColor(ren, 180, 200, 255, 255);
+                SDL_RenderDrawRect(ren, &box);
+                SDL_SetRenderDrawColor(ren, 230, 240, 255, 255);
+                nov_font_draw(ren, box.x + 24, box.y + 24,
+                              "EV Nova — About", 1);
+                nov_font_draw(ren, box.x + 24, box.y + 56,
+                              "Clean-room PE reimplementation (xAI/novaslop)", 1);
+                nov_font_draw(ren, box.x + 24, box.y + box.h - 36,
+                              "Esc / Enter to close", 1);
+            } else if (menu_confirm_new) {
+                SDL_SetRenderDrawColor(ren, 255, 180, 120, 255);
+                nov_font_draw(ren, 40, win_h - 48,
+                              "Abandon pilot? Y/Enter yes  Esc no", 1);
+            } else {
+                SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
+                nov_font_draw(ren, 40, win_h - 36,
+                              "N/O/Q/E/P/A  |  Enter  |  click buttons", 1);
+            }
+            SDL_RenderPresent(ren);
+            continue;
+        }
 
         if (mode == MODE_MAP) {
             int view_w = nov_status_view_w(&sbar, win_w);
@@ -3541,6 +4325,23 @@ done:
     }
     if (land_tex != NULL) {
         SDL_DestroyTexture(land_tex);
+    }
+    if (menu_title_tex != NULL) {
+        SDL_DestroyTexture(menu_title_tex);
+    }
+    if (menu_splash_tex != NULL) {
+        SDL_DestroyTexture(menu_splash_tex);
+    }
+    {
+        int bi, fr;
+        for (bi = 0; bi < 3; bi++) {
+            for (fr = 0; fr < 2; fr++) {
+                if (menu_btn_tex[bi][fr] != NULL) {
+                    SDL_DestroyTexture(menu_btn_tex[bi][fr]);
+                }
+            }
+            nov_sprite_free(&menu_btn_sp[bi]);
+        }
     }
     if (ren != NULL) {
         SDL_DestroyRenderer(ren);

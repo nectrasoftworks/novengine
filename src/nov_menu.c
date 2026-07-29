@@ -1,0 +1,521 @@
+#include "nov_menu.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int nov_menu_spin_parse(nov_menu_spin *out, const nov_u8 *data, size_t size)
+{
+    if (out == NULL || data == NULL || size < 12u) {
+        return NOV_ERR_ARG;
+    }
+    out->sprites_id = nov_read_be16s(data + 0);
+    out->masks_id = nov_read_be16s(data + 2);
+    out->x_size = nov_read_be16s(data + 4);
+    out->y_size = nov_read_be16s(data + 6);
+    out->x_tiles = nov_read_be16s(data + 8);
+    out->y_tiles = nov_read_be16s(data + 10);
+    return NOV_OK;
+}
+
+int nov_menu_spin_load(nov_menu_spin *out, const nov_store *store, nov_i16 spin_id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (out == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    if (nov_type_parse("spin", &t) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    ref = nov_store_find(store, &t, spin_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    return nov_menu_spin_parse(out, blob, (size_t)len);
+}
+
+int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    int i;
+
+    if (out == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (nov_type_parse("colr", &t) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    ref = nov_store_find(store, &t, (nov_i16)NOV_MENU_COLR_ID);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    /* Need through +0xf2 inclusive (logo/slide offsets). */
+    if (blob == NULL || len < 0xf4u) {
+        return NOV_ERR_FORMAT;
+    }
+    /*
+     * PE FUN_004bd3c0: BE i16 pairs at +0x72 (6 button xy),
+     * logo at +0xe0/+0xe2, logo2 +0xe4/+0xe6, slides +0xe8..+0xf2.
+     */
+    for (i = 0; i < 6; i++) {
+        out->btn_x[i] = nov_read_be16s(blob + 0x72 + (size_t)i * 4u);
+        out->btn_y[i] = nov_read_be16s(blob + 0x74 + (size_t)i * 4u);
+    }
+    out->logo_x = nov_read_be16s(blob + 0xe0);
+    out->logo_y = nov_read_be16s(blob + 0xe2);
+    out->logo2_x = nov_read_be16s(blob + 0xe4);
+    out->logo2_y = nov_read_be16s(blob + 0xe6);
+    for (i = 0; i < 3; i++) {
+        out->slide_x[i] = nov_read_be16s(blob + 0xe8 + (size_t)i * 4u);
+        out->slide_y[i] = nov_read_be16s(blob + 0xea + (size_t)i * 4u);
+    }
+    out->loaded = 1;
+    return NOV_OK;
+}
+
+int nov_menu_hotkey_to_action(int ch)
+{
+    if (ch >= 'A' && ch <= 'Z') {
+        ch = ch - 'A' + 'a';
+    }
+    if (ch == 'n') {
+        return NOV_MENU_NEW;
+    }
+    if (ch == 'o' || ch == 'c') {
+        /* PE: o = open pilot; c = clean-room Continue alias for same action. */
+        return NOV_MENU_OPEN;
+    }
+    if (ch == 'q') {
+        return NOV_MENU_QUIT;
+    }
+    if (ch == 'e') {
+        return NOV_MENU_RESUME;
+    }
+    if (ch == 'p') {
+        return NOV_MENU_PREFS;
+    }
+    if (ch == 'a') {
+        return NOV_MENU_ABOUT;
+    }
+    return -1;
+}
+
+int nov_menu_nav(int selected, int delta, int n_items)
+{
+    int s;
+    if (n_items <= 0) {
+        return 0;
+    }
+    s = selected % n_items;
+    if (s < 0) {
+        s += n_items;
+    }
+    if (delta == 0) {
+        return s;
+    }
+    if (delta > 0) {
+        return (s + 1) % n_items;
+    }
+    return (s + n_items - 1) % n_items;
+}
+
+void nov_menu_decide(int action,
+                     int pilot_loaded,
+                     int save_exists,
+                     int confirm_new,
+                     nov_menu_decision *out)
+{
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+
+    if (action == NOV_MENU_QUIT) {
+        /* PE FUN_00486ed0 param 2: DAT_00596d39 = 1 (leave main screen). */
+        out->quit = 1;
+        return;
+    }
+
+    if (action == NOV_MENU_NEW) {
+        /*
+         * PE param 0: if pilot already loaded (DAT_00596d28), confirm via
+         * STR# 0x8c index 8; only then FUN_00489d70 new pilot + enter.
+         * If no pilot loaded, start immediately.
+         */
+        if (pilot_loaded && !confirm_new) {
+            out->wait_confirm_new = 1;
+            return;
+        }
+        out->start_new = 1;
+        out->enter_space = 1;
+        return;
+    }
+
+    if (action == NOV_MENU_OPEN) {
+        /*
+         * PE param 1: open pilot file dialog. Cancel → stay on menu.
+         * We map "dialog success" to save_exists for the default slot / fixture.
+         */
+        if (!save_exists) {
+            out->open_failed_no_save = 1;
+            return;
+        }
+        out->open_save = 1;
+        out->enter_space = 1;
+        return;
+    }
+
+    if (action == NOV_MENU_RESUME) {
+        /*
+         * PE param 3 / hotkey e: if no pilot or pilot dead → beep+redraw;
+         * else FUN_00489210 enter game with in-memory pilot.
+         */
+        if (!pilot_loaded) {
+            out->resume_blocked = 1;
+            return;
+        }
+        out->resume = 1;
+        out->enter_space = 1;
+        return;
+    }
+
+    if (action == NOV_MENU_PREFS) {
+        /* PE param 4: FUN_00488650 prefs dialog DLOG 0xfa3. */
+        out->open_prefs = 1;
+        return;
+    }
+
+    if (action == NOV_MENU_ABOUT) {
+        /* PE param 5–6: FUN_00486120 about/calendar path. */
+        out->open_about = 1;
+        return;
+    }
+}
+
+void nov_menu_save_path(char *out, size_t out_sz, const char *game_root)
+{
+    const char *root = (game_root && game_root[0]) ? game_root : "EV Nova";
+    if (out == NULL || out_sz == 0) {
+        return;
+    }
+    snprintf(out, out_sz, "%s/Pilots/%s", root, NOV_MENU_SAVE_SLOT);
+}
+
+int nov_menu_save_exists(const char *game_root)
+{
+    char path[512];
+    FILE *f;
+    nov_menu_save_path(path, sizeof(path), game_root);
+    f = fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    fclose(f);
+    return 1;
+}
+
+static void scale_pe_xy(int view_w, int view_h, int pe_x, int pe_y, int *ox, int *oy)
+{
+    /*
+     * PE design rect is 1024×768 (title PICT 8000). cölr offsets are relative
+     * to title origin (center−512, center−384) which is (0,0) on that rect.
+     */
+    if (ox) {
+        *ox = (int)((long)pe_x * (long)view_w / 1024L);
+    }
+    if (oy) {
+        *oy = (int)((long)pe_y * (long)view_h / 768L);
+    }
+}
+
+void nov_menu_layout_buttons6(int view_w,
+                              int view_h,
+                              const nov_menu_colr_layout *colr,
+                              const int (*sizes)[2],
+                              nov_menu_btn_rect out_rects[6])
+{
+    static const int k_def[6][2] = {
+        {120, 61}, {99, 60}, {100, 60}, {120, 60}, {99, 61}, {98, 60}};
+    int i;
+    int w[6];
+    int h[6];
+
+    if (out_rects == NULL) {
+        return;
+    }
+    if (view_w < 160) {
+        view_w = 160;
+    }
+    if (view_h < 160) {
+        view_h = 160;
+    }
+    for (i = 0; i < 6; i++) {
+        w[i] = (sizes && sizes[i][0] > 20) ? sizes[i][0] : k_def[i][0];
+        h[i] = (sizes && sizes[i][1] > 12) ? sizes[i][1] : k_def[i][1];
+        /* Scale button art with view if using PE design coords. */
+        if (colr != NULL && colr->loaded) {
+            w[i] = (int)((long)w[i] * (long)view_w / 1024L);
+            h[i] = (int)((long)h[i] * (long)view_h / 768L);
+            if (w[i] < 40) {
+                w[i] = 40;
+            }
+            if (h[i] < 20) {
+                h[i] = 20;
+            }
+        }
+    }
+
+    if (colr != NULL && colr->loaded) {
+        for (i = 0; i < 6; i++) {
+            int x;
+            int y;
+            scale_pe_xy(view_w, view_h, colr->btn_x[i], colr->btn_y[i], &x, &y);
+            out_rects[i].x = x;
+            out_rects[i].y = y;
+            out_rects[i].w = w[i];
+            out_rects[i].h = h[i];
+        }
+        return;
+    }
+
+    /* Fallback: two columns under mid-title (left 0–2, right 3–5). */
+    {
+        int gap = 10;
+        int y0 = view_h / 2 + 36;
+        int total_h = h[0] + h[1] + h[2] + 2 * gap;
+        int left_max = w[0];
+        int right_max = w[3];
+        int col_gap = 40;
+        int block_w;
+        int x_left;
+        int x_right;
+        int y;
+
+        if (w[1] > left_max) {
+            left_max = w[1];
+        }
+        if (w[2] > left_max) {
+            left_max = w[2];
+        }
+        if (w[4] > right_max) {
+            right_max = w[4];
+        }
+        if (w[5] > right_max) {
+            right_max = w[5];
+        }
+        block_w = left_max + col_gap + right_max;
+        if (y0 + total_h > view_h - 20) {
+            y0 = view_h - 20 - total_h;
+        }
+        if (y0 < 20) {
+            y0 = 20;
+        }
+        x_left = (view_w - block_w) / 2;
+        x_right = x_left + left_max + col_gap;
+        y = y0;
+        for (i = 0; i < 3; i++) {
+            out_rects[i].x = x_left + (left_max - w[i]) / 2;
+            out_rects[i].y = y;
+            out_rects[i].w = w[i];
+            out_rects[i].h = h[i];
+            out_rects[i + 3].x = x_right + (right_max - w[i + 3]) / 2;
+            out_rects[i + 3].y = y;
+            out_rects[i + 3].w = w[i + 3];
+            out_rects[i + 3].h = h[i + 3];
+            y += h[i] + gap;
+        }
+    }
+}
+
+void nov_menu_layout_buttons(int view_w,
+                             int view_h,
+                             const int (*sizes)[2],
+                             nov_menu_btn_rect out_rects[3])
+{
+    int sizes6[6][2];
+    nov_menu_btn_rect r6[6];
+    int i;
+    if (out_rects == NULL) {
+        return;
+    }
+    memset(sizes6, 0, sizeof(sizes6));
+    if (sizes) {
+        for (i = 0; i < 3; i++) {
+            sizes6[i][0] = sizes[i][0];
+            sizes6[i][1] = sizes[i][1];
+        }
+    }
+    nov_menu_layout_buttons6(view_w, view_h, NULL, (const int (*)[2])sizes6, r6);
+    for (i = 0; i < 3; i++) {
+        out_rects[i] = r6[i];
+    }
+}
+
+int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
+{
+    int i;
+    if (rects == NULL) {
+        return -1;
+    }
+    for (i = 0; i < 6; i++) {
+        int x1 = rects[i].x;
+        int y1 = rects[i].y;
+        int x2 = x1 + rects[i].w;
+        int y2 = y1 + rects[i].h;
+        if (mx >= x1 && mx < x2 && my >= y1 && my < y2) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+int nov_menu_hit_button(int mx, int my, const nov_menu_btn_rect rects[3])
+{
+    int i;
+    if (rects == NULL) {
+        return -1;
+    }
+    for (i = 0; i < 3; i++) {
+        int x1 = rects[i].x;
+        int y1 = rects[i].y;
+        int x2 = x1 + rects[i].w;
+        int y2 = y1 + rects[i].h;
+        if (mx >= x1 && mx < x2 && my >= y1 && my < y2) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+void nov_menu_anim_init(nov_menu_anim *a,
+                        const int slide_max[3],
+                        int logo_max)
+{
+    int i;
+    if (a == NULL) {
+        return;
+    }
+    memset(a, 0, sizeof(*a));
+    for (i = 0; i < 3; i++) {
+        a->slide_max[i] = (slide_max && slide_max[i] > 0) ? slide_max[i] : 1;
+    }
+    a->logo_max = logo_max > 0 ? logo_max : 1;
+    /*
+     * PE FUN_0048bc90 stagger: slide0 = -1;
+     * slide[i] = slide[i-1] − slide_max[i-1] * 0.5 (rounded).
+     */
+    a->slide_frame[0] = -1;
+    for (i = 1; i < 3; i++) {
+        double prev = (double)a->slide_frame[i - 1];
+        double step = (double)a->slide_max[i - 1] * 0.5;
+        a->slide_frame[i] = (int)(prev - step); /* toward more negative */
+    }
+    a->logo_frame = 0;
+    a->slide_done = 0;
+    a->last_slide_ms = 0;
+    a->last_logo_ms = 0;
+}
+
+void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim)
+{
+    int i;
+    int all_done;
+    if (a == NULL) {
+        return;
+    }
+    if (skip_anim) {
+        for (i = 0; i < 3; i++) {
+            a->slide_frame[i] = a->slide_max[i];
+        }
+        a->slide_done = 1;
+        return;
+    }
+    /* PE: logo random frame every 5 ms (FUN_0048bfb0). */
+    if (a->last_logo_ms == 0) {
+        a->last_logo_ms = now_ms;
+    }
+    if (now_ms >= a->last_logo_ms + 5u && a->logo_max > 1) {
+        int prev = a->logo_frame;
+        a->last_logo_ms = now_ms;
+        /* Cheap non-crypto cycle; PE uses FUN_004683b0 random. */
+        a->logo_frame = (int)((now_ms / 5u) % (unsigned)a->logo_max);
+        if (a->logo_frame == prev && a->logo_max > 1) {
+            a->logo_frame = (prev + 1) % a->logo_max;
+        }
+    }
+    /* PE: advance all three slides every 1 ms until max. */
+    if (a->last_slide_ms == 0) {
+        a->last_slide_ms = now_ms;
+    }
+    while (!a->slide_done && now_ms >= a->last_slide_ms + 1u) {
+        a->last_slide_ms += 1u;
+        all_done = 1;
+        for (i = 0; i < 3; i++) {
+            if (a->slide_frame[i] < a->slide_max[i]) {
+                a->slide_frame[i]++;
+            }
+            if (a->slide_frame[i] < a->slide_max[i]) {
+                all_done = 0;
+            }
+        }
+        if (all_done) {
+            a->slide_done = 1;
+            break;
+        }
+        /* Cap catch-up if the clock jumped (e.g. debug pause). */
+        if (now_ms > a->last_slide_ms + 100u) {
+            a->last_slide_ms = now_ms;
+        }
+    }
+}
+
+int nov_menu_anim_btn_visible(const nov_menu_anim *a, int btn_index)
+{
+    int group;
+    if (a == NULL || btn_index < 0 || btn_index >= 6) {
+        return 0;
+    }
+    /* PE FUN_004873b0: buttons 0&3 ← slide0, 1&4 ← slide1, 2&5 ← slide2. */
+    group = btn_index % 3;
+    return a->slide_frame[group] >= a->slide_max[group];
+}
+
+int nov_menu_anim_logo_frame(const nov_menu_anim *a)
+{
+    if (a == NULL || a->logo_max <= 0) {
+        return 0;
+    }
+    if (a->logo_frame < 0) {
+        return 0;
+    }
+    if (a->logo_frame >= a->logo_max) {
+        return a->logo_max - 1;
+    }
+    return a->logo_frame;
+}
+
+int nov_menu_anim_slide_draw_frame(const nov_menu_anim *a, int slide_index)
+{
+    int f;
+    if (a == NULL || slide_index < 0 || slide_index >= 3) {
+        return -1;
+    }
+    f = a->slide_frame[slide_index];
+    /* PE FUN_0048c3c0: draw while 0 <= frame < max; hide after done (32000). */
+    if (f < 0 || f >= a->slide_max[slide_index]) {
+        return -1;
+    }
+    return f;
+}

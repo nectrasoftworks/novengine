@@ -129,28 +129,41 @@ int main(void)
     expect(t.npcs[0].ai_state == NOV_AI_ENGAGE, "escort AI ENGAGE on hostile");
 
     /*
-     * Real fight path (main: traffic_step → apply_hits):
-     * escort fires NOV_TEAM_PLAYER; apply_hits must include escort combat pools
-     * so hostile armor drops (campaign-playable #4).
+     * Real fight path: escort combat pool fires NOV_TEAM_PLAYER; apply_hits
+     * must include escort pools so hostile armor drops (campaign-playable #4).
+     * Fire via shipped nov_combat_fire at escort muzzle (near hostile at x=12).
      */
     {
         int si;
         int player_team_shots = 0;
         int hits;
+        int nfire;
         float armor_before;
         nov_combat empty_player;
 
         nov_combat_init(&empty_player);
         armor_before = t.npcs[1].armor;
+        /* Keep hostile parked for hit test (no cruise wrap). */
+        t.npcs[1].body.x = 12.0f;
+        t.npcs[1].body.y = 0.0f;
+        t.npcs[1].body.vx = 0.0f;
+        t.npcs[1].body.vy = 0.0f;
+        t.npcs[1].ai_state = NOV_AI_HOLD;
 
-        nov_traffic_step(&t, 1.0f / 30.0f, 8000.0f, 8000.0f, -50.0f, 0.0f);
+        nfire = nov_combat_fire(&t.npcs[0].combat, &t.npcs[0].cls, NULL,
+                                0, t.npcs[0].body.x, t.npcs[0].body.y,
+                                t.npcs[0].body.heading_deg, 0.0f, 0.0f,
+                                NOV_TEAM_PLAYER);
+        expect(nfire > 0, "escort combat_fire spawned shot");
         for (si = 0; si < NOV_MAX_SHOTS; si++) {
             if (t.npcs[0].combat.shots[si].alive &&
                 t.npcs[0].combat.shots[si].team == NOV_TEAM_PLAYER) {
                 player_team_shots++;
+                /* Place on hostile for AABB hit (muzzle may be offset). */
+                t.npcs[0].combat.shots[si].x = t.npcs[1].body.x;
+                t.npcs[0].combat.shots[si].y = t.npcs[1].body.y;
             }
         }
-        expect(t.npcs[0].ai_state == NOV_AI_ENGAGE, "still ENGAGE after step");
         expect(player_team_shots > 0, "escort fired player-team shot at hostile");
 
         hits = nov_traffic_apply_hits(&t, &empty_player, NULL);

@@ -1,0 +1,232 @@
+/*
+ * Traffic spawn + escort form-up geometry (shipped APIs).
+ * PLAY-GAPS R17/R18.
+ */
+#include "nov_escort.h"
+#include "nov_store.h"
+#include "nov_traffic.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+int main(void)
+{
+    /* static: nov_traffic is ~230KB; stack + store load otherwise SEGV. */
+    static nov_store store;
+    static nov_traffic t;
+    float fx, fy, dist;
+    int i;
+    int traffic_n = 0;
+    int escort_n = 0;
+
+    fails = 0;
+
+    /* Radar FOF colors (shipped nov_radar_blip_rgb — status bar uses this).
+     * static: nov_npc is large; stack locals + store overflow. */
+    {
+        static nov_npc e, f, h, neu;
+        int r, g, b;
+        memset(&e, 0, sizeof(e));
+        memset(&f, 0, sizeof(f));
+        memset(&h, 0, sizeof(h));
+        memset(&neu, 0, sizeof(neu));
+        e.alive = 1;
+        e.role = 1;
+        e.fof = NOV_FOF_FRIENDLY;
+        f.alive = 1;
+        f.role = 0;
+        f.fof = NOV_FOF_FRIENDLY;
+        h.alive = 1;
+        h.role = 0;
+        h.fof = NOV_FOF_HOSTILE;
+        neu.alive = 1;
+        neu.role = 0;
+        neu.fof = NOV_FOF_NEUTRAL;
+        nov_radar_blip_rgb(&e, &r, &g, &b);
+        expect(r == 80 && g == 220 && b == 120, "escort radar green");
+        nov_radar_blip_rgb(&f, &r, &g, &b);
+        expect(r == 80 && g == 220 && b == 120, "friendly traffic radar green");
+        nov_radar_blip_rgb(&h, &r, &g, &b);
+        expect(r == 220 && g == 60 && b == 50, "hostile radar red");
+        nov_radar_blip_rgb(&neu, &r, &g, &b);
+        expect(r == 220 && g == 200 && b == 60, "neutral radar amber");
+        /* Escort must not use hostile red even if fof mis-set. */
+        e.fof = NOV_FOF_HOSTILE;
+        nov_radar_blip_rgb(&e, &r, &g, &b);
+        expect(r == 80 && g == 220 && b == 120, "role=1 escort always green");
+    }
+
+    /* Form-up geometry pure (no data). Heading 0° = up: behind is +Y. */
+    nov_escort_formup_point(0, 100.0f, 200.0f, 0.0f, &fx, &fy);
+    dist = sqrtf((fx - 100.0f) * (fx - 100.0f) + (fy - 200.0f) * (fy - 200.0f));
+    expect(dist > 70.0f && dist < 130.0f, "slot0 ~80px from player");
+    expect(fy > 200.0f, "slot0 behind player heading 0 ( +Y )");
+
+    nov_escort_formup_point(1, 0.0f, 0.0f, 0.0f, &fx, &fy);
+    {
+        float fx0, fy0;
+        nov_escort_formup_point(0, 0.0f, 0.0f, 0.0f, &fx0, &fy0);
+        expect(fabsf(fx - fx0) > 10.0f || fabsf(fy - fy0) > 1.0f,
+               "slot1 differs from slot0");
+    }
+
+    if (nov_store_load_game_dir(&store, "EV Nova") != NOV_OK) {
+        printf("skip: no EV Nova data (geometry tests still ran)\n");
+        if (fails) {
+            return 1;
+        }
+        printf("nov_test_traffic: ALL PASS (partial)\n");
+        return 0;
+    }
+
+    nov_traffic_init(&t);
+    expect(nov_traffic_spawn_system(&t, &store, 128, 0.0f, 0.0f, 6) == NOV_OK,
+           "spawn_system Sol-ish");
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (t.npcs[i].alive && t.npcs[i].role == 0) {
+            traffic_n++;
+        }
+    }
+    expect(traffic_n >= 1, "≥1 non-escort traffic NPC");
+    printf("  traffic_n=%d\n", traffic_n);
+
+    /* Form-up motion: only escort alive (no hostiles to ENGAGE). */
+    {
+        nov_escort_fleet fleet;
+        int slot;
+        int credits = 100000;
+        float d0, d1;
+        float sx, sy;
+        nov_traffic_free(&t);
+        nov_traffic_init(&t);
+        nov_escort_init(&fleet);
+        slot = nov_escort_hire(&fleet, NULL, 133, 0, &credits);
+        expect(slot >= 0, "hire escort");
+        (void)nov_escort_spawn_in_space(&fleet, &t, &store, 0.0f, 0.0f);
+        escort_n = 0;
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive && t.npcs[i].role == 1) {
+                t.npcs[i].body.x = 500.0f;
+                t.npcs[i].body.y = 0.0f;
+                t.npcs[i].body.vx = 0;
+                t.npcs[i].body.vy = 0;
+                t.npcs[i].body.heading_deg = 270.0f; /* face toward origin */
+                t.npcs[i].ai_state = NOV_AI_CRUISE;
+                escort_n++;
+            } else if (t.npcs[i].alive) {
+                t.npcs[i].alive = 0; /* ensure no hostiles */
+            }
+        }
+        expect(escort_n >= 1, "escort in traffic");
+        nov_escort_formup_point(0, 0.0f, 0.0f, 0.0f, &sx, &sy);
+        d0 = 0.0f;
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive && t.npcs[i].role == 1) {
+                d0 = sqrtf((t.npcs[i].body.x - sx) * (t.npcs[i].body.x - sx) +
+                           (t.npcs[i].body.y - sy) * (t.npcs[i].body.y - sy));
+                break;
+            }
+        }
+        {
+            float best = d0;
+            for (i = 0; i < 300; i++) {
+                float di = 0.0f;
+                nov_traffic_step(&t, 1.0f / 30.0f, 8000.0f, 8000.0f, 0.0f, 0.0f,
+                                 0.0f);
+                for (int k = 0; k < NOV_MAX_NPCS; k++) {
+                    if (t.npcs[k].alive && t.npcs[k].role == 1) {
+                        di = sqrtf((t.npcs[k].body.x - sx) *
+                                       (t.npcs[k].body.x - sx) +
+                                   (t.npcs[k].body.y - sy) *
+                                       (t.npcs[k].body.y - sy));
+                        if (di < best) {
+                            best = di;
+                        }
+                        break;
+                    }
+                }
+            }
+            d1 = best;
+        }
+        printf("  form-up dist before~%.0f best~%.0f (slot %.0f,%.0f)\n",
+               (double)d0, (double)d1, (double)sx, (double)sy);
+        expect(d1 < d0 - 50.0f, "escort closed toward form-up slot");
+        expect(d1 < 250.0f, "escort near slot (not pure orbit far away)");
+    }
+
+    /*
+     * Leave-style re-enter: refresh_system must not grow NPC count.
+     * Escort re-spawn must not stack role=1 wingmen (ghost fleet).
+     */
+    {
+        int c1 = 0, c2 = 0, e1 = 0, e2 = 0;
+        nov_escort_fleet fleet;
+        int credits = 100000;
+        nov_traffic_free(&t);
+        nov_traffic_init(&t);
+        expect(nov_traffic_refresh_system(&t, &store, 128, 0.0f, 0.0f, 6) ==
+                   NOV_OK,
+               "refresh_system first leave");
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive) {
+                c1++;
+            }
+        }
+        expect(c1 >= 1, "refresh produces traffic");
+        /* Second leave without stacking. */
+        expect(nov_traffic_refresh_system(&t, &store, 128, 0.0f, 0.0f, 6) ==
+                   NOV_OK,
+               "refresh_system second leave");
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive) {
+                c2++;
+            }
+        }
+        printf("  leave refresh counts first=%d second=%d\n", c1, c2);
+        expect(c2 == c1, "second leave does not grow NPC count");
+        expect(c2 <= 8, "NPC count bounded (not filling MAX)");
+
+        nov_escort_init(&fleet);
+        expect(nov_escort_hire(&fleet, NULL, 133, 0, &credits) >= 0,
+               "hire for leave escort");
+        expect(nov_escort_spawn_in_space(&fleet, &t, &store, 0.0f, 0.0f) == 1,
+               "first escort spawn");
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive && t.npcs[i].role == 1) {
+                e1++;
+            }
+        }
+        expect(e1 == 1, "one wingman after first form-up");
+        expect(nov_escort_spawn_in_space(&fleet, &t, &store, 10.0f, 10.0f) == 1,
+               "second escort spawn (re-form)");
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (t.npcs[i].alive && t.npcs[i].role == 1) {
+                e2++;
+            }
+        }
+        printf("  escort role=1 first=%d second=%d\n", e1, e2);
+        expect(e2 == 1, "re-form does not duplicate wingmen");
+    }
+
+    nov_traffic_free(&t);
+    nov_store_free(&store);
+    if (fails) {
+        fprintf(stderr, "nov_test_traffic: %d fail(s)\n", fails);
+        return 1;
+    }
+    printf("nov_test_traffic: ALL PASS\n");
+    return 0;
+}

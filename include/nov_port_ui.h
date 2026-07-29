@@ -207,6 +207,16 @@ int nov_port_dlg_hit(const nov_port_dlg *d, int mx, int my);
 int nov_port_dlg_item_in_frame(const nov_port_dlg *d, int item1);
 int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
 
+/*
+ * Shared CE 3-slice button (PICT 7500/7501/7502) — same geometry/draw as port
+ * dialogs. Used by main menu so chrome matches land buttons.
+ */
+void nov_port_draw_slice_btn(SDL_Renderer *ren,
+                             const nov_port_ui *pui,
+                             const SDL_Rect *r,
+                             const char *label,
+                             int selected);
+
 void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
 
 void nov_draw_landed_overlay(SDL_Renderer *ren,

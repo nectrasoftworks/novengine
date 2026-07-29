@@ -562,11 +562,11 @@ static void port_preview_draw(SDL_Renderer *ren,
 }
 
 /* Draw 3-part button (PE 7500/7501/7502) into rect; label centered. */
-static void port_draw_slice_btn(SDL_Renderer *ren,
-                                const port_ui *pui,
-                                const SDL_Rect *r,
-                                const char *label,
-                                int selected)
+void nov_port_draw_slice_btn(SDL_Renderer *ren,
+                             const nov_port_ui *pui,
+                             const SDL_Rect *r,
+                             const char *label,
+                             int selected)
 {
     if (r == NULL || r->w < 4 || r->h < 4) {
         return;
@@ -577,9 +577,12 @@ static void port_draw_slice_btn(SDL_Renderer *ren,
         int mid_w = r->w - pui->btn_lw - pui->btn_rw;
         SDL_Rect dl, dm, dr;
         int x = r->x;
-        int y = r->y + (r->h - pui->btn_h) / 2;
-        if (pui->btn_h > r->h) {
+        /* Pin height to native PICT 7500–02 (25px); do not stretch. */
+        int bh = (pui->btn_h > 0) ? pui->btn_h : r->h;
+        int y = r->y + (r->h - bh) / 2;
+        if (bh > r->h) {
             y = r->y;
+            bh = r->h;
         }
         if (mid_w < 1) {
             mid_w = 1;
@@ -587,15 +590,15 @@ static void port_draw_slice_btn(SDL_Renderer *ren,
         dl.x = x;
         dl.y = y;
         dl.w = pui->btn_lw;
-        dl.h = (pui->btn_h <= r->h) ? pui->btn_h : r->h;
+        dl.h = bh;
         dm.x = x + pui->btn_lw;
         dm.y = y;
         dm.w = mid_w;
-        dm.h = dl.h;
+        dm.h = bh;
         dr.x = dm.x + mid_w;
         dr.y = y;
         dr.w = pui->btn_rw;
-        dr.h = dl.h;
+        dr.h = bh;
         SDL_SetTextureBlendMode(pui->btn_l, SDL_BLENDMODE_BLEND);
         SDL_SetTextureBlendMode(pui->btn_m, SDL_BLENDMODE_BLEND);
         SDL_SetTextureBlendMode(pui->btn_r, SDL_BLENDMODE_BLEND);
@@ -609,7 +612,7 @@ static void port_draw_slice_btn(SDL_Renderer *ren,
             SDL_SetTextureColorMod(pui->btn_r, 255, 255, 255);
         }
         SDL_RenderCopy(ren, pui->btn_l, NULL, &dl);
-        /* Tile middle slice. */
+        /* Tile middle slice at native height only. */
         {
             int mx = dm.x;
             while (mx < dm.x + dm.w) {
@@ -621,13 +624,13 @@ static void port_draw_slice_btn(SDL_Renderer *ren,
                 tile.x = mx;
                 tile.y = dm.y;
                 tile.w = tw;
-                tile.h = dm.h;
+                tile.h = bh;
                 {
                     SDL_Rect src;
                     src.x = 0;
                     src.y = 0;
                     src.w = tw;
-                    src.h = pui->btn_h > 0 ? pui->btn_h : dm.h;
+                    src.h = pui->btn_h > 0 ? pui->btn_h : bh;
                     SDL_RenderCopy(ren, pui->btn_m, &src, &tile);
                 }
                 mx += pui->btn_mw;
@@ -668,7 +671,7 @@ static void port_dlg_draw_btn(SDL_Renderer *ren,
 {
     SDL_Rect r;
     nov_port_dlg_item_rect(d, item1, &r);
-    port_draw_slice_btn(ren, pui, &r, label, selected);
+    nov_port_draw_slice_btn(ren, pui, &r, label, selected);
 }
 
 /* Screen click → hub action, or -1. */
@@ -811,7 +814,8 @@ static void draw_port_outfit(SDL_Renderer *ren,
                              int view_w,
                              int view_h,
                              const nov_port_outfit_list *outfits,
-                             const nov_store *store)
+                             const nov_store *store,
+                             const nov_bits *bits)
 {
     port_dlg *d;
     SDL_Rect list;
@@ -822,6 +826,8 @@ static void draw_port_outfit(SDL_Renderer *ren,
     int row_h;
     nov_desc desc;
     char line[96];
+    char expanded[NOV_DESC_MAX];
+    nov_desc_ctx dctx;
 
     if (p == NULL || !p->outfit.loaded || outfits == NULL || outfits->count <= 0) {
         return;
@@ -873,17 +879,23 @@ static void draw_port_outfit(SDL_Renderer *ren,
                            row.w - 2, row.h);
     }
 
-    /* Desc in middle well; preview PICT 6000+(id-128) in item 8. */
+    /* Desc in middle well; preview PICT 6000+(id-128) in item 8.
+     * Expand Bible {bN}/{G}/{P} dual-strings (PLAY-GAPS R20). */
     memset(&desc, 0, sizeof(desc));
+    expanded[0] = '\0';
     if (store != NULL &&
         nov_desc_load(&desc, store,
                       nov_outf_desc_id(outfits->items[outfits->selected].id)) ==
             NOV_OK) {
+        nov_desc_ctx_defaults(&dctx);
+        dctx.bits = bits;
+        (void)nov_desc_expand(expanded, sizeof(expanded), desc.text, &dctx);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
         SDL_RenderFillRect(ren, &desc_r);
         SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
         (void)nov_font_draw_wrapped(ren, desc_r.x + 4, desc_r.y + 4,
-                                    desc_r.w - 8, desc_r.h - 8, desc.text, 1);
+                                    desc_r.w - 8, desc_r.h - 8,
+                                    expanded[0] ? expanded : desc.text, 1);
     }
     {
         SDL_Rect prev;
@@ -909,7 +921,8 @@ static void draw_port_shipyard(SDL_Renderer *ren,
                                int view_w,
                                int view_h,
                                const nov_port_ship_list *ships,
-                               const nov_store *store)
+                               const nov_store *store,
+                               const nov_bits *bits)
 {
     port_dlg *d;
     SDL_Rect list;
@@ -920,6 +933,8 @@ static void draw_port_shipyard(SDL_Renderer *ren,
     int row_h;
     nov_desc desc;
     char line[96];
+    char expanded[NOV_DESC_MAX];
+    nov_desc_ctx dctx;
 
     if (p == NULL || !p->shipyard.loaded || ships == NULL || ships->count <= 0) {
         return;
@@ -969,15 +984,20 @@ static void draw_port_shipyard(SDL_Renderer *ren,
     }
 
     memset(&desc, 0, sizeof(desc));
+    expanded[0] = '\0';
     if (store != NULL &&
         nov_desc_load(&desc, store,
                       nov_ship_desc_id(ships->items[ships->selected].id)) ==
             NOV_OK) {
+        nov_desc_ctx_defaults(&dctx);
+        dctx.bits = bits;
+        (void)nov_desc_expand(expanded, sizeof(expanded), desc.text, &dctx);
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
         SDL_RenderFillRect(ren, &desc_r);
         SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
         (void)nov_font_draw_wrapped(ren, desc_r.x + 4, desc_r.y + 4,
-                                    desc_r.w - 8, desc_r.h - 8, desc.text, 1);
+                                    desc_r.w - 8, desc_r.h - 8,
+                                    expanded[0] ? expanded : desc.text, 1);
     }
 
     {
@@ -1613,8 +1633,8 @@ static void draw_port_escorts(SDL_Renderer *ren,
             n++;
         }
     }
-    port_draw_slice_btn(ren, p, &done_r, "Done", 0);
-    port_draw_slice_btn(ren, p, &dis_r, "Dismiss", 0);
+    nov_port_draw_slice_btn(ren, p, &done_r, "Done", 0);
+    nov_port_draw_slice_btn(ren, p, &dis_r, "Dismiss", 0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
@@ -1634,7 +1654,7 @@ static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h
     done.y = d->oy + d->sh - 36;
     done.w = 100;
     done.h = 28;
-    port_draw_slice_btn(ren, p, &done, nov_strl_get(&p->btn_labels, NOV_BTN_DONE),
+    nov_port_draw_slice_btn(ren, p, &done, nov_strl_get(&p->btn_labels, NOV_BTN_DONE),
                         0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
@@ -1915,10 +1935,12 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
         /* Floating submenu windows (not full-screen replacements). */
         if (land_screen == LAND_OUTFIT && pui->outfit.loaded && outfits != NULL &&
             outfits->count > 0) {
-            draw_port_outfit(ren, pui, win_w, win_h, outfits, store);
+            draw_port_outfit(ren, pui, win_w, win_h, outfits, store,
+                             pilot != NULL ? &pilot->bits : NULL);
         } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
                    ships != NULL && ships->count > 0) {
-            draw_port_shipyard(ren, pui, win_w, win_h, ships, store);
+            draw_port_shipyard(ren, pui, win_w, win_h, ships, store,
+                               pilot != NULL ? &pilot->bits : NULL);
         } else if (land_screen == LAND_MISSIONS && pui->mission.loaded) {
             draw_port_missions(ren, pui, win_w, win_h, misn_offers,
                                misn_offer_count, misn_offer_sel, missions, store);

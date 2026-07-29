@@ -298,7 +298,12 @@ static void status_draw_radar(SDL_Renderer *ren,
             }
             sx = area.x + (int)(((dx / range) + 0.5f) * (float)area.w);
             sy = area.y + (int)(((dy / range) + 0.5f) * (float)area.h);
-            SDL_SetRenderDrawColor(ren, 220, 60, 50, 255);
+            /* FOF radar colors via shipped nov_radar_blip_rgb (PLAY-GAPS R19). */
+            {
+                int rr, gg, bb;
+                nov_radar_blip_rgb(n, &rr, &gg, &bb);
+                SDL_SetRenderDrawColor(ren, rr, gg, bb, 255);
+            }
             SDL_RenderDrawPoint(ren, sx, sy);
         }
     }

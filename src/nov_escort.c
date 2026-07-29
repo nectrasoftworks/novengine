@@ -139,6 +139,15 @@ int nov_escort_spawn_in_space(nov_escort_fleet *f,
     if (f == NULL || t == NULL || store == NULL) {
         return 0;
     }
+    /*
+     * Re-form, do not stack: despawn any prior wingmen (role=1) so leave/hyper
+     * re-spawn does not leave ghost escorts (PLAY-GAPS leave fix).
+     */
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (t->npcs[i].alive && t->npcs[i].role == 1) {
+            nov_traffic_despawn(t, i);
+        }
+    }
     for (i = 0; i < NOV_ESCORT_MAX; i++) {
         float ang;
         float x;
