@@ -38,6 +38,21 @@ static float nov_vel_heading_deg(float vx, float vy)
     return nov_norm_deg(atan2f(vx, -vy) * (float)(180.0 / M_PI));
 }
 
+/* Move cur toward target by at most step (PE axis blend in 0043b020). */
+static float approach_axis(float cur, float target, float step)
+{
+    if (step < 0.0f) {
+        step = -step;
+    }
+    if (cur < target - step) {
+        return cur + step;
+    }
+    if (cur > target + step) {
+        return cur - step;
+    }
+    return target;
+}
+
 void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 {
     if (b == NULL) {
@@ -52,35 +67,100 @@ void nov_body_init(nov_body *b, float x, float y, float heading_deg)
     b->turn = 0;
 }
 
+void nov_body_thrust_write_pf(float *vx_pf,
+                              float *vy_pf,
+                              float heading_deg,
+                              float speed_cmd_pf,
+                              float accel_pf,
+                              float frame_scale)
+{
+    float rad;
+    float sin_h;
+    float cos_h;
+    float tvx;
+    float tvy;
+    float step;
+    float old_vx;
+    float old_vy;
+
+    if (vx_pf == NULL || vy_pf == NULL) {
+        return;
+    }
+    if (frame_scale < 0.0f) {
+        frame_scale = 0.0f;
+    }
+    if (speed_cmd_pf < 0.0f) {
+        speed_cmd_pf = 0.0f;
+    }
+    if (accel_pf < 0.0f) {
+        accel_pf = 0.0f;
+    }
+
+    old_vx = *vx_pf;
+    old_vy = *vy_pf;
+
+    /* PE FUN_0043b4a0: heading table sin/cos, 0° = up (-Y), CW+. */
+    rad = nov_norm_deg(heading_deg) * (float)(M_PI / 180.0);
+    sin_h = sinf(rad);
+    cos_h = cosf(rad);
+    tvx = sin_h * speed_cmd_pf;
+    tvy = -cos_h * speed_cmd_pf;
+
+    /* PE: step = GetAccel * DAT_005754ac(4.0) * frame_scale */
+    step = accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale;
+
+    *vx_pf = approach_axis(old_vx, tvx, step);
+    *vy_pf = approach_axis(old_vy, tvy, step);
+}
+
+void nov_body_damp_disabled(nov_body *b, float dt)
+{
+    float frames;
+    float damp;
+    if (b == NULL || dt <= 0.0f) {
+        return;
+    }
+    /* PE multiplies by 0.995 once per sim frame; raise to frames = dt*hz. */
+    frames = dt * NOV_TICK_HZ;
+    if (frames < 0.0f) {
+        frames = 0.0f;
+    }
+    damp = powf(NOV_DISABLED_VEL_DAMP, frames);
+    b->vx *= damp;
+    b->vy *= damp;
+}
+
 void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
 {
     float max_speed;
     float accel;
     float turn_rate;
-    float rad;
     float spd;
-    float ax;
-    float ay;
+    float frame_scale;
+    float hz;
+    float vx_pf;
+    float vy_pf;
+    float max_pf;
+    float accel_pf;
     int turn_cmd;
     int thrust_cmd;
-    int reverse_mode;
 
     if (b == NULL || dt <= 0.0f) {
         return;
     }
 
     nov_ship_motion_params(cls, &max_speed, &accel, &turn_rate);
+    hz = NOV_TICK_HZ;
+    frame_scale = dt * hz; /* ≈ 1.0 at fixed 30 Hz tick */
 
     turn_cmd = b->turn;
     thrust_cmd = b->thrust;
-    reverse_mode = 0;
 
     /*
      * Reverse (thrust < 0): come about toward anti-velocity, then burn
      * forward to kill speed. No backward thrusters.
      */
     if (thrust_cmd < 0) {
-        reverse_mode = 1;
         thrust_cmd = 0;
         spd = sqrtf(b->vx * b->vx + b->vy * b->vy);
 
@@ -88,7 +168,6 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
             float target = nov_norm_deg(nov_vel_heading_deg(b->vx, b->vy) + 180.0f);
             float err = nov_angle_delta(b->heading_deg, target);
 
-            /* Auto-turn overrides manual while reversing. */
             if (err > 0.5f) {
                 turn_cmd = 1;
             } else if (err < -0.5f) {
@@ -101,7 +180,6 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
                 thrust_cmd = 1;
             }
         } else {
-            /* Nearly stopped — hold; don't keep spinning. */
             turn_cmd = 0;
             thrust_cmd = 0;
         }
@@ -111,12 +189,9 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
         thrust_cmd = 0;
     }
 
-    (void)reverse_mode;
-
     /* Turn: +1 = clockwise (matches increasing EV sprite frame). */
     if (turn_cmd != 0) {
         float step = (float)turn_cmd * turn_rate * dt;
-        /* In reverse mode, don't overshoot the anti-velocity heading. */
         if (b->thrust < 0) {
             float spd2 = sqrtf(b->vx * b->vx + b->vy * b->vy);
             if (spd2 > NOV_REVERSE_STOP_SPEED) {
@@ -137,27 +212,32 @@ void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
     }
 
     /*
-     * Heading 0° = nose up (-Y in screen space).
-     * Clockwise positive → screen x = sin(h), y = -cos(h).
+     * Thrust: PE FUN_0043b020 in per-frame units.
+     * Continuous ↔ PE: v_pf = v_cs / hz, a_pf = a_cs / hz², max_pf = max_cs / hz.
      */
-    rad = b->heading_deg * (float)(M_PI / 180.0);
-    ax = sinf(rad);
-    ay = -cosf(rad);
+    vx_pf = b->vx / hz;
+    vy_pf = b->vy / hz;
+    max_pf = max_speed / hz;
+    accel_pf = accel / (hz * hz);
 
     if (thrust_cmd != 0) {
-        float a = accel * (float)thrust_cmd;
-        b->vx += ax * a * dt;
-        b->vy += ay * a * dt;
+        /* speed_cmd = max when thrusting (PE ship+0x48 path under thrust). */
+        nov_body_thrust_write_pf(&vx_pf, &vy_pf, b->heading_deg, max_pf,
+                                 accel_pf, frame_scale);
     }
 
-    /* Clamp speed. */
-    spd = sqrtf(b->vx * b->vx + b->vy * b->vy);
-    if (spd > max_speed && spd > 0.0f) {
-        float s = max_speed / spd;
-        b->vx *= s;
-        b->vy *= s;
+    /* Clamp |v| to max (PE GetMaxSpeed clamp family). */
+    spd = sqrtf(vx_pf * vx_pf + vy_pf * vy_pf);
+    if (spd > max_pf && spd > 0.0f) {
+        float s = max_pf / spd;
+        vx_pf *= s;
+        vy_pf *= s;
     }
 
+    b->vx = vx_pf * hz;
+    b->vy = vy_pf * hz;
+
+    /* PE: p += v_pf * frame_scale ≡ continuous p += v_cs * dt */
     b->x += b->vx * dt;
     b->y += b->vy * dt;
 }

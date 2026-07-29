@@ -7,6 +7,18 @@
 extern "C" {
 #endif
 
+/*
+ * PE DAT_00575448 (double on disk): disabled-ship velocity damp per frame
+ * (HandleShip 00433050). Documented in docs/re/functions/GAME-LOOP.md.
+ */
+#define NOV_DISABLED_VEL_DAMP 0.995f
+
+/*
+ * PE DAT_005754ac (float = 4.0): multiplies GetAccel in thrust velocity writer
+ * FUN_0043b020 before frame_scale (HandleShip / UpdatePlayer).
+ */
+#define NOV_THRUST_WRITE_ACCEL_SCALE 4.0f
+
 typedef struct nov_body {
     float x;
     float y;
@@ -20,14 +32,31 @@ typedef struct nov_body {
 void nov_body_init(nov_body *b, float x, float y, float heading_deg);
 
 /*
- * Integrate one step.
- * left/right: positive turn = clockwise (same as increasing sprite frame).
- * Reverse (thrust < 0): turn to face against velocity, then forward-thrust to
- * kill speed — no backward thrusters.
+ * PE FUN_0043b020 ThrustVelWriter (clean-room).
+ * Per-frame velocity units (px/frame). Sets velocity toward
+ *   (sin(h), -cos(h)) * speed_cmd_pf
+ * by at most (accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale) per axis.
+ * heading_deg: 0 = up (-Y), clockwise positive (same as nov_body).
+ */
+void nov_body_thrust_write_pf(float *vx_pf,
+                              float *vy_pf,
+                              float heading_deg,
+                              float speed_cmd_pf,
+                              float accel_pf,
+                              float frame_scale);
+
+/*
+ * Integrate one continuous-time step (px/s, degrees/s).
+ * Thrust path uses PE ThrustVelWriter (0043b020) in per-frame units then
+ * converts back — Match for R1 when frame_scale = dt * NOV_TICK_HZ.
+ * Reverse (thrust < 0): turn to face against velocity, then burn forward.
  */
 void nov_body_step(nov_body *b,
                    const nov_ship_class *cls,
                    float dt);
+
+/* PE disabled damp: multiply vx,vy by NOV_DISABLED_VEL_DAMP^frames. */
+void nov_body_damp_disabled(nov_body *b, float dt);
 
 /* Wrap into [0, world_w) x [0, world_h). */
 void nov_body_wrap(nov_body *b, float world_w, float world_h);
