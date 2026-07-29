@@ -1,11 +1,45 @@
 # novengine vs Ghidra Bible (compliance)
 
-**Date:** 2026-07-29 (adversarial PE-align pass)  
+**Date:** 2026-07-29 (PE catalog → `src/` comparison)  
 **Bible:** [GHIDRA-BIBLE.md](GHIDRA-BIBLE.md)  
 **Catalog:** [SYSTEM-CATALOG.md](SYSTEM-CATALOG.md)  
+**PE→engine map:** [pe-engine-map.md](pe-engine-map.md) · [pe-engine-map.tsv](pe-engine-map.tsv)  
+**Census:** [FUNCTION-CENSUS.md](FUNCTION-CENSUS.md) (terminal: `doc` | `skip:*`)  
 **Task list:** [../TASKS.md](../TASKS.md)
 
 Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (needs PE before implement)
+
+All PE addresses below are census-**doc** unless noted. Do not describe them as sketch/raw/undoc.
+
+---
+
+## Curated PE roots (complete mapping)
+
+| PE addr | PE name | Engine locus | Status | Reason |
+|---------|---------|--------------|--------|--------|
+| `00417600` | GameLoop | `src/main.c` `while (running)` | **Close** | SDL main loop; PE profiler slots not mirrored |
+| `004186b0` | FrameSimUpdate | `main.c` space tick (`nov_body_step`, `nov_combat_step`, `nov_world_step`, `nov_traffic_*`) | **Close** | Orchestration present; PE slot order collapsed |
+| `00433050` | HandleShip | `nov_body_step` / `nov_body_thrust_write_pf` | **Match** | PE ThrustVelWriter 0043b020 + damp 0.995 |
+| `0044aa70` | UpdatePlayer | `main.c` player input / fire / land / hyper | **Close** | Distributed across main, not one PE-sized symbol |
+| `00401000` | AI_Routines | `nov_npc_ai_think` | **Match** | CRUISE/ENGAGE/FLEE + FOF + odds |
+| `00435830` | HandleShot | `nov_combat_step`; `nov_traffic_apply_hits*` | **Match** | ABS AABB + energy/mass damage order |
+| `004133f0` | CalcAIOdds | `nov_ai_calc_odds` + npc.odds | **Match** | PE hostile/(self+ally) ratio |
+| `004642e0` | GetMaxSpeed | `nov_ship_motion_params` via `nov_body_step` | **Match** | Speed/100 @ `NOV_TICK_HZ` |
+| `00457580` | TryLandOrDock | `nov_world_land_target` / `land_update` | **Match** | Gates Match; dwell **Close** (R11) |
+| `00462410` | GetStellarSpriteSize | `stellar_land_radius` (`nov_world.c`) | **Match** | R = size×1.75 or 75 |
+| `00462390` | SpriteBoundWidth | `stellar_land_radius` uses `disp_w` | **Close** | Display dims, not PE bound helper |
+| `004ce4d0` | LoadResourceMap | `nov_rmap_parse` via `nov_store_load_game_dir` | **Match** | resource.map BE |
+| `0046e910` | OutfitPrice | `nov_outf_price` | **Match** | Cost + mass-flag scale |
+| `0046e950` | OutfitMass | `nov_outf_mass_tons` | **Match** | Mass + proportional flag |
+| `0046fde0` | ProfileRegister | — | **Close** | PE profiler chrome; non-goal |
+| `0046fe20` | ProfileBegin | — | **Close** | non-goal |
+| `0046fe80` | ProfileEnd | — | **Close** | non-goal |
+| `0048ea70` | OutfitShopDialog | `nov_port_ui` outfit + `nov_port_build_outfits` | **Close** | List+buy+Availability; DITL chrome deferred |
+| `004bd3c0` | ShipEconomyLoad | `nov_ship` parse + `nov_port_*` | **Close** | Load/scale Match; PE warning strings not ported |
+| `004ca2c0` | DebugDumpFuel | — | **Close** | PE pilotlog debug; non-goal |
+| `00428340` | HandleShipDisplay | `main.c` ship/NPC draw | **Close** | SDL presentation path |
+
+**Missing among curated roots:** none. Gaps are **RE-first** (need PE facts) or **Close** (intentional MVP/chrome).
 
 ---
 
@@ -14,44 +48,51 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Area | Bible / PE | Engine | Status |
 |------|------------|--------|--------|
 | Tick 30 Hz | yes | `NOV_TICK_HZ` | **Match** |
-| Speed/100 | yes | yes | **Match** |
-| Accel/10000 | yes | yes | **Match** |
+| Speed/100 | GetMaxSpeed `004642e0` | `nov_ship_motion_params` | **Match** |
+| Accel/10000 | bible + ship load | yes | **Match** |
 | Turn ×3 °/s | yes | yes | **Match** |
-| Land AABB | yes | yes | **Match** |
-| Land \|v\| 0.75/frame/axis | yes | 22.5 px/s | **Match** |
-| Land R = 75 or width×1.75 | yes | spin xSize ×1.75 | **Match** |
-| Approach near 250 | yes | yellow box / approach | **Match** |
-| Dwell before commit | PE timer | 0.5 s continuous in box | **Close** (timer value unexported) |
+| Land AABB | TryLandOrDock `00457580` | `nov_world_land_target` | **Match** |
+| Land \|v\| 0.75/frame/axis | same | 22.5 px/s | **Match** |
+| Land R = 75 or width×1.75 | GetStellarSpriteSize `00462410` | `stellar_land_radius` | **Match** |
+| Approach near 250 | PE 0xFA | yellow box / approach | **Match** |
+| Dwell before commit | PE timer (uninhabited 0x2ee path) | 0.5 s continuous | **Close** (R11) |
 | Uninhabited no port | yes | denied | **Match** |
 | Hypergate transit | flags2 | L opens hyper map | **Match** |
 | Wormhole transit | flags2 | L random hyperlink jump | **Match** |
-| resource.map BE | yes | yes | **Match** |
+| resource.map BE | LoadResourceMap `004ce4d0` | `nov_rmap_parse` | **Match** |
 | spin 1000 / 3000 | yes | yes | **Match** |
 | Gun exits + inaccuracy ° | yes | yes | **Match** |
 | Energy→shields, mass→armor | yes | yes | **Match** |
 | ShieldRech 1000/frame | yes | recharge in space | **Match** |
 | Fuel 100/jump | yes | yes | **Match** |
-| Outfit price 0x200 | `0046e910` | `nov_outf_price` | **Match** |
-| Outfit mass 0x400 | `0046e950` | `nov_outf_mass_tons` | **Match** |
+| Outfit price 0x200 | OutfitPrice `0046e910` | `nov_outf_price` | **Match** |
+| Outfit mass 0x400 | OutfitMass `0046e950` | `nov_outf_mass_tons` | **Match** |
 | Buy / sell 50% | yes | Enter / V | **Match** |
-| Trade-in 25%+50% | yes | hull + inv (stock seeded) | **Match** |
+| Trade-in 25%+50% | ShipEconomyLoad path | hull + inv | **Match** |
 | Hyperlinks + fuel debit | yes | yes | **Match** |
 | Nebula on system | yes | yes | **Match** |
 | JumpIn / multi-day hyper | chrome | instant | **Close** (non-goal cinematic) |
-| Control-bit test/set grammar | Bible full | `nov_bits_eval_ctx` / `apply_ctx` incl. R/O/E/S/G/K… | **Match** |
-| Control-bit PE VM entry | §17 #4 | address open only | **RE-first** |
-| Afterburner | AfterBurn string only | — | **RE-first** (formula unexported) |
-| Named integrator | §17 #1 | Euler + clamp | **Close** / **RE-first** address |
+| Control-bit test/set grammar | Bible full | `nov_bits_eval_ctx` / `apply_ctx` | **Match** |
+| Control-bit PE VM entry | §17 #4; string in `00416100` | address open only | **RE-first** (R4) |
+| Afterburner | AfterBurn string; HandleShip fuel path | — | **RE-first** (R5; formula unexported) |
+| Named integrator | HandleShip `00433050` + ThrustVelWriter `0043b020` | `nov_body_step` PE write | **Match** (R1) |
+| Main menu | splash 131→title 8000; `00486ed0` n/o/q/e/p/a; spïn 600–610; cölr128 | `nov_menu_*` + `MODE_MENU` + logo/slides/6 buttons + prefs/about | **Match** (R16; no main-menu deferrals) |
+| Escort form-up | parent +0x9a; max 6 | `nov_escort_formup_point` | **Close** (R17) |
+| System traffic spawn | syst dudes | `respawn_system_traffic` | **Match** (R18) |
+| Radar FOF colors | fof / escort role | `status_draw_radar` | **Match** (R19) |
+| dësc `{b}/{G}/{P}` | Bible dual-string | `nov_desc_expand` | **Match** (R20) |
+| Shipyard Availability | CE ship +108 | `nov_port_build_ships` | **Match** (R21 Avail) |
+| Radio / hail | HandleShip person | — | **RE-first** (R22) |
 
 ---
 
 ## Scorecard — port UI (PE-first)
 
-| Screen | PE | Engine | Status |
-|--------|-----|--------|--------|
+| Screen | PE (census **doc** family) | Engine | Status |
+|--------|----------------------------|--------|--------|
 | Spaceport DLOG 1000 / PICT 8500 | hub services | Float + DITL hit + landscape | **Close** (leave DITL chrome) |
 | Trade 1001 / 8510 | `0048c730` levels + 1.25 | Implemented | **Close** |
-| Outfit 1002 / 8502 | `0048ea70` | List + buy + Availability/OnPurchase | **Close** |
+| Outfit 1002 / 8502 | OutfitShopDialog `0048ea70` | List + buy + Availability/OnPurchase | **Close** |
 | Shipyard 1004 / 8501 | `00492f30` | List + trade-in + preview | **Close** |
 | Mission BBS 1006 / 8505 | `0043c470` | Offers + AvailBits/Record/Rating | **Close** |
 | Mission offer 1016 | `00442510` | Accept + OnRefuse refuse | **Close** |
@@ -67,22 +108,22 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 
 ## Scorecard — combat / AI / meta
 
-| Area | Engine | Status |
-|------|--------|--------|
-| Stock weapons + projectiles | yes | **Close** (step PE unnamed) |
-| NPC spawn + return fire | CRUISE/ENGAGE/FLEE + FOF | **Close** |
-| AI states / flee courage | `nov_npc_ai_think` | **Close** (odds graph RE-first) |
-| Escorts / fleet fight+hits | hire 6; ENGAGE; apply_hits wingman pools | **Match** gameplay MVP |
-| Mission cargo/kill/escort/time | S1/S6/S11 | **Match** MVP |
-| Mission special ships | ShipSyst/Dude spawn role=2 | **Match** MVP |
-| Mission ShipGoal disable/board | Bible 1/2 + boarding | **Match** MVP |
-| Mission AvailBits + On* bits | CE offsets + Bible VM | **Match** |
-| Mission AvailRecord / AvailRating | Bible + CE @4/@6 | **Match** (`nov_misn_avail_*` + pilot) |
-| Mission OnRefuse | CE @0x15b + Bible | **Match** `nov_misn_refuse` |
-| Control bits array 10k | `nov_bits` | **Match** |
-| Pilot save/load | NOVP F5/F9 | **RE-first** CE format; NOVP MVP **Close** fields |
-| Sound / music | cue counters | **Close** MVP; mixer **RE-first**/non-goal |
-| Boarding | PE 33%/10% disable + crew + odds (`00482940`) | **Close** |
+| Area | PE | Engine | Status |
+|------|-----|--------|--------|
+| Stock weapons + projectiles | HandleShot `00435830` | `nov_combat_step` + AABB hits | **Match** |
+| NPC spawn + return fire | AI_Routines `00401000` | CRUISE/ENGAGE/FLEE + FOF | **Match** |
+| AI states / flee courage | CalcAIOdds `004133f0` + courage flee | `nov_ai_calc_odds` + courage-only flee | **Match** (R6 ratio; flee not odds-gated) |
+| Escorts / fleet fight+hits | hire PE | hire 6; ENGAGE; apply_hits wingman | **Match** gameplay MVP |
+| Mission cargo/kill/escort/time | cargo PE `004438d0` | S1/S6/S11 | **Match** MVP |
+| Mission special ships | Bible ShipSyst/Dude | `nov_misn_spawn_specials` role=2 | **Match** MVP |
+| Mission ShipGoal disable/board | Bible 1/2 | special_quota + boarding | **Match** MVP |
+| Mission AvailBits + On* bits | CE offsets + Bible | `nov_misn_*` + bits | **Match** |
+| Mission AvailRecord / AvailRating | Bible + CE @4/@6 | `nov_misn_avail_*` | **Match** |
+| Mission OnRefuse | CE @0x15b | `nov_misn_refuse` | **Match** |
+| Control bits array 10k | Bible | `nov_bits` | **Match** |
+| Pilot save/load | CE format incomplete (R10) | NOVP v2 F5/F9 + missions/meta | **Close** NOVP multi-session; CE layout **RE-first** |
+| Sound / music | loading-sounds strings | cue counters | **Close** MVP; mixer **RE-first**/non-goal |
+| Boarding | `00482940` + disable thresholds | `nov_traffic_board_attempt` | **Close** |
 
 ---
 
@@ -90,22 +131,34 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 
 | ID | Residual | PE anchor | Engine locus | Disposition |
 |----|----------|-----------|--------------|-------------|
-| R1 | Named ship integrator | §17 #1 | `nov_body_step` | **RE-first** / Close Euler |
-| R2 | Hypergate dest UI | §17 #2 | hyper map | **RE-first** / Close |
-| R3 | Named projectile hit | §17 #3 | `nov_combat_step` / apply_hits | **RE-first** / Close rules |
-| R4 | Control-bit VM **address** | §17 #4, `00416100` string | `nov_bits_*` | **RE-first** address; grammar **Match** |
-| R5 | Afterburner formula | AfterBurn `0056b15d` | — | **RE-first** |
-| R6 | Full AI odds graph | `00417600` slot 0x14 | courage flee | **RE-first** / Close MVP |
-| R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** MVP (closed) |
-| R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, Bible, PE +0x169 | shop gate + buy apply | **Match** (closed) |
+| R1 | Thrust writer (+0x20/+0x24) | FUN_0043b020 + DAT_005754ac=4.0 | `nov_body_thrust_write_pf` | **Match** — PE writer + tests |
+| R2 | Hypergate dest UI | §17 #2 | hyper dest list in `main.c` | **Close** — playable list; PE chrome open |
+| R3 | HandleShot hit detail | `00435830` **doc** | `nov_combat_step` / `apply_hits` | **Match** — ABS AABB + damage order |
+| R4 | Control-bit VM **address** | §17 #4, string `00416100` | `nov_bits_*` | **RE-first** address; grammar **Match** |
+| R5 | Afterburner formula | AfterBurn; ship+0x5c path; partial DATs | — | **RE-first** — remaining DAT scales unexported |
+| R6 | Full AI odds graph | CalcAIOdds `004133f0` + AI_Routines **doc** | `nov_ai_calc_odds` | **Match** — PE ratio write; courage armor-flee only (no invented odds→FLEE) |
+| R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** (closed) |
+| R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, PE shop | shop gate + buy apply | **Match** (closed) |
 | R9 | Escorts DITL 1012 chrome | `00446150` | LAND_ESCORTS + dismiss_nth | **Close** |
-| R10 | CE pilot file format | Pilots/ | NOVP v1 | **RE-first** (format incomplete) |
-| R11 | Land dwell PE timer | TryLandOrDock | 0.5s | **Close** (timer unexported) |
+| R10 | CE pilot file format | Pilots/ incomplete | NOVP v2 multi-session | **RE-first** CE layout; NOVP v2 playthrough state **Match** |
+| R11 | Land dwell PE timer | TryLandOrDock | `NOV_LAND_DWELL_S` 0.5s | **Close** (timer unexported) |
 | R12 | Bit ops O/E/R/S/G/K… | Bible | implemented in VM | **Match** (closed) |
 | R13 | AvailRecord/AvailRating | Bible + CE @4/@6 | `nov_misn_avail_*` | **Match** (closed) |
 | R14 | OnRefuse CE packing | CE @0x15b, Bible | `nov_misn_refuse` | **Match** (closed) |
+| R15 | PickupMode BOARD cargo | PE PickupMode=2; CE 350/155/394 DROP_RETURN return=-1 | `note_boarded` + drop on any land | **Match** — CE board+land completes and pays |
 
-**Catalogued PE-specified rules with complete constants/grammar are Match or Close-with-note.** Residuals above are RE-first (with PE-blocked evidence under scratch when export fails) or Close chrome/timer — not invented formulas.
+### Gap split (open implement vs RE)
+
+| Kind | Count | IDs |
+|------|------:|-----|
+| **Missing** | 0 | — |
+| **RE-first** | 3 | R4, R5, R10 |
+| **Close** (open polish) | 3 | R2, R9, R11 |
+| **Match** (closed) | 9 | R1, R3, R6, R7, R8, R12, R13, R14, R15 |
+
+**RE-first** = PE fact still open (address, formula, format) — do not invent.  
+**Missing** = PE documented enough that engine should implement clean-room now.  
+**Close** = intentional MVP/chrome divergence with note.
 
 ---
 
@@ -128,7 +181,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 15. Lifecycle matrix OnAccept/Success/Abort/Failure × b/G/D + CE S797 on Accept/Abort/Failure  
 16. ShipGoal DISABLE/BOARD: `special_quota` + role=2 scan / note_boarded  
 17. AvailRecord/AvailRating Bible gates on offers; pilot legal + combat_rating  
-18. OnRefuse CE @0x15b + `nov_misn_refuse` (CE 129→b511); port UI Partial→Close; catalog hygiene
+18. OnRefuse CE @0x15b + `nov_misn_refuse` (CE 129→b511); port UI Partial→Close; catalog hygiene  
+19. **2026-07-29 comparison pass:** full curated-root map; residual dispositions aligned; [pe-engine-map.md](pe-engine-map.md); census-terminal PE wording (no sketch/raw/undoc for `doc` addrs)
 
 ---
 

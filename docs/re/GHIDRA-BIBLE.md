@@ -34,6 +34,9 @@ scale — §5.2).
 | Doc | Role |
 |-----|------|
 | [ghidra.md](ghidra.md) | Project open / headless how-to |
+| [RE-PROCESS.md](RE-PROCESS.md) | Fresh-start RE methodology |
+| [FUNCTION-CENSUS.md](FUNCTION-CENSUS.md) | Function inventory + status |
+| [functions/GAME-LOOP.md](functions/GAME-LOOP.md) | Game loop / frame sim map |
 | [physics-and-landing.md](physics-and-landing.md) | Short physics cheat sheet |
 | [engine-vs-ghidra.md](engine-vs-ghidra.md) | novengine implementation scorecard |
 | [../formats/rez.md](../formats/rez.md) | BRGR + resource.map on disk |
@@ -193,12 +196,24 @@ Example Accel 300 → 0.03 /frame² → **27 px/s²** continuous
 
 ### 5.3 Integrator address
 
-The **function that adds thrust into +0x20/+0x24 each frame** is not yet named
-in this catalog. Units above are **fully** known from the load path; step
-order (input → accel → clamp to max → integrate position) follows standard EV
-design and must match these units.
+**Position integrate (vel → pos)** is inside **`HandleShip` `00433050`** (**A**,
+2026-07-29):
 
-`FUN_00417600` (*HandleShip*) is **display/HUD only** — not the integrator.
+```c
+// when DAT_00596d3b == 0 (sim not frozen)
+ship->x += ship->vx * frame_scale;  // +0x18, +0x20, DAT_00735448
+ship->y += ship->vy * frame_scale;  // +0x1c, +0x24
+```
+
+Ship table: `DAT_005912a0 + slot * 0xc948`, slots `0..0x3f` (player = 0).
+
+**Thrust that writes +0x20/+0x24** is applied via helpers from `HandleShip` /
+`UpdatePlayer` (`0044aa70`); pin exact writer next. Units above remain
+authoritative.
+
+**`FUN_00417600` is `GameLoop`**, not HandleShip. The string `"HandleShip"` is a
+profiler **slot name** for the real `00433050` path. See
+[functions/GAME-LOOP.md](functions/GAME-LOOP.md).
 
 ---
 
@@ -304,10 +319,22 @@ planet/station. String present in binary:
 
 ---
 
-## 8. Ship presentation — `FUN_00417600` (*HandleShip*) **A**
+## 8. Game loop & ship tick **A** (2026-07-29 correction)
 
-Debug labels: `"HandleShip"`, `"HandleShipDisplay"`.  
-**Role: display / targeting / HUD path — not physics integration.**
+| Address | Name | Role |
+|---------|------|------|
+| `00417600` | **GameLoop** | Main `while` + profile slots |
+| `004186b0` | **FrameSimUpdate** | Per-frame sim order |
+| `00433050` | **HandleShip** | Per-ship tick + **position integrate** |
+| `00428340` | HandleShipDisplay | Display path (slot 5) |
+| `0044aa70` | **UpdatePlayer** | Player input / special (slot 10) |
+| `00401000` | **AI_Routines** | NPC AI (slot 6) |
+| `00435830` | **HandleShot** | Projectiles (slot 7) |
+| `004133f0` | **CalcAIOdds** | Odds (slot 0x14) |
+| `004642e0` | **GetMaxSpeed** | Effective max speed |
+
+Full write-up: [functions/GAME-LOOP.md](functions/GAME-LOOP.md).  
+Process / census: [RE-PROCESS.md](RE-PROCESS.md), [FUNCTION-CENSUS.md](FUNCTION-CENSUS.md).
 
 ---
 
@@ -499,7 +526,14 @@ Duration-in-days, animation timeline, and arrival placement function are
 | Address | Working name | Role |
 |---------|--------------|------|
 | `00457580` | *TryLandOrDock* | Land / dock |
-| `00417600` | *HandleShip* | Ship display path |
+| `00417600` | *GameLoop* | Main game loop (not ship display) |
+| `004186b0` | *FrameSimUpdate* | Per-frame sim |
+| `00433050` | *HandleShip* | Ship tick + integrate |
+| `0044aa70` | *UpdatePlayer* | Player frame |
+| `00401000` | *AI_Routines* | NPC AI |
+| `00435830` | *HandleShot* | Projectiles |
+| `004133f0` | *CalcAIOdds* | AI odds |
+| `004642e0` | *GetMaxSpeed* | Max speed helper |
 | `004ce4d0` | *LoadResourceMap* | resource.map |
 | `00462410` | *GetStellarSpriteSize* | Land size helper |
 | `00462390` | *SpriteBoundWidth* | width = right−left |
@@ -559,13 +593,12 @@ Duration-in-days, animation timeline, and arrival placement function are
 
 ## 17. Still-open PE addresses (not incomplete specs)
 
-These are **locator** tasks only; the **rules** above are complete enough to
-implement:
+These are **locator** tasks only; many **rules** above are already implementable:
 
-1. Name the **per-frame ship integrator** (writes player +0x20/+0x24).  
+1. ~~Name the per-frame ship integrator~~ → **pos integrate in HandleShip `00433050`**; still pin **thrust writer** for +0x20/+0x24.  
 2. Map hypergate **destination selection** UI function.  
-3. Map projectile **step + hit** functions.  
-4. Decode control-bit expression VM (Availability / OnPurchase text).
+3. ~~Map projectile step + hit~~ → **`HandleShot` `00435830`** (detail remaining).  
+4. Decode control-bit expression VM (Availability / OnPurchase text) — **address**.
 
 ---
 
@@ -585,6 +618,7 @@ Update this bible when a new **A**-grade formula or offset is proven.
 | Date | Change |
 |------|--------|
 | 2026-07-28 | Initial bible |
+| 2026-07-29 | **Game loop map:** GameLoop/FrameSim/HandleShip/UpdatePlayer/AI/HandleShot; ship stride 0xc948; pos integrate; §17 #1/#3 |
 | 2026-07-28 | **Full pass:** land size (`00462410`/`00462390`), Accel/Speed/Turn load scales, outfit price/mass/buy/sell, trade-in 25%+50%, cash @+0xa0, table strides; removed partial sections |
 
 ---

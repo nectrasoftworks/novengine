@@ -4,20 +4,28 @@
 
 | | |
 |--|--|
-| Project | `/Users/slava/evnova/ghidra/EVNova.gpr` |
-| Binary | `EV Nova/EV Nova.exe` (CE r4, PE32) |
+| MCP (default) | pyghidra-mcp project `session` under `/home/slava/ghidra_projects` |
+| Program name | `/EV Nova.exe-009211` (from `list_project_binaries`) |
+| Binary | `EV Nova/EV Nova.exe` (CE r4, PE32, Ambrosia 1.0.10.0) |
 | Language | `x86:LE:32:default` / windows |
 | Image base | `0x00400000` |
-| Functions | ~3660 (auto-analysis complete) |
+| SHA256 | `4fd5d9b4b98a0ea8ae479a582e0c353f30d75cb86816d1435cedaf591ceaef32` |
 
-Open:
+Headless / GUI (optional):
 
 ```sh
-/Users/slava/ghidra/ghidra_12.0.4_PUBLIC/ghidraRun /Users/slava/evnova/ghidra/EVNova.gpr
+# Ghidra install
+/home/slava/tools/ghidra/ghidraRun
+# or: /home/slava/.local/bin/ghidra
 ```
 
-Then open program **EV Nova.exe** in CodeBrowser. MCP socket appears under
-`/var/folders/.../T/ghidra-mcp-slava/` as project `EVNova`.
+Prefer **MCP decompile** for agent work. Legacy Mac headless paths in
+`tools/ghidra/run_export_anchors.sh` need Linux override:
+
+```sh
+export GHIDRA_HOME=/home/slava/tools/ghidra
+# PROJECT_DIR must point at a fully analysed .gpr (or use MCP only)
+```
 
 ## String anchors (for verification)
 
@@ -30,19 +38,28 @@ Then open program **EV Nova.exe** in CodeBrowser. MCP socket appears under
 | `resource.map` | `0056f0e1` | `004ce50b` in `FUN_004ce4d0` | REZ catalog |
 | `destroying stellar` | `0056bc14` | — | Spob lifecycle |
 
-## Working names (suggested)
+## Working names (in Ghidra + docs)
 
-| Address | Suggested name |
-|---------|----------------|
-| `FUN_00457580` | `TryLandOrDock` |
-| `FUN_00417600` | `HandleShip` |
-| `FUN_004ce4d0` | `LoadResourceMap` |
-| `FUN_00462410` | `GetStellarSpriteSize` |
-| `FUN_00462390` | `SpriteBoundWidth` |
-| `FUN_0046e910` | `OutfitPrice` |
-| `FUN_0046e950` | `OutfitMass` |
-| `FUN_0048ea70` | `OutfitShopDialog` |
-| `FUN_004bd3c0` | `ShipEconomyLoad` |
+| Address | Name | Role |
+|---------|------|------|
+| `00417600` | `GameLoop` | Main loop (not “HandleShip” alone) |
+| `004186b0` | `FrameSimUpdate` | Per-frame sim |
+| `00433050` | `HandleShip` | Ship tick + pos integrate |
+| `0044aa70` | `UpdatePlayer` | Player frame |
+| `00401000` | `AI_Routines` | NPC AI |
+| `00435830` | `HandleShot` | Projectiles |
+| `004133f0` | `CalcAIOdds` | AI odds |
+| `004642e0` | `GetMaxSpeed` | Max speed |
+| `00457580` | `TryLandOrDock` | Land / dock |
+| `004ce4d0` | `LoadResourceMap` | resource.map |
+| `00462410` | `GetStellarSpriteSize` | Land size |
+| `00462390` | `SpriteBoundWidth` | Bound width |
+| `0046e910` | `OutfitPrice` | |
+| `0046e950` | `OutfitMass` | |
+| `0048ea70` | `OutfitShopDialog` | |
+| `004bd3c0` | `ShipEconomyLoad` | |
+
+Process: [RE-PROCESS.md](RE-PROCESS.md) · census: [FUNCTION-CENSUS.md](FUNCTION-CENSUS.md) · full list: [functions-census.tsv](functions-census.tsv) · loop: [functions/GAME-LOOP.md](functions/GAME-LOOP.md)
 
 ## Notes for novengine
 

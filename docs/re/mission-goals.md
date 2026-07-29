@@ -11,7 +11,8 @@
 
 1. **Kill goal:** `ship_goal == DESTROY` (or legacy none) + `ship_count > 0` + no cargo → `kills_needed`.
 2. **Disable goal:** `ship_goal == DISABLE` → `special_quota`; `nov_misn_update_special_goals` counts living role=2 with PE disable thr.
-3. **Board goal:** `ship_goal == BOARD` → `special_quota`; `nov_misn_note_boarded` on capture/plunder of role=2.
+3. **Board goal:** `ship_goal == BOARD` → `special_quota`; `nov_misn_note_boarded` on capture/plunder of role=2.  
+4. **PickupMode BOARD:** same API loads mission cargo once (`try_add_mission_cargo`) so CE storyline cargo chains (e.g. misn 350/394/639) can complete.
 4. **Escort goal:** `ship_goal == ESCORT` (or name contains "Escort") → `escort_required`; fail if `escort_alive==0`; complete only if `escort_fleet_count > 0`.
 5. **Time limit:** `time_limit > 0` → `deadline_day = cal.day + time_limit`; fail past deadline.
 6. **CanAbort:** `can_abort == 0` blocks `nov_misn_abort` / abort_first.

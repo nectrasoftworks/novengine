@@ -7,7 +7,12 @@
 
 Status keys: `[ ]` todo · `[~]` partial · `[x]` done · `[?]` needs PE RE first
 
-Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)
+Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [pe-engine-map.md](re/pe-engine-map.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)
+
+**Playthrough loop (2026-07-29):** NOVP v2 saves active missions + legal/rating; F5/F9 restore multi-session; mission pay credits on complete; `nov-test-playloop`.  
+**RE-first remaining:** R5 afterburner, R4 bit VM address, R10 CE pilot *layout* (NOVP covers playthrough).  
+**Close polish (optional):** R2 hypergate UI, R9 escort DITL, R11 land dwell.  
+Full table: [pe-engine-map.md](re/pe-engine-map.md).
 
 ---
 

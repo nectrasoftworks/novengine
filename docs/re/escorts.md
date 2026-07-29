@@ -13,7 +13,8 @@
 - In space: escort NPCs spawn with player (`role=1`).
   - **Fight path:** `nov_traffic_nearest_hostile` → `nov_npc_ai_think(..., wingman=1)` → ENGAGE nearest `FOF_HOSTILE`; fire as `NOV_TEAM_PLAYER` (fleet wingman AI; PE hire gate `FUN_00468920`, ship AI `HandleShip`/`FUN_00417600`).
   - **Hits:** `nov_traffic_apply_hits` resolves pilot **and** escort combat pools (both `NOV_TEAM_PLAYER`). Bible damage order energy→shields then mass→armor. Player-team shots skip friendly-fire on escorts (`role=1`).
-  - **Form-up:** CRUISE when no hostile in aggro; thrust toward player beyond ~80 px.
+  - **Form-up:** CRUISE when no hostile in aggro; hold fleet **slot** behind player
+    (`nov_escort_formup_point`, ~80 px + lateral; PLAY-GAPS R17 Close geometry).
   - Traffic friendlies (`role=0`, FOF_FRIENDLY) still never engage the player.
 - Hyper: escorts dismissed from system traffic and re-spawn after jump with player.
 - **Mission escort goals:** `escort_required` missions fail if no living wingman (`escort_alive==0`); complete on land only if `escort_fleet_count > 0`.
