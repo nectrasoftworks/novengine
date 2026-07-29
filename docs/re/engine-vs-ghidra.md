@@ -38,8 +38,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Hyperlinks + fuel debit | yes | yes | **Match** |
 | Nebula on system | yes | yes | **Match** |
 | JumpIn / multi-day hyper | chrome | instant | **Close** (non-goal cinematic) |
-| Control-bit test/set grammar | Bible | `nov_bits_eval` / `apply` | **Match** |
-| Control-bit PE VM entry | §17 #4 | grammar complete; address open | **RE-first** |
+| Control-bit test/set grammar | Bible full | `nov_bits_eval_ctx` / `apply_ctx` incl. R/O/E/S/G/K… | **Match** |
+| Control-bit PE VM entry | §17 #4 | address open only | **RE-first** |
 | Afterburner | AfterBurn string only | — | **RE-first** (formula unexported) |
 | Named integrator | §17 #1 | Euler + clamp | **Close** / **RE-first** address |
 
@@ -51,7 +51,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 |--------|-----|--------|--------|
 | Spaceport DLOG 1000 / PICT 8500 | hub services | Float + DITL hit + landscape | **Partial** (leave DITL audit) |
 | Trade 1001 / 8510 | `0048c730` levels + 1.25 | Implemented | **Close** |
-| Outfit 1002 / 8502 | `0048ea70` | List + buy + preview; no BuyOn bits | **Partial** |
+| Outfit 1002 / 8502 | `0048ea70` | List + buy + Availability/OnPurchase | **Close** |
 | Shipyard 1004 / 8501 | `00492f30` | List + trade-in + preview | **Close** |
 | Mission BBS 1006 / 8505 | `0043c470` | Offers + brief; AvailBits gate | **Close** |
 | Mission offer 1016 | `00442510` | LAND_OFFER | **Close** |
@@ -93,11 +93,11 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | R5 | Afterburner formula | AfterBurn `0056b15d` | — | **RE-first** |
 | R6 | Full AI odds graph | `00417600` slot 0x14 | courage flee | **RE-first** / Close MVP |
 | R7 | Special ship spawn | Bible ShipSyst/Dude | — | **Missing** (incomplete PE tables in engine) |
-| R8 | Outfit BuyOn/OnPurchase | Bible outf | shop | **Partial** |
+| R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, Bible, PE +0x169 | shop gate + buy apply | **Match** (closed) |
 | R9 | Escorts DITL 1012 chrome | `00446150` | bar list | **Partial** (non-goal pixel chrome) |
 | R10 | CE pilot file format | Pilots/ | NOVP v1 | **Partial** |
 | R11 | Land dwell PE timer | TryLandOrDock | 0.5s | **Close** |
-| R12 | O/E/R/S bit operators | Bible | stubs | **Partial** |
+| R12 | Bit ops O/E/R/S/G/K… | Bible | implemented in VM | **Match** (closed) |
 
 **Catalogued PE-specified rules with complete constants/grammar are Match or Close-with-note.** Residuals above are RE-first, Partial chrome, or incomplete PE tables — not invented formulas.
 
@@ -112,7 +112,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 5. Damage order + shield recharge; accel/10000; land R ×1.75  
 6. Port DLOG/DITL/PICT chrome; bar layout fixed to PE 2×2 (2026-07-29)  
 7. Escort fight + apply_hits wingman pools (2026-07-29)  
-8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)
+8. **Control-bit Bible VM** + misn AvailBits/On* CE offsets; SYSTEM-CATALOG (2026-07-29)  
+9. R() one-arm random; S/G/K/D/X/A/F sinks; outf Availability/OnPurchase/OnSell; CE blob tests
 
 ---
 

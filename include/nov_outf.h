@@ -19,6 +19,10 @@ typedef struct nov_outf {
     nov_i16 max; /* max installable */
     nov_i16 flags; /* disk Flags; PE runtime +0x16 uses same bit meanings */
     nov_i32 cost;
+    /* CE strings: Availability test @0x2e, OnPurchase set @0x12e, OnSell @0x22e */
+    char availability[256];
+    char on_purchase[256];
+    char on_sell[256];
 } nov_outf;
 
 /* Bible ModType values we apply in-engine. */

@@ -63,10 +63,15 @@ int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_pri
  * Skips empty-cost junk and weapons/ammo for the buyable-stats subset when
  * `stats_only` is set; pass 0 to include weapons (listed, buy as inventory only).
  */
+/*
+ * Build outfit catalog. When bits != NULL, Availability test must pass
+ * (Bible; empty → true). Unpurchasable items are omitted (clean-room).
+ */
 int nov_port_build_outfits(nov_port_outfit_list *list,
                            const nov_store *store,
                            const nov_spob *spob,
-                           int stats_only);
+                           int stats_only,
+                           const nov_bits *bits);
 
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,

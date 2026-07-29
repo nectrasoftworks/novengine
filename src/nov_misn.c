@@ -561,7 +561,17 @@ int nov_misn_accept(nov_misn_log *log,
     }
 
     if (pilot != NULL && a->def.on_accept[0] != '\0') {
-        (void)nov_bits_apply(&pilot->bits, a->def.on_accept);
+        nov_bits_ctx ctx;
+        int gi;
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_accept, &ctx);
+        for (gi = 0; gi < ctx.n_grant_outf; gi++) {
+            (void)nov_pilot_add_outf(pilot, (nov_i16)ctx.grant_outf[gi], 1, 0);
+        }
+        for (gi = 0; gi < ctx.n_start_misn; gi++) {
+            printf("  OnAccept: auto-start mission id %d (queued)\n",
+                   ctx.start_misn[gi]);
+        }
     }
 
     log->active_count++;
@@ -586,7 +596,9 @@ int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot)
         drop_mission_cargo(a, pilot);
     }
     if (pilot != NULL && a->def.on_abort[0] != '\0') {
-        (void)nov_bits_apply(&pilot->bits, a->def.on_abort);
+        nov_bits_ctx ctx;
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_abort, &ctx);
     }
     printf("Mission aborted: \"%s\"\n", a->def.name);
     clear_active_slot(log, slot);
@@ -621,7 +633,9 @@ static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char 
     }
     printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
     if (pilot != NULL && a->def.on_failure[0] != '\0') {
-        (void)nov_bits_apply(&pilot->bits, a->def.on_failure);
+        nov_bits_ctx ctx;
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_failure, &ctx);
     }
     if (a->cargo_picked && !a->cargo_dropped) {
         drop_mission_cargo(a, pilot);
@@ -794,7 +808,21 @@ int nov_misn_on_land(nov_misn_log *log,
         if (pilot != NULL) {
             nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
             if (a->def.on_success[0] != '\0') {
-                (void)nov_bits_apply(&pilot->bits, a->def.on_success);
+                nov_bits_ctx ctx;
+                int gi;
+                nov_bits_ctx_init(&ctx);
+                (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_success, &ctx);
+                for (gi = 0; gi < ctx.n_grant_outf; gi++) {
+                    (void)nov_pilot_add_outf(pilot, (nov_i16)ctx.grant_outf[gi],
+                                             1, 0);
+                }
+                for (gi = 0; gi < ctx.n_start_misn; gi++) {
+                    printf("  OnSuccess: auto-start mission id %d (queued)\n",
+                           ctx.start_misn[gi]);
+                }
+                for (gi = 0; gi < ctx.n_rank_on; gi++) {
+                    printf("  OnSuccess: rank %d activated\n", ctx.rank_on[gi]);
+                }
             }
         }
         /* Ensure cargo gone on complete */

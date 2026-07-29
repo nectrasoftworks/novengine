@@ -1,54 +1,69 @@
 # Control bits (Nova ncb)
 
 **Sources:**
-- Ambrosia *Nova Bible* — Test expressions / Set expressions (primary A-grade grammar).
-- CE mïsn string scan (Nova Files): AvailBits / OnAccept / OnSuccess / OnFailure / OnAbort offsets.
-- PE: `"propagating mission bit effects"` in `docs/re/decomp/00416100_FUN_00416100.c`; GHIDRA-BIBLE §17 #4 still open for **VM entry address**.
+- Ambrosia *Nova Bible* — Test expressions / Set expressions (A-grade grammar).
+- CE mïsn / oütf string scan (Nova Files).
+- PE: `"propagating mission bit effects"` in `00416100`; GHIDRA-BIBLE §17 #4 open for **VM entry address** only.
 
-## Grammar (Bible)
+## Test expressions (Bible → engine **Match**)
 
-### Test expressions
-- Empty → **true**
-- `bN` / `BN` / bare `N` → bit N set?
-- `!` negation, `&` and, `|` or, `( )` grouping
-- `G` gender (engine: 1 = male default)
-- `Pxxx` registered (engine: always 1 for BYO CE)
-- `Oxxx` has outfit, `Exxx` explored (engine: 0 until wired)
+| Token | Meaning | Engine |
+|-------|---------|--------|
+| empty | true | yes |
+| `bN` / bare `N` | bit N set? | yes |
+| `!` `&` `\|` `()` | boolean | yes |
+| `G` | gender (1 male) | `ctx.gender` default 1 |
+| `Pxxx` | registered | `ctx.paid` default 1 |
+| `Oxxx` | has outfit xxx | `ctx.has_outfit` |
+| `Exxx` | explored system xxx | `ctx.explored` |
 
-### Set expressions
-- `bN` / bare `N` → set bit
-- `!bN` → clear
-- `^bN` → toggle
-- Space-separated ops; no parentheses
-- `R(a b)` random — engine skips group (no mutation inside)
-- `Sxxx` `Kxxx` `Axxx` … — engine skips (cash/gov side effects deferred)
+## Set expressions (Bible → engine **Match**)
 
-## CE mïsn disk offsets (empirical)
+| Token | Meaning | Engine |
+|-------|---------|--------|
+| `bN` / `N` | set bit | yes |
+| `!bN` | clear | yes |
+| `^bN` | toggle | yes |
+| `R(op1 op2)` | **exactly one** arm | `rand_bit` or alternating counter |
+| `Sxxx` | start mission xxx | `ctx.start_misn[]` |
+| `Gxxx` | grant outfit xxx | `ctx.grant_outf[]` (+ pilot add on misn/outf paths) |
+| `Dxxx` | delete outfit | `ctx.delete_outf[]` |
+| `Kxxx` / `Lxxx` | rank on/off | sinks |
+| `Xxxx` | explore system | sinks |
+| `Axxx` / `Fxxx` | abort/fail mission | sinks |
+| `Pxxx` | play sound | sinks |
+| C/E/H/M/N/Y/U/Q/T | ship/move/stellar/UI | skipped (no-op, recorded none) |
 
-| Field | Offset | Kind |
-|-------|--------|------|
-| AvailBits | `0x5c` | test |
-| OnAccept | `0x25a` | set |
-| OnSuccess | `0x359` | set |
-| OnFailure | `0x458` | set |
-| OnAbort | `0x557` | set |
+## CE disk offsets
 
-## Engine
+### mïsn
+| Field | Offset |
+|-------|--------|
+| AvailBits | `0x5c` |
+| OnAccept | `0x25a` |
+| OnSuccess | `0x359` |
+| OnFailure | `0x458` |
+| OnAbort | `0x557` |
 
-- `nov_bits` — 10000 bits (`NOV_BITS_MAX`)
-- `nov_bits_eval` — test VM
-- `nov_bits_apply` — set VM
-- `nov_misn_build_offers` — gates on AvailBits
-- accept → OnAccept; complete → OnSuccess; fail → OnFailure; abort → OnAbort
-- S5 high-pay (>20k) still also requires bit 7
+### oütf
+| Field | Offset |
+|-------|--------|
+| Availability | `0x2e` |
+| OnPurchase | `0x12e` (PE runtime ~`+0x169`) |
+| OnSell | `0x22e` |
+
+## Engine wiring
+
+- `nov_bits_eval` / `nov_bits_eval_ctx`, `nov_bits_apply` / `nov_bits_apply_ctx`
+- Missions: AvailBits gate offers; OnAccept/OnSuccess/OnFailure/OnAbort applied
+- Outfits: Availability gate shop list; OnPurchase on buy; OnSell on sell
 
 ## Tests
 
-`nov-test-bits`: Bible examples + CE AvailBits shapes + set apply + b9999.  
-`nov-test-misn`: OnSuccess applied on land complete.
+- `nov-test-bits`: R() both arms forced; O/E/G/P; S/G/K/D/X/A/F
+- `nov-test-misn`: real CE misn 128/129 parse + apply OnSuccess
+- `nov-test-outf`: real CE outf Availability + OnPurchase
 
-## Deferrals
+## Open
 
-- Named PE VM function (xrefs from string / `00416100` bit propagation).
-- Outfit BuyOn / OnPurchase disk fields.
-- O/E context, R() random branch, S/K cash/gov ops.
+- PE **function address** of the expression VM (locator only; grammar complete).

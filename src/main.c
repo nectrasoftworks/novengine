@@ -1292,7 +1292,8 @@ static void activate_hub_service(int svc,
         return;
     }
     if (svc == HUB_OUTFIT) {
-        if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0) ==
+        if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0,
+                                   &pilot->bits) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
             printf("Outfitter: %d items  free mass %d  credits %d\n",
@@ -2601,6 +2602,9 @@ int main(int argc, char **argv)
                                                                  : player.cls.free_mass;
                                 pilot.free_mass += nov_outf_mass_tons(o, sm);
                             }
+                            if (o->on_sell[0] != '\0') {
+                                (void)nov_bits_apply(&pilot.bits, o->on_sell);
+                            }
                             printf("Sold %s for %d cr (50%%). Credits %d.\n",
                                    o->name, refund, pilot.credits);
                         }
@@ -2730,6 +2734,25 @@ int main(int argc, char **argv)
                                 int deaths = vitals.deaths;
                                 pilot.credits -= (int)price;
                                 (void)nov_pilot_add_outf(&pilot, o->id, 1, price);
+                                /* PE FUN_0048ea70: run OnPurchase set expression. */
+                                if (o->on_purchase[0] != '\0') {
+                                    nov_bits_ctx bctx;
+                                    int gi;
+                                    nov_bits_ctx_init(&bctx);
+                                    (void)nov_bits_apply_ctx(&pilot.bits,
+                                                             o->on_purchase,
+                                                             &bctx);
+                                    for (gi = 0; gi < bctx.n_grant_outf; gi++) {
+                                        (void)nov_pilot_add_outf(
+                                            &pilot, (nov_i16)bctx.grant_outf[gi],
+                                            1, 0);
+                                    }
+                                    for (gi = 0; gi < bctx.n_delete_outf; gi++) {
+                                        (void)nov_pilot_remove_outf(
+                                            &pilot, (nov_i16)bctx.delete_outf[gi],
+                                            1, NULL);
+                                    }
+                                }
                                 /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
                                 if (nov_port_rebuild_ship(&player.cls, &store,
                                                           player.id, &pilot) ==

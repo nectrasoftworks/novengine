@@ -1,6 +1,7 @@
 #include "nov_bits.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static int fails;
 static void expect(int c, const char *m)
@@ -13,9 +14,32 @@ static void expect(int c, const char *m)
     }
 }
 
+/* Force R() arm: 0 first, 1 second. */
+static int g_force_arm;
+static int force_rand(void *user)
+{
+    (void)user;
+    return g_force_arm & 1;
+}
+
+static int g_has_outf_id;
+static int has_outfit_cb(void *user, int id)
+{
+    (void)user;
+    return id == g_has_outf_id;
+}
+
+static int g_explored_id;
+static int explored_cb(void *user, int id)
+{
+    (void)user;
+    return id == g_explored_id;
+}
+
 int main(void)
 {
     nov_bits b;
+    nov_bits_ctx ctx;
     fails = 0;
     nov_bits_clear_all(&b);
 
@@ -57,7 +81,31 @@ int main(void)
     nov_bits_set(&b, 72);
     expect(nov_bits_eval(&b, "b13 & (b15 | !b72)") == 0, "false when b72 set no b15");
 
-    /* Set expressions */
+    /* O / E / G / P test ops */
+    nov_bits_clear_all(&b);
+    nov_bits_ctx_init(&ctx);
+    ctx.has_outfit = has_outfit_cb;
+    ctx.explored = explored_cb;
+    g_has_outf_id = 200;
+    g_explored_id = 130;
+    expect(nov_bits_eval_ctx(&b, "O200", &ctx) == 1, "O200 true when owned");
+    expect(nov_bits_eval_ctx(&b, "O201", &ctx) == 0, "O201 false when missing");
+    expect(nov_bits_eval_ctx(&b, "E130", &ctx) == 1, "E130 explored");
+    expect(nov_bits_eval_ctx(&b, "E131", &ctx) == 0, "E131 not explored");
+    ctx.gender = 0;
+    expect(nov_bits_eval_ctx(&b, "G", &ctx) == 0, "G female");
+    ctx.gender = 1;
+    expect(nov_bits_eval_ctx(&b, "G", &ctx) == 1, "G male");
+    ctx.paid = 0;
+    expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 0, "P unregistered");
+    ctx.paid = 1;
+    expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 1, "P registered");
+    /* CE outf Availability shape */
+    expect(nov_bits_eval_ctx(&b, "b78 & P30", &ctx) == 0, "b78&P30 need b78");
+    nov_bits_set(&b, 78);
+    expect(nov_bits_eval_ctx(&b, "b78 & P30", &ctx) == 1, "b78&P30 ok");
+
+    /* Set expressions bits */
     nov_bits_clear_all(&b);
     expect(nov_bits_apply(&b, "b1 b2 !b3 ^b4") == 4, "set apply count");
     expect(nov_bits_test(&b, 1) && nov_bits_test(&b, 2), "b1 b2 set");
@@ -65,13 +113,58 @@ int main(void)
     expect(nov_bits_test(&b, 4) == 1, "b4 toggled on from 0");
     expect(nov_bits_apply(&b, "^b4") == 1, "toggle again");
     expect(nov_bits_test(&b, 4) == 0, "b4 toggled off");
-    /* CE OnSuccess style: bare number + bN */
     nov_bits_clear_all(&b);
     expect(nov_bits_apply(&b, "350 b6666") >= 2, "bare+b set");
     expect(nov_bits_test(&b, 350) && nov_bits_test(&b, 6666), "bits 350 and 6666");
-    /* High bit index in range */
     expect(nov_bits_apply(&b, "b9999") == 1, "b9999 set");
     expect(nov_bits_test(&b, 9999) == 1, "b9999 test");
+
+    /*
+     * Bible R(op1 op2): exactly one arm.
+     * b1 R(b2 !b3) — always set b1; then either set b2 or clear b3.
+     */
+    nov_bits_clear_all(&b);
+    nov_bits_ctx_init(&ctx);
+    ctx.rand_bit = force_rand;
+    g_force_arm = 0; /* first arm b2 */
+    expect(nov_bits_apply_ctx(&b, "b1 R(b2 !b3)", &ctx) >= 2, "R arm0 mutations");
+    expect(nov_bits_test(&b, 1) == 1, "R always b1");
+    expect(nov_bits_test(&b, 2) == 1, "R arm0 sets b2");
+    expect(nov_bits_test(&b, 3) == 0, "R arm0 leaves b3 alone (was 0)");
+
+    nov_bits_clear_all(&b);
+    nov_bits_set(&b, 3); /* so clear is observable */
+    nov_bits_ctx_init(&ctx);
+    ctx.rand_bit = force_rand;
+    g_force_arm = 1; /* second arm !b3 */
+    expect(nov_bits_apply_ctx(&b, "b1 R(b2 !b3)", &ctx) >= 2, "R arm1 mutations");
+    expect(nov_bits_test(&b, 1) == 1, "R arm1 still b1");
+    expect(nov_bits_test(&b, 2) == 0, "R arm1 does NOT set b2");
+    expect(nov_bits_test(&b, 3) == 0, "R arm1 clears b3");
+
+    /* S/G/K/D/X side-effect ops (CE OnSuccess shape) */
+    nov_bits_clear_all(&b);
+    nov_bits_ctx_init(&ctx);
+    expect(nov_bits_apply_ctx(&b, "b351 S797 b512 b515 b518", &ctx) == 4,
+           "vellos2 OnSuccess bit sets");
+    expect(nov_bits_test(&b, 351) && nov_bits_test(&b, 512), "bits from OnSuccess");
+    expect(ctx.n_start_misn == 1 && ctx.start_misn[0] == 797, "S797 start mission");
+
+    nov_bits_clear_all(&b);
+    nov_bits_ctx_init(&ctx);
+    (void)nov_bits_apply_ctx(&b, "G251 G205 S818", &ctx);
+    expect(ctx.n_grant_outf == 2 && ctx.grant_outf[0] == 251 &&
+               ctx.grant_outf[1] == 205,
+           "G grant outfits");
+    expect(ctx.n_start_misn == 1 && ctx.start_misn[0] == 818, "S818");
+
+    nov_bits_ctx_init(&ctx);
+    (void)nov_bits_apply_ctx(&b, "K146 D265 X130 A300 F301", &ctx);
+    expect(ctx.n_rank_on == 1 && ctx.rank_on[0] == 146, "K rank");
+    expect(ctx.n_delete_outf == 1 && ctx.delete_outf[0] == 265, "D delete");
+    expect(ctx.n_explore == 1 && ctx.explore_syst[0] == 130, "X explore");
+    expect(ctx.n_abort_misn == 1 && ctx.abort_misn[0] == 300, "A abort");
+    expect(ctx.n_fail_misn == 1 && ctx.fail_misn[0] == 301, "F fail");
 
     if (fails == 0) {
         printf("nov_test_bits: ALL PASS\n");

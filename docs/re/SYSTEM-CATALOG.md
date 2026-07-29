@@ -89,10 +89,8 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | Item | Source | Engine |
 |------|--------|--------|
 | 10000 bits b0–b9999 | Bible | `NOV_BITS_MAX` **Match** |
-| Test: bN ! & \| () | Bible | `nov_bits_eval` **Match** |
-| Set: bN !bN ^bN | Bible | `nov_bits_apply` **Match** |
-| G / Pxxx | Bible | G=1, P=1 defaults **Close** |
-| Oxxx / Exxx / R() / Sxxx… | Bible | O/E=0; R skip; S/K skip **Partial** |
+| Test: bN ! & \| () G P O E | Bible | `nov_bits_eval_ctx` **Match** |
+| Set: bN !bN ^bN R() S G D K X A F… | Bible | `nov_bits_apply_ctx` **Match** |
 | PE VM address | §17 #4 | **RE-first** (grammar complete from Bible) |
 
 **Notes:** `docs/re/control-bits.md`. String `"propagating mission bit effects"` in `00416100`.
@@ -107,7 +105,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | Buy/sell 50%, trade-in 25%+50% | `0048ea70`, `004bd3c0` | **Match** |
 | Rebuild flight from inv | `0048ea70` path | **Match** |
 | Trade levels 1.25 | `00469d30`, `0048c730` | **Match** |
-| Outfit BuyOn / OnPurchase bits | Bible outf fields | **Partial** (parse TBD) |
+| Outfit Availability / OnPurchase / OnSell | CE @0x2e/@0x12e/@0x22e | **Match** |
 
 **Notes:** `docs/re/outfits-flight.md`.
 

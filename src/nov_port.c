@@ -129,7 +129,8 @@ static int outf_disp_cmp(const void *a, const void *b)
 int nov_port_build_outfits(nov_port_outfit_list *list,
                            const nov_store *store,
                            const nov_spob *spob,
-                           int stats_only)
+                           int stats_only,
+                           const nov_bits *bits)
 {
     nov_type t;
     int id;
@@ -159,6 +160,11 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
             continue;
         }
         if (!nov_spob_offers_tech(spob, item.tech_level)) {
+            continue;
+        }
+        /* Bible Availability: blank true; false → cannot purchase (omit). */
+        if (bits != NULL && item.availability[0] != '\0' &&
+            !nov_bits_eval(bits, item.availability)) {
             continue;
         }
         (void)stats_only;

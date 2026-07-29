@@ -3,7 +3,9 @@
  */
 #include "nov_misn.h"
 #include "nov_port.h"
+#include "nov_rmap.h"
 #include "nov_ship.h"
+#include "nov_store.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -199,16 +201,70 @@ int main(void)
 
     /* AvailBits gates offers */
     {
-        nov_misn_offer offers[8];
         nov_bits gate;
-        int n;
-        /* Build a def and inject via build requires store — unit-level eval path: */
         nov_bits_clear_all(&gate);
         expect(nov_bits_eval(&gate, "!b424") == 1, "random job avail clear");
         nov_bits_set(&gate, 424);
         expect(nov_bits_eval(&gate, "!b424") == 0, "random job blocked b424");
-        (void)offers;
-        (void)n;
+    }
+
+    /*
+     * Real CE misn blobs: parse AvailBits / On* from EV Nova data.
+     * Drives shipped nov_misn_parse + nov_bits_apply_ctx (not hand-set strings).
+     */
+    {
+        nov_store store;
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_misn m;
+        nov_bits_ctx ctx;
+        const char *data = "EV Nova";
+
+        nov_store_init(&store);
+        if (nov_store_load_game_dir(&store, data) == NOV_OK) {
+            (void)nov_type_parse("misn", &t);
+            ref = nov_store_find(&store, &t, 129);
+            expect(ref != NULL, "CE misn 129 present");
+            if (ref != NULL) {
+                blob = nov_store_data(&store, ref, &len);
+                expect(blob != NULL && len > 0x557u, "CE misn 129 blob size");
+                expect(nov_misn_parse(&m, 129, ref->name, blob, (size_t)len) ==
+                           NOV_OK,
+                       "parse CE misn 129");
+                expect(strstr(m.avail_bits, "b350") != NULL,
+                       "CE 129 AvailBits mentions b350");
+                expect(strstr(m.on_accept, "b4444") != NULL ||
+                           strstr(m.on_accept, "S781") != NULL,
+                       "CE 129 OnAccept has S/b");
+                expect(strstr(m.on_success, "b351") != NULL,
+                       "CE 129 OnSuccess has b351");
+                expect(strstr(m.on_success, "S797") != NULL,
+                       "CE 129 OnSuccess has S797");
+
+                nov_bits_clear_all(&pilot.bits);
+                nov_bits_ctx_init(&ctx);
+                (void)nov_bits_apply_ctx(&pilot.bits, m.on_success, &ctx);
+                expect(nov_bits_test(&pilot.bits, 351) == 1,
+                       "apply CE OnSuccess sets b351");
+                expect(ctx.n_start_misn >= 1 && ctx.start_misn[0] == 797,
+                       "apply CE OnSuccess S797");
+            }
+            ref = nov_store_find(&store, &t, 128);
+            if (ref != NULL) {
+                blob = nov_store_data(&store, ref, &len);
+                expect(nov_misn_parse(&m, 128, ref->name, blob, (size_t)len) ==
+                           NOV_OK,
+                       "parse CE misn 128");
+                expect(strstr(m.on_success, "350") != NULL ||
+                           strstr(m.on_success, "b350") != NULL,
+                       "CE 128 OnSuccess sets 350");
+            }
+            nov_store_free(&store);
+        } else {
+            printf("skip: CE data dir not found for misn blob test\n");
+        }
     }
 
     if (fails == 0) {

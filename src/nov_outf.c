@@ -6,7 +6,7 @@
 #include <string.h>
 
 /*
- * oütf binary prefix (EVNEW / CE data):
+ * oütf binary (EVNEW / CE data):
  *  0  DispWeight
  *  2  Mass
  *  4  TechLevel
@@ -15,7 +15,30 @@
  * 10  Max
  * 12  Flags
  * 14  Cost (i32)
+ * …
+ * 0x2e  Availability (test expr)   — CE scan
+ * 0x12e OnPurchase (set expr)      — CE scan; PE runtime +0x169 region
+ * 0x22e OnSell (set expr)
  */
+static void copy_cstr(char *dst, size_t dst_sz, const nov_u8 *src, size_t rem)
+{
+    size_t i;
+    if (dst == NULL || dst_sz == 0) {
+        return;
+    }
+    dst[0] = '\0';
+    if (src == NULL) {
+        return;
+    }
+    for (i = 0; i + 1 < dst_sz && i < rem; i++) {
+        if (src[i] == 0) {
+            break;
+        }
+        dst[i] = (char)src[i];
+    }
+    dst[i] = '\0';
+}
+
 int nov_outf_parse(nov_outf *out,
                    nov_i16 id,
                    const char *name,
@@ -39,6 +62,19 @@ int nov_outf_parse(nov_outf *out,
     out->max = nov_read_be16s(data + 10);
     out->flags = nov_read_be16s(data + 12);
     out->cost = (nov_i32)nov_read_be32(data + 14);
+
+    if (size > 0x2eu) {
+        copy_cstr(out->availability, sizeof(out->availability), data + 0x2e,
+                  size - 0x2eu < 255u ? size - 0x2eu : 255u);
+    }
+    if (size > 0x12eu) {
+        copy_cstr(out->on_purchase, sizeof(out->on_purchase), data + 0x12e,
+                  size - 0x12eu < 255u ? size - 0x12eu : 255u);
+    }
+    if (size > 0x22eu) {
+        copy_cstr(out->on_sell, sizeof(out->on_sell), data + 0x22e,
+                  size - 0x22eu < 255u ? size - 0x22eu : 255u);
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
