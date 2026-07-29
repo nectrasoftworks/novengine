@@ -79,6 +79,98 @@ int main(void)
     expect(nov_misn_abort(&log, slot, &pilot) == 1, "abort ok");
     expect(pilot.cargo[0] == 0, "abort dumps cargo");
 
+    /* CanAbort=0 refuses abort */
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Story Mission");
+    def.id = 201;
+    def.return_stel = 128;
+    def.travel_stel = -1;
+    def.pay_val = 10;
+    def.can_abort = 0;
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0, "accept non-abortable");
+    expect(nov_misn_abort(&log, slot, &pilot) == 0, "can_abort 0 blocks abort");
+    expect(log.active[slot].used == 1, "still active after blocked abort");
+    (void)nov_misn_abort_first(&log, &pilot); /* should skip */
+    expect(log.active[slot].used == 1, "abort_first skips non-abortable");
+    /* Force clear for next tests */
+    log.active[slot].def.can_abort = 1;
+    expect(nov_misn_abort(&log, slot, &pilot) == 1, "force abort after flag");
+
+    /* TimeLimit: fail after deadline via day pass */
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Rush Delivery");
+    def.id = 202;
+    def.return_stel = 128;
+    def.travel_stel = -1;
+    def.pay_val = 50;
+    def.can_abort = 1;
+    def.time_limit = 2;
+    nov_calendar_init(&cal);
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0, "accept timed");
+    expect(log.active[slot].deadline_day == 2, "deadline day+2");
+    {
+        int failed = 0;
+        (void)nov_misn_on_day_pass(&log, &cal, 1, &pilot, &failed);
+        expect(cal.day == 1 && log.active[slot].used == 1, "day1 still active");
+        failed = 0;
+        (void)nov_misn_on_day_pass(&log, &cal, 2, &pilot, &failed);
+        expect(cal.day == 3, "day advanced past deadline");
+        expect(log.active[slot].used == 0, "timed out failed mission");
+        expect(failed >= 1, "out_failed set");
+    }
+
+    /* ShipGoal ESCORT / DESTROY (no name fallback needed) */
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Wing Cover");
+    def.id = 203;
+    def.return_stel = 128;
+    def.travel_stel = -1;
+    def.ship_count = 1;
+    def.ship_goal = NOV_MISN_GOAL_ESCORT;
+    def.can_abort = 1;
+    def.pay_val = 1;
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0 && log.active[slot].escort_required == 1, "ShipGoal escort");
+    expect(log.active[slot].kills_needed == 0, "escort not kill quota");
+    log.active[slot].def.can_abort = 1;
+    (void)nov_misn_abort(&log, slot, &pilot);
+
+    memset(&def, 0, sizeof(def));
+    snprintf(def.name, sizeof(def.name), "Destroy Target");
+    def.id = 204;
+    def.return_stel = 128;
+    def.travel_stel = -1;
+    def.ship_count = 4;
+    def.ship_goal = NOV_MISN_GOAL_DESTROY;
+    def.cargo_qty = -1;
+    def.can_abort = 1;
+    slot = nov_misn_accept(&log, &def, 128, NULL, 130, &pilot, &cal);
+    expect(slot >= 0 && log.active[slot].kills_needed == 4, "ShipGoal destroy quota");
+    expect(log.active[slot].escort_required == 0, "destroy not escort");
+
+    /* Parse CanAbort/TimeLimit/ShipGoal from synthetic blob */
+    {
+        nov_u8 blob[80];
+        nov_misn m;
+        memset(blob, 0, sizeof(blob));
+        /* minimal valid: fill BE16/32 fields of interest */
+        blob[32] = 0;
+        blob[33] = 2; /* ship_count = 2 */
+        blob[38] = 0;
+        blob[39] = 3; /* ship_goal = ESCORT */
+        blob[66] = 0;
+        blob[67] = 0; /* can_abort = 0 */
+        blob[68] = 0;
+        blob[69] = 5; /* time_limit = 5 */
+        expect(nov_misn_parse(&m, 500, "Synth", blob, sizeof(blob)) == 0, "parse ok");
+        expect(m.ship_count == 2, "parse ship_count");
+        expect(m.ship_goal == NOV_MISN_GOAL_ESCORT, "parse ship_goal");
+        expect(m.can_abort == 0, "parse can_abort");
+        expect(m.time_limit == 5, "parse time_limit");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

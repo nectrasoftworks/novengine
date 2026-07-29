@@ -17,9 +17,15 @@
  * 14 (pad / related)
  * 16 CargoType, 18 CargoQty, 20 PickupMode, 22 DropOffMode  ← CE field align
  * 28 PayVal (i32), 32 ShipCount
+ * 34 ShipSyst, 36 ShipDude, 38 ShipGoal, 40 ShipBehav, 42 ShipNameID, 44 ShipStart
+ * 46 CompGovt, 48 CompReward, 50 ShipSubtitle
+ * 52 BriefText … 64 ShipDoneText (desc IDs)
+ * 66 CanAbort, 68 TimeLimit
+ * 70 AuxShipCount, 72 AuxShipDude, 74 AuxShipSyst
+ * 76+ Flags / string region (AvailBits, OnSuccess, …) — not fully locked
  *
- * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18
- * (e.g. random 1000 + 10 tons, pickup 0, dropoff 0).
+ * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18.
+ * CanAbort@66 is 0/1 across CE (350/441); TimeLimit@68 mostly -1/0 (ignored).
  */
 
 void nov_calendar_init(nov_calendar *cal)
@@ -77,9 +83,24 @@ int nov_misn_parse(nov_misn *out,
     out->dropoff_mode = nov_read_be16s(data + 22);
     out->pay_val = nov_read_be32s(data + 28);
     out->ship_count = nov_read_be16s(data + 32);
-    /* TimeLimit / CanAbort: not yet locked to a disk offset — safe defaults. */
+    out->ship_goal = NOV_MISN_GOAL_NONE;
     out->time_limit = 0;
     out->can_abort = 1;
+    if (size >= 40u) {
+        out->ship_goal = nov_read_be16s(data + 38);
+    }
+    if (size >= 70u) {
+        out->can_abort = nov_read_be16s(data + 66);
+        /* Only 0/1 are meaningful; treat other values as abortable. */
+        if (out->can_abort != 0 && out->can_abort != 1) {
+            out->can_abort = 1;
+        }
+        out->time_limit = nov_read_be16s(data + 68);
+        /* Bible: -1 or 0 = no limit. */
+        if (out->time_limit < 0) {
+            out->time_limit = 0;
+        }
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
@@ -434,19 +455,28 @@ int nov_misn_accept(nov_misn_log *log,
     a->kills_needed = 0;
     a->combat_goal_done = 0;
     a->escort_required = 0;
-    if (def->ship_count > 0 && !mission_needs_cargo(a) &&
-        def->cargo_qty <= 0) {
-        /* Bounty-style: need ShipCount kills (docs/re/mission-goals.md). */
+    /*
+     * Special-ship goals (Bible ShipGoal @38):
+     *  0 Destroy → kill quota = ShipCount
+     *  3 Escort  → keep hired wingman alive until return
+     * Name "Escort" remains a fallback for hand-built test defs.
+     */
+    if (def->ship_goal == NOV_MISN_GOAL_ESCORT) {
+        a->escort_required = 1;
+    } else if (def->name[0] != '\0' &&
+               (strstr(def->name, "Escort") != NULL ||
+                strstr(def->name, "escort") != NULL)) {
+        a->escort_required = 1;
+    }
+    if (!a->escort_required && def->ship_count > 0 &&
+        (def->ship_goal == NOV_MISN_GOAL_DESTROY ||
+         def->ship_goal == NOV_MISN_GOAL_NONE ||
+         def->ship_goal < 0) &&
+        !mission_needs_cargo(a) && def->cargo_qty <= 0) {
+        /* Bounty-style destroy quota (docs/re/mission-goals.md). */
         a->kills_needed = (int)def->ship_count;
         if (a->kills_needed > 20) {
             a->kills_needed = 20;
-        }
-    }
-    if (def->name[0] != '\0') {
-        if (strstr(def->name, "Escort") != NULL ||
-            strstr(def->name, "escort") != NULL) {
-            a->escort_required = 1;
-            a->kills_needed = 0; /* escort not bounty */
         }
     }
     if (cal != NULL && def->time_limit > 0) {

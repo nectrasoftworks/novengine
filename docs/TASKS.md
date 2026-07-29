@@ -106,10 +106,10 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 |----|------|----------|--------|------------|
 | T3.b1 | Cargo pickup / dropoff | `FUN_004438d0` | [x] | CE cargo @16–22; start/travel pickup; travel/return drop |
 | T3.b2 | Go-to stellar / system (no cargo) | TravelStel | [~] | Complete on land at target |
-| T3.b3 | Time limit fail | Day clock T2.1 | [ ] | Auto-abort + fail bits |
-| T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [x] | kills_needed / combat_goal_done |
+| T3.b3 | Time limit fail | Day clock T2.1 | [x] | TimeLimit@68; day-pass + land fail |
+| T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [x] | ShipGoal DESTROY + kills_needed |
 | T3.b5 | Observe / scan | ScanMask fields | [?] | PE RE then implement |
-| T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [x] | fail if wingman dead |
+| T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [x] | ShipGoal ESCORT; fail if wingman dead |
 | T3.b7 | Disable / board special ship | Boarding T6 | [ ] | |
 | T3.b8 | Special ship appear in system | SpecialShip fields | [?] | Spawn marked NPCs for mission |
 
@@ -375,13 +375,16 @@ Call the project **campaign-playable** when all of:
 6. [x] Save / load pilot  
 7. [x] No purchase of Nova data required in-repo (still BYO files)
 
-**Met 2026-07-29** after S1–S10.
+**Met 2026-07-29** after S1–S10.  
+**Re-verified 2026-07-29** after escort fight-path fix (`45ab695`): wingmen ENGAGE nearest HOSTILE and fire as `NOV_TEAM_PLAYER`; escort goals fail without living wingman / need fleet count to complete.
 
 
 ## Changelog
 
 | Date | Change |
 |------|--------|
+| 2026-07-29 | **S11:** parse ShipGoal@38 CanAbort@66 TimeLimit@68; timed fail + goal routing |
+| 2026-07-29 | **Escort integrity:** wingman ENGAGE+fire player-team; mission escort complete/fail; `45ab695` |
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |

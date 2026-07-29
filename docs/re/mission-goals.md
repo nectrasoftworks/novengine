@@ -1,16 +1,20 @@
-# Mission goals S6 (kill + escort)
+# Mission goals (kill + escort + time)
 
 **PE / Bible:**
-- ShipCount special ships: Bible mïsn ShipCount; PE mission slots in `FUN_0043f100` / cargo path `004438d0`.
-- Kill/bounty: PE combat kill counting; mission ship goals incomplete in decomp — clean-room uses ShipCount as kill quota when cargo_qty==-1 and ship_count>0.
-- Escort mission: protect wingman until return (uses fleet + travel/return).
+- ShipCount / ShipGoal: Bible mïsn; PE mission slots in `FUN_0043f100` / cargo path `004438d0`.
+- Disk CE layout (see `nov_misn_parse` header): ShipGoal @38, CanAbort @66, TimeLimit @68.
+- Kill/bounty: ShipGoal **0** (Destroy) + ShipCount → kill quota.
+- Escort: ShipGoal **3** (Escort) → hired wingman must stay alive; land complete needs fleet count > 0.
+- TimeLimit: days; deadline fails via `nov_misn_on_day_pass` (hyper) and land timeout scan.
 
 ## Clean-room
 
-1. **Kill goal:** if `ship_count > 0` and no cargo requirement, need `kills_needed = ship_count` combat kills after accept (player traffic.kill_count delta).
-2. **Escort goal:** if mission name contains "Escort" or ship_count>0 with pickup none and cargo none — require hired escort alive until return land; fail if all escorts dead.
-3. Cargo goals remain S1.
+1. **Kill goal:** `ship_goal == DESTROY` (or legacy none) + `ship_count > 0` + no cargo → `kills_needed`.
+2. **Escort goal:** `ship_goal == ESCORT` (or name contains "Escort") → `escort_required`; fail if `escort_alive==0`; complete only if `escort_fleet_count > 0`.
+3. **Time limit:** `time_limit > 0` → `deadline_day = cal.day + time_limit`; fail past deadline.
+4. **CanAbort:** `can_abort == 0` blocks `nov_misn_abort` / abort_first.
+5. Cargo goals remain S1.
 
 ## Deferrals
 
-Special ship spawn tables, exact PE goal flags.
+Special ship spawn tables; ShipGoal board/disable/observe/rescue/chase; OnSuccess/OnFailure bit strings.

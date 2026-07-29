@@ -70,8 +70,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Stock weapons + projectiles | yes | **Close** |
 | NPC spawn from dudes + return fire | CRUISE/ENGAGE/FLEE + FOF | **Partial** (S2) |
 | AI states / odds / FOF | nov_npc_ai_think | **Partial** (S2) |
-| Escorts / fleet | hire max 6, form-up | **Partial** (S4) |
-| Mission goals beyond delivery | cargo/kill/escort | **Partial** (S1/S6) |
+| Escorts / fleet | hire max 6; ENGAGE hostile + fire player-team; form-up; hyper respawn | **Close** (S4 + fix) |
+| Mission goals beyond delivery | cargo/kill/escort + TimeLimit/CanAbort/ShipGoal parse | **Close** (S1/S6/S11) |
 | Control bits | bit7 high-pay gate | **Partial** (S5) |
 | Pilot save/load | NOVP F5/F9 | **Partial** (S8) |
 | Sound / music | cue counters | **Partial** (S9) |

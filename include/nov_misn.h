@@ -35,6 +35,18 @@ enum {
     NOV_MISN_DROP_RETURN = 1
 };
 
+/* Bible ShipGoal (special ships). */
+enum {
+    NOV_MISN_GOAL_NONE = -1,
+    NOV_MISN_GOAL_DESTROY = 0,
+    NOV_MISN_GOAL_DISABLE = 1,
+    NOV_MISN_GOAL_BOARD = 2,
+    NOV_MISN_GOAL_ESCORT = 3,
+    NOV_MISN_GOAL_OBSERVE = 4,
+    NOV_MISN_GOAL_RESCUE = 5,
+    NOV_MISN_GOAL_CHASE = 6
+};
+
 /* Subset of mïsn fields for delivery-style missions. */
 typedef struct nov_misn {
     nov_i16 id;
@@ -52,8 +64,9 @@ typedef struct nov_misn {
     nov_i16 dropoff_mode;
     nov_i32 pay_val; /* credits if > 0 */
     nov_i16 ship_count;
-    nov_i16 time_limit; /* days; ≤0 = none (parsed when offset known; else 0) */
-    nov_i16 can_abort;  /* 0/1; default 1 if unknown */
+    nov_i16 ship_goal;  /* NOV_MISN_GOAL_*; -1 none (disk @38) */
+    nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
+    nov_i16 can_abort;  /* 0/1 (disk @66) */
 } nov_misn;
 
 enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };
