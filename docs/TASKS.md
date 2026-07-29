@@ -78,7 +78,7 @@ Without this, shops and missions will always be wrong for the real scenario.
 |----|------|------------|--------|------------|
 | T2.1 | Game date / day counter (mission “incrementing date”) | Mission success/abort logs in decomp | [x] | `nov_calendar`; +1 day per hyper jump |
 | T2.2 | Pilot runtime blob: cash, bits, cargo, outfits, ship, fuel, legal, kills | Player @ `DAT_005912a0` layouts in bible | [~] | Single `nov_pilot` (or rename) owns all |
-| T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [ ] | Stored + modified on events |
+| T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [x] | pilot.legal/combat_rating; offer gates; docs/re/avail-record-rating.md |
 | T2.4 | RE pilot save format (Pilots/) | CE pilot files | [?] | Field map doc |
 | T2.5 | Load pilot | — | [ ] | Resume ship, cash, location, bits |
 | T2.6 | Save pilot | — | [ ] | Round-trip smoke |

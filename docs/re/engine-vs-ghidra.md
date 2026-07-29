@@ -77,6 +77,7 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Mission special ships | ShipSyst/Dude spawn role=2 | **Match** MVP |
 | Mission ShipGoal disable/board | Bible 1/2 + boarding | **Match** MVP |
 | Mission AvailBits + On* bits | CE offsets + Bible VM | **Match** |
+| Mission AvailRecord / AvailRating | Bible + CE @4/@6 | **Match** (`nov_misn_avail_*` + pilot) |
 | Control bits array 10k | `nov_bits` | **Match** |
 | Pilot save/load | NOVP F5/F9 | **Partial** (not CE pilot format) |
 | Sound / music | cue counters | **Partial** (non-goal mixer) |
@@ -122,7 +123,8 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 13. Escorts DLOG 1012 (FUN_00446150): load chrome, list, dismiss_nth  
 14. `nov_misn_world` unifies On* set-fx (store/syst/spob/cal); accept/abort/on_land/day_pass/combat  
 15. Lifecycle matrix OnAccept/Success/Abort/Failure × b/G/D + CE S797 on Accept/Abort/Failure  
-16. ShipGoal DISABLE/BOARD: `special_quota` + role=2 scan / note_boarded
+16. ShipGoal DISABLE/BOARD: `special_quota` + role=2 scan / note_boarded  
+17. AvailRecord/AvailRating Bible gates on offers; pilot legal + combat_rating
 
 ---
 

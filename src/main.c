@@ -1332,7 +1332,7 @@ static void activate_hub_service(int svc,
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_BAR,
             (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
-            &pilot->bits);
+            &pilot->bits, pilot);
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
@@ -1344,7 +1344,7 @@ static void activate_hub_service(int svc,
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_COMPUTER,
             (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
-            &pilot->bits);
+            &pilot->bits, pilot);
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
@@ -1352,7 +1352,7 @@ static void activate_hub_service(int svc,
                 NOV_MISN_LOC_BAR,
                 (unsigned)world->syst.id * 1000u +
                     (unsigned)(*landed)->spob.id,
-                &pilot->bits);
+                &pilot->bits, pilot);
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;
@@ -3249,6 +3249,13 @@ int main(int argc, char **argv)
                 }
                 {
                     nov_misn_world mw;
+                    /* Bible combat rating tracks kills; legal +1 per new kill (MVP). */
+                    if (traffic.kill_count > pilot.combat_rating) {
+                        int dk =
+                            traffic.kill_count - pilot.combat_rating;
+                        pilot.combat_rating = traffic.kill_count;
+                        pilot.legal += dk;
+                    }
                     nov_misn_world_init(&mw, &store, world.syst.id, 0, &cal);
                     nov_misn_update_combat_goals(&missions, traffic.kill_count,
                                                  escort_alive, &pilot, &mw);

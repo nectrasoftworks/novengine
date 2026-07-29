@@ -341,6 +341,37 @@ int main(void)
     }
 
     /*
+     * Bible AvailRecord / AvailRating pure gates (shipped helpers).
+     * Docs: EV Nova Documentation/Nova Bible.txt AvailRecord/AvailRating + App I/II.
+     */
+    {
+        expect(nov_misn_avail_record_ok(0, 0, 0, 0) == 1, "rec 0 ignore");
+        expect(nov_misn_avail_record_ok(2, 1, 0, 0) == 0, "rec 2 need legal>=2");
+        expect(nov_misn_avail_record_ok(2, 2, 0, 0) == 1, "rec 2 legal 2 ok");
+        expect(nov_misn_avail_record_ok(2, 5, 0, 0) == 1, "rec 2 legal 5 ok");
+        expect(nov_misn_avail_record_ok(-16, 0, 0, 0) == 0,
+               "rec -16 need criminal");
+        expect(nov_misn_avail_record_ok(-16, -16, 0, 0) == 1,
+               "rec -16 legal -16 ok");
+        expect(nov_misn_avail_record_ok(-16, -20, 0, 0) == 1,
+               "rec -16 legal -20 ok");
+        expect(nov_misn_avail_record_ok((nov_i16)-32000, 0, 0, 0) == 0,
+               "dom this fail");
+        expect(nov_misn_avail_record_ok((nov_i16)-32000, 0, 1, 0) == 1,
+               "dom this ok");
+        expect(nov_misn_avail_record_ok((nov_i16)-32001, 0, 0, 0) == 0,
+               "dom any fail");
+        expect(nov_misn_avail_record_ok((nov_i16)-32001, 0, 0, 1) == 1,
+               "dom any ok");
+
+        expect(nov_misn_avail_rating_ok((nov_i16)-1, 0) == 1, "rat -1 ignore");
+        expect(nov_misn_avail_rating_ok(0, 0) == 1, "rat 0 rating 0 ok");
+        expect(nov_misn_avail_rating_ok(10, 5) == 0, "rat 10 need >=10");
+        expect(nov_misn_avail_rating_ok(10, 10) == 1, "rat 10 rating 10 ok");
+        expect(nov_misn_avail_rating_ok(10, 50) == 1, "rat 10 rating 50 ok");
+    }
+
+    /*
      * Real CE misn blobs: parse AvailBits / On* from EV Nova data.
      * Drives shipped nov_misn_parse + nov_bits_apply_ctx (not hand-set strings).
      */
@@ -513,6 +544,79 @@ int main(void)
                 expect(strstr(m.on_success, "350") != NULL ||
                            strstr(m.on_success, "b350") != NULL,
                        "CE 128 OnSuccess sets 350");
+            }
+
+            /* build_offers applies AvailRecord via pilot.legal (shipped path). */
+            {
+                nov_misn_offer offers[64];
+                nov_pilot p0;
+                nov_pilot p5;
+                int n0;
+                int n5;
+                int i;
+                int bad = 0;
+                int rec_pos_at_0 = 0;
+                int rec_pos_at_5 = 0;
+                nov_misn m132;
+                const nov_res_ref *r132;
+                const nov_u8 *b132;
+                nov_u32 l132 = 0;
+
+                memset(&p0, 0, sizeof(p0));
+                memset(&p5, 0, sizeof(p5));
+                p0.legal = 0;
+                p0.combat_rating = 0;
+                p5.legal = 5;
+                p5.combat_rating = 100;
+
+                /* CE 132 is Escort Merchant: AvailRecord=2 in disk blob. */
+                r132 = nov_store_find(&store, &t, 132);
+                expect(r132 != NULL, "CE misn 132 present");
+                if (r132 != NULL) {
+                    b132 = nov_store_data(&store, r132, &l132);
+                    expect(nov_misn_parse(&m132, 132, r132->name, b132,
+                                          (size_t)l132) == NOV_OK,
+                           "parse CE 132");
+                    expect(m132.avail_record == 2, "CE 132 AvailRecord==2");
+                    expect(nov_misn_avail_record_ok(m132.avail_record, 0, 0, 0) ==
+                               0,
+                           "CE 132 blocked at legal 0");
+                    expect(nov_misn_avail_record_ok(m132.avail_record, 5, 0, 0) ==
+                               1,
+                           "CE 132 allowed at legal 5");
+                }
+
+                n0 = nov_misn_build_offers(offers, 64, &store, 128,
+                                           NOV_MISN_LOC_COMPUTER, 42u, &p0.bits,
+                                           &p0);
+                for (i = 0; i < n0; i++) {
+                    if (!nov_misn_avail_record_ok(offers[i].def.avail_record,
+                                                  p0.legal, 0, 0) ||
+                        !nov_misn_avail_rating_ok(offers[i].def.avail_rating,
+                                                  p0.combat_rating)) {
+                        bad++;
+                    }
+                    if (offers[i].def.avail_record > 0) {
+                        rec_pos_at_0++;
+                    }
+                }
+                expect(bad == 0, "legal0 offers all pass record/rating helpers");
+                expect(rec_pos_at_0 == 0,
+                       "legal0 board has no positive AvailRecord");
+
+                n5 = nov_misn_build_offers(offers, 64, &store, 128,
+                                           NOV_MISN_LOC_COMPUTER, 42u, &p5.bits,
+                                           &p5);
+                for (i = 0; i < n5; i++) {
+                    if (offers[i].def.avail_record > 0 &&
+                        offers[i].def.avail_record <= 5) {
+                        rec_pos_at_5++;
+                    }
+                }
+                expect(n5 >= n0, "higher legal never fewer CE offers");
+                /* With legal 5, positive-record jobs may appear (if random). */
+                printf("  CE board offers legal0=%d legal5=%d pos_rec@5=%d\n", n0,
+                       n5, rec_pos_at_5);
             }
             nov_store_free(&store);
         } else {

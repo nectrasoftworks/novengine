@@ -214,20 +214,62 @@ static int avail_at_spob(const nov_misn *m, nov_i16 spob_id)
     return 0;
 }
 
+int nov_misn_avail_record_ok(nov_i16 avail_record,
+                             int legal,
+                             int dominated_this_spob,
+                             int dominated_any)
+{
+    if (avail_record == 0) {
+        return 1; /* ignored */
+    }
+    if (avail_record == (nov_i16)-32000) {
+        return dominated_this_spob ? 1 : 0;
+    }
+    if (avail_record == (nov_i16)-32001) {
+        return dominated_any ? 1 : 0;
+    }
+    if (avail_record > 0) {
+        return legal >= (int)avail_record ? 1 : 0;
+    }
+    /* Negative: record must be at least this low (more criminal). */
+    return legal <= (int)avail_record ? 1 : 0;
+}
+
+int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating)
+{
+    if (avail_rating < 0) {
+        return 1; /* -1 ignored (Bible) */
+    }
+    return combat_rating >= (int)avail_rating ? 1 : 0;
+}
+
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
                           unsigned seed,
-                          const nov_bits *bits)
+                          const nov_bits *bits,
+                          const nov_pilot *pilot)
 {
     nov_type t;
     int id;
     int n = 0;
+    int legal = 0;
+    int rating = 0;
+    int dom_any = 0;
+    int dom_this = 0;
 
     if (out == NULL || store == NULL || max_out <= 0) {
         return 0;
+    }
+    if (pilot != NULL) {
+        legal = pilot->legal;
+        rating = pilot->combat_rating;
+        dom_any = pilot->dominated_any != 0;
+        if (pilot->dominated_spob != 0 && pilot->dominated_spob == spob_id) {
+            dom_this = 1;
+        }
     }
     (void)nov_type_parse("misn", &t);
 
@@ -259,6 +301,16 @@ int nov_misn_build_offers(nov_misn_offer *out,
         if (bits != NULL && m.avail_bits[0] != '\0' &&
             !nov_bits_eval(bits, m.avail_bits)) {
             continue;
+        }
+        /* Bible AvailRecord / AvailRating (when pilot provided). */
+        if (pilot != NULL) {
+            if (!nov_misn_avail_record_ok(m.avail_record, legal, dom_this,
+                                          dom_any)) {
+                continue;
+            }
+            if (!nov_misn_avail_rating_ok(m.avail_rating, rating)) {
+                continue;
+            }
         }
         /* S5 visible gate: high-pay jobs need control bit 7 (veteran). */
         if (bits != NULL && m.pay_val > 20000 && !nov_bits_test(bits, 7)) {

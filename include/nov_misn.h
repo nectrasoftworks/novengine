@@ -134,8 +134,22 @@ int nov_misn_parse(nov_misn *out,
 nov_i16 nov_misn_desc_id(nov_i16 misn_id);
 
 /*
+ * Bible AvailRecord gate (legal record in current system).
+ * 0 ignore; +N need legal >= N; -N need legal <= -N;
+ * -32000 dominated this spob; -32001 dominated any stellar.
+ */
+int nov_misn_avail_record_ok(nov_i16 avail_record,
+                             int legal,
+                             int dominated_this_spob,
+                             int dominated_any);
+
+/* Bible AvailRating: -1 ignore; 0+ need combat_rating >= value. */
+int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating);
+
+/*
  * Build offer list for a port. avail_loc is NOV_MISN_LOC_* filter.
  * seed changes availability roll (use system+day).
+ * bits: AvailBits test (optional). pilot: legal/rating/dominate (optional).
  */
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
@@ -143,7 +157,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           nov_i16 spob_id,
                           int avail_loc,
                           unsigned seed,
-                          const nov_bits *bits /* optional gate */);
+                          const nov_bits *bits /* optional gate */,
+                          const nov_pilot *pilot /* optional legal/rating */);
 
 /*
  * World context for every On* set-expression path (Accept/Success/Abort/Failure).

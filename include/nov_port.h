@@ -46,6 +46,16 @@ typedef struct nov_pilot {
     int         cargo_cap; /* abs(ship.cargo) holds */
     /* Control bits (S5; PE pilot bit table MVP). */
     nov_bits    bits; /* control bits S5 */
+    /*
+     * Bible legal record (current system MVP) + combat rating (kills).
+     * Used by mïsn AvailRecord / AvailRating (Nova Bible).
+     * Legal: signed; positive = good standing, negative = criminal.
+     * Combat rating: PE kill/strength sum; Appendix I thresholds for labels.
+     */
+    int         legal;
+    int         combat_rating;
+    int         dominated_any; /* 1 if player has dominated ≥1 stellar */
+    nov_i16     dominated_spob; /* last dominated spob id, or 0 */
 } nov_pilot;
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */

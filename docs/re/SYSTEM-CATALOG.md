@@ -76,6 +76,7 @@ Each section: PE anchors · clean-room rules · engine status · unknowns.
 | Kill / escort goals | ShipGoal 0/3 | **Match** MVP |
 | Disable / board goals | ShipGoal 1/2 | **Match** MVP (`special_quota` + role=2) |
 | AvailBits test @0x5c | Bible grammar + CE | **Match** eval+gate |
+| AvailRecord @4 / AvailRating @6 | Bible + CE BE i16 | **Match** legal/rating gates |
 | OnAccept @0x25a, OnSuccess @0x359, OnFailure @0x458, OnAbort @0x557 | CE scan | **Match** apply via `nov_misn_world` |
 | World ctx store/syst/spob/cal on all On* | clean-room | **Match** (lifecycle matrix + CE S797) |
 | Special ship spawn | Bible ShipSyst/Dude @34–40 | **Match** MVP (`nov_misn_spawn_specials`) |
