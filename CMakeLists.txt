@@ -44,6 +44,7 @@ set(NOV_CORE_SOURCES
   src/nov_strl.c
   src/nov_trade.c
   src/nov_desc_expand.c
+  src/nov_escort.c
 )
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})
@@ -69,6 +70,9 @@ target_link_libraries(nov-test-misn PRIVATE novcore)
 
 add_executable(nov-test-outf tools/nov_test_outf.c)
 target_link_libraries(nov-test-outf PRIVATE novcore)
+
+add_executable(nov-test-escort tools/nov_test_escort.c)
+target_link_libraries(nov-test-escort PRIVATE novcore)
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine

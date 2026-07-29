@@ -328,7 +328,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | **S1** | T2.1 game day + T3.b1 cargo pickup/dropoff + T3.c3 abort | Missions feel real |
 | **S2** | T5.a PE AI notes + T5.b2–b6 state machine / flee / target | **Done** (`nov_npc_ai_think`, docs/re/ai-and-npcs.md) |
 | **S3** | T4.1–T4.3 outfits affect flight + weapons | **Done** (rebuild+combat reload) |
-| **S4** | T6.1–T6.5 escort slots + hire + wingman AI | Bar Hire means something |
+| **S4** | T6.1–T6.5 escort slots + hire + wingman AI | **Done** (fleet max 6, bar hire, respawn) |
 | **S5** | T1 control-bit RE + evaluator MVP | Scenario correctness |
 | **S6** | T3.b4 bounty kills + T3.b6 escort mission | Goal variety |
 | **S7** | T7 boarding MVP | Capture fantasy |
@@ -384,5 +384,6 @@ Call the project **campaign-playable** when all of:
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
+| 2026-07-29 | **S4:** escorts max6 PE 00468920; bar hire; hyper form-up; nov-test-escort |
 | 2026-07-29 | **S3:** outfit→flight via rebuild; notes 0048ea70/0046e910; nov-test-outf |
 | 2026-07-29 | **S2:** AI CRUISE/ENGAGE/FLEE+FOF; notes cite 00417600_HandleShip; nov-test-ai |

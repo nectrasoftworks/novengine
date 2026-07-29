@@ -2,6 +2,7 @@
 #include "nov_desc.h"
 #include "nov_desc_expand.h"
 #include "nov_ditl.h"
+#include "nov_escort.h"
 #include "nov_font.h"
 #include "nov_galaxy.h"
 #include "nov_intf.h"
@@ -1465,6 +1466,38 @@ static void after_hyper_calendar(nov_misn_log *missions,
     printf("  calendar day %d\n", cal->day + 1);
 }
 
+/* PE bar hire / escort wingmen re-join after jump (docs/re/escorts.md). */
+static void respawn_escorts(nov_escort_fleet *fleet,
+                            nov_traffic *traffic,
+                            const nov_store *store,
+                            float px,
+                            float py)
+{
+    int n;
+    if (fleet == NULL || traffic == NULL || store == NULL || fleet->count <= 0) {
+        return;
+    }
+    n = nov_escort_spawn_in_space(fleet, traffic, store, px, py);
+    if (n > 0) {
+        printf("  escorts: %d wingmen formed up\n", n);
+    }
+}
+
+/* Call after leave_landed to re-form escort wing. */
+static void leave_and_form_escorts(int *mode,
+                                   const nov_stellar **landed,
+                                   int *land_screen,
+                                   SDL_Texture **land_tex,
+                                   nov_escort_fleet *fleet,
+                                   nov_traffic *traffic,
+                                   const nov_store *store,
+                                   float px,
+                                   float py)
+{
+    leave_landed(mode, landed, land_screen, land_tex);
+    respawn_escorts(fleet, traffic, store, px, py);
+}
+
 /* Full-screen galaxy chart: all systems + nebulae + links from here. */
 static void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,
@@ -1646,6 +1679,7 @@ int main(int argc, char **argv)
     int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
     (void)misn_offer_loc;
     nov_calendar cal;
+    nov_escort_fleet escorts;
     nov_pilot pilot;
     nov_port_outfit_list outfit_shop;
     nov_port_ship_list ship_shop;
@@ -1719,6 +1753,7 @@ int main(int argc, char **argv)
     nov_galaxy_init(&galaxy);
     nov_misn_log_init(&missions);
     nov_calendar_init(&cal);
+    nov_escort_init(&escorts);
     memset(&outfit_shop, 0, sizeof(outfit_shop));
     memset(&ship_shop, 0, sizeof(ship_shop));
     memset(&pilot, 0, sizeof(pilot));
@@ -2056,20 +2091,40 @@ int main(int argc, char **argv)
                             }
                         } else if (hit == NOV_BAR_HIRE &&
                                    nov_port_dlg_item_in_frame(&pui.bar, hit)) {
-                            /* PE: FUN_00468920 then shipyard FUN_00492f30. */
-                            activate_hub_service(
-                                HUB_SHIPYARD, &mode, &landed, &land_screen,
-                                &land_tex, &store, &outfit_shop, &ship_shop,
-                                &player, &pilot, misn_offers, &misn_offer_count,
-                                &misn_offer_sel, &misn_offer_loc, &missions,
-                                &world);
-                            printf("Bar: hire escort → shipyard.\n");
+                            /* PE 0047c8e0 item5 + 00468920 can-hire. */
+                            if (!nov_escort_can_hire(&escorts)) {
+                                printf("Bar: escort roster full (%d).\n",
+                                       escorts.count);
+                            } else {
+                                int slot = nov_escort_hire(
+                                    &escorts, &store, 128, 0, &pilot.credits);
+                                if (slot < 0) {
+                                    printf("Bar: cannot hire (cash?).\n");
+                                } else {
+                                    printf("Bar: hired %s for %d cr (%d/%d).\n",
+                                           escorts.slots[slot].name,
+                                           escorts.slots[slot].hire_cost,
+                                           escorts.count, NOV_ESCORT_MAX);
+                                }
+                            }
                         } else if (hit == NOV_BAR_PLAYER) {
                             land_screen = LAND_PLAYER;
                         } else if (hit == NOV_BAR_MAP) {
                             land_screen = LAND_MAPINFO;
                         } else if (hit == NOV_BAR_ESCORTS) {
-                            printf("Bar: no escorts currently hired.\n");
+                            if (escorts.count <= 0) {
+                                printf("Bar: no escorts currently hired.\n");
+                            } else {
+                                int ei;
+                                printf("Escorts (%d):\n", escorts.count);
+                                for (ei = 0; ei < NOV_ESCORT_MAX; ei++) {
+                                    if (escorts.slots[ei].used) {
+                                        printf("  [%d] %s (#%d)\n", ei,
+                                               escorts.slots[ei].name,
+                                               (int)escorts.slots[ei].ship_id);
+                                    }
+                                }
+                            }
                         }
                     } else if (land_screen == LAND_TRADE && pui.trade.loaded) {
                         int hit = nov_port_dlg_hit(&pui.trade, mx, my);
@@ -2128,8 +2183,9 @@ int main(int argc, char **argv)
                             land_screen = LAND_HUB;
                             printf("Port hub.\n");
                         } else {
-                            leave_landed(&mode, &landed, &land_screen,
-                                         &land_tex);
+                            leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                               &escorts, &traffic, &store,
+                                               player.body.x, player.body.y);
                         }
                     } else {
                         running = 0;
@@ -2139,7 +2195,9 @@ int main(int argc, char **argv)
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
                         mode = MODE_SPACE;
                     } else if (mode == MODE_LANDED) {
-                        leave_landed(&mode, &landed, &land_screen, &land_tex);
+                        leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                               &escorts, &traffic, &store,
+                                               player.body.x, player.body.y);
                     } else {
                         running = 0;
                     }
@@ -2343,6 +2401,8 @@ int main(int argc, char **argv)
                                        ren, &nebu_tex, &nebu_w, &nebu_h,
                                        dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot);
+                            respawn_escorts(&escorts, &traffic, &store,
+                                            player.body.x, player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2359,6 +2419,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot);
+                            respawn_escorts(&escorts, &traffic, &store,
+                                            player.body.x, player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2375,7 +2437,9 @@ int main(int argc, char **argv)
                         break;
                     }
                     if (mode == MODE_LANDED) {
-                        leave_landed(&mode, &landed, &land_screen, &land_tex);
+                        leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                               &escorts, &traffic, &store,
+                                               player.body.x, player.body.y);
                     } else if (mode == MODE_SPACE) {
                         float nd = 0.0f;
                         const nov_stellar *near;
@@ -2432,6 +2496,9 @@ int main(int argc, char **argv)
                                         dest) == NOV_OK) {
                                     after_hyper_calendar(&missions, &cal,
                                                          &pilot);
+                                    respawn_escorts(&escorts, &traffic, &store,
+                                                    player.body.x,
+                                                    player.body.y);
                                     nov_galaxy_visit(&galaxy, world.syst.id);
                                     hyper_dests_build(&hyper, &store,
                                                       &world.syst);
@@ -2559,6 +2626,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot);
+                            respawn_escorts(&escorts, &traffic, &store,
+                                            player.body.x, player.body.y);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;

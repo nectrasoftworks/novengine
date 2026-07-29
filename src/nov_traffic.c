@@ -231,12 +231,12 @@ static float angle_delta(float from_deg, float to_deg)
     return d;
 }
 
-static int spawn_one(nov_traffic *t,
-                     const nov_store *store,
-                     nov_i16 ship_id,
-                     float x,
-                     float y,
-                     float heading)
+int nov_traffic_spawn_ship(nov_traffic *t,
+                           const nov_store *store,
+                           nov_i16 ship_id,
+                           float x,
+                           float y,
+                           float heading)
 {
     int i;
     nov_npc *n;
@@ -387,7 +387,7 @@ int nov_traffic_spawn_system(nov_traffic *t,
         if (ship_id < 128) {
             ship_id = fallback_ships[i % 5];
         }
-        if (spawn_one(t, store, ship_id, x, y, h) == NOV_OK) {
+        if (nov_traffic_spawn_ship(t, store, ship_id, x, y, h) == NOV_OK) {
             int k;
             spawned++;
             for (k = NOV_MAX_NPCS - 1; k >= 0; k--) {

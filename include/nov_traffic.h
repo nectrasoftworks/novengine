@@ -112,6 +112,14 @@ int nov_traffic_spawn_system(nov_traffic *t,
                              float cy,
                              int count);
 
+/* Spawn one ship at world position (escorts / specials). */
+int nov_traffic_spawn_ship(nov_traffic *t,
+                           const nov_store *store,
+                           nov_i16 ship_id,
+                           float x,
+                           float y,
+                           float heading);
+
 /*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
