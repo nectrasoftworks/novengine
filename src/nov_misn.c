@@ -3,17 +3,42 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_spob.h"
+#include "nov_trade.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 /*
- * mïsn binary prefix (Bible field order + CE dump):
+ * mïsn binary (CE r4 observed + Bible names):
  *  0 AvailStel, 2 AvailLoc, 4 AvailRecord, 6 AvailRating, 8 AvailRandom
- * 10 TravelStel, 12 ReturnStel, 14 CargoType, 16 CargoQty
- * 18 PickupMode, 20 DropOffMode, 22 ScanMask…, 28 PayVal (i32)
- * 32 ShipCount
+ * 10 TravelStel, 12 ReturnStel
+ * 14 (pad / related)
+ * 16 CargoType, 18 CargoQty, 20 PickupMode, 22 DropOffMode  ← CE field align
+ * 28 PayVal (i32), 32 ShipCount
+ *
+ * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18
+ * (e.g. random 1000 + 10 tons, pickup 0, dropoff 0).
  */
+
+void nov_calendar_init(nov_calendar *cal)
+{
+    if (cal == NULL) {
+        return;
+    }
+    cal->day = 0;
+}
+
+void nov_calendar_add_days(nov_calendar *cal, int n)
+{
+    if (cal == NULL || n == 0) {
+        return;
+    }
+    cal->day += n;
+    if (cal->day < 0) {
+        cal->day = 0;
+    }
+}
 
 void nov_misn_log_init(nov_misn_log *log)
 {
@@ -44,12 +69,16 @@ int nov_misn_parse(nov_misn *out,
     out->avail_random = nov_read_be16s(data + 8);
     out->travel_stel = nov_read_be16s(data + 10);
     out->return_stel = nov_read_be16s(data + 12);
-    out->cargo_type = nov_read_be16s(data + 14);
-    out->cargo_qty = nov_read_be16s(data + 16);
-    out->pickup_mode = nov_read_be16s(data + 18);
-    out->dropoff_mode = nov_read_be16s(data + 20);
+    /* CE cargo block (see file header comment). */
+    out->cargo_type = nov_read_be16s(data + 16);
+    out->cargo_qty = nov_read_be16s(data + 18);
+    out->pickup_mode = nov_read_be16s(data + 20);
+    out->dropoff_mode = nov_read_be16s(data + 22);
     out->pay_val = nov_read_be32s(data + 28);
     out->ship_count = nov_read_be16s(data + 32);
+    /* TimeLimit / CanAbort: not yet locked to a disk offset — safe defaults. */
+    out->time_limit = 0;
+    out->can_abort = 1;
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
@@ -73,13 +102,6 @@ static int roll_available(const nov_misn *m, unsigned seed)
     }
     pct = (int)m->avail_random;
     if (pct >= 100 || pct <= 0) {
-        /* 0 or 100 or negative: treat 100/0 as always; negative = always for stub */
-        if (pct == 0) {
-            return 1; /* many missions use 0 in CE dump as always */
-        }
-        if (pct < 0) {
-            return 1;
-        }
         return 1;
     }
     r = (seed * 1103515245u + 12345u + (unsigned)m->id * 17u) % 100u;
@@ -92,12 +114,11 @@ static int avail_at_spob(const nov_misn *m, nov_i16 spob_id)
         return 0;
     }
     if (m->avail_stel == -1) {
-        return 1; /* any inhabited — caller filters port */
+        return 1;
     }
     if (m->avail_stel >= 128 && m->avail_stel <= 2175) {
         return m->avail_stel == spob_id;
     }
-    /* Special ranges (govt/adjacent): allow for stub exploration */
     if (m->avail_stel >= 5000) {
         return 1;
     }
@@ -144,8 +165,6 @@ int nov_misn_build_offers(nov_misn_offer *out,
         if (!roll_available(&m, seed)) {
             continue;
         }
-        /* Skip invisible missions (flags not fully parsed — skip ship-goal only
-         * bounties that need special ships for first slice? keep them listed) */
         out[n].def = m;
         out[n].active_slot = -1;
         n++;
@@ -208,18 +227,162 @@ static nov_i16 resolve_stel(nov_i16 code,
     if (code >= 128 && code <= 2175) {
         return code;
     }
-    /* Random govt ranges etc. — pick random inhabited */
     if (code >= 9999) {
         return pick_random_inhabited(store, accept_spob, seed + (unsigned)code);
     }
     return -1;
 }
 
+/* Resolve cargo type 0–5 or -1 (none). */
+static int resolve_cargo_type(const nov_misn *def, unsigned seed)
+{
+    int t;
+    if (def == NULL) {
+        return -1;
+    }
+    t = (int)def->cargo_type;
+    if (t == -1) {
+        /* tons without type → still mission cargo as food placeholder */
+        if (def->cargo_qty != -1 && def->cargo_qty != 0) {
+            return NOV_CARGO_FOOD;
+        }
+        return -1;
+    }
+    if (t >= 0 && t < NOV_CARGO_TYPES) {
+        return t;
+    }
+    /* Bible 1000 = random standard; CE also uses 10000 in some plugins. */
+    if (t == 1000 || t == 10000) {
+        return (int)((seed * 3u + (unsigned)def->id) % (unsigned)NOV_CARGO_TYPES);
+    }
+    if (t > 5 && t < 256) {
+        return t % NOV_CARGO_TYPES;
+    }
+    return -1;
+}
+
+static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
+{
+    int q;
+    int base;
+    int spread;
+    if (def == NULL) {
+        return 0;
+    }
+    q = (int)def->cargo_qty;
+    if (q == -1 || q == 0) {
+        return 0;
+    }
+    if (q > 0) {
+        return q;
+    }
+    /* ≤ -2: abs(qty) ± 50% */
+    base = -q;
+    if (base < 1) {
+        base = 1;
+    }
+    spread = base / 2;
+    if (spread < 1) {
+        spread = 1;
+    }
+    return base - spread + (int)((seed + (unsigned)def->id) % (unsigned)(2 * spread + 1));
+}
+
+static int mission_needs_cargo(const nov_misn_active *a)
+{
+    return a != NULL && a->cargo_qty > 0 && a->cargo_type >= 0;
+}
+
+static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
+{
+    int free_c;
+    if (a == NULL || pilot == NULL || !mission_needs_cargo(a)) {
+        return 1;
+    }
+    if (a->cargo_picked) {
+        return 1;
+    }
+    free_c = nov_pilot_cargo_free(pilot);
+    if (free_c < a->cargo_qty) {
+        printf("Mission \"%s\": need %d t cargo free (have %d).\n", a->def.name,
+               a->cargo_qty, free_c);
+        return 0;
+    }
+    pilot->cargo[a->cargo_type] += a->cargo_qty;
+    a->cargo_picked = 1;
+    printf("Mission \"%s\": loaded %d t %s.\n", a->def.name, a->cargo_qty,
+           nov_trade_name(a->cargo_type));
+    return 1;
+}
+
+static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
+{
+    int have;
+    if (a == NULL || pilot == NULL || !a->cargo_picked || a->cargo_dropped) {
+        return;
+    }
+    if (a->cargo_type < 0 || a->cargo_type >= NOV_CARGO_TYPES) {
+        a->cargo_dropped = 1;
+        a->cargo_picked = 0;
+        return;
+    }
+    have = pilot->cargo[a->cargo_type];
+    if (have >= a->cargo_qty) {
+        pilot->cargo[a->cargo_type] -= a->cargo_qty;
+    } else {
+        pilot->cargo[a->cargo_type] = 0;
+    }
+    a->cargo_dropped = 1;
+    a->cargo_picked = 0;
+    printf("Mission \"%s\": unloaded cargo.\n", a->def.name);
+}
+
+static void clear_active_slot(nov_misn_log *log, int i)
+{
+    if (log == NULL || i < 0 || i >= NOV_MISN_ACTIVE_MAX) {
+        return;
+    }
+    if (log->active[i].used) {
+        log->active[i].used = 0;
+        if (log->active_count > 0) {
+            log->active_count--;
+        }
+    }
+}
+
+static int cargo_goal_satisfied(const nov_misn_active *a)
+{
+    if (a == NULL) {
+        return 0;
+    }
+    if (!mission_needs_cargo(a)) {
+        return 1; /* no cargo requirement */
+    }
+    /* Need pickup done; if dropoff mode applies, need drop too. */
+    if (!a->cargo_picked && a->def.pickup_mode == NOV_MISN_PICK_BOARD) {
+        return 0; /* boarding pickup not implemented → never auto-complete */
+    }
+    if (mission_needs_cargo(a) && a->def.pickup_mode != NOV_MISN_PICK_NONE) {
+        if (!a->cargo_picked) {
+            return 0;
+        }
+        if (a->def.dropoff_mode == NOV_MISN_DROP_TRAVEL ||
+            a->def.dropoff_mode == NOV_MISN_DROP_RETURN) {
+            return a->cargo_dropped;
+        }
+        /* No dropoff mode: carrying to return is enough if picked */
+        return a->cargo_picked;
+    }
+    return 1;
+}
+
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
                     nov_i16 accept_spob,
                     const nov_store *store,
-                    nov_i16 current_syst_id)
+                    nov_i16 current_syst_id,
+                    nov_pilot *pilot,
+                    const nov_calendar *cal)
 {
     int i;
     nov_misn_active *a;
@@ -250,17 +413,138 @@ int nov_misn_accept(nov_misn_log *log,
         resolve_stel(def->travel_stel, accept_spob, store, seed);
     a->return_spob =
         resolve_stel(def->return_stel, accept_spob, store, seed + 99u);
-    /* If no travel required, mark travel done. */
     if (a->travel_spob < 0 || def->travel_stel == -1) {
         a->visited_travel = 1;
     } else {
         a->visited_travel = 0;
     }
+
+    a->cargo_type = resolve_cargo_type(def, seed);
+    a->cargo_qty = resolve_cargo_qty(def, seed + 3u);
+    a->cargo_picked = 0;
+    a->cargo_dropped = 0;
+    a->deadline_day = -1;
+    if (cal != NULL && def->time_limit > 0) {
+        a->deadline_day = cal->day + (int)def->time_limit;
+    }
+
+    /*
+     * Pickup at start: Bible mode 0, or cargo present with mode not
+     * TRAVEL/BOARD/NONE (CE sometimes uses nonstandard codes).
+     */
+    if (mission_needs_cargo(a)) {
+        int pick_now = 0;
+        if (def->pickup_mode == NOV_MISN_PICK_START) {
+            pick_now = 1;
+        } else if (def->pickup_mode != NOV_MISN_PICK_TRAVEL &&
+                   def->pickup_mode != NOV_MISN_PICK_BOARD &&
+                   def->pickup_mode != NOV_MISN_PICK_NONE) {
+            pick_now = 1;
+        }
+        if (pick_now && !try_add_mission_cargo(a, pilot)) {
+            memset(a, 0, sizeof(*a));
+            return -1;
+        }
+    }
+
     log->active_count++;
     return i;
 }
 
-int nov_misn_on_land(nov_misn_log *log, nov_i16 spob_id, int *out_completed)
+int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot)
+{
+    nov_misn_active *a;
+    if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX) {
+        return 0;
+    }
+    a = &log->active[slot];
+    if (!a->used) {
+        return 0;
+    }
+    if (a->def.can_abort == 0) {
+        printf("Mission \"%s\" cannot be aborted.\n", a->def.name);
+        return 0;
+    }
+    if (a->cargo_picked && !a->cargo_dropped) {
+        drop_mission_cargo(a, pilot);
+    }
+    printf("Mission aborted: \"%s\"\n", a->def.name);
+    clear_active_slot(log, slot);
+    return 1;
+}
+
+int nov_misn_abort_first(nov_misn_log *log, nov_pilot *pilot)
+{
+    int i;
+    if (log == NULL) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        if (log->active[i].used && log->active[i].def.can_abort != 0) {
+            if (nov_misn_abort(log, i, pilot)) {
+                return i;
+            }
+        }
+    }
+    return -1;
+}
+
+static void fail_mission(nov_misn_log *log, int i, nov_pilot *pilot, const char *why)
+{
+    nov_misn_active *a;
+    if (log == NULL || i < 0 || i >= NOV_MISN_ACTIVE_MAX) {
+        return;
+    }
+    a = &log->active[i];
+    if (!a->used) {
+        return;
+    }
+    printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
+    if (a->cargo_picked && !a->cargo_dropped) {
+        drop_mission_cargo(a, pilot);
+    }
+    clear_active_slot(log, i);
+}
+
+int nov_misn_on_day_pass(nov_misn_log *log,
+                         nov_calendar *cal,
+                         int days,
+                         nov_pilot *pilot,
+                         int *out_failed)
+{
+    int i;
+    int failed = 0;
+    if (out_failed) {
+        *out_failed = 0;
+    }
+    if (cal == NULL || days <= 0) {
+        return 0;
+    }
+    nov_calendar_add_days(cal, days);
+    if (log == NULL) {
+        return cal->day;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        nov_misn_active *a = &log->active[i];
+        if (!a->used || a->deadline_day < 0) {
+            continue;
+        }
+        if (cal->day > a->deadline_day) {
+            fail_mission(log, i, pilot, "time limit");
+            failed++;
+        }
+    }
+    if (out_failed) {
+        *out_failed = failed;
+    }
+    return cal->day;
+}
+
+int nov_misn_on_land(nov_misn_log *log,
+                     nov_i16 spob_id,
+                     nov_pilot *pilot,
+                     const nov_calendar *cal,
+                     int *out_completed)
 {
     int i;
     int pay = 0;
@@ -272,37 +556,73 @@ int nov_misn_on_land(nov_misn_log *log, nov_i16 spob_id, int *out_completed)
     if (log == NULL) {
         return 0;
     }
+
+    /* Timeouts first. */
+    if (cal != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_misn_active *a = &log->active[i];
+            if (a->used && a->deadline_day >= 0 && cal->day > a->deadline_day) {
+                fail_mission(log, i, pilot, "time limit");
+            }
+        }
+    }
+
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         nov_misn_active *a = &log->active[i];
         if (!a->used) {
             continue;
         }
+
         if (a->travel_spob > 0 && spob_id == a->travel_spob) {
             a->visited_travel = 1;
             printf("Mission \"%s\": reached travel goal.\n", a->def.name);
+
+            /* Pickup at TravelStel */
+            if (mission_needs_cargo(a) &&
+                a->def.pickup_mode == NOV_MISN_PICK_TRAVEL && !a->cargo_picked) {
+                (void)try_add_mission_cargo(a, pilot);
+            }
+            /* Dropoff at TravelStel */
+            if (mission_needs_cargo(a) && a->cargo_picked && !a->cargo_dropped &&
+                a->def.dropoff_mode == NOV_MISN_DROP_TRAVEL) {
+                drop_mission_cargo(a, pilot);
+            }
         }
+
+        /* Dropoff at ReturnStel before complete check */
+        if (a->return_spob > 0 && spob_id == a->return_spob &&
+            mission_needs_cargo(a) && a->cargo_picked && !a->cargo_dropped &&
+            a->def.dropoff_mode == NOV_MISN_DROP_RETURN) {
+            drop_mission_cargo(a, pilot);
+        }
+
         if (!a->visited_travel) {
             continue;
         }
-        /* Complete on return (or any land if no return). */
+        if (!cargo_goal_satisfied(a)) {
+            continue;
+        }
+        /* Complete on return (or travel if no return). */
         if (a->return_spob > 0 && spob_id != a->return_spob) {
             continue;
         }
         if (a->return_spob < 0 && a->travel_spob > 0 &&
             spob_id != a->travel_spob) {
-            /* No return: complete when travel done and land again anywhere?
-             * Prefer complete only on travel for -1 return. */
             if (spob_id != a->travel_spob) {
                 continue;
             }
         }
+
         if (a->def.pay_val > 0) {
             pay += (int)a->def.pay_val;
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);
-        a->used = 0;
-        log->active_count--;
+        /* Ensure cargo gone on complete */
+        if (a->cargo_picked && !a->cargo_dropped) {
+            drop_mission_cargo(a, pilot);
+        }
+        clear_active_slot(log, i);
         done++;
     }
     if (out_completed) {

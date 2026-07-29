@@ -1198,7 +1198,8 @@ static void enter_landed(const nov_stellar *st,
                          int *hub_sel,
                          nov_player_vitals *vitals,
                          nov_misn_log *missions,
-                         nov_pilot *pilot)
+                         nov_pilot *pilot,
+                         nov_calendar *cal)
 {
     nov_desc d;
 
@@ -1215,7 +1216,7 @@ static void enter_landed(const nov_stellar *st,
 
     if (missions != NULL && pilot != NULL) {
         int ncomp = 0;
-        int pay = nov_misn_on_land(missions, st->spob.id, &ncomp);
+        int pay = nov_misn_on_land(missions, st->spob.id, pilot, cal, &ncomp);
         if (pay > 0) {
             pilot->credits += pay;
             printf("  Mission pay +%d cr (credits %d)\n", pay, pilot->credits);
@@ -1451,6 +1452,19 @@ static int do_hyper_jump(game_ship *player,
     return NOV_OK;
 }
 
+/* One day of transit after a successful jump (T2.1). */
+static void after_hyper_calendar(nov_misn_log *missions,
+                                 nov_calendar *cal,
+                                 nov_pilot *pilot)
+{
+    int nf = 0;
+    if (cal == NULL) {
+        return;
+    }
+    nov_misn_on_day_pass(missions, cal, 1, pilot, &nf);
+    printf("  calendar day %d\n", cal->day + 1);
+}
+
 /* Full-screen galaxy chart: all systems + nebulae + links from here. */
 static void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,
@@ -1631,6 +1645,7 @@ int main(int argc, char **argv)
     int misn_offer_sel = 0;
     int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
     (void)misn_offer_loc;
+    nov_calendar cal;
     nov_pilot pilot;
     nov_port_outfit_list outfit_shop;
     nov_port_ship_list ship_shop;
@@ -1683,6 +1698,7 @@ int main(int argc, char **argv)
                     "  R            reset near first stellar (+ full fuel)\n"
                     "  , / .        prev / next ship (or cycle hyper dest)\n"
                     "  [/]          zoom\n"
+                    "  A            abort active mission (landed)\n"
                     "  Q / Esc      quit / close hyper / lift off\n"
                     "Default system 130 = Sol. Land refuels. Start 75k cr.\n"
                     "Nebula samples: 155 Obatta, 271 Holpa, 288 Kipa.\n",
@@ -1702,6 +1718,7 @@ int main(int argc, char **argv)
     hyper_dests_clear(&hyper);
     nov_galaxy_init(&galaxy);
     nov_misn_log_init(&missions);
+    nov_calendar_init(&cal);
     memset(&outfit_shop, 0, sizeof(outfit_shop));
     memset(&ship_shop, 0, sizeof(ship_shop));
     memset(&pilot, 0, sizeof(pilot));
@@ -2325,6 +2342,7 @@ int main(int argc, char **argv)
                                        &vitals, &store, &nebulae, &active_nebu,
                                        ren, &nebu_tex, &nebu_w, &nebu_h,
                                        dest) == NOV_OK) {
+                            after_hyper_calendar(&missions, &cal, &pilot);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2340,6 +2358,7 @@ int main(int argc, char **argv)
                                           &vitals, &store, &nebulae,
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
+                            after_hyper_calendar(&missions, &cal, &pilot);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2411,6 +2430,8 @@ int main(int argc, char **argv)
                                         &vitals, &store, &nebulae, &active_nebu,
                                         ren, &nebu_tex, &nebu_w, &nebu_h,
                                         dest) == NOV_OK) {
+                                    after_hyper_calendar(&missions, &cal,
+                                                         &pilot);
                                     nov_galaxy_visit(&galaxy, world.syst.id);
                                     hyper_dests_build(&hyper, &store,
                                                       &world.syst);
@@ -2433,8 +2454,8 @@ int main(int argc, char **argv)
                             land_dwell = 0.0f;
                             enter_landed(land_tgt, &store, ren, &land_tex,
                                          &land_screen, hub_ids, &hub_n,
-                                         &hub_sel, &vitals, &missions,
-                                         &pilot);
+                                         &hub_sel, &vitals, &missions, &pilot,
+                                         &cal);
                             nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                         } else if (near == NULL) {
                             printf("Land: no stellar nearby.\n");
@@ -2537,6 +2558,7 @@ int main(int argc, char **argv)
                                           &vitals, &store, &nebulae,
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
+                            after_hyper_calendar(&missions, &cal, &pilot);
                             nov_galaxy_visit(&galaxy, world.syst.id);
                             hyper_dests_build(&hyper, &store, &world.syst);
                             mode = MODE_SPACE;
@@ -2719,18 +2741,24 @@ int main(int argc, char **argv)
                             /* PE FUN_00442510 → FUN_0043f100 beginning mission. */
                             const nov_misn *m =
                                 &misn_offers[misn_offer_sel].def;
-                            int slot = nov_misn_accept(&missions, m,
-                                                       landed->spob.id, &store,
-                                                       world.syst.id);
+                            int slot = nov_misn_accept(
+                                &missions, m, landed->spob.id, &store,
+                                world.syst.id, &pilot, &cal);
                             if (slot < 0) {
-                                printf("Cannot accept (mission log full).\n");
+                                printf("Cannot accept (log full or no cargo "
+                                       "space).\n");
                             } else {
                                 nov_misn_active *a = &missions.active[slot];
                                 printf("Accepted: %s\n", m->name);
                                 printf("  travel spob %d  return spob %d  "
-                                       "pay %d\n",
+                                       "pay %d  day %d\n",
                                        (int)a->travel_spob, (int)a->return_spob,
-                                       (int)m->pay_val);
+                                       (int)m->pay_val, cal.day + 1);
+                                if (a->cargo_qty > 0) {
+                                    printf("  cargo %d t type %d  picked=%d\n",
+                                           a->cargo_qty, a->cargo_type,
+                                           a->cargo_picked);
+                                }
                             }
                             land_screen = pui.offer_return != 0
                                               ? pui.offer_return
@@ -2753,9 +2781,19 @@ int main(int argc, char **argv)
                                 enter_landed(land_tgt, &store, ren, &land_tex,
                                              &land_screen, hub_ids, &hub_n,
                                              &hub_sel, &vitals, &missions,
-                                             &pilot);
+                                             &pilot, &cal);
                                 nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                             }
+                        }
+                    }
+                    break;
+                case SDLK_a:
+                    /* Abort first abortable active mission (T3.c3). */
+                    if (mode == MODE_LANDED &&
+                        (land_screen == LAND_MISSIONS ||
+                         land_screen == LAND_HUB || land_screen == LAND_BAR)) {
+                        if (nov_misn_abort_first(&missions, &pilot) < 0) {
+                            printf("No abortable active mission.\n");
                         }
                     }
                     break;
@@ -3030,12 +3068,12 @@ int main(int argc, char **argv)
                      vitals.fuel, vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
-                     "%s — %s  S %.0f/%.0f A %.0f/%.0f  F %d/%d  $%d  kills %d | "
+                     "%s — %s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  misn %d | "
                      "%s%s  [H hyper]",
-                     world.syst.name, player.cls.name, (double)vitals.shields,
-                     (double)vitals.max_shields, (double)vitals.armor,
-                     (double)vitals.max_armor, vitals.fuel, vitals.max_fuel,
-                     pilot.credits, traffic.kill_count,
+                     world.syst.name, player.cls.name, cal.day + 1,
+                     (double)vitals.shields, (double)vitals.max_shields,
+                     (double)vitals.armor, vitals.fuel, pilot.credits,
+                     missions.active_count,
                      nearest ? nearest->spob.name : "-",
                      land_tgt ? " [L]" : "");
         }

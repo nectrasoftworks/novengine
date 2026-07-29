@@ -1,6 +1,7 @@
 #ifndef NOV_MISN_H
 #define NOV_MISN_H
 
+#include "nov_port.h"
 #include "nov_store.h"
 #include "nov_types.h"
 
@@ -19,6 +20,20 @@ enum {
     NOV_MISN_LOC_OUTFIT = 6
 };
 
+/* Bible PickupMode / DropOffMode. */
+enum {
+    NOV_MISN_PICK_NONE = -1,
+    NOV_MISN_PICK_START = 0,
+    NOV_MISN_PICK_TRAVEL = 1,
+    NOV_MISN_PICK_BOARD = 2
+};
+
+enum {
+    NOV_MISN_DROP_NONE = -1,
+    NOV_MISN_DROP_TRAVEL = 0,
+    NOV_MISN_DROP_RETURN = 1
+};
+
 /* Subset of mïsn fields for delivery-style missions. */
 typedef struct nov_misn {
     nov_i16 id;
@@ -30,12 +45,14 @@ typedef struct nov_misn {
     nov_i16 avail_random; /* 1–100; 100 = always */
     nov_i16 travel_stel;
     nov_i16 return_stel;
-    nov_i16 cargo_type;
-    nov_i16 cargo_qty;
+    nov_i16 cargo_type;  /* -1 none; 0–5 commodity; 1000 random std */
+    nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;
     nov_i16 dropoff_mode;
     nov_i32 pay_val; /* credits if > 0 */
     nov_i16 ship_count;
+    nov_i16 time_limit; /* days; ≤0 = none (parsed when offset known; else 0) */
+    nov_i16 can_abort;  /* 0/1; default 1 if unknown */
 } nov_misn;
 
 enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };
@@ -52,12 +69,25 @@ typedef struct nov_misn_active {
     nov_i16 travel_spob;   /* resolved target, or -1 */
     nov_i16 return_spob;   /* resolved return, or -1 */
     int     visited_travel; /* 1 after landing on travel if needed */
+    int     cargo_type;     /* resolved 0–5 or -1 */
+    int     cargo_qty;      /* resolved tons, or 0 */
+    int     cargo_picked;   /* 1 after pickup */
+    int     cargo_dropped;  /* 1 after dropoff */
+    int     deadline_day;   /* absolute game day; -1 none */
 } nov_misn_active;
 
 typedef struct nov_misn_log {
     nov_misn_active active[NOV_MISN_ACTIVE_MAX];
     int             active_count;
 } nov_misn_log;
+
+/* Simple calendar (T2.1): days since pilot start. */
+typedef struct nov_calendar {
+    int day; /* 0-based day index; display as day+1 */
+} nov_calendar;
+
+void nov_calendar_init(nov_calendar *cal);
+void nov_calendar_add_days(nov_calendar *cal, int n);
 
 void nov_misn_log_init(nov_misn_log *log);
 
@@ -81,20 +111,42 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           int avail_loc,
                           unsigned seed);
 
-/* Accept into log; returns slot index or -1. Resolves random stellars simply. */
+/*
+ * Accept into log; returns slot index or -1.
+ * If pickup at start, reserves cargo on pilot (fails if no space).
+ * Sets deadline from cal when time_limit > 0.
+ */
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
                     nov_i16 accept_spob,
                     const nov_store *store,
-                    nov_i16 current_syst_id);
+                    nov_i16 current_syst_id,
+                    nov_pilot *pilot,
+                    const nov_calendar *cal);
+
+/* Abort active slot; drops mission cargo from pilot. Returns 1 if aborted. */
+int nov_misn_abort(nov_misn_log *log, int slot, nov_pilot *pilot);
+
+/* Abort first abortable active mission. Returns slot or -1. */
+int nov_misn_abort_first(nov_misn_log *log, nov_pilot *pilot);
 
 /*
- * Call on successful port land. Completes matching missions, pays credits.
+ * Call on successful port land. Pickup/dropoff cargo, complete missions, pay.
+ * Also auto-fails missions past deadline (cal).
  * Returns credits earned this land (>=0).
  */
 int nov_misn_on_land(nov_misn_log *log,
                      nov_i16 spob_id,
+                     nov_pilot *pilot,
+                     const nov_calendar *cal,
                      int *out_completed);
+
+/* Advance calendar and fail timed-out missions (e.g. after hyper). */
+int nov_misn_on_day_pass(nov_misn_log *log,
+                         nov_calendar *cal,
+                         int days,
+                         nov_pilot *pilot,
+                         int *out_failed);
 
 #ifdef __cplusplus
 }

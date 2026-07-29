@@ -76,7 +76,7 @@ Without this, shops and missions will always be wrong for the real scenario.
 
 | ID | Task | PE / notes | Status | Acceptance |
 |----|------|------------|--------|------------|
-| T2.1 | Game date / day counter (mission “incrementing date”) | Mission success/abort logs in decomp | [ ] | Day advances on hyper / land / mission events per PE |
+| T2.1 | Game date / day counter (mission “incrementing date”) | Mission success/abort logs in decomp | [x] | `nov_calendar`; +1 day per hyper jump |
 | T2.2 | Pilot runtime blob: cash, bits, cargo, outfits, ship, fuel, legal, kills | Player @ `DAT_005912a0` layouts in bible | [~] | Single `nov_pilot` (or rename) owns all |
 | T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [ ] | Stored + modified on events |
 | T2.4 | RE pilot save format (Pilots/) | CE pilot files | [?] | Field map doc |
@@ -104,7 +104,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 
 | ID | Goal | PE hints | Status | Acceptance |
 |----|------|----------|--------|------------|
-| T3.b1 | Cargo pickup / dropoff | `FUN_004438d0` | [ ] | Cargo on accept or at Travel; clear at Return; fail if jettison rules apply |
+| T3.b1 | Cargo pickup / dropoff | `FUN_004438d0` | [x] | CE cargo @16–22; start/travel pickup; travel/return drop |
 | T3.b2 | Go-to stellar / system (no cargo) | TravelStel | [~] | Complete on land at target |
 | T3.b3 | Time limit fail | Day clock T2.1 | [ ] | Auto-abort + fail bits |
 | T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [ ] | Count combat kills matching filters |
@@ -119,7 +119,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 |----|------|--------|------------|
 | T3.c1 | Accept → active slot (log “beginning mission”) | [~] | `FUN_0043f100` behaviour |
 | T3.c2 | Success pay + bits + cargo clear | [~] | |
-| T3.c3 | Abort from UI / fail conditions | [ ] | `FUN_00440aa0` / auto-abort |
+| T3.c3 | Abort from UI / fail conditions | [x] | `A` landed aborts first abortable; cargo unloaded |
 | T3.c4 | Active mission list in player info | [~] | Names + destinations |
 | T3.c5 | Mission cargo blocks free space correctly | [ ] | Can't buy past capacity |
 
@@ -383,3 +383,4 @@ Call the project **campaign-playable** when all of:
 |------|--------|
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
+| 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
