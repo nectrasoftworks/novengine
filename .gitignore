@@ -20,6 +20,16 @@
 *~
 /build/
 /cmake-build-*/
+/CMakeCache.txt
+/CMakeFiles/
+/Makefile
+/cmake_install.cmake
+/novengine
+/nov-list
+/nov-export-sprite
+/nov-test-*
+*.npil
+/.claude/
 /EV Nova/
 /EV_Nova_Community_Edition.zip
 /ghidra/
