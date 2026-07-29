@@ -1,39 +1,36 @@
-# Build
-/build/
-/out/
-/cmake-build-*/
-*.o
-*.a
-*.so
-*.dylib
-*.exe
-*.dSYM/
 
-# IDE / OS
 .DS_Store
 .idea/
 .vscode/
-*.swp
-*~
-
-# Purchased / copyrighted game data — never commit
-/EV Nova/
-/EV_Nova_Community_Edition.zip
-/Nova Files/
-/Nova Plug-ins/
-/Nova Plug-ins/
-/Pilots/
-*.rez
-*.ndat
+*.a
+*.dSYM/
+*.dylib
+*.exe
+*.gpr
 *.mov
 *.mp3
+*.ndat
 *.nplay
-
-# Local config
-/local/
-*.user
-
-# Ghidra project (local RE)
-/ghidra/
-*.gpr
+*.o
 *.rep/
+*.rez
+*.so
+*.swp
+*.user
+*~
+/build/
+/cmake-build-*/
+/EV Nova/
+/EV_Nova_Community_Edition.zip
+/ghidra/
+/local/
+/Nova Files/
+/Nova Plug-ins/
+/out/
+/Pilots/
+# Build
+# Ghidra project (local RE)
+# IDE / OS
+# Local config
+# Purchased / copyrighted game data — never commit
+test-novp.npil
