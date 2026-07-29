@@ -1,6 +1,7 @@
 #ifndef NOV_DESC_EXPAND_H
 #define NOV_DESC_EXPAND_H
 
+#include "nov_bits.h"
 #include "nov_types.h"
 
 #ifdef __cplusplus
@@ -8,9 +9,11 @@ extern "C" {
 #endif
 
 /*
- * Mission description token expansion (Nova Bible + PE FUN_004444f0 path).
- * Replaces <DST> <RST> <DSY> <RSY> <CT> <CQ> <PAY> <PN> <PNN> <PSN> <PST> etc.
- * Unknown tokens left intact. Output always NUL-terminated.
+ * Description token expansion (Nova Bible + PE FUN_004444f0 path):
+ *   - Mission tokens: <DST> <RST> <DSY> <RSY> <CT> <CQ> <PAY> <PN> …
+ *   - Mutable dual-strings: {bN "yes" "no"}, {!bN …}, {G "m" "f"}, {P "paid" "unpaid"}
+ * Unknown tokens / braces left intact only when parse fails.
+ * Output always NUL-terminated.
  */
 typedef struct nov_desc_ctx {
     const char *player_name;     /* <PN> <PNN> default */
@@ -26,6 +29,10 @@ typedef struct nov_desc_ctx {
     int         pay;             /* <PAY> absolute */
     const char *rank_long;       /* <PRK> default "captain" */
     const char *rank_short;      /* <SRK> */
+    /* Dual-string mutables (Bible dësc). bits NULL → all bN false. */
+    const nov_bits *bits;
+    int gender; /* 1 male (default), 0 female — {G} */
+    int paid;   /* 1 registered (default) — {P} */
 } nov_desc_ctx;
 
 void nov_desc_ctx_defaults(nov_desc_ctx *ctx);

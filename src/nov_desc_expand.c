@@ -22,6 +22,9 @@ void nov_desc_ctx_defaults(nov_desc_ctx *ctx)
     ctx->pay = 0;
     ctx->rank_long = "captain";
     ctx->rank_short = "captain";
+    ctx->bits = NULL;
+    ctx->gender = 1;
+    ctx->paid = 1;
 }
 
 static int append(char *out, size_t out_sz, size_t *oi, const char *s)
@@ -75,6 +78,151 @@ static int token_eq(const char *p, size_t len, const char *lit)
     return len == n && strncmp(p, lit, n) == 0;
 }
 
+/*
+ * Parse a C-style quoted string starting at *pp (must be '"').
+ * Writes into buf (NUL-terminated). Advances *pp past closing quote.
+ * Returns 1 on success.
+ */
+static int parse_quoted(const char **pp, char *buf, size_t buf_sz)
+{
+    const char *p;
+    size_t oi = 0;
+    if (pp == NULL || *pp == NULL || buf == NULL || buf_sz == 0) {
+        return 0;
+    }
+    p = *pp;
+    if (*p != '"') {
+        return 0;
+    }
+    p++;
+    while (*p != '\0') {
+        if (*p == '\\' && p[1] != '\0') {
+            char c = p[1];
+            if (c == 'n') {
+                c = '\n';
+            } else if (c == 'r') {
+                c = '\r';
+            } else if (c == 't') {
+                c = '\t';
+            }
+            if (oi + 1u < buf_sz) {
+                buf[oi++] = c;
+            }
+            p += 2;
+            continue;
+        }
+        if (*p == '"') {
+            buf[oi] = '\0';
+            *pp = p + 1;
+            return 1;
+        }
+        if (oi + 1u < buf_sz) {
+            buf[oi++] = *p;
+        }
+        p++;
+    }
+    return 0;
+}
+
+static void skip_ws(const char **pp)
+{
+    while (**pp == ' ' || **pp == '\t' || **pp == '\r' || **pp == '\n') {
+        (*pp)++;
+    }
+}
+
+/*
+ * Try Bible mutable brace form at p:
+ *   {bN "a" "b"}  {!bN "a" "b"}  {G "a" "b"}  {P "a" "b"}
+ * On success: write chosen arm into out, set *consumed, return 1.
+ * Second arm optional (empty if missing).
+ */
+static int try_brace_mutable(const char *p,
+                             const nov_desc_ctx *c,
+                             char *chosen,
+                             size_t chosen_sz,
+                             size_t *consumed)
+{
+    const char *q;
+    int negate = 0;
+    int test_true = 0;
+    char arm0[1024];
+    char arm1[1024];
+    int has1 = 0;
+
+    if (p == NULL || p[0] != '{' || chosen == NULL || chosen_sz == 0 ||
+        consumed == NULL) {
+        return 0;
+    }
+    q = p + 1;
+    skip_ws(&q);
+
+    if (*q == '!') {
+        negate = 1;
+        q++;
+        skip_ws(&q);
+    }
+
+    if (*q == 'b' || *q == 'B') {
+        int bit = 0;
+        q++;
+        if (*q < '0' || *q > '9') {
+            return 0;
+        }
+        while (*q >= '0' && *q <= '9') {
+            bit = bit * 10 + (*q - '0');
+            if (bit > NOV_BITS_MAX) {
+                return 0;
+            }
+            q++;
+        }
+        if (c != NULL && c->bits != NULL) {
+            test_true = nov_bits_test(c->bits, bit);
+        } else {
+            test_true = 0;
+        }
+    } else if (*q == 'G' || *q == 'g') {
+        q++;
+        /* Male → first string (Bible). */
+        test_true = (c == NULL || c->gender != 0) ? 1 : 0;
+    } else if (*q == 'P' || *q == 'p') {
+        q++;
+        test_true = (c == NULL || c->paid != 0) ? 1 : 0;
+    } else {
+        return 0;
+    }
+
+    if (negate) {
+        test_true = !test_true;
+    }
+
+    skip_ws(&q);
+    arm0[0] = '\0';
+    arm1[0] = '\0';
+    if (!parse_quoted(&q, arm0, sizeof(arm0))) {
+        return 0;
+    }
+    skip_ws(&q);
+    if (*q == '"') {
+        if (!parse_quoted(&q, arm1, sizeof(arm1))) {
+            return 0;
+        }
+        has1 = 1;
+    }
+    skip_ws(&q);
+    if (*q != '}') {
+        return 0;
+    }
+    q++;
+
+    {
+        const char *pick = test_true ? arm0 : (has1 ? arm1 : "");
+        snprintf(chosen, chosen_sz, "%s", pick);
+    }
+    *consumed = (size_t)(q - p);
+    return 1;
+}
+
 int nov_desc_expand(char *out,
                     size_t out_sz,
                     const char *src,
@@ -101,7 +249,24 @@ int nov_desc_expand(char *out,
 
     p = src;
     while (*p && oi + 1u < out_sz) {
-        size_t tl = token_len(p);
+        size_t tl;
+        size_t brace_n = 0;
+        char brace_pick[1024];
+
+        if (*p == '{') {
+            if (try_brace_mutable(p, c, brace_pick, sizeof(brace_pick),
+                                  &brace_n)) {
+                append(out, out_sz, &oi, brace_pick);
+                p += brace_n;
+                continue;
+            }
+            /* Unrecognized brace: copy '{' literally and continue. */
+            out[oi++] = *p++;
+            out[oi] = '\0';
+            continue;
+        }
+
+        tl = token_len(p);
         if (tl == 0u) {
             out[oi++] = *p++;
             out[oi] = '\0';
