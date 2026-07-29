@@ -157,16 +157,16 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 
 | ID | Task | Status | Acceptance |
 |----|------|--------|------------|
-| T5.b1 | NPC identity: gov, legal status, courage, aggro, cargo, mission role | [ ] | Struct beyond dumb `nov_npc` |
-| T5.b2 | AI state machine (idle → engage → disengage → flee) | [ ] | Visible behaviour change |
-| T5.b3 | Target selection (player, enemy gov, mission target) | [ ] | Not always player |
-| T5.b4 | Steering: pursue, intercept lead, circle, brake | [~] | Less “point and burn only” |
+| T5.b1 | NPC identity: gov, legal status, courage, aggro, cargo, mission role | [~] | fof/courage/role/max S/A on `nov_npc` |
+| T5.b2 | AI state machine (idle → engage → disengage → flee) | [x] | `nov_npc_ai_think` CRUISE/ENGAGE/FLEE |
+| T5.b3 | Target selection (player, enemy gov, mission target) | [~] | Hostile→player; friendly ignore |
+| T5.b4 | Steering: pursue, intercept lead, circle, brake | [~] | Pursue/brake/flee turn-away |
 | T5.b5 | Weapon AI: range bands, primary vs secondary, ammo save | [~] | |
-| T5.b6 | Flee when armor low / odds bad (“calc AI odds”) | [ ] | Leaves fight or jumps |
+| T5.b6 | Flee when armor low / odds bad (“calc AI odds”) | [x] | armor/max < courage → FLEE |
 | T5.b7 | System traffic density from sÿst / dude tables | [~] | Spawn rates feel PE-ish |
 | T5.b8 | NPC hyper in/out of system | [ ] | Leave system; new arrivals |
 | T5.b9 | NPC land / dock at spobs (optional visual) | [ ] | |
-| T5.b10 | Friendly fire / gov hostility matrix | [ ] | Fed doesn't always shoot Fed |
+| T5.b10 | Friendly fire / gov hostility matrix | [~] | FOF_FRIENDLY never engages player (MVP) |
 | T5.b11 | Collision / ramming rules if PE has them | [?] | |
 | T5.b12 | Disable threshold (shields/armor) for boarding | [ ] | Ships go grey / disabled |
 
@@ -326,7 +326,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | Sprint | Deliverable | Unlocks |
 |--------|-------------|---------|
 | **S1** | T2.1 game day + T3.b1 cargo pickup/dropoff + T3.c3 abort | Missions feel real |
-| **S2** | T5.a PE AI notes + T5.b2–b6 state machine / flee / target | Combat AI not dumb |
+| **S2** | T5.a PE AI notes + T5.b2–b6 state machine / flee / target | **Done** (`nov_npc_ai_think`, docs/re/ai-and-npcs.md) |
 | **S3** | T4.1–T4.3 outfits affect flight + weapons | Hangar builds matter |
 | **S4** | T6.1–T6.5 escort slots + hire + wingman AI | Bar Hire means something |
 | **S5** | T1 control-bit RE + evaluator MVP | Scenario correctness |

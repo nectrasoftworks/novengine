@@ -61,6 +61,12 @@ target_link_libraries(nov-list PRIVATE novcore)
 add_executable(nov-export-sprite tools/nov_export_sprite.c)
 target_link_libraries(nov-export-sprite PRIVATE novcore)
 
+add_executable(nov-test-ai tools/nov_test_ai.c)
+target_link_libraries(nov-test-ai PRIVATE novcore)
+
+add_executable(nov-test-misn tools/nov_test_misn.c)
+target_link_libraries(nov-test-misn PRIVATE novcore)
+
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine
   src/main.c

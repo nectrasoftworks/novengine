@@ -333,7 +333,7 @@ static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
         pilot->cargo[a->cargo_type] = 0;
     }
     a->cargo_dropped = 1;
-    a->cargo_picked = 0;
+    /* Keep cargo_picked=1 so goal check still sees pickup history. */
     printf("Mission \"%s\": unloaded cargo.\n", a->def.name);
 }
 

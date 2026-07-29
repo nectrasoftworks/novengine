@@ -274,8 +274,10 @@ static int spawn_one(nov_traffic *t,
     (void)nov_combat_load_ship(&n->combat, store, &n->cls);
     nov_body_init(&n->body, x, y, heading);
     n->ship_id = ship_id;
-    n->shields = (float)(n->cls.shields > 0 ? n->cls.shields : 0);
-    n->armor = (float)(n->cls.armor > 0 ? n->cls.armor : 1);
+    n->max_shields = (float)(n->cls.shields > 0 ? n->cls.shields : 0);
+    n->max_armor = (float)(n->cls.armor > 0 ? n->cls.armor : 1);
+    n->shields = n->max_shields;
+    n->armor = n->max_armor;
     hx = (float)(n->shan.base_x_size > 0 ? n->shan.base_x_size : 32);
     hy = (float)(n->shan.base_y_size > 0 ? n->shan.base_y_size : 32);
     n->radius = (hx < hy ? hx : hy) * 0.40f;
@@ -284,8 +286,59 @@ static int spawn_one(nov_traffic *t,
     }
     n->aggro_range = 900.0f;
     n->fire_range = 650.0f;
+    n->ai_state = NOV_AI_CRUISE;
+    /* Heuristic FOF until gövt tables: even ship IDs tend trader/friendly. */
+    n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
+    n->courage = 0.35f;
+    n->role = 0;
     n->alive = 1;
     return NOV_OK;
+}
+
+float nov_npc_heading_err(const nov_npc *n, float tx, float ty)
+{
+    float want;
+    if (n == NULL) {
+        return 0.0f;
+    }
+    want = heading_to(n->body.x, n->body.y, tx, ty);
+    return angle_delta(n->body.heading_deg, want);
+}
+
+void nov_npc_ai_think(nov_npc *n, float dist_to_player, int player_alive)
+{
+    float armor_frac;
+    if (n == NULL || !n->alive) {
+        return;
+    }
+    armor_frac =
+        n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
+
+    /* Flee when critically damaged (calc AI odds MVP). */
+    if (armor_frac < n->courage && n->fof != NOV_FOF_FRIENDLY) {
+        n->ai_state = NOV_AI_FLEE;
+        return;
+    }
+
+    if (n->fof == NOV_FOF_FRIENDLY || n->fof == NOV_FOF_NEUTRAL) {
+        n->ai_state = NOV_AI_CRUISE;
+        return;
+    }
+
+    /* HOSTILE */
+    if (!player_alive) {
+        n->ai_state = NOV_AI_CRUISE;
+        return;
+    }
+    if (n->ai_state == NOV_AI_FLEE && armor_frac >= n->courage + 0.15f) {
+        n->ai_state = NOV_AI_CRUISE;
+    }
+    if (dist_to_player < n->aggro_range) {
+        n->ai_state = NOV_AI_ENGAGE;
+    } else if (n->ai_state == NOV_AI_ENGAGE &&
+               dist_to_player > n->aggro_range * 1.25f) {
+        n->ai_state = NOV_AI_CRUISE;
+    }
 }
 
 int nov_traffic_spawn_system(nov_traffic *t,
@@ -379,7 +432,6 @@ void nov_traffic_step(nov_traffic *t,
         float dx;
         float dy;
         float dist;
-        float want;
         float err;
 
         if (!n->alive) {
@@ -389,27 +441,23 @@ void nov_traffic_step(nov_traffic *t,
         dx = player_x - n->body.x;
         dy = player_y - n->body.y;
         dist = sqrtf(dx * dx + dy * dy);
+        nov_npc_ai_think(n, dist, 1);
 
         n->body.thrust = 0;
         n->body.turn = 0;
 
-        if (dist < n->aggro_range && dist > 1.0f) {
-            want = heading_to(n->body.x, n->body.y, player_x, player_y);
-            err = angle_delta(n->body.heading_deg, want);
-
+        if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
+            err = nov_npc_heading_err(n, player_x, player_y);
             if (err > 8.0f) {
                 n->body.turn = 1;
             } else if (err < -8.0f) {
                 n->body.turn = -1;
             }
-
             if (dist > 280.0f) {
                 n->body.thrust = 1;
             } else if (dist < 140.0f) {
-                n->body.thrust = -1; /* come about / brake toward reverse */
+                n->body.thrust = -1;
             }
-
-            /* Fire when roughly aimed and in range. */
             if (dist < n->fire_range && fabsf(err) < 18.0f &&
                 n->combat.primary >= 0) {
                 (void)nov_combat_fire(&n->combat, &n->cls, &n->shan,
@@ -417,8 +465,24 @@ void nov_traffic_step(nov_traffic *t,
                                       n->body.heading_deg, n->body.vx,
                                       n->body.vy, NOV_TEAM_ENEMY);
             }
+        } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
+            /* Turn away from player and burn. */
+            err = nov_npc_heading_err(n, player_x, player_y);
+            /* Want opposite heading: flip error. */
+            if (err > 0.0f) {
+                n->body.turn = -1;
+            } else {
+                n->body.turn = 1;
+            }
+            /* When roughly facing away, thrust. */
+            if (fabsf(err) > 120.0f) {
+                n->body.thrust = 1;
+            } else {
+                n->body.thrust = 1;
+                n->body.turn = (err > 0.0f) ? -1 : 1;
+            }
         } else {
-            /* Idle patrol */
+            /* CRUISE / HOLD: patrol */
             n->body.thrust = 1;
             if ((i * 17 + (int)(n->body.x)) % 90 < 15) {
                 n->body.turn = (i & 1) ? 1 : -1;

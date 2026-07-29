@@ -17,6 +17,21 @@ enum {
     NOV_MAX_FX = 32
 };
 
+/* S2 AI state machine (docs/re/ai-and-npcs.md). */
+enum {
+    NOV_AI_CRUISE = 0,
+    NOV_AI_ENGAGE = 1,
+    NOV_AI_FLEE = 2,
+    NOV_AI_HOLD = 3
+};
+
+/* Friend/foe toward the player (MVP). */
+enum {
+    NOV_FOF_NEUTRAL = 0,
+    NOV_FOF_HOSTILE = 1,
+    NOV_FOF_FRIENDLY = 2
+};
+
 typedef struct nov_npc {
     int            alive;
     nov_i16        ship_id;
@@ -32,9 +47,15 @@ typedef struct nov_npc {
     nov_combat     combat; /* own weapons + shot pool */
     float          shields;
     float          armor;
+    float          max_shields;
+    float          max_armor;
     float          radius; /* hit radius in world px */
     float          aggro_range;
     float          fire_range;
+    int            ai_state;   /* NOV_AI_* */
+    int            fof;        /* NOV_FOF_* vs player */
+    float          courage;    /* flee when armor/max < courage */
+    int            role;       /* 0 traffic, 1 escort, 2 mission */
 } nov_npc;
 
 typedef struct nov_fx {
@@ -92,7 +113,7 @@ int nov_traffic_spawn_system(nov_traffic *t,
                              int count);
 
 /*
- * AI step: move, turn toward player when in aggro, fire when lined up.
+ * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
  */
 void nov_traffic_step(nov_traffic *t,
@@ -101,6 +122,12 @@ void nov_traffic_step(nov_traffic *t,
                       float world_h,
                       float player_x,
                       float player_y);
+
+/* Pure AI transition for tests: update n->ai_state from vitals/FOF/dist. */
+void nov_npc_ai_think(nov_npc *n, float dist_to_player, int player_alive);
+
+/* Heading error deg in [-180,180] toward target point. */
+float nov_npc_heading_err(const nov_npc *n, float tx, float ty);
 
 /*
  * Player shots (team player) vs NPCs.
