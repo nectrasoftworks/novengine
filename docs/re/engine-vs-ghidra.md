@@ -68,12 +68,14 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first** (ne
 | Area | Engine | Status |
 |------|--------|--------|
 | Stock weapons + projectiles | yes | **Close** |
-| NPC spawn from dudes + return fire | dumb pursue/shoot | **Partial** |
-| AI states / odds / FOF | — | **Missing** (T5) |
-| Escorts / fleet | — | **Missing** (T6) |
-| Mission goals beyond delivery | pay on land | **Partial** (T3) |
-| Pilot save/load | — | **Missing** (T2) |
-| Sound / music | — | **Missing** (T11) |
+| NPC spawn from dudes + return fire | CRUISE/ENGAGE/FLEE + FOF | **Partial** (S2) |
+| AI states / odds / FOF | nov_npc_ai_think | **Partial** (S2) |
+| Escorts / fleet | hire max 6, form-up | **Partial** (S4) |
+| Mission goals beyond delivery | cargo/kill/escort | **Partial** (S1/S6) |
+| Control bits | bit7 high-pay gate | **Partial** (S5) |
+| Pilot save/load | NOVP F5/F9 | **Partial** (S8) |
+| Sound / music | cue counters | **Partial** (S9) |
+| Boarding | B near crippled | **Partial** (S7) |
 
 ---
 

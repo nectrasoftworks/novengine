@@ -1,4 +1,5 @@
 #include "nov_port_ui.h"
+#include "nov_bits.h"
 #include "nov_desc_expand.h"
 #include "nov_font.h"
 #include "nov_pict.h"
@@ -1610,6 +1611,10 @@ static void draw_port_player(SDL_Renderer *ren,
         snprintf(line, sizeof(line), "Credits: %d   free mass: %dt   cargo: %d/%d",
                  pilot->credits, pilot->free_mass, nov_pilot_cargo_used(pilot),
                  pilot->cargo_cap);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 4;
+        snprintf(line, sizeof(line), "Veteran bit7: %s  (high-pay jobs)",
+                 nov_bits_test(&pilot->bits, 7) ? "SET" : "clear");
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
     }

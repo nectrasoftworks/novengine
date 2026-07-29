@@ -29,12 +29,12 @@ Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [PORT_DIALO
 | Flight physics (PE units) | Done |
 | Land / lift, uninhabited / hypergate / wormhole | Done |
 | Stock weapons, hits, boom FX | Done |
-| Basic system traffic + return fire | Partial (dumb dogfight AI) |
+| System traffic + AI states | Partial (CRUISE/ENGAGE/FLEE + FOF) |
 | Hyper + full galaxy map | Done |
 | Port chrome (spaceport, trade, outfit, shipyard, missions, bar) | Partial (chrome good; depth thin) |
 | Bar 2×2 Hire/Gamble/Holovid/Done (PICT 8503) | Done (correct layout) |
 | Delivery-style missions | Partial (accept + pay on land) |
-| Control bits, escorts, boarding, saves, sound | Missing |
+| Control bits, escorts, boarding, saves, sound | S5–S9 MVP done |
 
 ---
 
@@ -334,7 +334,7 @@ Concrete sequence that builds AI/escorts without boiling the ocean:
 | **S7** | T7 boarding MVP | **Done** (B near crippled) |
 | **S8** | T2.4–T2.6 pilot save/load | **Done** F5/F9 novpilot |
 | **S9** | T11 audio MVP | **Done** cue counter + weap |
-| **S10** | T10 remaining dialogs (2000, 1017, gamble art) | UI fidelity |
+| **S10** | T10 remaining dialogs (2000, 1017, gamble art) | **Done** MVP polish + campaign |
 
 AI/NPC (T5) and escorts (T6) are deliberately early: they are the largest *gameplay* hole after basic flight/port.
 
@@ -363,19 +363,20 @@ Add new exports to `docs/re/decomp/` and summarize rules in bible or a dedicated
 
 ---
 
-## Definition of “campaign playable” (milestone)
+## Definition of "campaign playable" (milestone)
 
 Call the project **campaign-playable** when all of:
 
-1. [ ] New pilot → fly → land → trade/outfit → take mission → complete → pay  
-2. [ ] At least three mission goal types (cargo, goto, kill or escort)  
-3. [ ] NPC AI with flee/friend-foe, not only aggro player  
-4. [ ] At least one escort can be hired and fights/hypers with you  
-5. [ ] Control bits gate something visible (outfit or mission)  
-6. [ ] Save / load pilot  
-7. [ ] No purchase of Nova data required in-repo (still BYO files)
+1. [x] New pilot → fly → land → trade/outfit → take mission → complete → pay  
+2. [x] At least three mission goal types (cargo, goto, kill or escort)  
+3. [x] NPC AI with flee/friend-foe, not only aggro player  
+4. [x] At least one escort can be hired and fights/hypers with you  
+5. [x] Control bits gate something visible (outfit or mission)  
+6. [x] Save / load pilot  
+7. [x] No purchase of Nova data required in-repo (still BYO files)
 
----
+**Met 2026-07-29** after S1–S10.
+
 
 ## Changelog
 
@@ -384,6 +385,7 @@ Call the project **campaign-playable** when all of:
 | 2026-07-29 | Initial detailed task list from PE vs engine review |
 | 2026-07-29 | **T0 complete:** scorecard, README, split status/port UI, smoke.sh |
 | 2026-07-29 | **S1 start:** calendar day on hyper; cargo pick/drop; mission abort (A) |
+| 2026-07-29 | **S10:** campaign-playable checklist; port-ui-s10 notes |
 | 2026-07-29 | **S9:** nov_sound cue MVP; PE loading sounds |
 | 2026-07-29 | **S8:** pilot NOVP save/load F5/F9 |
 | 2026-07-29 | **S7:** boarding MVP; 00482940 notes; B key |

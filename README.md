@@ -105,7 +105,9 @@ EV Nova/
 | R | Reset near first stellar (+ full shields/armor/fuel) |
 | , . | Previous / next ship (or cycle hyper destinations) |
 | [ ] | Zoom |
-| B / V | Buy / sell (outfit, trade) while landed |
+| B / V | Space: board crippled ship; landed: buy/sell |
+| A | Abort active mission (landed) |
+| F5 / F9 | Save / load pilot (`Pilots/novslot0.npil`) |
 | Q | Quit (or leave landed) |
 
 **Mouse:** left-click port DITL buttons (spaceport services, shops, bar 2×2).
