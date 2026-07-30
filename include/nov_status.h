@@ -48,7 +48,18 @@ void nov_status_draw(SDL_Renderer *ren,
                      const char *target_name,
                      int target_can_land,
                      float px,
-                     float py);
+                     float py,
+                     /*
+                      * Nav readout (PE FUN_0045e400): the two-line box that
+                      * shows the jump destination. `nav_mode` is the ship's
+                      * +0x6a; `dest_name` is the destination system, or NULL
+                      * for "No Destination". `dest_ready` brightens the box
+                      * only when the jump is actually possible right now
+                      * (clear of the no-jump radius and fuel >= 100).
+                      */
+                     int nav_mode,
+                     const char *dest_name,
+                     int dest_ready);
 
 #ifdef __cplusplus
 }

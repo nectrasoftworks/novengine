@@ -58,6 +58,7 @@ set(NOV_CORE_SOURCES
   src/nov_hail.c
   src/nov_char.c
   src/nov_hyper.c
+  src/nov_map.c
   src/nov_rank.c
   src/nov_starfield.c
   src/nov_pers.c
@@ -139,6 +140,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
+
+add_executable(nov-test-map tools/nov_test_map.c)
+target_link_libraries(nov-test-map PRIVATE novcore)
 
 add_executable(nov-test-rank tools/nov_test_rank.c)
 target_link_libraries(nov-test-rank PRIVATE novcore)

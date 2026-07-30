@@ -395,7 +395,10 @@ void nov_status_draw(SDL_Renderer *ren,
                             const char *target_name,
                             int target_can_land,
                             float px,
-                            float py)
+                            float py,
+                            int nav_mode,
+                            const char *dest_name,
+                            int dest_ready)
 {
     SDL_Rect dst;
     char nav1[48];
@@ -431,10 +434,35 @@ void nov_status_draw(SDL_Renderer *ren,
     status_draw_radar(ren, sb, world, traffic, pilot, px, py);
 
     /* Nav: system + ship */
-    snprintf(nav1, sizeof(nav1), "%s", world ? world->syst.name : "-");
-    snprintf(nav2, sizeof(nav2), "%s", ship_name ? ship_name : "");
-    status_draw_text_area(ren, sb, &sb->intf.nav, &sb->intf.bright_text, nav1,
-                          nav2);
+    /*
+     * PE FUN_0045e400: nav mode off -> "Nav System Off" dim; hyperspace ->
+     * "Hyperspace" over the destination name, bright only when the jump can
+     * happen right now. STR# 2002 0x156-0x15a.
+     */
+    if (nav_mode == 3) {
+        snprintf(nav1, sizeof(nav1), "Hyperspace");
+        snprintf(nav2, sizeof(nav2), "%s",
+                 (dest_name != NULL && dest_name[0] != '\0')
+                     ? dest_name
+                     : "No Destination");
+        status_draw_text_area(ren, sb, &sb->intf.nav,
+                              dest_ready ? &sb->intf.bright_text
+                                         : &sb->intf.dim_text,
+                              nav1, nav2);
+    } else if (nav_mode == 2) {
+        snprintf(nav1, sizeof(nav1), "Stellar Navigation");
+        snprintf(nav2, sizeof(nav2), "%s",
+                 (dest_name != NULL && dest_name[0] != '\0')
+                     ? dest_name
+                     : "No Destination");
+        status_draw_text_area(ren, sb, &sb->intf.nav, &sb->intf.bright_text,
+                              nav1, nav2);
+    } else {
+        snprintf(nav1, sizeof(nav1), "Nav System Off");
+        snprintf(nav2, sizeof(nav2), "%s", world ? world->syst.name : "-");
+        status_draw_text_area(ren, sb, &sb->intf.nav, &sb->intf.dim_text, nav1,
+                              nav2);
+    }
 
     /* Weapons */
     weap1[0] = '\0';

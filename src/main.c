@@ -9,6 +9,7 @@
 #include "nov_hail.h"
 #include "nov_hyper.h"
 #include "nov_legal.h"
+#include "nov_map.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
 #include "nov_plt.h"
@@ -660,6 +661,18 @@ static int pilot_save_exists(const char *root)
  * file-scope table matches how it is used.
  */
 static nov_rank_table ranks;
+
+/* System name for map/HUD readouts; "Unexplored System" when unknown. */
+static const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
+{
+    int i = nov_galaxy_find(g, id);
+
+    if (i < 0) {
+        return "Unexplored System";
+    }
+    return g->sys[i].visited ? g->sys[i].name : "Unexplored System";
+}
+
 /* Government table; a PE global too, and needed by the rank price lookup. */
 static nov_govt_table govts;
 
@@ -2809,6 +2822,36 @@ static void apply_save_blob(const nov_save_blob *blob,
  * a default ship). We only validate and arm here; nov_hyper_step drives it
  * and the caller completes the jump when it reports NOV_HYPER_ARRIVED.
  */
+/*
+ * Can the player jump right now? PE FUN_0045e400 brightens the nav box on
+ * exactly this test: clear of the no-jump radius and at least a jump's
+ * worth of fuel.
+ */
+static int hyper_jump_ready(const game_ship *player,
+                            const nov_player_vitals *vitals,
+                            const nov_world *world)
+{
+    int has_normal = 0;
+    int i;
+
+    if (player == NULL || vitals == NULL || world == NULL) {
+        return 0;
+    }
+    if (vitals->fuel < NOV_FUEL_PER_JUMP) {
+        return 0;
+    }
+    for (i = 0; i < world->stellar_count; i++) {
+        if (world->stellars[i].valid &&
+            (world->stellars[i].spob.flags2 & 0x3000u) == 0u) {
+            has_normal = 1;
+            break;
+        }
+    }
+    return nov_hyper_clear_of_center(player->body.x - world->origin_x,
+                                    player->body.y - world->origin_y, 0.0f,
+                                    has_normal);
+}
+
 static int begin_hyper_jump(nov_hyper *h,
                             const game_ship *player,
                             const nov_player_vitals *vitals,
@@ -2881,161 +2924,179 @@ static void leave_and_form_escorts(int *mode,
 }
 
 /* Full-screen galaxy chart: all systems + nebulae + links from here. */
+/* Hollow ring, the PE's system marker (FrameOval over a filled disc). */
+static void draw_ring(SDL_Renderer *ren, int cx, int cy, int r)
+{
+    int i;
+
+    for (i = 0; i < 720; i++) {
+        float a = (float)i * (float)(M_PI / 360.0);
+        SDL_RenderDrawPoint(ren, cx + (int)(cosf(a) * (float)r),
+                            cy + (int)(sinf(a) * (float)r));
+    }
+}
+
+/*
+ * Star map. PE dialog 2000 (docs/re/map.md): a fixed 1:SCALE window onto
+ * galaxy space panned by (pan_x, pan_y) — not a fit-to-bounds projection —
+ * with hollow rings for systems, links drawn from every known system, a
+ * cyan blob on the current one and green corner brackets on the selection.
+ */
 static void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
                              const nov_galaxy *gal,
                              const nov_nebu_set *nebs,
-                             nov_i16 here_id)
+                             nov_i16 here_id,
+                             const nov_map_state *map,
+                             const nov_syst *here)
 {
-    int pad = 48;
-    int map_x = pad;
-    int map_y = pad;
-    int map_w = win_w - pad * 2;
-    int map_h = win_h - pad * 2;
-    float min_x;
-    float max_x;
-    float min_y;
-    float max_y;
-    float span_x;
-    float span_y;
+    int cx = win_w / 2;
+    int cy = win_h / 2;
     int i;
-    int hi;
+    int j;
+    int dot_r;
+    nov_i16 dest;
 
-    if (gal == NULL || gal->count <= 0 || map_w < 10 || map_h < 10) {
+    if (gal == NULL || gal->count <= 0 || map == NULL) {
         return;
     }
-
-    min_x = (float)gal->min_x - 20.0f;
-    max_x = (float)gal->max_x + 20.0f;
-    min_y = (float)gal->min_y - 20.0f;
-    max_y = (float)gal->max_y + 20.0f;
-    span_x = max_x - min_x;
-    span_y = max_y - min_y;
-    if (span_x < 1.0f) {
-        span_x = 1.0f;
-    }
-    if (span_y < 1.0f) {
-        span_y = 1.0f;
-    }
+    /* PE picks the bigger dot below the 0.5 "big dots" threshold. */
+    dot_r = (map->scale <= NOV_MAP_SCALE_MIN) ? 5 : 4;
+    dest = (here != NULL) ? nov_map_dest_syst(map, here->hyperlinks) : -1;
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(ren, 4, 6, 16, 255);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
     SDL_RenderClear(ren);
 
-    /* Nebula regions */
+    /* Nebulae sit behind everything, in the same transform. */
     if (nebs != NULL) {
         for (i = 0; i < nebs->count; i++) {
             const nov_nebu *n = &nebs->items[i];
             SDL_Rect r;
-            int x0 = map_x + (int)(((float)n->x - min_x) / span_x * (float)map_w);
-            int y0 = map_y + (int)(((float)n->y - min_y) / span_y * (float)map_h);
-            int x1 = map_x +
-                     (int)(((float)(n->x + n->w) - min_x) / span_x * (float)map_w);
-            int y1 = map_y +
-                     (int)(((float)(n->y + n->h) - min_y) / span_y * (float)map_h);
+            int x0;
+            int y0;
+            int x1;
+            int y1;
+
+            nov_map_project(map, cx, cy, n->x, n->y, &x0, &y0);
+            nov_map_project(map, cx, cy, n->x + n->w, n->y + n->h, &x1, &y1);
             r.x = x0 < x1 ? x0 : x1;
             r.y = y0 < y1 ? y0 : y1;
             r.w = x1 > x0 ? x1 - x0 : x0 - x1;
             r.h = y1 > y0 ? y1 - y0 : y0 - y1;
-            if (r.w < 2) {
-                r.w = 2;
-            }
-            if (r.h < 2) {
-                r.h = 2;
-            }
-            SDL_SetRenderDrawColor(ren, 40, 20, 70, 110);
+            SDL_SetRenderDrawColor(ren, 40, 20, 70, 90);
             SDL_RenderFillRect(ren, &r);
-            SDL_SetRenderDrawColor(ren, 90, 50, 140, 180);
-            SDL_RenderDrawRect(ren, &r);
         }
     }
 
-    hi = nov_galaxy_find(gal, here_id);
+    /*
+     * Links from every known system, de-duplicated by only drawing a pair
+     * once (from the lower index). PE draws these in 30% grey, with the
+     * selected destination's link picked out in green.
+     */
+    for (i = 0; i < gal->count; i++) {
+        int ax;
+        int ay;
 
-    if (hi >= 0) {
-        int hx =
-            map_x + (int)(((float)gal->sys[hi].gx - min_x) / span_x * (float)map_w);
-        int hy =
-            map_y + (int)(((float)gal->sys[hi].gy - min_y) / span_y * (float)map_h);
-        for (i = 0; i < gal->sys[hi].link_count; i++) {
-            int di = nov_galaxy_find(gal, gal->sys[hi].links[i]);
-            int dx;
-            int dy;
-            if (di < 0) {
-                continue;
+        if (!gal->sys[i].visited) {
+            continue;
+        }
+        nov_map_project(map, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &ax, &ay);
+        for (j = 0; j < gal->sys[i].link_count; j++) {
+            int di = nov_galaxy_find(gal, gal->sys[i].links[j]);
+            int bx;
+            int by;
+            int is_dest;
+
+            if (di < 0 || (di < i && gal->sys[di].visited)) {
+                continue; /* already drawn from the other end */
             }
-            dx = map_x +
-                 (int)(((float)gal->sys[di].gx - min_x) / span_x * (float)map_w);
-            dy = map_y +
-                 (int)(((float)gal->sys[di].gy - min_y) / span_y * (float)map_h);
-            if (di == gal->selected) {
-                SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+            nov_map_project(map, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
+                            &bx, &by);
+            is_dest = (dest >= 0 && gal->sys[i].id == here_id &&
+                       gal->sys[di].id == dest);
+            if (is_dest) {
+                SDL_SetRenderDrawColor(ren, 60, 200, 90, 255);
             } else {
-                SDL_SetRenderDrawColor(ren, 50, 90, 140, 200);
+                SDL_SetRenderDrawColor(ren, 77, 77, 77, 255);
             }
-            SDL_RenderDrawLine(ren, hx, hy, dx, dy);
+            SDL_RenderDrawLine(ren, ax, ay, bx, by);
         }
     }
 
     for (i = 0; i < gal->count; i++) {
         const nov_galaxy_sys *s = &gal->sys[i];
-        int sx =
-            map_x + (int)(((float)s->gx - min_x) / span_x * (float)map_w);
-        int sy =
-            map_y + (int)(((float)s->gy - min_y) / span_y * (float)map_h);
-        SDL_Rect d;
-        int linked = nov_galaxy_linked(gal, here_id, s->id);
-        int is_here = (i == hi);
-        int is_sel = (i == gal->selected);
+        int sx;
+        int sy;
 
-        d.w = is_sel ? 10 : (is_here ? 9 : 5);
-        d.h = d.w;
-        d.x = sx - d.w / 2;
-        d.y = sy - d.h / 2;
-
-        if (is_here) {
-            SDL_SetRenderDrawColor(ren, 255, 210, 60, 255);
-        } else if (is_sel) {
-            SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
-        } else if (linked) {
-            SDL_SetRenderDrawColor(ren, 80, 190, 255, 255);
-        } else if (s->visited) {
-            SDL_SetRenderDrawColor(ren, 140, 150, 180, 255);
+        nov_map_project(map, cx, cy, s->gx, s->gy, &sx, &sy);
+        if (sx < -20 || sy < -20 || sx > win_w + 20 || sy > win_h + 20) {
+            continue;
+        }
+        /*
+         * PE colours the ring by what you know about the system: dark grey
+         * unexplored, light grey nothing to land on, otherwise orange. The
+         * dominated/blocked/hostile shades need per-stellar state we do not
+         * track on the map yet.
+         */
+        if (!s->visited) {
+            SDL_SetRenderDrawColor(ren, 64, 64, 64, 255);
         } else {
-            SDL_SetRenderDrawColor(ren, 50, 55, 70, 220);
+            SDL_SetRenderDrawColor(ren, 255, 102, 0, 255);
         }
-        SDL_RenderFillRect(ren, &d);
-        if (is_sel || is_here) {
-            SDL_SetRenderDrawColor(ren, 255, 255, 200, 255);
-            SDL_RenderDrawRect(ren, &d);
+        draw_ring(ren, sx, sy, dot_r);
+
+        /* The current system carries a small cyan blob inside the ring. */
+        if (s->id == here_id) {
+            SDL_Rect b;
+
+            b.w = 4;
+            b.h = 4;
+            b.x = sx - 2;
+            b.y = sy - 2;
+            SDL_SetRenderDrawColor(ren, 0, 255, 255, 255);
+            SDL_RenderFillRect(ren, &b);
         }
-        /* Label selected / current system. */
-        if (is_sel || is_here) {
-            int lx = sx + 8;
-            int ly = sy - 4;
-            if (is_here) {
-                SDL_SetRenderDrawColor(ren, 255, 210, 60, 255);
-            } else {
-                SDL_SetRenderDrawColor(ren, 240, 245, 255, 255);
-            }
-            nov_font_draw(ren, lx, ly, s->name, 1);
+        /* The selection gets four green corner brackets. */
+        if (s->id == map->selected) {
+            int k = dot_r + 4;
+            int t = 3;
+
+            SDL_SetRenderDrawColor(ren, 0, 255, 0, 255);
+            SDL_RenderDrawLine(ren, sx - k, sy - k, sx - k + t, sy - k);
+            SDL_RenderDrawLine(ren, sx - k, sy - k, sx - k, sy - k + t);
+            SDL_RenderDrawLine(ren, sx + k, sy - k, sx + k - t, sy - k);
+            SDL_RenderDrawLine(ren, sx + k, sy - k, sx + k, sy - k + t);
+            SDL_RenderDrawLine(ren, sx - k, sy + k, sx - k + t, sy + k);
+            SDL_RenderDrawLine(ren, sx - k, sy + k, sx - k, sy + k - t);
+            SDL_RenderDrawLine(ren, sx + k, sy + k, sx + k - t, sy + k);
+            SDL_RenderDrawLine(ren, sx + k, sy + k, sx + k, sy + k - t);
+        }
+        /* Names only when zoomed in, or on the selection. */
+        if (s->visited &&
+            (nov_map_names_visible(map) || s->id == map->selected)) {
+            SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
+            nov_font_draw(ren, sx + 7, sy + 4, s->name, 1);
         }
     }
 
-    /* Chart header */
     {
-        char hdr[96];
-        if (gal->selected >= 0 && gal->selected < gal->count) {
-            snprintf(hdr, sizeof(hdr), "Galaxy  %s",
-                     gal->sys[gal->selected].name);
-        } else {
-            snprintf(hdr, sizeof(hdr), "Galaxy map");
-        }
+        char hdr[128];
+
         SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
-        nov_font_draw(ren, map_x, 12, hdr, 2);
+        snprintf(hdr, sizeof(hdr), "%s    %.0f%%",
+                 map->selected >= 0 ? map_syst_name(gal, map->selected)
+                                    : "Star map",
+                 nov_map_zoom_percent(map));
+        nov_font_draw(ren, 16, 12, hdr, 2);
         SDL_SetRenderDrawColor(ren, 120, 140, 170, 255);
-        nov_font_draw(ren, map_x, 30, "Tab links/all  J jump  Esc", 1);
+        snprintf(hdr, sizeof(hdr), "Destination: %s",
+                 dest >= 0 ? map_syst_name(gal, dest) : "None");
+        nov_font_draw(ren, 16, 32, hdr, 1);
+        nov_font_draw(ren, 16, 48,
+                      "Tab destination   +/- zoom   arrows pan   Esc close",
+                      1);
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
@@ -3055,6 +3116,7 @@ int main(int argc, char **argv)
     hyper_dests hyper;
     nov_galaxy galaxy;
     nov_hyper hyper_state;
+    nov_map_state map;
     static nov_starfield starfield;
     float star_prev_x = 0.0f;
     float star_prev_y = 0.0f;
@@ -3266,6 +3328,7 @@ int main(int argc, char **argv)
         int nr = nov_rank_table_load(&ranks, &store);
         printf("  ränks: %d loaded\n", nr);
     }
+    nov_map_init(&map);
     nov_hyper_init(&hyper_state);
     nov_starfield_init(&starfield);
     if (nov_starfield_load(&starfield, &store) != NOV_OK) {
@@ -4384,46 +4447,66 @@ int main(int argc, char **argv)
                     if (mode == MODE_SPACE) {
                         mode = MODE_MAP;
                         nov_galaxy_visit(&galaxy, world.syst.id);
-                        map_links_only = 1;
-                        nov_galaxy_select_delta(&galaxy, world.syst.id, 0, 0);
-                        /* Prefer first linked dest */
-                        if (galaxy.selected >= 0) {
-                            int fi = nov_galaxy_find(&galaxy, world.syst.id);
-                            if (fi >= 0 && galaxy.sys[fi].link_count > 0) {
-                                int di = nov_galaxy_find(
-                                    &galaxy, galaxy.sys[fi].links[0]);
-                                if (di >= 0) {
-                                    galaxy.selected = di;
-                                }
-                            }
-                        }
-                        printf("Galaxy map: %d systems. Tab=all/links  "
-                               "↑↓ select  J jump if linked  Esc close\n",
-                               galaxy.count);
+                        map.pan_x = world.syst.galaxy_x;
+                        map.pan_y = world.syst.galaxy_y;
+                        map.selected = world.syst.id;
+                        printf("Star map: %d systems at %.0f%%. Tab cycles "
+                               "the jump destination, +/- zoom, arrows pan, "
+                               "Esc closes.\n",
+                               galaxy.count, nov_map_zoom_percent(&map));
                     } else if (mode == MODE_MAP) {
                         mode = MODE_SPACE;
                     }
                     break;
                 case SDLK_TAB:
-                    if (mode == MODE_MAP) {
-                        map_links_only = !map_links_only;
-                        printf("Map select: %s\n",
-                               map_links_only ? "linked only" : "all systems");
+                    /*
+                     * PE binds Tab (and '\\') to cycling the hyperspace
+                     * destination over syst.links[], the same key on the
+                     * map and in flight. Arrow keys pan the map instead.
+                     */
+                    if (mode == MODE_MAP || mode == MODE_SPACE) {
+                        nov_i16 d;
+
+                        nov_map_cycle_dest(&map, world.syst.hyperlinks, +1);
+                        d = nov_map_dest_syst(&map, world.syst.hyperlinks);
+                        if (d >= 0) {
+                            map.selected = d;
+                            printf("Destination: %s\n", map_syst_name(&galaxy, d));
+                        } else {
+                            printf("No hyperlinks from %s.\n",
+                                   world.syst.name);
+                        }
+                    }
+                    break;
+                case SDLK_EQUALS:
+                case SDLK_PLUS:
+                    if (mode == MODE_MAP && nov_map_zoom_in(&map)) {
+                        printf("Map zoom %.0f%%\n", nov_map_zoom_percent(&map));
+                    }
+                    break;
+                case SDLK_MINUS:
+                    if (mode == MODE_MAP && nov_map_zoom_out(&map)) {
+                        printf("Map zoom %.0f%%\n", nov_map_zoom_percent(&map));
                     }
                     break;
                 case SDLK_h:
+                    /*
+                     * PE has ONE map screen and it is the destination
+                     * picker: there is no separate hyperspace window
+                     * anywhere in the binary. H and M open the same thing;
+                     * the jump itself is a flight action.
+                     */
                     if (mode == MODE_SPACE) {
-                        hyper_dests_build(&hyper, &store, &world.syst);
-                        if (hyper.count <= 0) {
-                            printf("Hyper: no destinations from %s.\n",
-                                   world.syst.name);
-                        } else {
-                            mode = MODE_HYPER;
-                            hyper_dests_print(&hyper, vitals.fuel);
-                        }
-                    } else if (mode == MODE_HYPER) {
+                        mode = MODE_MAP;
+                        nov_galaxy_visit(&galaxy, world.syst.id);
+                        map.pan_x = world.syst.galaxy_x;
+                        map.pan_y = world.syst.galaxy_y;
+                        map.selected = world.syst.id;
+                        printf("Map: Tab cycles the jump destination, "
+                               "+/- zoom (%.0f%%), Esc closes.\n",
+                               nov_map_zoom_percent(&map));
+                    } else if (mode == MODE_MAP) {
                         mode = MODE_SPACE;
-                        printf("Hyper cancelled.\n");
                     }
                     break;
                 case SDLK_UP:
@@ -4627,11 +4710,12 @@ int main(int argc, char **argv)
                             /* Hypergate: open hyper map (not a port). */
                             hyper_dests_build(&hyper, &store, &world.syst);
                             if (hyper.count > 0) {
-                                mode = MODE_HYPER;
-                                printf("Hypergate %s — choose destination "
-                                       "(J jump).\n",
+                                mode = MODE_MAP;
+                                map.pan_x = world.syst.galaxy_x;
+                                map.pan_y = world.syst.galaxy_y;
+                                printf("Hypergate %s — choose a destination "
+                                       "on the map.\n",
                                        transit->spob.name);
-                                hyper_dests_print(&hyper, vitals.fuel);
                             } else {
                                 printf("Hypergate %s: no links.\n",
                                        transit->spob.name);
@@ -6964,10 +7048,14 @@ int main(int argc, char **argv)
                 tname = nearest->spob.name;
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
-                             world.syst.id);
+                             world.syst.id, &map, &world.syst);
             nov_status_draw(ren, &sbar, win_w, win_h, &world, &traffic, &vitals,
                             &combat, &pilot, player.cls.name, tname, tland,
-                            player.body.x, player.body.y);
+                            player.body.x, player.body.y, map.nav_mode,
+                            map_syst_name(&galaxy,
+                                          nov_map_dest_syst(
+                                              &map, world.syst.hyperlinks)),
+                            hyper_jump_ready(&player, &vitals, &world));
             present_frame(ren, win_w, win_h, &running);
             continue;
         }
@@ -7069,7 +7157,11 @@ int main(int argc, char **argv)
 
             nov_status_draw(ren, &sbar, win_w, win_h, &world, &traffic, &vitals,
                             &combat, &pilot, player.cls.name, tname, tland,
-                            player.body.x, player.body.y);
+                            player.body.x, player.body.y, map.nav_mode,
+                            map_syst_name(&galaxy,
+                                          nov_map_dest_syst(
+                                              &map, world.syst.hyperlinks)),
+                            hyper_jump_ready(&player, &vitals, &world));
         }
 
         present_frame(ren, win_w, win_h, &running);

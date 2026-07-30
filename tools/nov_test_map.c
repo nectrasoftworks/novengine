@@ -1,0 +1,192 @@
+/*
+ * Star map: the fixed 1:SCALE projection, the seven-level zoom ladder and
+ * the hyperspace destination selection. See docs/re/map.md.
+ * PE map dialog 004a3aa0, draw 004a51f0, filter 004a74f0.
+ */
+#include "nov_map.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+int main(void)
+{
+    /* Projection is centre + (v - pan)/scale, uniform on both axes. */
+    {
+        nov_map_state m;
+        int x;
+        int y;
+
+        nov_map_init(&m);
+        m.scale = 1.0f;
+        nov_map_project(&m, 238, 218, 0, 0, &x, &y);
+        expect(x == 238 && y == 218, "the pan point lands on the canvas centre");
+
+        nov_map_project(&m, 238, 218, 100, -50, &x, &y);
+        expect(x == 338 && y == 168,
+               "at scale 1 a galaxy unit is one pixel");
+
+        m.scale = 2.0f;
+        nov_map_project(&m, 238, 218, 100, -50, &x, &y);
+        expect(x == 288 && y == 193,
+               "scale is a divisor: bigger means zoomed out");
+
+        m.pan_x = 100;
+        m.pan_y = -50;
+        nov_map_project(&m, 238, 218, 100, -50, &x, &y);
+        expect(x == 238 && y == 218, "panning re-centres on the pan point");
+
+        /* There is no fit-to-bounds anywhere: two points keep their ratio. */
+        {
+            int ax;
+            int bx;
+
+            nov_map_init(&m);
+            m.scale = 1.0f;
+            nov_map_project(&m, 0, 0, 10, 0, &ax, NULL);
+            nov_map_project(&m, 0, 0, 20, 0, &bx, NULL);
+            expect(bx - ax == 10,
+                   "spacing depends only on scale, never on the data bounds");
+        }
+    }
+
+    /* Projection and unprojection round-trip. */
+    {
+        nov_map_state m;
+        int x;
+        int y;
+        int gx;
+        int gy;
+
+        nov_map_init(&m);
+        m.pan_x = 300;
+        m.pan_y = -120;
+        nov_map_project(&m, 238, 218, 512, 64, &x, &y);
+        nov_map_unproject(&m, 238, 218, x, y, &gx, &gy);
+        expect(abs(gx - 512) <= 1 && abs(gy - 64) <= 1,
+               "unproject inverts project to within a pixel");
+    }
+
+    /* Seven zoom levels, gated at 0.5 and 2.0. */
+    {
+        nov_map_state m;
+        int steps;
+        float levels[16];
+        int n = 0;
+
+        nov_map_init(&m);
+        expect(m.scale == NOV_MAP_SCALE_INIT, "the map opens at 0.5625");
+
+        /* Walk all the way in, then all the way out, collecting levels. */
+        while (nov_map_zoom_in(&m)) {
+            ;
+        }
+        levels[n++] = m.scale;
+        expect(m.scale > NOV_MAP_SCALE_MIN * 0.8f &&
+                   m.scale < NOV_MAP_SCALE_MIN,
+               "zooming in stops just below the 0.5 gate");
+        for (steps = 0; steps < 20 && nov_map_zoom_out(&m); steps++) {
+            levels[n++] = m.scale;
+        }
+        expect(n == 7, "there are exactly seven zoom levels");
+        expect(m.scale > NOV_MAP_SCALE_MAX,
+               "zooming out stops just past the 2.0 gate");
+        expect(fabsf(levels[0] - 0.421875f) < 0.0001f,
+               "the closest level is 0.421875 (237%)");
+        expect(fabsf(levels[3] - 1.0f) < 0.0001f,
+               "the middle level is exactly 1.0 (100%)");
+    }
+
+    /* Names are drawn only at or below 1.1. */
+    {
+        nov_map_state m;
+
+        nov_map_init(&m);
+        m.scale = 1.0f;
+        expect(nov_map_names_visible(&m), "names show when zoomed in");
+        m.scale = 1.7777f;
+        expect(!nov_map_names_visible(&m), "and hide when zoomed out");
+        m.scale = 0.5f;
+        expect(fabsf(nov_map_zoom_percent(&m) - 200.0f) < 0.01f,
+               "zoom percent is 1 / scale");
+    }
+
+    /* Tab cycles the destination over the current system's links. */
+    {
+        nov_map_state m;
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[0] = 130;
+        links[3] = 145;
+        links[7] = 200;
+
+        nov_map_init(&m);
+        expect(m.nav_mode == NOV_NAV_OFF, "the nav system starts off");
+        expect(nov_map_dest_syst(&m, links) == -1, "and has no destination");
+
+        nov_map_cycle_dest(&m, links, +1);
+        expect(m.nav_mode == NOV_NAV_HYPER, "cycling turns the nav system on");
+        expect(nov_map_dest_syst(&m, links) == 130, "first link selected");
+        nov_map_cycle_dest(&m, links, +1);
+        expect(nov_map_dest_syst(&m, links) == 145,
+               "cycling skips the empty slots");
+        nov_map_cycle_dest(&m, links, +1);
+        expect(nov_map_dest_syst(&m, links) == 200, "third link");
+        nov_map_cycle_dest(&m, links, +1);
+        expect(nov_map_dest_syst(&m, links) == 130, "and wraps around");
+        nov_map_cycle_dest(&m, links, -1);
+        expect(nov_map_dest_syst(&m, links) == 200, "cycling backwards works");
+
+        /* A system with no links has nothing to select. */
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        nov_map_cycle_dest(&m, links, +1);
+        expect(m.nav_mode == NOV_NAV_OFF && nov_map_dest_syst(&m, links) == -1,
+               "a system with no hyperlinks leaves the nav system off");
+    }
+
+    /* Clicking a system selects it; only a linked one becomes a destination. */
+    {
+        nov_map_state m;
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[2] = 145;
+
+        nov_map_init(&m);
+        nov_map_select(&m, 145, links);
+        expect(m.selected == 145, "the clicked system is highlighted");
+        expect(m.nav_mode == NOV_NAV_HYPER && m.nav_index == 2,
+               "a linked system becomes the jump destination");
+        expect(nov_map_dest_syst(&m, links) == 145, "and reads back");
+
+        nov_map_select(&m, 999, links);
+        expect(m.selected == 999,
+               "an unlinked system is still highlighted");
+        expect(nov_map_dest_syst(&m, links) == -1,
+               "but it is not a reachable destination");
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}

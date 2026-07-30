@@ -57,3 +57,5 @@ R22	RadioHail	doc	nov_hail; nov_pers; y/Shift+Y/Ctrl+Y/Alt+Y in space	Match	Gate
 0049d640	AdjustPrice	doc	nov_rank_adjust_price (nov_rank.c)	Match	tech discount, rank mult, then quantise
 00466d64	RankSalary	doc	nov_rank_daily_salary (nov_rank.c)	Match	per game day, cap tested before payment
 0043bbb0	MisnLoad	doc	nov_misn_parse (nov_misn.c)	Match	disk +0x02 is padding; AvailLoc at +0x04
+004a3aa0	MapDialog	doc	draw_galaxy_full + nov_map.c	Close	Projection/zoom/selection ported; DITL 2000 chrome, borders, route, Finder open
+0045e400	NavReadout	doc	nov_status_draw nav box (nov_status.c)	Match	mode/destination, bright only when a jump is possible
