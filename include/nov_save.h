@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 4 };
+enum { NOV_SAVE_VERSION = 5 };
 
 /*
  * Active mission progress for multi-session play.
@@ -78,6 +78,13 @@ typedef struct nov_save_blob {
      */
     nov_i16     legal_syst[128];
     nov_i16     legal_rec[128];
+    /*
+     * v5: the per-stellar visited and dominated bitmaps. Both were live
+     * game state that a reload used to throw away — landing fees would be
+     * charged twice and dominated worlds lost their free fuel.
+     */
+    unsigned char visited[(0x800 + 7) / 8];
+    unsigned char dominated[(0x800 + 7) / 8];
     int         legal_count;
 } nov_save_blob;
 

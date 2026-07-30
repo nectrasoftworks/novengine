@@ -59,6 +59,8 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     blob->combat_rating = p->combat_rating;
     blob->dominated_any = p->dominated_any;
     blob->dominated_spob = p->dominated_spob;
+    memcpy(blob->visited, p->visited, sizeof(blob->visited));
+    memcpy(blob->dominated, p->dominated, sizeof(blob->dominated));
     snprintf(blob->pilot_name, sizeof(blob->pilot_name), "%s", p->name);
     snprintf(blob->ship_name, sizeof(blob->ship_name), "%s", p->ship_name);
     blob->gender = (nov_i16)p->gender;
@@ -74,6 +76,8 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     p->combat_rating = blob->combat_rating;
     p->dominated_any = blob->dominated_any;
     p->dominated_spob = blob->dominated_spob;
+    memcpy(p->visited, blob->visited, sizeof(p->visited));
+    memcpy(p->dominated, blob->dominated, sizeof(p->dominated));
     snprintf(p->name, sizeof(p->name), "%s", blob->pilot_name);
     snprintf(p->ship_name, sizeof(p->ship_name), "%s", blob->ship_name);
     p->gender = blob->gender != 0;
@@ -390,6 +394,9 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_u16(f, (unsigned)s->legal_syst[i]);
         wr_u16(f, (unsigned)s->legal_rec[i]);
     }
+    /* v5 tail: per-stellar visited and dominated bitmaps. */
+    (void)fwrite(s->visited, 1, sizeof(s->visited), f);
+    (void)fwrite(s->dominated, 1, sizeof(s->dominated), f);
     fclose(f);
     return NOV_OK;
 }
@@ -561,6 +568,15 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->legal_syst[i] = (nov_i16)sid;
             s->legal_rec[i] = (nov_i16)rec;
+        }
+    }
+    if (ver >= 5) {
+        if (fread(s->visited, 1, sizeof(s->visited), f) !=
+                sizeof(s->visited) ||
+            fread(s->dominated, 1, sizeof(s->dominated), f) !=
+                sizeof(s->dominated)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
         }
     }
     fclose(f);

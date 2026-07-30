@@ -2302,8 +2302,7 @@ static void enter_landed(const nov_stellar *st,
      * mattering there.
      */
     {
-        int dominated = (pilot != NULL && pilot->dominated_any &&
-                         pilot->dominated_spob == st->spob.id);
+        int dominated = nov_pilot_spob_dominated(pilot, st->spob.id);
         int can_recharge = vitals->fuel < vitals->max_fuel &&
                            (dominated || (pilot != NULL && pilot->credits > 0));
         land_build_hub(&st->spob, can_recharge, hub_ids, hub_n);
@@ -2481,8 +2480,8 @@ static void activate_hub_service(int svc,
          * credits) at 1 credit per unit, and free at a stellar the player
          * has dominated. Partial fills are allowed.
          */
-        int dominated = (pilot != NULL && pilot->dominated_any &&
-                         pilot->dominated_spob == (*landed)->spob.id);
+        int dominated =
+            nov_pilot_spob_dominated(pilot, (*landed)->spob.id);
         int bought;
 
         if (vitals == NULL || pilot == NULL ||
@@ -7014,9 +7013,20 @@ int main(int argc, char **argv)
              * (FUN_0046ee50 / FUN_0042e590).
              */
             /* The map's green ring needs the dominated stellar's system. */
-            g_dominated_syst = (pilot.dominated_any && pilot.dominated_spob > 0)
-                                   ? world.syst.id
-                                   : -1;
+            {
+                int di;
+                int any_here = 0;
+
+                for (di = 0; di < world.stellar_count; di++) {
+                    if (world.stellars[di].valid &&
+                        nov_pilot_spob_dominated(&pilot,
+                                                 world.stellars[di].spob.id)) {
+                        any_here = 1;
+                        break;
+                    }
+                }
+                g_dominated_syst = any_here ? world.syst.id : -1;
+            }
             if (star_syst != world.syst.id) {
                 star_syst = world.syst.id;
                 nov_starfield_seed(&starfield, view_w, win_h, player.body.x,

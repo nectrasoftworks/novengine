@@ -423,8 +423,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
     if (pilot != NULL) {
         legal = pilot->legal;
         rating = pilot->combat_rating;
-        dom_any = pilot->dominated_any != 0;
-        if (pilot->dominated_spob != 0 && pilot->dominated_spob == spob_id) {
+        dom_any = nov_pilot_dominates_any(pilot);
+        if (nov_pilot_spob_dominated(pilot, spob_id)) {
             dom_this = 1;
         }
     }

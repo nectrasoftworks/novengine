@@ -81,6 +81,14 @@ typedef struct nov_pilot {
      * (TryLandOrDock 00457580).
      */
     unsigned char visited[(0x800 + 7) / 8];
+    /*
+     * Per-stellar domination. PE keeps a byte per spöb (2048 of them in the
+     * pilot file); we pack them the same way as `visited`. Domination gives
+     * free fuel, no landing fee, landing clearance regardless of your
+     * record, and a better trade spread, so it has to be per-stellar rather
+     * than "the last one you took".
+     */
+    unsigned char dominated[(0x800 + 7) / 8];
 } nov_pilot;
 
 /*
@@ -97,6 +105,11 @@ int nov_port_refuel_units(int fuel, int max_fuel, int credits, int dominated);
 
 /* Visited-stellar flags by spöb id (id − 128 indexes the table). */
 int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id);
+
+int nov_pilot_spob_dominated(const nov_pilot *p, nov_i16 spob_id);
+void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on);
+/* Any stellar at all (Bible MisnAvail AvailRecord -32001). */
+int nov_pilot_dominates_any(const nov_pilot *p);
 void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id);
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */

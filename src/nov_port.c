@@ -184,6 +184,45 @@ int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id)
     return (p->visited[idx / 8] >> (idx % 8)) & 1;
 }
 
+int nov_pilot_spob_dominated(const nov_pilot *p, nov_i16 spob_id)
+{
+    int idx = (int)spob_id - 128;
+
+    if (p == NULL || idx < 0 || idx >= 0x800) {
+        return 0;
+    }
+    return (p->dominated[idx / 8] >> (idx % 8)) & 1;
+}
+
+void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on)
+{
+    int idx = (int)spob_id - 128;
+
+    if (p == NULL || idx < 0 || idx >= 0x800) {
+        return;
+    }
+    if (on) {
+        p->dominated[idx / 8] |= (unsigned char)(1u << (idx % 8));
+    } else {
+        p->dominated[idx / 8] &= (unsigned char)~(1u << (idx % 8));
+    }
+}
+
+int nov_pilot_dominates_any(const nov_pilot *p)
+{
+    size_t i;
+
+    if (p == NULL) {
+        return 0;
+    }
+    for (i = 0; i < sizeof(p->dominated); i++) {
+        if (p->dominated[i] != 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
