@@ -53,6 +53,10 @@ int nov_syst_parse(nov_syst *out,
         out->num_ships = nov_read_be16s(data + 100);
         out->government = nov_read_be16s(data + 102);
     }
+    if (size >= 148u) {
+        out->bkgnd_color = nov_read_be32(data + 142) & 0x00ffffffu;
+        out->murk = nov_read_be16s(data + 146);
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);

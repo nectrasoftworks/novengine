@@ -24,6 +24,16 @@ typedef struct nov_syst {
     nov_i16 dude_probs[8];
     nov_i16 num_ships; /* AvgShips */
     nov_i16 government;
+    /*
+     * Bible: BkgndColor "encoded the same as HTML colors (RRGGBB), set to
+     * zero for pure black", then Murk "0-100 ... a value less than zero is
+     * equivalent to zero murk but also hides the starfield". Disk offsets
+     * confirmed across all 545 CE systems: the u32 at +142 is always
+     * <= 0x00ffffff and the i16 at +146 only ever holds small values, with
+     * control-bit text starting at +150.
+     */
+    nov_u32 bkgnd_color; /* 0x00RRGGBB */
+    nov_i16 murk;
 } nov_syst;
 
 int nov_syst_parse(nov_syst *out,

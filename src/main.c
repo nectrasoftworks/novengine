@@ -27,6 +27,7 @@
 #include "nov_rmap.h"
 #include "nov_shan.h"
 #include "nov_ship.h"
+#include "nov_starfield.h"
 #include "nov_spob.h"
 #include "nov_store.h"
 #include "nov_strl.h"
@@ -939,6 +940,15 @@ static int char_rnd4(void)
     return rand() % 4;
 }
 
+/* GameRandom(n) -> [0, n) for the starfield. */
+static int star_rnd(int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    return rand() % n;
+}
+
 /*
  * Apply a chär starting-character template, mirroring PE FUN_004cd4b0's
  * "phase 1" pass: money, ship, starting system, combat rating, the legal
@@ -1768,34 +1778,54 @@ static void draw_shots(SDL_Renderer *ren,
     }
 }
 
-static void draw_stars(SDL_Renderer *ren, int win_w, int win_h, float cam_x,
-                       float cam_y)
+/*
+ * PE starfield (docs/re/starfield.md): 20 slots of the 5x5 spïn 700 sprite,
+ * tinted by the system's Murk. Positions come from nov_starfield, which
+ * ports the seed/scroll/wrap arithmetic verbatim.
+ */
+static void draw_stars(SDL_Renderer *ren,
+                       const nov_starfield *sf,
+                       int view_w,
+                       int view_h,
+                       float cam_x,
+                       float cam_y,
+                       int murk)
 {
+    int level = nov_starfield_brightness(murk);
     int i;
-    for (i = 0; i < 220; i++) {
-        float depth = (i & 1) ? 0.3f : 0.65f;
-        int seed_x = i * 157 + 13;
-        int seed_y = i * 89 + 41;
-        int sx = (int)((float)seed_x - cam_x * depth);
-        int sy = (int)((float)seed_y - cam_y * depth);
-        if (win_w > 0) {
-            sx %= win_w;
-            if (sx < 0) {
-                sx += win_w;
-            }
+
+    if (sf == NULL || !sf->has_sprite) {
+        return;
+    }
+    for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+        SDL_Texture *tex;
+        SDL_Rect dst;
+        int sx = 0;
+        int sy = 0;
+        int fr = sf->stars[i].frame;
+
+        if (!sf->stars[i].active) {
+            continue;
         }
-        if (win_h > 0) {
-            sy %= win_h;
-            if (sy < 0) {
-                sy += win_h;
-            }
+        if (fr < 0 || fr >= sf->sprite.frame_count) {
+            fr = 0;
         }
-        if (i & 1) {
-            SDL_SetRenderDrawColor(ren, 100, 110, 140, 255);
-        } else {
-            SDL_SetRenderDrawColor(ren, 190, 200, 230, 255);
+        nov_starfield_screen_pos(sf, i, view_w, view_h, cam_x, cam_y, &sx,
+                                 &sy);
+        tex = frame_texture(ren, (nov_sprite *)&sf->sprite, fr);
+        if (tex == NULL) {
+            continue;
         }
-        SDL_RenderDrawPoint(ren, sx, sy);
+        /* PE scales R, G and B alike by level/32. */
+        SDL_SetTextureColorMod(tex, (Uint8)(level * 255 / 32),
+                               (Uint8)(level * 255 / 32),
+                               (Uint8)(level * 255 / 32));
+        dst.w = sf->sprite.width;
+        dst.h = sf->sprite.height;
+        dst.x = sx;
+        dst.y = sy;
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+        SDL_DestroyTexture(tex);
     }
 }
 
@@ -2818,6 +2848,10 @@ int main(int argc, char **argv)
     nov_nebu_set nebulae;
     hyper_dests hyper;
     nov_galaxy galaxy;
+    static nov_starfield starfield;
+    float star_prev_x = 0.0f;
+    float star_prev_y = 0.0f;
+    nov_i16 star_syst = -1;
     nov_misn_log missions;
     nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
     int misn_offer_count = 0;
@@ -3021,9 +3055,18 @@ int main(int argc, char **argv)
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
 
+    nov_starfield_init(&starfield);
+    if (nov_starfield_load(&starfield, &store) != NOV_OK) {
+        printf("  starfield: spïn %d unavailable\n", NOV_STARFIELD_SPIN);
+    } else {
+        printf("  starfield: spïn %d → %dx%d × %d frames\n",
+               NOV_STARFIELD_SPIN, starfield.sprite.width,
+               starfield.sprite.height, starfield.sprite.frame_count);
+    }
     if (nov_world_load_system(&world, &store, syst_id) != NOV_OK) {
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
         nov_galaxy_free(&galaxy);
+    nov_starfield_free(&starfield);
     nov_nebu_set_free(&nebulae);
         nov_store_free(&store);
         return 1;
@@ -6125,6 +6168,25 @@ int main(int argc, char **argv)
             int view_w = nov_status_view_w(&sbar, win_w);
             cam_x = player.body.x - (float)view_w * 0.5f;
             cam_y = player.body.y - (float)win_h * 0.5f;
+            /*
+             * PE re-seeds the field on every system entry (FUN_0046ebf0)
+             * and then, each frame, scrolls by the camera delta and wraps
+             * (FUN_0046ee50 / FUN_0042e590).
+             */
+            if (star_syst != world.syst.id) {
+                star_syst = world.syst.id;
+                nov_starfield_seed(&starfield, view_w, win_h, player.body.x,
+                                   player.body.y, world.syst.murk,
+                                   prefs.parallax, star_rnd);
+                star_prev_x = player.body.x;
+                star_prev_y = player.body.y;
+            }
+            nov_starfield_scroll(&starfield, star_prev_x - player.body.x,
+                                 star_prev_y - player.body.y);
+            star_prev_x = player.body.x;
+            star_prev_y = player.body.y;
+            nov_starfield_wrap(&starfield, view_w, win_h, player.body.x,
+                               player.body.y, star_rnd);
         }
 
         nearest =
@@ -6617,7 +6679,14 @@ int main(int argc, char **argv)
                 tname = nearest->spob.name;
             }
 
-            SDL_SetRenderDrawColor(ren, 4, 6, 14, 255);
+            /* Bible sÿst BkgndColor: RRGGBB, zero meaning pure black. */
+            SDL_SetRenderDrawColor(ren,
+                                   (Uint8)((world.syst.bkgnd_color >> 16) &
+                                           0xffu),
+                                   (Uint8)((world.syst.bkgnd_color >> 8) &
+                                           0xffu),
+                                   (Uint8)(world.syst.bkgnd_color & 0xffu),
+                                   255);
             SDL_RenderClear(ren);
 
             /*
@@ -6635,12 +6704,14 @@ int main(int argc, char **argv)
                                     &galaxy, &escorts, player.cls.name,
                                     player.cls.name);
             } else {
-                /* Nebula first (holes transparent → deep space), then stars. */
-                if (nebu_tex != NULL) {
-                    draw_nebula(ren, nebu_tex, nebu_w, nebu_h, view_w, win_h,
-                                cam_x, cam_y);
-                }
-                draw_stars(ren, view_w, win_h, player.body.x, player.body.y);
+                /*
+                 * No in-flight nebula bitmap: the Bible says nëbu images are
+                 * "displayed in the background of the star map" and have no
+                 * effect in game, and the PE flight path draws only
+                 * BkgndColor plus the star sprites.
+                 */
+                draw_stars(ren, &starfield, view_w, win_h, cam_x, cam_y,
+                           world.syst.murk);
                 draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
                               land_near ? land_near : nearest, land_tgt);
 

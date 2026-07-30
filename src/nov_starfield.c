@@ -1,0 +1,279 @@
+#include "nov_starfield.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+
+#include <math.h>
+#include <string.h>
+
+void nov_starfield_init(nov_starfield *sf)
+{
+    if (sf == NULL) {
+        return;
+    }
+    memset(sf, 0, sizeof(*sf));
+    sf->sprite_w = 5;
+    sf->sprite_h = 5;
+}
+
+void nov_starfield_free(nov_starfield *sf)
+{
+    if (sf == NULL) {
+        return;
+    }
+    if (sf->has_sprite) {
+        nov_sprite_free(&sf->sprite);
+    }
+    memset(sf, 0, sizeof(*sf));
+    sf->sprite_w = 5;
+    sf->sprite_h = 5;
+}
+
+int nov_starfield_load(nov_starfield *sf, const nov_store *store)
+{
+    nov_type t_spin;
+    nov_type t_rled;
+    nov_type t_rle8;
+    const nov_res_ref *sref;
+    const nov_res_ref *rref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_i16 rled_id;
+    nov_i16 xsz;
+    nov_i16 ysz;
+
+    if (sf == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    (void)nov_type_parse("spin", &t_spin);
+    (void)nov_type_parse("rled", &t_rled);
+    (void)nov_type_parse("rle8", &t_rle8);
+
+    sref = nov_store_find(store, &t_spin, (nov_i16)NOV_STARFIELD_SPIN);
+    if (sref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, sref, &len);
+    if (blob == NULL || len < 8u) {
+        return NOV_ERR_FORMAT;
+    }
+    rled_id = nov_read_be16s(blob + 0);
+    xsz = nov_read_be16s(blob + 4);
+    ysz = nov_read_be16s(blob + 6);
+    if (rled_id < 0) {
+        return NOV_ERR_FORMAT;
+    }
+    rref = nov_store_find(store, &t_rled, rled_id);
+    if (rref == NULL) {
+        rref = nov_store_find(store, &t_rle8, rled_id);
+    }
+    if (rref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, rref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    if (nov_rle_decode(&sf->sprite, blob, (size_t)len) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    sf->has_sprite = 1;
+    sf->sprite_w = xsz > 0 ? (int)xsz : sf->sprite.width;
+    sf->sprite_h = ysz > 0 ? (int)ysz : sf->sprite.height;
+    if (sf->sprite_w <= 0) {
+        sf->sprite_w = 5;
+    }
+    if (sf->sprite_h <= 0) {
+        sf->sprite_h = 5;
+    }
+    return NOV_OK;
+}
+
+void nov_starfield_hide(nov_starfield *sf)
+{
+    int i;
+
+    if (sf == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+        sf->stars[i].active = 0;
+    }
+    sf->count = 0;
+}
+
+void nov_starfield_seed(nov_starfield *sf,
+                        int view_w,
+                        int view_h,
+                        float cam_x,
+                        float cam_y,
+                        int murk,
+                        int parallax,
+                        nov_star_rnd rnd)
+{
+    int frames;
+    int count;
+    int i;
+
+    if (sf == NULL || rnd == NULL) {
+        return;
+    }
+    if (murk < 0) {
+        nov_starfield_hide(sf);
+        return;
+    }
+    if (view_w < 1) {
+        view_w = 1;
+    }
+    if (view_h < 1) {
+        view_h = 1;
+    }
+    frames = (sf->has_sprite && sf->sprite.frame_count > 0)
+                 ? sf->sprite.frame_count
+                 : 1;
+
+    count = (int)floorf((float)view_h / NOV_STARFIELD_REF_HEIGHT *
+                            (float)NOV_STARFIELD_MAX +
+                        0.5f);
+    if (count > NOV_STARFIELD_MAX) {
+        count = NOV_STARFIELD_MAX;
+    }
+    if (count < 0) {
+        count = 0;
+    }
+    sf->count = count;
+
+    for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+        /*
+         * PE marks every slot active, including those past `count` — those
+         * keep whatever position and frame they already had.
+         */
+        sf->stars[i].active = 1;
+        if (i >= count) {
+            continue;
+        }
+        sf->stars[i].frame = rnd(frames);
+        sf->stars[i].x = (float)rnd(view_w) + cam_x - (float)view_w / 2.0f;
+        sf->stars[i].y = (float)rnd(view_h) + cam_y - (float)view_h / 2.0f;
+        sf->stars[i].depth =
+            parallax ? (float)rnd(NOV_STARFIELD_DEPTH_STEPS) * 0.01f : 0.0f;
+    }
+}
+
+void nov_starfield_scroll(nov_starfield *sf, float dx, float dy)
+{
+    int i;
+
+    if (sf == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+        nov_star *s = &sf->stars[i];
+
+        if (!s->active || s->depth <= 0.0f) {
+            continue;
+        }
+        s->x -= dx * s->depth;
+        s->y -= dy * s->depth;
+    }
+}
+
+void nov_starfield_wrap(nov_starfield *sf,
+                        int view_w,
+                        int view_h,
+                        float cam_x,
+                        float cam_y,
+                        nov_star_rnd rnd)
+{
+    int i;
+    int w;
+    int h;
+
+    if (sf == NULL || rnd == NULL) {
+        return;
+    }
+    if (view_w < 1) {
+        view_w = 1;
+    }
+    if (view_h < 1) {
+        view_h = 1;
+    }
+    w = sf->sprite_w;
+    h = sf->sprite_h;
+
+    for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+        nov_star *s = &sf->stars[i];
+        int cx;
+        int cy;
+
+        if (!s->active) {
+            continue;
+        }
+        nov_starfield_screen_pos(sf, i, view_w, view_h, cam_x, cam_y, &cx,
+                                 &cy);
+        /* Screen position is the sprite's top-left; test its centre. */
+        cx += w / 2;
+        cy += h / 2;
+
+        /* Crossing one axis re-randomises the other, so stars never
+         * re-enter on the row or column they left. */
+        if (cx < -2 * w) {
+            s->x += (float)(2 * w + view_w);
+            s->y = (float)rnd(view_h) + cam_y - (float)view_h / 2.0f;
+        } else if (cx > 2 * w + view_w) {
+            s->x -= (float)(2 * w + view_w);
+            s->y = (float)rnd(view_h) + cam_y - (float)view_h / 2.0f;
+        }
+        if (cy < -2 * h) {
+            s->y += (float)(2 * h + view_h);
+            s->x = (float)rnd(view_w) + cam_x - (float)view_w / 2.0f;
+        } else if (cy > 2 * h + view_h) {
+            s->y -= (float)(2 * h + view_h);
+            s->x = (float)rnd(view_w) + cam_x - (float)view_w / 2.0f;
+        }
+    }
+}
+
+int nov_starfield_brightness(int murk)
+{
+    int level;
+
+    if (murk == 0) {
+        return 0x20;
+    }
+    level = (int)floorf((float)murk * 0.9f + 0.5f);
+    if (level > 0x1d) {
+        level = 0x1d;
+    }
+    if (level < 2) {
+        level = 2;
+    }
+    return level;
+}
+
+void nov_starfield_screen_pos(const nov_starfield *sf,
+                              int i,
+                              int view_w,
+                              int view_h,
+                              float cam_x,
+                              float cam_y,
+                              int *out_x,
+                              int *out_y)
+{
+    const nov_star *s;
+
+    if (sf == NULL || i < 0 || i >= NOV_STARFIELD_MAX) {
+        return;
+    }
+    s = &sf->stars[i];
+    /*
+     * PE: X is centred on the viewport, Y subtracts a whole sprite height.
+     * The asymmetry is in the original (docs/re/starfield.md §5.3).
+     */
+    if (out_x != NULL) {
+        *out_x = (int)floorf(s->x - cam_x + 0.5f) + view_w / 2;
+    }
+    if (out_y != NULL) {
+        *out_y = (int)floorf(s->y - cam_y + 0.5f) + view_h / 2 - sf->sprite_h;
+    }
+}
