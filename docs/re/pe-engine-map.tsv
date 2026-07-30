@@ -23,13 +23,13 @@ address	name	census_status	engine_locus	disposition	reason
 R1	ThrustWriter	doc	nov_body_thrust_write_pf; nov_body_step	Match	PE FUN_0043b020 + DAT_005754ac=4.0 + disabled damp 0.995
 R2	HypergateDestUI	doc-context	main.c hyper dest list	Close	Playable list; PE dest chrome open
 R3	HandleShotHits	doc	nov_combat_step; nov_traffic_apply_hits*	Match	PE 004192d0 damage core: shields-gate-armor, -10% floor, flag 0x20 pierce; audit A4
-R4	ControlBitVMAddr	doc-context	nov_bits_eval_ctx/apply_ctx	RE-first	Grammar Match; old 'x'-hotkey lead resolved: FUN_004444f0 is the text-TAG expander (buffer DAT_00774af4; 'x' = dev expansion tester), NOT the bit VM; find the evaluator via misn Availability path
+R4	ControlBitVM	doc	nov_bits_eval_ctx/apply_ctx	Match	VM found: FUN_00447f20 validate+normalise -> FUN_00449020 evaluator; grammar Match plus PE's undocumented [group] count with <,=,> and #
 R5	Afterburner	doc	nov_body_step_boost; nov_pilot_afterburn_rate; main.c Tab	Match	PE 1.8x cap (DAT_00575610) + ModVal/sec drain (0046e060); docs/re/afterburner.md
 R6	AIOddsGraph	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	A3 complete: govt pools + rating-scaled player term shipped
 R7	SpecialShipSpawn	doc-context	nov_misn_spawn_specials	Match	closed
 R8	OutfitAvailOnPurchase	doc-context	nov_port_build_outfits; buy apply	Match	closed
 R9	EscortsDITL1012	doc-context	LAND_ESCORTS; nov_escort_dismiss_nth	Close	chrome
-R10	CEPilotFormat	incomplete	nov_save NOVP v2	RE-first	CE layout open; NOVP v2 missions+meta for multi-session
+R10	CEPilotFormat	doc	nov_plt; nov_save NOVP v4	Match	PilotFileRead 004cb260 decompiled field-by-field; .plt import shipped (no encryption - FUN_008725b0 is a range check); docs/re/pilot-file-ce.md
 R11	LandDwellTimer	doc	NOV_LAND_DWELL_S 0.5s	Close	PE inhabited dwell timer unexported
 R12	BitOpsFull	doc-context	nov_bits_*	Match	closed
 R13	AvailRecordRating	doc-context	nov_misn_avail_*	Match	closed

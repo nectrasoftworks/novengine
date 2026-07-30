@@ -398,8 +398,12 @@ int main(int argc, char **argv)
         expect(locus_exists(audited_loci[i].symbol), msg);
     }
 
-    /* Gap-split sanity: Missing among residual rows should be rare; RE-first open */
-    expect(n_refirst >= 2, "at least two RE-first residuals remain (R4/R10/R22)");
+    /*
+     * R4 (control-bit VM), R10 (CE pilot format) and R22 (radio hail)
+     * were the long-standing RE-first rows; all three are now decompiled
+     * and shipped, so the map should carry no RE-first rows at all.
+     */
+    expect(n_refirst == 0, "no RE-first residuals remain (R4/R10/R22 closed)");
     expect(n_match >= 10, "at least ten Match rows after PE-align pass");
     expect(n_missing == 0, "no Missing residuals");
 
@@ -417,8 +421,8 @@ int main(int argc, char **argv)
         expect(strcmp(find_addr(rows, n, "R5")->disposition, "Match") == 0,
                "R5 is Match (afterburner.md)");
     if (find_addr(rows, n, "R10"))
-        expect(strcmp(find_addr(rows, n, "R10")->disposition, "RE-first") == 0,
-               "R10 is RE-first");
+        expect(strcmp(find_addr(rows, n, "R10")->disposition, "Match") == 0,
+               "R10 is Match (CE pilot import shipped)");
 
     printf("\ndispositions: Match=%d Close=%d Partial=%d Missing=%d RE-first=%d\n",
            n_match, n_close, n_partial, n_missing, n_refirst);

@@ -135,6 +135,60 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         return val;
     }
 
+    /*
+     * Bracket count (PE evaluator 00449020, undocumented in the
+     * Bible): "[t1 t2 t3]" yields how many enclosed terms are true,
+     * and a following <, = or > plus '#' and a number compares that
+     * count. PE tracks the tally in iVar12 and returns it when ']'
+     * closes the group, then '#' tests it against the parsed value.
+     */
+    if (*p == '[') {
+        int count = 0;
+        p++;
+        for (;;) {
+            skip_ws(&p);
+            if (*p == '\0') {
+                break;
+            }
+            if (*p == ']') {
+                p++;
+                break;
+            }
+            if (*p == '&' || *p == '|') {
+                p++;
+                continue;
+            }
+            if (eval_not(b, &p, ctx)) {
+                count++;
+            }
+        }
+        skip_ws(&p);
+        if (*p == '<' || *p == '=' || *p == '>') {
+            char op = *p;
+            int want;
+            p++;
+            skip_ws(&p);
+            if (*p == '#') {
+                p++;
+            }
+            want = parse_index(&p);
+            *pp = p;
+            if (want < 0) {
+                return 0;
+            }
+            if (op == '<') {
+                return count < want;
+            }
+            if (op == '>') {
+                return count > want;
+            }
+            return count == want;
+        }
+        *pp = p;
+        /* A bare group is true when anything inside matched. */
+        return count > 0;
+    }
+
     if ((*p == 'G' || *p == 'g') && !isalnum((unsigned char)p[1])) {
         p++;
         *pp = p;

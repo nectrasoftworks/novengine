@@ -165,6 +165,38 @@ int main(void)
     expect(ctx.n_explore == 1 && ctx.explore_syst[0] == 130, "X explore");
     expect(ctx.n_abort_misn == 1 && ctx.abort_misn[0] == 300, "A abort");
     expect(ctx.n_fail_misn == 1 && ctx.fail_misn[0] == 301, "F fail");
+    /* PE bracket-count operator (evaluator 00449020, not in the Bible). */
+    {
+        nov_bits cb;
+        nov_bits_clear_all(&cb);
+        nov_bits_set(&cb, 10);
+        nov_bits_set(&cb, 11);
+        /* Two of the three bits are set. */
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#2") == 1,
+               "bracket count equals two");
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#3") == 0,
+               "bracket count is not three");
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#1") == 1,
+               "bracket count exceeds one");
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#2") == 0,
+               "bracket count does not exceed two");
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#3") == 1,
+               "bracket count is below three");
+        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#2") == 0,
+               "bracket count is not below two");
+        /* Negation inside a group still counts terms. */
+        expect(nov_bits_eval(&cb, "[b10 !b12] =#2") == 1,
+               "negated terms count when true");
+        /* A bare group is true when anything matched. */
+        expect(nov_bits_eval(&cb, "[b10 b12]") == 1,
+               "a bare bracket group is true when a term matches");
+        expect(nov_bits_eval(&cb, "[b12 b13]") == 0,
+               "a bare bracket group with no matches is false");
+        /* Groups compose with the documented operators. */
+        expect(nov_bits_eval(&cb, "b10 & [b10 b11] =#2") == 1,
+               "a count group combines with &");
+    }
+
 
     if (fails == 0) {
         printf("nov_test_bits: ALL PASS\n");
