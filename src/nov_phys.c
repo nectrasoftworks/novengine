@@ -271,6 +271,30 @@ void nov_body_step_boost2(nov_body *b,
     /* PE: p += v_pf * frame_scale ≡ continuous p += v_cs * dt */
     b->x += b->vx * dt;
     b->y += b->vy * dt;
+
+    /* PE bank accumulator: ±1/frame toward ±8 while turning, decay
+     * back when straight (HandleShip; A5 banking). */
+    if (turn_cmd > 0) {
+        b->bank += frame_scale;
+    } else if (turn_cmd < 0) {
+        b->bank -= frame_scale;
+    } else if (b->bank > 0.0f) {
+        b->bank -= frame_scale;
+        if (b->bank < 0.0f) {
+            b->bank = 0.0f;
+        }
+    } else if (b->bank < 0.0f) {
+        b->bank += frame_scale;
+        if (b->bank > 0.0f) {
+            b->bank = 0.0f;
+        }
+    }
+    if (b->bank > 8.0f) {
+        b->bank = 8.0f;
+    }
+    if (b->bank < -8.0f) {
+        b->bank = -8.0f;
+    }
 }
 
 void nov_body_wrap(nov_body *b, float world_w, float world_h)

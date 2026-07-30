@@ -42,6 +42,12 @@ typedef struct nov_body {
     float heading_deg; /* 0 = up, clockwise */
     int   thrust; /* -1 reverse/brake (come about + burn), 0 coast, +1 forward */
     int   turn;   /* -1 left (CCW), 0 none, +1 right (CW); ignored while reverse */
+    /*
+     * PE banking accumulator ship+0xc8e4 (HandleShip): ramps ±1 per
+     * frame toward ±8 (_DAT_005754a8/_DAT_005754b4) while turning,
+     * decays back when straight; selects the shän bank frame row.
+     */
+    float bank;
 } nov_body;
 
 void nov_body_init(nov_body *b, float x, float y, float heading_deg);

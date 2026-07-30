@@ -1418,6 +1418,14 @@ static void draw_npcs(SDL_Renderer *ren,
         }
         frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
         frame = nov_body_frame(&n->body, frames_per);
+        /* PE banking rows: shän flag 1 art shifts to the bank set. */
+        {
+            int row = nov_shan_bank_row(&n->shan, n->body.bank);
+            if (row > 0 &&
+                n->sprite.frame_count >= (row + 1) * frames_per) {
+                frame += row * frames_per;
+            }
+        }
         if (n->sprite.frame_count > 0) {
             frame %= n->sprite.frame_count;
         }
@@ -5340,6 +5348,14 @@ int main(int argc, char **argv)
 
         frames_per = player.shan.frames_per > 0 ? player.shan.frames_per : 36;
         frame = nov_body_frame(&player.body, frames_per);
+        /* PE banking rows (shän flag 1): shift into the bank frame set. */
+        {
+            int row = nov_shan_bank_row(&player.shan, player.body.bank);
+            if (row > 0 &&
+                player.sprite.frame_count >= (row + 1) * frames_per) {
+                frame += row * frames_per;
+            }
+        }
         if (frame >= player.sprite.frame_count) {
             frame %= player.sprite.frame_count;
         }

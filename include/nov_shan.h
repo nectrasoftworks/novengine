@@ -36,6 +36,14 @@ typedef struct nov_shan {
 int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
 
 /*
+ * Banking frame row (PE ship+0xc8f8): shän flag 0x0001 marks the extra
+ * frame sets as banking art (set 1 = left, set 2 = right). Returns
+ * 0/1/2 for the row to draw given the body's bank accumulator (±8
+ * full; row engages at half deflection). 0 when the art has no banks.
+ */
+int nov_shan_bank_row(const nov_shan *shan, float bank);
+
+/*
  * World offset of gun exit mount (0–3) at ship heading.
  * heading 0 = nose up (−Y), clockwise positive.
  */

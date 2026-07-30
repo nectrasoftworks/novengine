@@ -134,11 +134,14 @@ Gaps:
 1. **Damp also hits spin** `+0x48` (turn rate), not just vx/vy. Engine
    bodies have no persistent spin state (turn is a per-frame command,
    zeroed while disabled) — equivalent behavior, N/A.
-2. **Banking:** class flag `+0xa24 & 1` → bank accumulator `+0xc8e4`
-   (±frame_time toward `_DAT_005754b4`/`_DAT_005754a8` bounds) drives
-   `+0xc8f8` bank state (sprite row select) and flag `&2` adds +2/frame to
-   sprite frame counter `+0xc8d4`. Engine: none (affects banking hulls'
-   rendering only). Open (visual).
+2. **Banking — shipped (2026-07-30):** the flag word is the shän
+   Flags (0x0001 = extra sets are banking art); the accumulator
+   `+0xc8e4` ramps ±1/frame toward ±8 (`_DAT_005754a8`/`_DAT_005754b4`)
+   and selects the bank row (`+0xc8f8`). Engine: `nov_body.bank` ramps
+   in the physics step; `nov_shan_bank_row` (engage at half deflection,
+   set 1 left / 2 right) shifts both the player's and NPCs' sprite
+   frames. The `&2` continuous-spin variant (frame counter +2/frame)
+   remains open.
 3. **Fuel/recharge — verified fifth pass (2026-07-30):**
    - Ship loader: mem+0x50 ← disk +0x10 ShieldRech × 0.001
      (`_DAT_00575e78`), mem+0x54 ← disk +0x36 **ArmorRech** × 0.001,

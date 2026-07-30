@@ -92,3 +92,19 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
     *out_dx = lx * c + ly * s;
     *out_dy = lx * s - ly * c;
 }
+
+int nov_shan_bank_row(const nov_shan *shan, float bank)
+{
+    if (shan == NULL || (shan->flags & 0x0001u) == 0u ||
+        shan->base_set_count < 3) {
+        return 0;
+    }
+    /* PE bank state: engage the bank art at half deflection (±4/8). */
+    if (bank <= -4.0f) {
+        return 1; /* left bank set */
+    }
+    if (bank >= 4.0f) {
+        return 2; /* right bank set */
+    }
+    return 0;
+}
