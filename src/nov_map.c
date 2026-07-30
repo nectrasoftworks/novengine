@@ -172,6 +172,47 @@ float nov_map_border_radius(float scale, nov_u16 govt_flags2)
     return 22.0f / s + 12.0f;
 }
 
+int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2)
+{
+    double k;
+    double v;
+    int w;
+
+    if (d2 > r2) {
+        return 0; /* the splat is a disc, not its bounding box */
+    }
+    k = ((govt_flags2 & NOV_GOVT2_MINOR_BORDER) != 0u) ? 0.4 : 0.2;
+    v = (double)(r2 - d2) * k * (double)((scale > 0.0f) ? scale : 1.0f);
+    w = (int)(v + 0.5);
+    if (w < 1) {
+        w = 1;
+    }
+    if (w > 255) {
+        w = 255;
+    }
+    return w;
+}
+
+float nov_map_border_shade(int weight)
+{
+    float f;
+
+    if (weight <= 0) {
+        return 0.0f;
+    }
+    /*
+     * PE multiplies the government's colour component by weight * 0.5 and
+     * stores it back into a 16-bit channel, so a full-strength cell lands
+     * at about half the theme colour. Expressed here as a factor on the
+     * 8-bit component.
+     */
+    f = (float)weight * 0.5f / 255.0f;
+    if (f > 1.0f) {
+        f = 1.0f;
+    }
+    return f;
+}
+
 static char lower_ascii(char c)
 {
     return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;

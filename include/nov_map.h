@@ -161,6 +161,30 @@ float nov_map_border_radius(float scale, nov_u16 govt_flags2);
 #define NOV_MAP_BORDER_CELL 2
 
 /*
+ * Each raster cell keeps up to four government entries, one per alliance
+ * group (PE 004aa25e: the incoming government is merged into the first
+ * slot it is allied with, keeping the larger weight; otherwise it takes a
+ * free slot). The cell is painted from whichever slot ends up strongest.
+ */
+#define NOV_MAP_BORDER_SLOTS 4
+
+/*
+ * Influence weight of one system over one cell, from the squared distance
+ * and squared radius (PE 004aa34a / 004aa3a0):
+ *   w = round((r2 - d2) * K * SCALE) clamped to [1, 255]
+ * with K = 0.4 for a "minor" government and 0.2 otherwise
+ * (_DAT_00575a48 / _DAT_00575a50, both verified doubles). Returns 0 when
+ * the cell is outside the disc.
+ */
+int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2);
+
+/*
+ * Brightness the winning slot's theme colour is painted at (PE 004aa850):
+ * component * weight * 0.5, normalised here to a 0..1 factor.
+ */
+float nov_map_border_shade(int weight);
+
+/*
  * System Finder match (DLOG 3005): case-insensitive prefix. An empty
  * prefix matches nothing, so pressing Find on an empty field is a no-op.
  */

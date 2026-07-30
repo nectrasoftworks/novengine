@@ -27,14 +27,27 @@ void nov_galaxy_free(nov_galaxy *g)
     }
 }
 
-static int find_by_name(const nov_galaxy *g, const char *name)
+/*
+ * PE duplicate-group rule, recovered from the loader's nested scan at
+ * 004beb49..004bef75: two systems are duplicates when they sit at the SAME
+ * galaxy x and y — not when they share a name. The outer system heads the
+ * group (+0xba), the members are chained through +0xb8, and the resolver
+ * FUN_0046b920 walks that chain returning the first member whose Visibility
+ * flag is set.
+ *
+ * We keep one galaxy entry per position, which is that resolution with
+ * every system visible. Systems whose Visibility hides them would need the
+ * expression evaluated per system, which we do not do yet.
+ */
+static int find_by_pos(const nov_galaxy *g, nov_i16 gx, nov_i16 gy)
 {
     int i;
-    if (g == NULL || name == NULL) {
+
+    if (g == NULL) {
         return -1;
     }
     for (i = 0; i < g->count; i++) {
-        if (strcmp(g->sys[i].name, name) == 0) {
+        if (g->sys[i].gx == gx && g->sys[i].gy == gy) {
             return i;
         }
     }
@@ -84,7 +97,7 @@ static int resolve_index(const nov_galaxy *g,
         nov_syst_parse(&s, syst_id, ref->name, blob, (size_t)len) != NOV_OK) {
         return -1;
     }
-    return find_by_name(g, s.name);
+    return find_by_pos(g, s.galaxy_x, s.galaxy_y);
 }
 
 int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
@@ -117,8 +130,8 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
                 NOV_OK) {
             continue;
         }
-        if (find_by_name(g, s.name) >= 0) {
-            continue; /* keep lowest id per name */
+        if (find_by_pos(g, s.galaxy_x, s.galaxy_y) >= 0) {
+            continue; /* same position = same duplicate group */
         }
 
         gs = &g->sys[g->count];

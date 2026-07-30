@@ -11,7 +11,111 @@ static struct {
     int total;
     char tags[NOV_SOUND_TAGS][NOV_SOUND_TAG_LEN];
     int counts[NOV_SOUND_TAGS];
+    float remain[NOV_SOUND_TAGS]; /* seconds left of the last play */
 } g_snd;
+
+static int snd_slot(const char *tag)
+{
+    int i;
+
+    if (tag == NULL) {
+        return -1;
+    }
+    for (i = 0; i < NOV_SOUND_TAGS; i++) {
+        if (strncmp(g_snd.tags[i], tag, NOV_SOUND_TAG_LEN - 1) == 0 &&
+            g_snd.tags[i][0] != '\0') {
+            return i;
+        }
+    }
+    return -1;
+}
+
+float nov_sound_duration(const unsigned char *snd, unsigned long size)
+{
+    unsigned long off;
+    unsigned long rate_fixed;
+    double rate;
+    unsigned char encode;
+
+    if (snd == NULL || size < 24u) {
+        return 0.0f;
+    }
+    /* Format 1: numSynths, then one synth entry, then numCmds and a cmd. */
+    if (((unsigned)snd[0] << 8 | snd[1]) != 1u) {
+        return 0.0f;
+    }
+    /* The bufferCmd's param2 is the offset of the sampled sound header. */
+    off = ((unsigned long)snd[16] << 24) | ((unsigned long)snd[17] << 16) |
+          ((unsigned long)snd[18] << 8) | (unsigned long)snd[19];
+    if (off + 22u > size) {
+        return 0.0f;
+    }
+    rate_fixed = ((unsigned long)snd[off + 8] << 24) |
+                 ((unsigned long)snd[off + 9] << 16) |
+                 ((unsigned long)snd[off + 10] << 8) |
+                 (unsigned long)snd[off + 11];
+    rate = (double)rate_fixed / 65536.0;
+    if (rate <= 0.0) {
+        return 0.0f;
+    }
+    encode = snd[off + 20];
+    if (encode == 0xfe) {
+        /* CmpSoundHeader: numFrames follows, 64 ima4 samples per frame. */
+        unsigned long frames;
+
+        if (off + 26u > size) {
+            return 0.0f;
+        }
+        frames = ((unsigned long)snd[off + 22] << 24) |
+                 ((unsigned long)snd[off + 23] << 16) |
+                 ((unsigned long)snd[off + 24] << 8) |
+                 (unsigned long)snd[off + 25];
+        return (float)((double)frames * 64.0 / rate);
+    }
+    {
+        unsigned long len = ((unsigned long)snd[off + 4] << 24) |
+                            ((unsigned long)snd[off + 5] << 16) |
+                            ((unsigned long)snd[off + 6] << 8) |
+                            (unsigned long)snd[off + 7];
+
+        return (float)((double)len / rate);
+    }
+}
+
+int nov_sound_play_for(const char *tag, float dur_s)
+{
+    int n = nov_sound_play(tag);
+    int slot = snd_slot(tag);
+
+    if (slot >= 0 && dur_s > 0.0f) {
+        g_snd.remain[slot] = dur_s;
+    }
+    return n;
+}
+
+void nov_sound_tick(float dt)
+{
+    int i;
+
+    if (dt <= 0.0f) {
+        return;
+    }
+    for (i = 0; i < NOV_SOUND_TAGS; i++) {
+        if (g_snd.remain[i] > 0.0f) {
+            g_snd.remain[i] -= dt;
+            if (g_snd.remain[i] < 0.0f) {
+                g_snd.remain[i] = 0.0f;
+            }
+        }
+    }
+}
+
+int nov_sound_playing(const char *tag)
+{
+    int slot = snd_slot(tag);
+
+    return (slot >= 0 && g_snd.remain[slot] > 0.0f) ? 1 : 0;
+}
 
 int nov_sound_init(void)
 {

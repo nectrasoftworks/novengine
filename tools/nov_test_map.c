@@ -3,6 +3,7 @@
  * the hyperspace destination selection. See docs/re/map.md.
  * PE map dialog 004a3aa0, draw 004a51f0, filter 004a74f0.
  */
+#include "nov_govt.h"
 #include "nov_map.h"
 
 #include <math.h>
@@ -185,6 +186,39 @@ int main(void)
                "an unlinked system is still highlighted");
         expect(nov_map_dest_syst(&m, links) == -1,
                "but it is not a reachable destination");
+    }
+
+    /* Political-boundary weighting (PE 004aa34a / 004aa3a0). */
+    {
+        int r2 = 100 * 100;
+
+        expect(nov_map_border_weight(r2 + 1, r2, 1.0f, 0) == 0,
+               "a cell outside the disc gets no weight");
+        expect(nov_map_border_weight(r2, r2, 1.0f, 0) == 1,
+               "right on the rim the weight floors at 1");
+        /* Centre, major govt: 10000 * 0.2 * 1.0 = 2000 -> clamped to 255. */
+        expect(nov_map_border_weight(0, r2, 1.0f, 0) == 255,
+               "the centre saturates at 255");
+        /* A minor government weighs double, so it saturates sooner. */
+        expect(nov_map_border_weight(0, 100, 1.0f, NOV_GOVT2_MINOR_BORDER) >
+                   nov_map_border_weight(0, 100, 1.0f, 0),
+               "a minor government is weighted more per unit area");
+        /* Weight falls with squared distance, not linearly. */
+        {
+            int near = nov_map_border_weight(10 * 10, 60 * 60, 0.1f, 0);
+            int mid = nov_map_border_weight(30 * 30, 60 * 60, 0.1f, 0);
+            int far = nov_map_border_weight(50 * 50, 60 * 60, 0.1f, 0);
+
+            expect(near > mid && mid > far, "weight falls off with distance");
+            expect((near - mid) < (mid - far) * 3,
+                   "and does so as r2 - d2, not linearly in d");
+        }
+        expect(nov_map_border_shade(0) == 0.0f, "no weight paints nothing");
+        expect(nov_map_border_shade(255) > 0.49f &&
+                   nov_map_border_shade(255) <= 0.51f,
+               "a full-strength cell paints at about half the theme colour");
+        expect(nov_map_border_shade(64) < nov_map_border_shade(255),
+               "weaker influence paints darker");
     }
 
     /* System Finder prefix matching. */

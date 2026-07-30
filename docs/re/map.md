@@ -710,14 +710,44 @@ The Bible's gövt Flags2 table matches exactly: `0x0002` "considered *minor*
 for the purposes of drawing the political boundaries", `0x0004` "this govt's
 systems don't affect the political boundaries on the map".
 
-**Still not recovered:** the per-cell weighting inside the disc. The inner
-loop runs through two more CE trampolines (`FUN_008724c0` -> `FUN_004aa25e`
--> `FUN_008724e0`) whose register-passed state Ghidra cannot reconstruct, so
-the exact falloff and how the two buffers combine are **unknown**. Our
-implementation uses linear falloff `1 - d/r` with the strongest government
-taking each cell, which reproduces the documented behaviour (per-govt
-territory tinted in the government's theme colour) without claiming to be
-the original's arithmetic.
+**RESOLVED** by hand-disassembling `004aa25e`, `004aa34a`/`004aa3a0` and the
+blit `004aa620`. The decompiler could not follow the CE trampolines, but the
+listing is unambiguous:
+
+```c
+dx = cellX - centreX;  dy = cellY - centreY;      /* 004aa2f9..004aa327 */
+d2 = dx*dx + dy*dy;
+if (d2 > r2) skip;                                 /* 004aa329, a DISC   */
+K = (govt.Flags2 & 0x0002) ? 0.4 : 0.2;            /* 575a48 / 575a50    */
+w = round((r2 - d2) * K * SCALE);                  /* 004aa356/35c       */
+w = clamp(w, 1, 255);                              /* 004aa3ef..004aa405 */
+```
+
+The weight therefore falls with the **squared** distance, and it is scaled by
+`SCALE`, so zooming out concentrates influence.
+
+Each raster cell holds **four (government, weight) byte pairs** in the two
+planes `DAT_00890160` (govt) and `DAT_00a3e160` (weight). The merge at
+`004aa590` is the interesting part:
+
+```c
+for (slot = 0; slot < 4; slot++) {
+    if (weight[slot] == 0) continue;                 /* free slot        */
+    if (!GovtsAllied(newGovt, govt[slot])) continue;  /* FUN_0046bc90    */
+    if (w > weight[slot]) { govt[slot] = newGovt; weight[slot] = w; }
+    handled = 1; break;
+}
+if (!handled) put (newGovt, w) into the first free slot;
+```
+
+So one slot per **alliance group**, strongest member wins within it — which
+is what keeps an alliance drawn as a single territory rather than a
+patchwork.
+
+The blit (`004aa620`) picks the slot with the highest weight and paints the
+cell with `component * weight * 0.5` (`_DAT_00575a00`) of that government's
+theme colour, so a full-strength cell lands at roughly half the theme colour
+and fades toward the rim.
 
 ### 14.2 gövt theme colour
 
@@ -738,11 +768,30 @@ for (s = head; s != -1; s = syst[s].+0xb8)
 return -1;
 ```
 
-So `+0xba` is the group head and `+0xb8` the next link. **The loader only
-ever initialises both to -1** (`004bdcdd`); the chain is built at runtime
-from some later pass that has not been located. Until it is, our galaxy
-de-duplicates by keeping the lowest id per name, which gives the same result
-on the shipping data but is **not** the original's mechanism.
+So `+0xba` is the group head and `+0xb8` the next link. The chain is built at
+the **end of the resource loader**, `004beb49`..`004bef75` — a nested scan
+the decompiler renders as unreachable stubs, but which disassembles cleanly:
+
+```c
+for (outer = 0; outer < 0x800; outer++) {
+    if (!syst[outer].+0x1eb) continue;         /* must exist            */
+    if (syst[outer].+0xba != -1) continue;     /* already in a group    */
+    syst[outer].+0xba = outer;                 /* heads its own group   */
+    prev = outer;
+    for (inner = 0; inner < 0x800; inner++) {
+        if (!syst[inner].+0x1eb) continue;
+        if (syst[inner].x != syst[outer].x) continue;   /* +0x00 */
+        if (syst[inner].y != syst[outer].y) continue;   /* +0x02 */
+        if (syst[inner].+0xba != -1 && inner <= outer) continue;
+        syst[prev].+0xb8 = inner;              /* link                  */
+        syst[inner].+0xba = outer;             /* group head            */
+        prev = inner;
+    }
+}
+```
+
+**Two systems are duplicates when they occupy the same galaxy x and y** —
+not when they share a name. Our galaxy now groups by position accordingly.
 
 ### 14.4 spöb MinStatus on the map
 

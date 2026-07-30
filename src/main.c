@@ -725,6 +725,29 @@ static nov_rank_table ranks;
 static nov_i16 g_dominated_syst = -1;
 
 /* Which system holds this stellar, or -1. */
+/* Duration in seconds of snd `id`, or 0 when the resource is missing. */
+static float snd_duration(const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (store == NULL || id < 128) {
+        return 0.0f;
+    }
+    memcpy(t.bytes, "snd ", 4);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return 0.0f;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return 0.0f;
+    }
+    return nov_sound_duration(blob, (unsigned long)len);
+}
+
 static nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
@@ -2346,7 +2369,8 @@ static void enter_landed(const nov_stellar *st,
         char tag[32];
 
         snprintf(tag, sizeof(tag), "snd-%d", (int)st->spob.cust_snd_id);
-        (void)nov_sound_play(tag);
+        (void)nov_sound_play_for(tag,
+                                 snd_duration(store, st->spob.cust_snd_id));
         *ambient = (st->spob.flags2 & NOV_SPOB2_LOOP_SOUND) != 0u
                        ? 0.0f
                        : (float)(480 + rand() % 480) / 60.0f;
@@ -3150,8 +3174,9 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                       NOV_MAP_BORDER_CELL;
         int cells_h = (canvas.h + NOV_MAP_BORDER_CELL - 1) /
                       NOV_MAP_BORDER_CELL;
-        static short owner[512 * 512];
-        static float weight[512 * 512];
+        /* Two parallel byte planes, exactly as PE keeps them. */
+        static unsigned char slot_govt[512 * 512 * NOV_MAP_BORDER_SLOTS];
+        static unsigned char slot_w[512 * 512 * NOV_MAP_BORDER_SLOTS];
 
         if (cells_w > 512) {
             cells_w = 512;
@@ -3159,22 +3184,24 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         if (cells_h > 512) {
             cells_h = 512;
         }
-        memset(owner, 0xff, (size_t)cells_w * (size_t)cells_h * sizeof(short));
-        memset(weight, 0, (size_t)cells_w * (size_t)cells_h * sizeof(float));
+        memset(slot_w, 0,
+               (size_t)cells_w * (size_t)cells_h * NOV_MAP_BORDER_SLOTS);
+        memset(slot_govt, 0,
+               (size_t)cells_w * (size_t)cells_h * NOV_MAP_BORDER_SLOTS);
 
         for (i = 0; i < gal->count; i++) {
             const nov_govt *g;
             float r;
+            int r2;
             int sx;
             int sy;
             int c0;
             int c1;
-            int r0;
-            int r1;
+            int rr0;
+            int rr1;
             int ccx;
             int ccy;
 
-            /* PE skips unknown, unexplored and unlandable systems. */
             if (!gal->sys[i].visited || !gal->sys[i].landable ||
                 gal->sys[i].govt < 0) {
                 continue;
@@ -3184,64 +3211,107 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                 continue;
             }
             r = nov_map_border_radius(map->scale, g->flags2);
+            r2 = (int)r * (int)r;
             nov_map_project(map, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &sx,
                             &sy);
             c0 = (sx - (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
             c1 = (sx + (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
-            r0 = (sy - (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
-            r1 = (sy + (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
+            rr0 = (sy - (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
+            rr1 = (sy + (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
             if (c0 < 0) {
                 c0 = 0;
             }
-            if (r0 < 0) {
-                r0 = 0;
+            if (rr0 < 0) {
+                rr0 = 0;
             }
             if (c1 >= cells_w) {
                 c1 = cells_w - 1;
             }
-            if (r1 >= cells_h) {
-                r1 = cells_h - 1;
+            if (rr1 >= cells_h) {
+                rr1 = cells_h - 1;
             }
-            for (ccy = r0; ccy <= r1; ccy++) {
+            for (ccy = rr0; ccy <= rr1; ccy++) {
                 for (ccx = c0; ccx <= c1; ccx++) {
-                    float dx = (float)(canvas.x +
-                                       ccx * NOV_MAP_BORDER_CELL - sx);
-                    float dy = (float)(canvas.y +
-                                       ccy * NOV_MAP_BORDER_CELL - sy);
-                    float d = sqrtf(dx * dx + dy * dy);
-                    float w;
-                    int k;
+                    int dx = canvas.x + ccx * NOV_MAP_BORDER_CELL - sx;
+                    int dy = canvas.y + ccy * NOV_MAP_BORDER_CELL - sy;
+                    int w = nov_map_border_weight(dx * dx + dy * dy, r2,
+                                                  map->scale, g->flags2);
+                    int base;
+                    int sl;
+                    int placed = 0;
 
-                    if (d > r) {
-                        continue; /* the splat is a disc, not its box */
+                    if (w <= 0) {
+                        continue;
                     }
-                    w = 1.0f - d / r;
-                    k = ccy * cells_w + ccx;
-                    if (w > weight[k]) {
-                        weight[k] = w;
-                        owner[k] = gal->sys[i].govt;
+                    base = (ccy * cells_w + ccx) * NOV_MAP_BORDER_SLOTS;
+                    /*
+                     * PE merges into the first slot holding an ALLIED
+                     * government, keeping whichever weight is larger; only
+                     * if none is allied does it take a free slot. That is
+                     * what keeps an alliance drawn as one territory
+                     * instead of a patchwork.
+                     */
+                    for (sl = 0; sl < NOV_MAP_BORDER_SLOTS; sl++) {
+                        if (slot_w[base + sl] == 0) {
+                            continue;
+                        }
+                        if (!nov_govt_allied(govts, (nov_i16)gal->sys[i].govt,
+                                             (nov_i16)slot_govt[base + sl])) {
+                            continue;
+                        }
+                        if (w > (int)slot_w[base + sl]) {
+                            slot_w[base + sl] = (unsigned char)w;
+                            slot_govt[base + sl] =
+                                (unsigned char)gal->sys[i].govt;
+                        }
+                        placed = 1;
+                        break;
+                    }
+                    if (placed) {
+                        continue;
+                    }
+                    for (sl = 0; sl < NOV_MAP_BORDER_SLOTS; sl++) {
+                        if (slot_w[base + sl] == 0) {
+                            slot_w[base + sl] = (unsigned char)w;
+                            slot_govt[base + sl] =
+                                (unsigned char)gal->sys[i].govt;
+                            break;
+                        }
                     }
                 }
             }
         }
+        /* Paint each cell from its strongest slot, scaled by that weight. */
         for (j = 0; j < cells_w * cells_h; j++) {
             const nov_govt *g;
             SDL_Rect cell;
+            int base = j * NOV_MAP_BORDER_SLOTS;
+            int best = -1;
+            int sl;
+            float f;
 
-            if (owner[j] < 0) {
+            for (sl = 0; sl < NOV_MAP_BORDER_SLOTS; sl++) {
+                if (slot_w[base + sl] != 0 &&
+                    (best < 0 || slot_w[base + sl] > slot_w[base + best])) {
+                    best = sl;
+                }
+            }
+            if (best < 0) {
                 continue;
             }
-            g = nov_govt_get(govts, owner[j]);
+            g = nov_govt_get(govts, (nov_i16)slot_govt[base + best]);
             if (g == NULL) {
                 continue;
             }
+            f = nov_map_border_shade((int)slot_w[base + best]);
             cell.x = canvas.x + (j % cells_w) * NOV_MAP_BORDER_CELL;
             cell.y = canvas.y + (j / cells_w) * NOV_MAP_BORDER_CELL;
             cell.w = NOV_MAP_BORDER_CELL;
             cell.h = NOV_MAP_BORDER_CELL;
-            SDL_SetRenderDrawColor(ren, (Uint8)((g->color >> 16) & 0xffu),
-                                   (Uint8)((g->color >> 8) & 0xffu),
-                                   (Uint8)(g->color & 0xffu), 70);
+            SDL_SetRenderDrawColor(
+                ren, (Uint8)(((g->color >> 16) & 0xffu) * f),
+                (Uint8)(((g->color >> 8) & 0xffu) * f),
+                (Uint8)((g->color & 0xffu) * f), 255);
             SDL_RenderFillRect(ren, &cell);
         }
     }
@@ -6580,6 +6650,8 @@ int main(int argc, char **argv)
             dt = 0.0f;
         }
 
+        nov_sound_tick(dt);
+
         /*
          * Ambient spaceport sound upkeep. A looped sound (timer 0) is
          * restarted whenever it has stopped; a timed one replays every
@@ -6593,13 +6665,15 @@ int main(int argc, char **argv)
                      (int)landed->spob.cust_snd_id);
             if (ambient_timer == 0.0f) {
                 /*
-                 * Looped (spöb Flags2 0x0010). The PE restarts the sound
-                 * whenever FUN_004d6770 reports it has stopped; our sound
-                 * layer is a cue counter with no playback state, so the
-                 * sound is started once on landing and left alone. Real
-                 * looping needs a mixer that can be queried.
+                 * Looped (spöb Flags2 0x0010): PE restarts the sound
+                 * whenever FUN_004d6770 reports it has stopped. The sound
+                 * layer now tracks how long each cue lasts, taken from the
+                 * snd resource, so the same test works here.
                  */
-                (void)tag;
+                if (!nov_sound_playing(tag)) {
+                    (void)nov_sound_play_for(
+                        tag, snd_duration(&store, landed->spob.cust_snd_id));
+                }
             } else {
                 ambient_timer -= dt;
                 if (ambient_timer <= 0.0f) {

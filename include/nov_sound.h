@@ -19,6 +19,23 @@ void nov_sound_set_volume(int level);
 int nov_sound_get_volume(void);
 
 int nov_sound_play_count(const char *tag);
+
+/*
+ * Duration of a Mac 'snd ' resource in seconds, or 0 when it cannot be
+ * read. Format 1 with a bufferCmd: the sampled header at the command's
+ * offset gives sampleRate as 16.16 Fixed, then either a plain sample count
+ * (encode 0x00) or, for the compressed header EV Nova ships (encode 0xFE),
+ * a frame count that is 64 ima4 samples each.
+ */
+float nov_sound_duration(const unsigned char *snd, unsigned long size);
+
+/*
+ * Play `tag` and remember it as sounding for `dur_s`. nov_sound_tick must
+ * be called each frame for nov_sound_playing to mean anything.
+ */
+int nov_sound_play_for(const char *tag, float dur_s);
+void nov_sound_tick(float dt);
+int nov_sound_playing(const char *tag);
 int nov_sound_total_plays(void);
 
 #ifdef __cplusplus
