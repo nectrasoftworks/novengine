@@ -71,6 +71,15 @@ typedef struct nov_misn {
     nov_i16 ship_goal;  /* NOV_MISN_GOAL_*; -1 none (disk @38) */
     nov_i16 ship_behav; /* Bible ShipBehav @40: 0 attack, 1 protect, -1 none */
     /*
+     * CompGovt / CompReward (disk +0x2e / +0x30). PE MissionFail 00440930:
+     * on failure, every system owned by CompGovt has the player's legal
+     * record reduced by (CompReward + 1) / 2 — half the reward, rounded.
+     * CompGovt is a raw 128-based id like every other government field
+     * here; -1 means the failure carries no legal consequence.
+     */
+    nov_i16 comp_govt;
+    nov_i16 comp_reward;
+    /*
      * Bible Flags @disk +0x50 / Flags2 @+0x52 (PE loader 0043bbb0 →
      * mission table +0x18/+0x1a). Verified bits used by the offer
      * dialog and the auto-abort rules.
@@ -239,6 +248,12 @@ typedef struct nov_misn_world {
      * revoke ranks. Optional; NULL simply skips them.
      */
     struct nov_rank_table *ranks;
+    /*
+     * Legal state, so a failed mission can apply its CompGovt penalty
+     * (PE MissionFail 00440930). Optional; NULL skips it.
+     */
+    struct nov_legal          *legal;
+    const struct nov_legal_map *legal_map;
 } nov_misn_world;
 
 void nov_misn_world_init(nov_misn_world *w,

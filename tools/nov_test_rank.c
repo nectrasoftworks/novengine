@@ -75,7 +75,7 @@ int main(void)
 
         memset(b, 0, sizeof(b));
         put16(b, 0x00, 40);        /* Weight */
-        put16(b, 0x02, 128 + 5);   /* AffilGovt, 128-based */
+        put16(b, 0x02, 133);       /* AffilGovt, raw 128-based */
         put16(b, 0x04, 85);        /* PriceMod */
         put32(b, 0x06, 350);       /* Salary */
         put32(b, 0x0a, 350000);    /* SalaryCap */
@@ -89,7 +89,7 @@ int main(void)
                               sizeof(b)) == NOV_OK,
                "ränk record parses");
         expect(r.weight == 40, "Weight at 0x00");
-        expect(r.govt == 5, "AffilGovt rebased by -128");
+        expect(r.govt == 133, "AffilGovt stays raw 128-based");
         expect(r.price_mod == 85, "PriceMod at 0x04, not where the Bible says");
         expect(r.salary == 350 && r.salary_cap == 350000,
                "Salary and SalaryCap are i32 at 0x06/0x0a");

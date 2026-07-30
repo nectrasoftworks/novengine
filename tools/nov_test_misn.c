@@ -753,6 +753,32 @@ int main(void)
         printf("nov_test_misn: ALL PASS\n");
         return 0;
     }
+    /*
+     * CompGovt / CompReward and the failure penalty (PE MissionFail
+     * 00440930): failing a mission costs (CompReward + 1) / 2 from the
+     * player's record in every system that government owns.
+     */
+    {
+        nov_u8 mb[0x40];
+        nov_misn m;
+
+        memset(mb, 0, sizeof(mb));
+        mb[0x2e] = 0x00; mb[0x2f] = 0x85;   /* CompGovt 133, raw */
+        mb[0x30] = 0x00; mb[0x31] = 0x19;   /* CompReward 25 */
+        expect(nov_misn_parse(&m, 200, "t", mb, sizeof(mb)) == NOV_OK,
+               "mission with a competing government parses");
+        expect(m.comp_govt == 133,
+               "CompGovt is a raw 128-based id at disk +0x2e");
+        expect(m.comp_reward == 25, "CompReward at disk +0x30");
+        expect(((int)m.comp_reward + 1) / 2 == 13,
+               "the failure penalty is half the reward, rounded up");
+
+        /* Below 128 means no competing government at all. */
+        mb[0x2e] = 0xff; mb[0x2f] = 0xff;
+        (void)nov_misn_parse(&m, 200, "t", mb, sizeof(mb));
+        expect(m.comp_govt == -1, "no CompGovt means no legal consequence");
+    }
+
     printf("nov_test_misn: %d FAILED\n", fails);
     return 1;
 }

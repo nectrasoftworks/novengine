@@ -88,8 +88,18 @@ int nov_char_parse(nov_char *out,
     }
 
     for (i = 0; i < 4; i++) {
+        nov_i16 g;
+
         out->systems[i] = rebase(nov_read_be16s(data + 0x06 + i * 2));
-        out->govts[i] = rebase(nov_read_be16s(data + 0x0e + i * 2));
+        /*
+         * Government ids stay RAW. PE rebases them by -0x80 because its
+         * runtime sÿst/spöb tables are rebased too (loader 004bdcdd), but
+         * ours keep the on-disk 128-based ids and nov_govt_get indexes by
+         * them, so rebasing here would compare 0-based against 128-based
+         * and silently match nothing.
+         */
+        g = nov_read_be16s(data + 0x0e + i * 2);
+        out->govts[i] = (g >= 128) ? g : (nov_i16)-1;
         out->status[i] = nov_read_be16s(data + 0x16 + i * 2);
     }
     out->kills = nov_read_be16s(data + 0x1e);

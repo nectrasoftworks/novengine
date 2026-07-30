@@ -43,7 +43,7 @@ typedef struct nov_rank {
     nov_i16 id;
     char    name[256];      /* resource name, ';' comment stripped */
     nov_i16 weight;
-    nov_i16 govt;           /* AffilGovt, already rebased; -1 if unset */
+    nov_i16 govt;           /* AffilGovt, RAW 128-based; -1 if unset */
     nov_i16 price_mod;      /* percent; PE forces < 1 up to 100 */
     nov_i32 salary;         /* may be negative */
     nov_i32 salary_cap;     /* < 1 means uncapped */

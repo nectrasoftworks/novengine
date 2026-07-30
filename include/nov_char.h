@@ -69,7 +69,7 @@ typedef struct nov_char {
     nov_i32 cash;
     nov_i16 ship_index;    /* already rebased; 0 when the field was unset */
     nov_i16 systems[4];    /* rebased, or -1 */
-    nov_i16 govts[4];      /* rebased, or -1 */
+    nov_i16 govts[4];      /* RAW 128-based ids, or -1 (see nov_char.c) */
     nov_i16 status[4];
     nov_i16 kills;
     nov_i16 intro_pict[4]; /* PICT ids, or -1 */

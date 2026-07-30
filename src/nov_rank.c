@@ -53,11 +53,16 @@ int nov_rank_parse(nov_rank *out,
         }
     }
     out->weight = nov_read_be16s(data + 0x00);
-    /* AffilGovt is stored 128-based; anything below that means "none". */
+    /*
+     * AffilGovt is 128-based on disk and stays that way: our govt table is
+     * indexed by the raw id (nov_govt_get) and sÿst/spöb governments are
+     * raw too, so rebasing as PE does — its runtime tables ARE rebased —
+     * would compare 0-based ids against 128-based ones and match nothing.
+     */
     {
         nov_i16 g = nov_read_be16s(data + 0x02);
 
-        out->govt = (g < 128) ? (nov_i16)-1 : (nov_i16)(g - 128);
+        out->govt = (g < 128) ? (nov_i16)-1 : g;
     }
     /* PE 004c60f7 rewrites any PriceMod below 1 to 100, so 0 is "unchanged". */
     out->price_mod = nov_read_be16s(data + 0x04);

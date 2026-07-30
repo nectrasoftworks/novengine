@@ -785,6 +785,14 @@ static const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
 /* Government table; a PE global too, and needed by the rank price lookup. */
 static nov_govt_table govts;
 
+/*
+ * Legal records and the system topology they propagate over — PE keeps
+ * these as globals (DAT_00733bc8), and mission failure needs them from
+ * inside the landing helpers.
+ */
+static nov_legal legal;
+static nov_legal_map legal_map;
+
 #include "nov_port_ui.h"
 #include "nov_status.h"
 
@@ -2495,6 +2503,8 @@ static void enter_landed(const nov_stellar *st,
         nov_misn_world mw;
         nov_misn_world_init(&mw, store, syst_id, st->spob.id, cal);
         mw.ranks = &ranks;
+        mw.legal = &legal;
+        mw.legal_map = &legal_map;
         int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
                                    &ncomp);
         /* pay already applied to pilot->credits inside nov_misn_on_land */
@@ -2846,6 +2856,8 @@ static void after_hyper_calendar(nov_misn_log *missions,
     }
     nov_misn_world_init(&mw, store, syst_id, 0, cal);
     mw.ranks = &ranks;
+    mw.legal = &legal;
+    mw.legal_map = &legal_map;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
     printf("  calendar day %d\n", cal->day + 1);
 }
@@ -3972,8 +3984,6 @@ int main(int argc, char **argv)
     int menu_overlay = 0;
     nov_dialog menu_dlg;
     nov_prefs prefs;
-    static nov_legal legal;
-    static nov_legal_map legal_map;
     nov_ditl prefs_ditl;
     int prefs_ditl_ok = 0;
     char newp_name[32];
@@ -5029,6 +5039,8 @@ int main(int argc, char **argv)
                                                     landed ? landed->spob.id : 0,
                                                     &cal);
                                 mw.ranks = &ranks;
+                                mw.legal = &legal;
+                                mw.legal_map = &legal_map;
                                 nov_misn_refuse(&missions,
                                                 &misn_offers[misn_offer_sel].def,
                                                 &pilot, &mw);
@@ -5441,6 +5453,8 @@ int main(int argc, char **argv)
                                                     landed ? landed->spob.id : 0,
                                                     &cal);
                                 mw.ranks = &ranks;
+                                mw.legal = &legal;
+                                mw.legal_map = &legal_map;
                                 nov_misn_refuse(&missions,
                                                 &misn_offers[misn_offer_sel].def,
                                                 &pilot, &mw);
@@ -6044,6 +6058,8 @@ int main(int argc, char **argv)
                         nov_misn_world_init(&mw, &store, world.syst.id, 0,
                                             &cal);
                         mw.ranks = &ranks;
+            mw.legal = &legal;
+            mw.legal_map = &legal_map;
                         nov_misn_refuse(&missions, &pending_misn, &pilot,
                                         &mw);
                         printf("Job declined.\n");
@@ -6058,6 +6074,8 @@ int main(int argc, char **argv)
                         nov_misn_world_init(&mw, &store, world.syst.id, 0,
                                             &cal);
                         mw.ranks = &ranks;
+            mw.legal = &legal;
+            mw.legal_map = &legal_map;
                         if (nov_misn_accept(&missions, &pending_misn, &pilot,
                                             &mw) >= 0) {
                             printf("Mission %d accepted.\n",
@@ -6287,6 +6305,8 @@ int main(int argc, char **argv)
                                                         world.syst.id, 0,
                                                         &cal);
                                     mw.ranks = &ranks;
+                                    mw.legal = &legal;
+                                    mw.legal_map = &legal_map;
                                     nov_type mt;
                                     const nov_res_ref *mref;
                                     nov_u32 mlen = 0;
@@ -6681,6 +6701,8 @@ int main(int argc, char **argv)
                             nov_misn_world_init(&mw, &store, world.syst.id,
                                                 landed->spob.id, &cal);
                             mw.ranks = &ranks;
+            mw.legal = &legal;
+            mw.legal_map = &legal_map;
                             slot = nov_misn_accept(&missions, m, &pilot, &mw);
                             if (slot < 0) {
                                 printf("Cannot accept (log full or no cargo "
@@ -6747,6 +6769,8 @@ int main(int argc, char **argv)
                         nov_misn_world_init(&mw, &store, world.syst.id,
                                             landed ? landed->spob.id : 0, &cal);
                         mw.ranks = &ranks;
+            mw.legal = &legal;
+            mw.legal_map = &legal_map;
                         if (nov_misn_abort_first(&missions, &pilot, &mw) < 0) {
                             printf("No abortable active mission.\n");
                         }
@@ -7681,6 +7705,8 @@ int main(int argc, char **argv)
                     }
                     nov_misn_world_init(&mw, &store, world.syst.id, 0, &cal);
                     mw.ranks = &ranks;
+            mw.legal = &legal;
+            mw.legal_map = &legal_map;
                     nov_misn_update_combat_goals(&missions, traffic.kill_count,
                                                  escort_alive, &pilot, &mw);
                     nov_misn_update_special_goals(&missions, &traffic);

@@ -4,6 +4,7 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_spob.h"
+#include "nov_legal.h"
 #include "nov_rank.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
@@ -265,6 +266,13 @@ int nov_misn_parse(nov_misn *out,
     }
     if (size >= 42u) {
         out->ship_behav = nov_read_be16s(data + 40);
+    }
+    out->comp_govt = -1;
+    if (size >= 0x32u) {
+        nov_i16 cg = nov_read_be16s(data + 0x2e);
+
+        out->comp_govt = (cg >= 128) ? cg : (nov_i16)-1;
+        out->comp_reward = nov_read_be16s(data + 0x30);
     }
     /* Flags / Flags2 (PE loader 0043bbb0: disk +0x50 and +0x52). */
     out->flags = 0;
@@ -824,6 +832,8 @@ void nov_misn_world_init(nov_misn_world *w,
     w->spob_id = spob_id;
     w->cal = cal;
     w->ranks = NULL; /* callers that care set it after init */
+    w->legal = NULL;
+    w->legal_map = NULL;
 }
 
 static int cargo_goal_satisfied(const nov_misn_active *a)
@@ -1096,6 +1106,28 @@ static void fail_mission(nov_misn_log *log,
         return;
     }
     printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
+    /*
+     * PE MissionFail 00440930: with a CompGovt set, every system that
+     * government owns loses (CompReward + 1) / 2 from the player's record
+     * — half the reward the mission would have paid, rounded up.
+     */
+    if (a->def.comp_govt >= 0 && world != NULL && world->legal != NULL &&
+        world->legal_map != NULL) {
+        int drop = ((int)a->def.comp_reward + 1) / 2;
+        int si;
+
+        if (drop != 0) {
+            for (si = 0; si < NOV_LEGAL_MAX_SYST; si++) {
+                if (world->legal_map->syst[si].govt != a->def.comp_govt) {
+                    continue;
+                }
+                nov_legal_set(world->legal, (nov_i16)si,
+                              nov_legal_get(world->legal, (nov_i16)si) - drop);
+            }
+            printf("  Reputation with government %d fell by %d.\n",
+                   (int)a->def.comp_govt, drop);
+        }
+    }
     on_fail[0] = '\0';
     if (a->def.on_failure[0] != '\0') {
         snprintf(on_fail, sizeof(on_fail), "%s", a->def.on_failure);

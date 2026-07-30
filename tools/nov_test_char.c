@@ -77,8 +77,14 @@ int main(void)
                "System entries rebased by -0x80");
         expect(c.systems[1] == -1 && c.systems[3] == -1,
                "System entries below 0x80 read as unset");
-        expect(c.govts[0] == 1 && c.status[0] == -100,
-               "Govt rebased, Status kept signed");
+        /*
+         * Government ids stay RAW 128-based, unlike System/ShipType. PE
+         * rebases them because its runtime sÿst/spöb tables are rebased
+         * too; ours are not, and nov_govt_get indexes by the raw id, so
+         * rebasing here would match no system at all.
+         */
+        expect(c.govts[0] == 129 && c.status[0] == -100,
+               "Govt stays raw 128-based, Status kept signed");
         expect(c.kills == 7, "Kills at 0x1e");
         expect(c.intro_pict[0] == 8200, "IntroPict is a raw PICT id");
         expect(c.pict_delay[0] == NOV_CHAR_MAX_PICT_DELAY,
