@@ -128,6 +128,33 @@ player or one of the player's ships, and targets the nearest.
 
 ---
 
+## Movement layer (A2 scoping, 2026-07-30)
+
+`FUN_00405590` (1094 lines, called from AI_Routines) is the **order →
+movement-state mapper**: it writes `+0xc8ca` from the current order and
+context (dozens of transitions recovered in
+`docs/re/decomp/00405590_AIMoveExec.c`), and calls two per-frame
+helpers when not disabled:
+
+- `FUN_0040d9a0` — **fighter-bay launcher**: finds the ship's weapon
+  with type 99 (Bible fighter bay; flag `+0x22 & 0x100` excluded),
+  honors the per-weapon reload timer `ship+0xf8+i*200`, stores the bay
+  index at `+0x72`, launches via `FUN_0041e640`, plays the bay sound.
+- `FUN_00413610` — **system defense-fleet trigger**: when a govt ship's
+  odds (`+0xc914`) exceed its government's MaxOdds (`govt+0x60` ×
+  `_DAT_00575038`) and the system's defense counter (`syst+0xc4`) still
+  has ships, spawns reinforcements.
+
+Interesting transitions confirmed in the mapper: interceptors without
+afterburner-capable hulls VeerOff (state 6→0x10 dance); flags2 & 2
+(fighter) ships pick RunAwy 5; state 0x17 (AfterBurn) entered from the
+chase path; `HypJmp` (4) reached via `FlyHypD` (3) with velocity scaled
+`_DAT_00575088`; formation `JmpPar` (0xd) synced to the parent's state.
+
+The engine's steering remains its own CRUISE/ENGAGE/FLEE machine mapped
+from PE orders — the full 24-state executor is the remaining A2 block,
+now scoped with all entry points identified.
+
 ## Retreat rules (the earlier "PE exports no odds constants" claim was wrong)
 
 Both live in the warship/interceptor handlers:
