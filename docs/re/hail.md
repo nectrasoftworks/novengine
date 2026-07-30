@@ -66,9 +66,33 @@ STR# 2002 strings for the two refusal cases. 21 unit tests cover every
 branch above, including the escort exemption and the five-variant
 indexing.
 
-**Open (documented, not guessed):** the comm dialog's *buttons* —
-request assistance / beg for mercy / demand surrender / bribe — and
-the përs mission-offer branch (`00441b40` → `00442510`, with përs
-flags 0x100 disable-after, 0x800 hyper-out, 0x40 ship-swap). Those
-need the button hit-testing in `0047e470`'s 594 lines and the përs
-resource fields; the gate and the greeting they sit behind are done.
+## Mood and the assistance request (button 2)
+
+The dialog rolls a **mood/price multiplier** the moment the channel
+opens: `(GameRandom(0x29) + 0x50) × 0.01` (0.80–1.20), then a 1-in-5
+chance of −0.5 and otherwise a 1-in-5 chance of +0.5, giving a final
+0.30–1.70. The bands drive which line you hear:
+
+| Mood | Band | Reply |
+|------|------|-------|
+| < 0.8 (`_DAT_005758c0`) | good | 0x17 "You're lucky - I'm in a good mood today." |
+| 0.8–1.2 (`_DAT_005758c8`) | normal | 0x1c "…I'll give you some help, but it'll cost you." / 0x12 "You'll have to pay me first." |
+| > 1.2 | bad | 0x18 "I'm in a bad mood today, so it's going to cost you." |
+
+Outcome messages: 0x1d "Okay, I'm on my way." (agrees), 0x1f "Ha ha
+ha. What a comedian." (refuses), 0x0c "…come back when you actually
+have some money." Player wealth is `credits × 5e-07`
+(`_DAT_005758a8`), so a zero result means "too poor to bother with";
+fuel below 100 (`_DAT_005758d0`) is what makes a refuel request valid.
+
+Engine: `nov_hail_mood`, `nov_hail_mood_band` and `nov_hail_assist`
+port these exactly; **Shift+Y** requests assistance after the
+greeting, and a ship that agrees breaks off and turns friendly.
+
+**Open (documented, not guessed):** the remaining dialog buttons —
+beg for mercy / demand surrender / bribe, which share the same mood
+machinery but branch through `0040f780` / `0040fd20` / `0040fc00` /
+`00411270` (bribery, surrender and fleet-command predicates I have not
+yet decompiled) — and the përs mission-offer branch (`00441b40` →
+`00442510`, with përs flags 0x100 disable-after, 0x800 hyper-out,
+0x40 ship-swap).

@@ -26,8 +26,61 @@ enum {
     NOV_HAIL_MSG_WHAT_WANT = 2,    /* hostile-ish "What is it you want?" */
     NOV_HAIL_MSG_TAUNT = 3,        /* attacker "Calling to beg for your life?" */
     NOV_HAIL_MSG_HELP = 4,         /* friendly "What can I do for you?" */
-    NOV_HAIL_MSG_HELP_SIR = 5      /* respectful "…, sir?" */
+    NOV_HAIL_MSG_HELP_SIR = 5,     /* respectful "…, sir?" */
+    /* Assistance / bribe exchange (comm dialog 0047e470 button 2). */
+    NOV_HAIL_MSG_BROKE = 0x0c,     /* "…come back when you have some money." */
+    NOV_HAIL_MSG_NO_TROUBLE = 0x0e,/* "You're not in any trouble." */
+    NOV_HAIL_MSG_BUSY = 0x10,      /* "I'm busy." */
+    NOV_HAIL_MSG_RATHER_NOT = 0x11,/* "I'd rather not." */
+    NOV_HAIL_MSG_PAY_FIRST = 0x12, /* "You'll have to pay me first." */
+    NOV_HAIL_MSG_DREAMS = 0x13,    /* "In your dreams, pal." */
+    NOV_HAIL_MSG_PLEASURE = 0x14,  /* "A pleasure doing business with you." */
+    NOV_HAIL_MSG_CANT_HELP = 0x16, /* "Sorry sir, I can't help you." */
+    NOV_HAIL_MSG_GOOD_MOOD = 0x17, /* "You're lucky - I'm in a good mood…" */
+    NOV_HAIL_MSG_BAD_MOOD = 0x18,  /* "I'm in a bad mood today, so…" */
+    NOV_HAIL_MSG_CANT_DO = 0x19,   /* "Sorry, I can't do that." */
+    NOV_HAIL_MSG_COSTS = 0x1c,     /* "…I'll give you some help, but it'll cost" */
+    NOV_HAIL_MSG_ON_MY_WAY = 0x1d, /* "Okay, I'm on my way." */
+    NOV_HAIL_MSG_INSULTED = 0x1e,  /* "What? How dare you! Prepare to die!" */
+    NOV_HAIL_MSG_COMEDIAN = 0x1f   /* "Ha ha ha. What a comedian." */
 };
+
+/*
+ * Mood/price multiplier rolled when the channel opens
+ * (comm dialog 0047e470): (GameRandom(0x29) + 0x50) × 0.01, i.e.
+ * 0.80–1.20, then a 1-in-5 chance of −0.5 and otherwise a 1-in-5
+ * chance of +0.5 — final range 0.30–1.70.
+ */
+#define NOV_HAIL_MOOD_MIN 0.30f
+#define NOV_HAIL_MOOD_MAX 1.70f
+/* Band edges (_DAT_005758c0 / _DAT_005758c8). */
+#define NOV_HAIL_MOOD_GOOD 0.8f
+#define NOV_HAIL_MOOD_BAD 1.2f
+/* Player wealth scale: credits × 5e-07 (_DAT_005758a8); ≥ 1 = rich. */
+#define NOV_HAIL_WEALTH_SCALE 5e-07f
+/* Fuel below this lets you ask for a refuel (_DAT_005758d0 = 100). */
+#define NOV_HAIL_FUEL_LOW 100.0f
+
+/* Roll the mood multiplier exactly as PE does. r0/r1/r2 are the three
+ * GameRandom draws: r0 in 0..0x28, r1 and r2 in 0..4. */
+float nov_hail_mood(int r0, int r1, int r2);
+
+/* Which mood band a multiplier lands in: −1 good, 0 normal, +1 bad. */
+int nov_hail_mood_band(float mood);
+
+/* Assistance request outcome (comm dialog button 2). */
+typedef struct nov_hail_assist_in {
+    int target_disabled;    /* a hulk cannot help */
+    int target_not_talkative; /* gövt Flags2 0x0001/0x0008 */
+    int target_hostile;     /* will not help someone it is shooting at */
+    int player_in_trouble;  /* nothing to help with → "not in any trouble" */
+    int player_credits;
+    float mood;
+    int accepts;            /* the ship's own willingness roll */
+} nov_hail_assist_in;
+
+/* Returns the STR# 3000 message class for the exchange. */
+int nov_hail_assist(const nov_hail_assist_in *in);
 
 /* Outcome of trying to hail. */
 typedef enum nov_hail_result {

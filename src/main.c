@@ -4486,11 +4486,49 @@ int main(int argc, char **argv)
                         if (hout.result == NOV_HAIL_OK) {
                             char line[220];
                             const nov_npc *tn = &traffic.npcs[ti];
+                            int shifted =
+                                (SDL_GetModState() & KMOD_SHIFT) != 0;
                             if (nov_hail_message(&store, hout.msg,
                                                  rand() % 5, line,
                                                  sizeof(line)) == NOV_OK &&
                                 line[0] != '\0') {
                                 printf("%s: %s\n", tn->name, line);
+                            }
+                            /*
+                             * Shift+Y = the comm dialog's "request
+                             * assistance" button (0047e470 item 2):
+                             * PE rolls a mood multiplier when the
+                             * channel opens and answers from it.
+                             */
+                            if (shifted) {
+                                nov_hail_assist_in ain;
+                                int amsg;
+                                memset(&ain, 0, sizeof(ain));
+                                ain.target_disabled = tn->disabled;
+                                ain.target_not_talkative =
+                                    (hin.target_govt_flags2 & 0x0009u) != 0u;
+                                ain.target_hostile = hin.target_hostile;
+                                ain.player_in_trouble =
+                                    vitals.armor < vitals.max_armor * 0.9f ||
+                                    vitals.fuel < (int)NOV_HAIL_FUEL_LOW;
+                                ain.player_credits = pilot.credits;
+                                ain.accepts = (rand() % 5) != 0;
+                                ain.mood = nov_hail_mood(rand(), rand(),
+                                                         rand());
+                                amsg = nov_hail_assist(&ain);
+                                if (nov_hail_message(&store, amsg,
+                                                     rand() % 5, line,
+                                                     sizeof(line)) ==
+                                        NOV_OK &&
+                                    line[0] != '\0') {
+                                    printf("%s: %s\n", tn->name, line);
+                                }
+                                if (amsg == NOV_HAIL_MSG_ON_MY_WAY) {
+                                    /* The ship breaks off to assist. */
+                                    traffic.npcs[ti].ai_state =
+                                        NOV_AI_CRUISE;
+                                    traffic.npcs[ti].fof = NOV_FOF_FRIENDLY;
+                                }
                             }
                             (void)nov_sound_play("comm");
                         } else if (hout.result == NOV_HAIL_TARGET_JUMPING ||

@@ -99,3 +99,60 @@ int nov_hail_message(const nov_store *store,
     idx = msg * 5 + variant - 0xbd;
     return nov_strl_get_one(store, 3001, idx, out, out_sz);
 }
+
+float nov_hail_mood(int r0, int r1, int r2)
+{
+    /* PE: (rand(0x29) + 0x50) * 0.01, then ±0.5 on a 1-in-5 roll. */
+    float mood = (float)((r0 % 0x29) + 0x50) * 0.01f;
+    if ((r1 % 5) == 0) {
+        mood -= 0.5f;
+    } else if ((r2 % 5) == 0) {
+        mood += 0.5f;
+    }
+    return mood;
+}
+
+int nov_hail_mood_band(float mood)
+{
+    if (mood < NOV_HAIL_MOOD_GOOD) {
+        return -1;
+    }
+    if (mood <= NOV_HAIL_MOOD_BAD) {
+        return 0;
+    }
+    return 1;
+}
+
+int nov_hail_assist(const nov_hail_assist_in *in)
+{
+    if (in == NULL) {
+        return NOV_HAIL_MSG_NO_RESPONSE;
+    }
+    /* A hulk has nothing to offer (PE checks IsDisabled first). */
+    if (in->target_disabled) {
+        return NOV_HAIL_MSG_NO_RESPONSE;
+    }
+    /* Bible: "not talkative" governments refuse outright. */
+    if (in->target_not_talkative) {
+        return NOV_HAIL_MSG_CANT_HELP;
+    }
+    if (in->target_hostile) {
+        return NOV_HAIL_MSG_DREAMS;
+    }
+    if (!in->player_in_trouble) {
+        return NOV_HAIL_MSG_NO_TROUBLE;
+    }
+    /* PE announces the mood band before asking for the fee. */
+    if (!in->accepts) {
+        return NOV_HAIL_MSG_COMEDIAN;
+    }
+    /*
+     * Wealth gate: PE scales credits by 5e-07 and treats a zero
+     * result as "too poor to be worth talking to".
+     */
+    if ((float)in->player_credits * NOV_HAIL_WEALTH_SCALE < 1.0f &&
+        nov_hail_mood_band(in->mood) > 0) {
+        return NOV_HAIL_MSG_BROKE;
+    }
+    return NOV_HAIL_MSG_ON_MY_WAY;
+}

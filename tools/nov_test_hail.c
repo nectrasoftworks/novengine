@@ -122,6 +122,81 @@ int main(void)
                msg == NOV_HAIL_MSG_CHANNEL_OPEN,
            "neutral traffic just opens the channel");
 
+    /* Mood roll + bands (comm dialog 0047e470 open). */
+    {
+        float m;
+        int i;
+        int lo_ok = 1;
+        int saw_low = 0;
+        int saw_high = 0;
+        /* Base band: no ±0.5 adjustment (r1,r2 both non-multiples of 5). */
+        m = nov_hail_mood(0, 1, 1);
+        expect(m > 0.799f && m < 0.801f, "mood base starts at 0.80");
+        m = nov_hail_mood(0x28, 1, 1);
+        expect(m > 1.199f && m < 1.201f, "mood base tops out at 1.20");
+        /* 1-in-5 downward, else 1-in-5 upward. */
+        m = nov_hail_mood(0, 0, 1);
+        expect(m > 0.299f && m < 0.301f, "a good roll drops the mood by 0.5");
+        m = nov_hail_mood(0x28, 1, 0);
+        expect(m > 1.699f && m < 1.701f, "a bad roll raises the mood by 0.5");
+        for (i = 0; i < 400; i++) {
+            /* r1 and r2 must vary independently: with r2 = 3*r1 the
+             * "+0.5" branch is unreachable, since 3 is coprime to 5. */
+            m = nov_hail_mood(i * 7, i / 5, i);
+            if (m < NOV_HAIL_MOOD_MIN - 0.001f ||
+                m > NOV_HAIL_MOOD_MAX + 0.001f) {
+                lo_ok = 0;
+            }
+            if (nov_hail_mood_band(m) < 0) {
+                saw_low = 1;
+            }
+            if (nov_hail_mood_band(m) > 0) {
+                saw_high = 1;
+            }
+        }
+        expect(lo_ok, "mood always lands in 0.30..1.70");
+        expect(saw_low && saw_high, "both mood extremes are reachable");
+        expect(nov_hail_mood_band(0.7f) == -1, "below 0.8 is a good mood");
+        expect(nov_hail_mood_band(1.0f) == 0, "0.8..1.2 is a normal mood");
+        expect(nov_hail_mood_band(1.5f) == 1, "above 1.2 is a bad mood");
+    }
+
+    /* Assistance request outcomes (button 2). */
+    {
+        nov_hail_assist_in a;
+        memset(&a, 0, sizeof(a));
+        a.player_in_trouble = 1;
+        a.accepts = 1;
+        a.mood = 1.0f;
+        a.player_credits = 5000000;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_ON_MY_WAY,
+               "a willing ship comes to help");
+        a.target_disabled = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_NO_RESPONSE,
+               "a hulk cannot answer a call for help");
+        a.target_disabled = 0;
+        a.target_not_talkative = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_CANT_HELP,
+               "a non-talkative govt refuses");
+        a.target_not_talkative = 0;
+        a.target_hostile = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_DREAMS,
+               "someone shooting at you says 'In your dreams'");
+        a.target_hostile = 0;
+        a.player_in_trouble = 0;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_NO_TROUBLE,
+               "no trouble → nothing to help with");
+        a.player_in_trouble = 1;
+        a.accepts = 0;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_COMEDIAN,
+               "an unwilling ship laughs you off");
+        a.accepts = 1;
+        a.mood = 1.5f;
+        a.player_credits = 100;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_BROKE,
+               "a bad mood plus an empty wallet gets you nothing");
+    }
+
     /* Real STR# 3000 text (msg * 5 + variant + 1). */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;
