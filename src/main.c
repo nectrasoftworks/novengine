@@ -26,6 +26,7 @@
 #include "nov_pers.h"
 #include "nov_pict.h"
 #include "nov_pilotlog.h"
+#include "nov_validate.h"
 #include "nov_port.h"
 #include "nov_rle.h"
 #include "nov_rmap.h"
@@ -3779,6 +3780,17 @@ int main(int argc, char **argv)
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
 
+    /*
+     * PE's loader emits these while building its tables; they are how
+     * plug-in authors find broken references. Quiet on a clean scenario.
+     */
+    {
+        int nw = nov_validate_run(&store, NULL, NULL);
+
+        if (nw > 0) {
+            printf("  scenario: %d data warning(s)\n", nw);
+        }
+    }
     nov_rank_table_init(&ranks);
     {
         int nr = nov_rank_table_load(&ranks, &store);
