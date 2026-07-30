@@ -26,6 +26,7 @@
 #include "nov_pers.h"
 #include "nov_pict.h"
 #include "nov_pilotlog.h"
+#include "nov_profile.h"
 #include "nov_validate.h"
 #include "nov_port.h"
 #include "nov_rle.h"
@@ -638,6 +639,8 @@ static void present_frame(SDL_Renderer *ren, int win_w, int win_h,
     }
     debug_shot(ren, win_w, win_h, running);
     SDL_RenderPresent(ren);
+    /* PE ends the GameLoop slot once the frame is on screen. */
+    nov_profile_end(0);
 }
 
 /*
@@ -3791,6 +3794,17 @@ int main(int argc, char **argv)
             printf("  scenario: %d data warning(s)\n", nw);
         }
     }
+    /*
+     * PE registers named profiler slots and brackets each phase of the
+     * frame with Begin/End (0046fde0 / 0046fe20 / 0046fe80). Same slots,
+     * same nesting.
+     */
+    nov_profile_reset();
+    nov_profile_register(0, "GameLoop");
+    nov_profile_register(1, "FrameSimUpdate");
+    nov_profile_register(2, "UpdatePlayer");
+    nov_profile_register(3, "Traffic");
+    nov_profile_register(4, "Display");
     nov_rank_table_init(&ranks);
     {
         int nr = nov_rank_table_load(&ranks, &store);
@@ -4136,6 +4150,8 @@ int main(int argc, char **argv)
         Uint32 now;
         float dt;
         int frames_per;
+
+        nov_profile_begin(0); /* GameLoop */
         int frame;
         int win_w = 1024;
         int win_h = 768;
@@ -5139,6 +5155,9 @@ int main(int argc, char **argv)
                                    world.syst.name);
                         }
                     }
+                    break;
+                case SDLK_F11:
+                    nov_profile_dump(NULL);
                     break;
                 case SDLK_F12:
                     /*
@@ -7078,6 +7097,7 @@ int main(int argc, char **argv)
                 }
             }
             /* PE CalcAIOdds context: govt pools + rating-scaled player. */
+            nov_profile_begin(3); /* Traffic */
             nov_traffic_set_player_info(&traffic, &govts,
                                         player.cls.strength,
                                         base_ship_strength);
@@ -7085,6 +7105,7 @@ int main(int argc, char **argv)
                                player.body.x, player.body.y,
                                player.body.heading_deg, player.body.vx,
                                player.body.vy, &store);
+            nov_profile_end(3);
             /* Player scoops floating cargo it flies over. */
             {
                 float pd = 0.0f;

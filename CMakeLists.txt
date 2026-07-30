@@ -60,6 +60,7 @@ set(NOV_CORE_SOURCES
   src/nov_hyper.c
   src/nov_pilotlog.c
   src/nov_validate.c
+  src/nov_profile.c
   src/nov_map.c
   src/nov_rank.c
   src/nov_starfield.c
@@ -142,6 +143,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
+
+add_executable(nov-test-profile tools/nov_test_profile.c)
+target_link_libraries(nov-test-profile PRIVATE novcore)
 
 add_executable(nov-test-validate tools/nov_test_validate.c)
 target_link_libraries(nov-test-validate PRIVATE novcore)

@@ -1,5 +1,5 @@
 address	name	census_status	engine_locus	disposition	reason
-00417600	GameLoop	doc	src/main.c while(running)	Close	SDL main loop; PE profiler slots not mirrored
+00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	SDL main loop; profiler slots mirrored; event pump differs
 004186b0	FrameSimUpdate	doc	src/main.c space tick (body/combat/world/traffic)	Close	Per-frame orchestration collapsed; PE order/slots not 1:1
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
 0044aa70	UpdatePlayer	doc	src/main.c + nov_hyper.c	Close	Hyper departure ported; rest of player frame distributed
@@ -13,9 +13,9 @@ address	name	census_status	engine_locus	disposition	reason
 004ce4d0	LoadResourceMap	doc	nov_rmap_parse via nov_store_load_game_dir	Match	resource.map BE parse
 0046e910	OutfitPrice	doc	nov_outf_price	Match	Cost + mass-flag scale
 0046e950	OutfitMass	doc	nov_outf_mass_tons	Match	Mass + proportional flag
-0046fde0	ProfileRegister	doc	(none)	Close	PE profiler chrome; non-goal
-0046fe20	ProfileBegin	doc	(none)	Close	PE profiler chrome; non-goal
-0046fe80	ProfileEnd	doc	(none)	Close	PE profiler chrome; non-goal
+0046fde0	ProfileRegister	doc	nov_profile_register (nov_profile.c)	Match	64 named slots, 31-char names
+0046fe20	ProfileBegin	doc	nov_profile_begin (nov_profile.c)	Match	stamps counter, records parent only if unset
+0046fe80	ProfileEnd	doc	nov_profile_end (nov_profile.c)	Match	accumulates us + call count, pops the parent chain
 0048ea70	OutfitShopDialog	doc	nov_port_ui outfit; nov_port_build_outfits	Close	List+buy+Availability; DITL chrome deferred
 004bd3c0	ShipEconomyLoad	doc	nov_ship parse; nov_validate_run	Match	Motion/economy load + loader validation warnings ported
 004ca2c0	PilotLogDump	doc	nov_pilotlog_write (nov_pilotlog.c)	Match	pilotlog.txt; F12; field order/labels from PE format strings
