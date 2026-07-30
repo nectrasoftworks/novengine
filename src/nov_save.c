@@ -1,5 +1,7 @@
 #include "nov_save.h"
 
+#include "nov_legal.h"
+
 #include "nov_rmap.h"
 #include "nov_store.h"
 
@@ -300,6 +302,37 @@ static int rd_misn(FILE *f, nov_save_misn *m)
     return 1;
 }
 
+void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l)
+{
+    int i;
+    if (blob == NULL || l == NULL) {
+        return;
+    }
+    blob->legal_count = 0;
+    for (i = 0; i < NOV_LEGAL_MAX_SYST && blob->legal_count < 128; i++) {
+        if (l->rec[i] == 0) {
+            continue;
+        }
+        blob->legal_syst[blob->legal_count] = (nov_i16)i;
+        blob->legal_rec[blob->legal_count] = l->rec[i];
+        blob->legal_count++;
+    }
+}
+
+void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
+{
+    int i;
+    if (blob == NULL || l == NULL) {
+        return;
+    }
+    for (i = 0; i < blob->legal_count && i < 128; i++) {
+        nov_i16 sid = blob->legal_syst[i];
+        if (sid >= 0 && sid < NOV_LEGAL_MAX_SYST) {
+            l->rec[sid] = blob->legal_rec[i];
+        }
+    }
+}
+
 int nov_save_write(const char *path, const nov_save_blob *s)
 {
     FILE *f;
@@ -351,6 +384,12 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     fwrite(s->ship_name, 1, sizeof(s->ship_name), f);
     wr_u16(f, (unsigned)s->gender);
     wr_u16(f, (unsigned)s->strict);
+    /* v4 tail: sparse per-system legal records */
+    wr_u16(f, (unsigned)s->legal_count);
+    for (i = 0; i < s->legal_count && i < 128; i++) {
+        wr_u16(f, (unsigned)s->legal_syst[i]);
+        wr_u16(f, (unsigned)s->legal_rec[i]);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -502,6 +541,27 @@ int nov_save_read(const char *path, nov_save_blob *s)
         s->ship_name[sizeof(s->ship_name) - 1] = '\0';
         s->gender = (nov_i16)g;
         s->strict = (nov_i16)st;
+    }
+    if (ver >= 4) {
+        unsigned n = 0;
+        if (!rd_u16(f, &n)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->legal_count = (int)n;
+        if (s->legal_count > 128) {
+            s->legal_count = 128;
+        }
+        for (i = 0; i < s->legal_count; i++) {
+            unsigned sid = 0;
+            unsigned rec = 0;
+            if (!rd_u16(f, &sid) || !rd_u16(f, &rec)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->legal_syst[i] = (nov_i16)sid;
+            s->legal_rec[i] = (nov_i16)rec;
+        }
     }
     fclose(f);
     return NOV_OK;

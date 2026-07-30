@@ -1,0 +1,241 @@
+/*
+ * Per-system legal record + crime propagation
+ * (PE FUN_00467140 / FUN_00466fc0). Drives shipped nov_legal.
+ */
+#include "nov_legal.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+/* Two rival governments plus an unrelated one and neutral space. */
+static void build_world(nov_govt_table *gt, nov_legal_map *map)
+{
+    int i;
+    nov_govt_table_init(gt);
+
+    /* 128 Fed: class 1, allied to class 2, enemy of class 3. */
+    gt->g[128].loaded = 1;
+    gt->g[128].id = 128;
+    gt->g[128].class_id[0] = 1;
+    gt->g[128].class_id[1] = gt->g[128].class_id[2] = gt->g[128].class_id[3] = -1;
+    gt->g[128].ally[0] = 2;
+    gt->g[128].ally[1] = gt->g[128].ally[2] = gt->g[128].ally[3] = -1;
+    gt->g[128].enemy[0] = 3;
+    gt->g[128].enemy[1] = gt->g[128].enemy[2] = gt->g[128].enemy[3] = -1;
+    gt->g[128].kill_penalty = 100;
+    gt->g[128].disab_penalty = 40;
+    gt->g[128].board_penalty = 60;
+    gt->g[128].smug_penalty = 10;
+    gt->g[128].shoot_penalty = 5;
+    gt->g[128].initial_rec = 0;
+
+    /* 129 Ally: class 2. */
+    gt->g[129].loaded = 1;
+    gt->g[129].id = 129;
+    gt->g[129].class_id[0] = 2;
+    gt->g[129].class_id[1] = gt->g[129].class_id[2] = gt->g[129].class_id[3] = -1;
+    gt->g[129].ally[0] = gt->g[129].ally[1] = gt->g[129].ally[2] =
+        gt->g[129].ally[3] = -1;
+    gt->g[129].enemy[0] = gt->g[129].enemy[1] = gt->g[129].enemy[2] =
+        gt->g[129].enemy[3] = -1;
+    gt->g[129].kill_penalty = 80;
+    gt->g[129].initial_rec = 5;
+
+    /* 130 Rival: class 3 (enemy of Fed). */
+    gt->g[130].loaded = 1;
+    gt->g[130].id = 130;
+    gt->g[130].class_id[0] = 3;
+    gt->g[130].class_id[1] = gt->g[130].class_id[2] = gt->g[130].class_id[3] = -1;
+    gt->g[130].ally[0] = gt->g[130].ally[1] = gt->g[130].ally[2] =
+        gt->g[130].ally[3] = -1;
+    gt->g[130].enemy[0] = gt->g[130].enemy[1] = gt->g[130].enemy[2] =
+        gt->g[130].enemy[3] = -1;
+    gt->g[130].kill_penalty = 70;
+    gt->g[130].initial_rec = -3;
+
+    /* 131 Unrelated: class 8, no relations. */
+    gt->g[131].loaded = 1;
+    gt->g[131].id = 131;
+    gt->g[131].class_id[0] = 8;
+    gt->g[131].class_id[1] = gt->g[131].class_id[2] = gt->g[131].class_id[3] = -1;
+    gt->g[131].ally[0] = gt->g[131].ally[1] = gt->g[131].ally[2] =
+        gt->g[131].ally[3] = -1;
+    gt->g[131].enemy[0] = gt->g[131].enemy[1] = gt->g[131].enemy[2] =
+        gt->g[131].enemy[3] = -1;
+    gt->g[131].kill_penalty = 50;
+
+    /*
+     * Systems: 200 Fed ── 201 Ally ── 202 Rival, 203 unrelated (linked to
+     * 200), 204 independent (linked to 200).
+     */
+    nov_legal_map_init(map);
+    for (i = 200; i <= 204; i++) {
+        map->syst[i].inhabited = 1;
+        map->count++;
+    }
+    map->syst[200].govt = 128;
+    map->syst[200].links[0] = 201;
+    map->syst[200].links[1] = 203;
+    map->syst[200].links[2] = 204;
+    map->syst[201].govt = 129;
+    map->syst[201].links[0] = 200;
+    map->syst[201].links[1] = 202;
+    map->syst[202].govt = 130;
+    map->syst[202].links[0] = 201;
+    map->syst[203].govt = 131;
+    map->syst[203].links[0] = 200;
+    map->syst[204].govt = -1; /* independent space */
+    map->syst[204].links[0] = 200;
+}
+
+int main(void)
+{
+    static nov_govt_table gt;
+    static nov_legal_map map;
+    static nov_legal l;
+    fails = 0;
+
+    build_world(&gt, &map);
+
+    /* InitialRec seeds each system from its government (Bible). */
+    nov_legal_init(&l, &map, &gt);
+    expect(nov_legal_get(&l, 200) == 0, "Fed space starts neutral");
+    expect(nov_legal_get(&l, 201) == 5, "allied space starts friendly");
+    expect(nov_legal_get(&l, 202) == -3, "rival space starts hostile");
+
+    /* Penalty lookup maps crimes to the Bible fields. */
+    expect(nov_legal_penalty(&gt, 128, NOV_CRIME_KILL) == 100, "KillPenalty");
+    expect(nov_legal_penalty(&gt, 128, NOV_CRIME_DISABLE) == 40,
+           "DisabPenalty");
+    expect(nov_legal_penalty(&gt, 128, NOV_CRIME_BOARD) == 60, "BoardPenalty");
+    expect(nov_legal_penalty(&gt, 128, NOV_CRIME_SMUGGLE) == 10,
+           "SmugPenalty");
+    expect(nov_legal_penalty(&gt, 128, NOV_CRIME_SHOOT) == 5, "ShootPenalty");
+    expect(nov_legal_penalty(&gt, 200, NOV_CRIME_KILL) == 0,
+           "unknown govt has no penalty");
+
+    /* Signed deltas: victim's own space full, ally half, enemy negative. */
+    expect(nov_legal_delta(&gt, 128, 128, NOV_CRIME_KILL, 1.0) == 100.0,
+           "victim govt reacts at full strength");
+    expect(nov_legal_delta(&gt, 129, 128, NOV_CRIME_KILL, 1.0) == 100.0,
+           "ally records the victim's full penalty");
+    expect(nov_legal_delta(&gt, 130, 128, NOV_CRIME_KILL, 1.0) == -35.0,
+           "the victim's enemy approves (half its own penalty)");
+    expect(nov_legal_delta(&gt, 131, 128, NOV_CRIME_KILL, 1.0) == -25.0,
+           "a non-allied govt also approves (PE has no neutral case)");
+    expect(nov_legal_delta(&gt, -1, 128, NOV_CRIME_KILL, 1.0) == 25.0,
+           "independent space reacts at a quarter");
+
+    /* Killing a Fed ship in Fed space. */
+    nov_legal_init(&l, &map, &gt);
+    {
+        int changed = nov_legal_apply(&l, &map, &gt, 200, 128, NOV_CRIME_KILL);
+        expect(changed > 0, "the crime is recorded somewhere");
+        expect(nov_legal_get(&l, 200) == -100,
+               "Fed space records the full kill penalty");
+        /* Ally at one hop: victim penalty 100 × 0.65 = 65 */
+        expect(nov_legal_get(&l, 201) == 5 - 65,
+               "allied neighbour objects, decayed one hop");
+        /* Rival at two hops improves the record. */
+        expect(nov_legal_get(&l, 202) > -3,
+               "the victim's enemy likes the player more");
+        expect(nov_legal_get(&l, 203) > 0,
+               "non-allied neighbour approves of the attack");
+        expect(nov_legal_get(&l, 204) < 0,
+               "independent neighbour disapproves a little");
+        expect(nov_legal_get(&l, 204) > -25,
+               "independent reaction is decayed by the hop");
+    }
+
+    /* Repeat offences accumulate. */
+    {
+        nov_i16 before = nov_legal_get(&l, 200);
+        (void)nov_legal_apply(&l, &map, &gt, 200, 128, NOV_CRIME_DISABLE);
+        expect(nov_legal_get(&l, 200) == before - 40,
+               "a second crime stacks on the record");
+    }
+
+    /* Attacking the rival improves standing with the Federation. */
+    nov_legal_init(&l, &map, &gt);
+    (void)nov_legal_apply(&l, &map, &gt, 202, 130, NOV_CRIME_KILL);
+    expect(nov_legal_get(&l, 202) == -3 - 70,
+           "rival space records its own kill penalty");
+    expect(nov_legal_get(&l, 200) > 0,
+           "Fed space rewards hitting their enemy");
+
+    /* Clamps hold at the PE bounds. */
+    nov_legal_set(&l, 200, 999999);
+    expect(nov_legal_get(&l, 200) == NOV_LEGAL_MAX, "record clamps high");
+    nov_legal_set(&l, 200, -999999);
+    expect(nov_legal_get(&l, 200) == NOV_LEGAL_MIN, "record clamps low");
+    {
+        int i;
+        nov_legal_set(&l, 200, NOV_LEGAL_MIN);
+        for (i = 0; i < 50; i++) {
+            (void)nov_legal_apply(&l, &map, &gt, 200, 128, NOV_CRIME_KILL);
+        }
+        expect(nov_legal_get(&l, 200) == NOV_LEGAL_MIN,
+               "repeated crimes cannot pass the clamp");
+    }
+
+    /* Exempt governments (PE flag 0x0800) record nothing. */
+    nov_legal_init(&l, &map, &gt);
+    gt.g[128].flags |= 0x0800u;
+    expect(nov_legal_apply(&l, &map, &gt, 200, 128, NOV_CRIME_KILL) == 0,
+           "exempt govt records no crime");
+    expect(nov_legal_get(&l, 200) == 0, "record untouched for exempt govt");
+    gt.g[128].flags &= (nov_u16)~0x0800u;
+
+    /* Out-of-range ids are safe. */
+    expect(nov_legal_get(&l, -5) == 0, "negative system id is safe");
+    expect(nov_legal_apply(&l, &map, &gt, 5000, 128, NOV_CRIME_KILL) == 0,
+           "out-of-range system id is safe");
+    expect(nov_legal_apply(NULL, &map, &gt, 200, 128, NOV_CRIME_KILL) == 0,
+           "NULL state is safe");
+
+    /* Real CE data: the map loads and Sol belongs to a government. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store store;
+        memset(&store, 0, sizeof(store));
+        if (nov_store_load_game_dir(&store, "EV Nova") == NOV_OK) {
+            static nov_legal_map real;
+            static nov_govt_table rgt;
+            static nov_legal rl;
+            int n = nov_legal_map_load(&real, &store);
+            expect(n > 100, "CE data has many systems");
+            expect(nov_govt_table_load(&rgt, &store) == NOV_OK,
+                   "CE govts load");
+            nov_legal_init(&rl, &real, &rgt);
+            /* Sol is system 130 in the Nova scenario. */
+            expect(real.syst[130].govt >= 0, "Sol has a government");
+            {
+                int changed =
+                    nov_legal_apply(&rl, &real, &rgt, 130,
+                                    real.syst[130].govt, NOV_CRIME_KILL);
+                expect(changed > 1,
+                       "a kill in Sol propagates across the galaxy");
+                expect(nov_legal_get(&rl, 130) < 0,
+                       "the player is now wanted in Sol");
+            }
+            nov_store_free(&store);
+        }
+    } else {
+        printf("(skip CE data checks: EV Nova/Nova Files absent)\n");
+    }
+
+    printf("\nnov_test_legal: %s\n", fails ? "FAIL" : "ALL PASS");
+    return fails ? 1 : 0;
+}

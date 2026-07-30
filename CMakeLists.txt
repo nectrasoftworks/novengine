@@ -54,6 +54,7 @@ set(NOV_CORE_SOURCES
   src/nov_govt.c
   src/nov_ai.c
   src/nov_dude.c
+  src/nov_legal.c
 )
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})
@@ -132,6 +133,9 @@ target_link_libraries(nov-test-aitype PRIVATE novcore)
 
 add_executable(nov-test-dude tools/nov_test_dude.c)
 target_link_libraries(nov-test-dude PRIVATE novcore)
+
+add_executable(nov-test-legal tools/nov_test_legal.c)
+target_link_libraries(nov-test-legal PRIVATE novcore)
 # No novcore link: pure census TSV validation.
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.

@@ -5,6 +5,7 @@
 #include "nov_escort.h"
 #include "nov_font.h"
 #include "nov_govt.h"
+#include "nov_legal.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
 #include "nov_prefs.h"
@@ -2097,6 +2098,7 @@ static int do_hyper_jump(game_ship *player,
     refresh_nebula_tex(ren, nebulae, &world->syst, active_nebu, nebu_tex, nebu_w,
                        nebu_h);
 
+    /* Legal standing is per system: adopt the destination's record. */
     printf("Jumped %d → %d \"%s\"  fuel now %d/%d\n", (int)from_id,
            (int)world->syst.id, world->syst.name, vitals->fuel,
            vitals->max_fuel);
@@ -2467,6 +2469,8 @@ int main(int argc, char **argv)
     nov_dialog menu_dlg;
     nov_prefs prefs;
     nov_govt_table govts;
+    static nov_legal legal;
+    static nov_legal_map legal_map;
     nov_ditl prefs_ditl;
     int prefs_ditl_ok = 0;
     char newp_name[32];
@@ -2850,10 +2854,14 @@ int main(int argc, char **argv)
     apply_prefs(&prefs, win);
     /* Governments drive FOF, MaxOdds retreats and legal records. */
     nov_govt_table_init(&govts);
+    /* Per-system legal records seeded from each govt's InitialRec. */
+    (void)nov_legal_map_load(&legal_map, &store);
     if (nov_govt_table_load(&govts, &store) == NOV_OK) {
         const nov_govt *g0 = nov_govt_get(&govts, 128);
-        printf("  govts: %d loaded%s%s\n", govts.count,
-               g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "");
+        nov_legal_init(&legal, &legal_map, &govts);
+        printf("  govts: %d loaded%s%s; legal map %d systems\n", govts.count,
+               g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "",
+               legal_map.count);
     }
     printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
            prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
@@ -3774,6 +3782,8 @@ int main(int argc, char **argv)
                                        ren, &nebu_tex, &nebu_w, &nebu_h,
                                        dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            /* Legal standing is per system (PE DAT_00733bc8). */
+                            pilot.legal = nov_legal_get(&legal, world.syst.id);
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
@@ -3798,6 +3808,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            /* Legal standing is per system (PE DAT_00733bc8). */
+                            pilot.legal = nov_legal_get(&legal, world.syst.id);
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
@@ -3880,6 +3892,8 @@ int main(int argc, char **argv)
                                         ren, &nebu_tex, &nebu_w, &nebu_h,
                                         dest) == NOV_OK) {
                                     after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            /* Legal standing is per system (PE DAT_00733bc8). */
+                            pilot.legal = nov_legal_get(&legal, world.syst.id);
                                     respawn_system_traffic(&traffic, &store, world.syst.id,
                                                            player.body.x, player.body.y);
                                     respawn_escorts(&escorts, &traffic, &store,
@@ -4072,6 +4086,8 @@ int main(int argc, char **argv)
                                           &active_nebu, ren, &nebu_tex, &nebu_w,
                                           &nebu_h, dest) == NOV_OK) {
                             after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                            /* Legal standing is per system (PE DAT_00733bc8). */
+                            pilot.legal = nov_legal_get(&legal, world.syst.id);
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
@@ -4752,6 +4768,25 @@ int main(int argc, char **argv)
                              player.body.x, player.body.y,
                              player.body.heading_deg);
             (void)nov_traffic_apply_hits(&traffic, &combat, &store);
+            /*
+             * PE ApplyShotDamage → FUN_00466fc0: kills and disables the
+             * player causes update the per-system legal record, which
+             * spreads to allies/enemies (docs/re/legal-record.md).
+             */
+            if (traffic.crime_count > 0) {
+                int ci;
+                for (ci = 0; ci < traffic.crime_count; ci++) {
+                    (void)nov_legal_apply(&legal, &legal_map, &govts,
+                                          world.syst.id,
+                                          traffic.crimes[ci].victim_govt,
+                                          traffic.crimes[ci].crime);
+                }
+                nov_traffic_clear_crimes(&traffic);
+                /* Existing gates read pilot.legal for the current system. */
+                pilot.legal = nov_legal_get(&legal, world.syst.id);
+                printf("Legal record in %s: %d\n", world.syst.name,
+                       pilot.legal);
+            }
             if (nov_traffic_apply_hits_player(&traffic, &vitals, player.body.x,
                                               player.body.y, &player.body.vx,
                                               &player.body.vy,

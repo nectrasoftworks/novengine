@@ -1,6 +1,7 @@
 #include "nov_traffic.h"
 
 #include "nov_dude.h"
+#include "nov_legal.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
@@ -19,6 +20,23 @@ void nov_traffic_init(nov_traffic *t)
         return;
     }
     memset(t, 0, sizeof(*t));
+}
+
+void nov_traffic_push_crime(nov_traffic *t, nov_i16 victim_govt, int crime)
+{
+    if (t == NULL || t->crime_count >= NOV_TRAFFIC_MAX_CRIMES) {
+        return;
+    }
+    t->crimes[t->crime_count].victim_govt = victim_govt;
+    t->crimes[t->crime_count].crime = crime;
+    t->crime_count++;
+}
+
+void nov_traffic_clear_crimes(nov_traffic *t)
+{
+    if (t != NULL) {
+        t->crime_count = 0;
+    }
 }
 
 void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b)
@@ -867,7 +885,12 @@ void nov_traffic_step(nov_traffic *t,
             float thr = nov_ship_disable_armor_frac(&n->cls);
             float af =
                 n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
+            int was_disabled = n->disabled;
             n->disabled = (af < thr) ? 1 : 0;
+            if (n->disabled && !was_disabled) {
+                /* PE ApplyShotDamage records the disable as a crime. */
+                nov_traffic_push_crime(t, n->gov, NOV_CRIME_DISABLE);
+            }
             if (n->disabled) {
                 /* PE HandleShip: damp vx/vy by 0.995/frame when disabled. */
                 nov_body_damp_disabled(&n->body, dt);
@@ -1237,6 +1260,8 @@ static int apply_player_team_pool(nov_traffic *t,
             hits++;
 
             if (n->armor <= 0.0f) {
+                /* PE ApplyShotDamage: a kill by the player is a crime. */
+                nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
                 printf("Destroyed %s  (kills=%d)\n", n->name,
                        t->kill_count + 1);
                 (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);

@@ -100,11 +100,30 @@ typedef struct nov_player_vitals {
 /* Fuel consumed per hyperspace jump (Nova convention). */
 #define NOV_FUEL_PER_JUMP 100
 
+/*
+ * Crimes the player committed this frame (PE calls FUN_00466fc0 straight from
+ * ApplyShotDamage; the engine queues them so nov_legal stays independent of
+ * the combat pools). Drained by the caller each frame.
+ */
+enum { NOV_TRAFFIC_MAX_CRIMES = 8 };
+
+typedef struct nov_crime_event {
+    nov_i16 victim_govt;
+    int     crime; /* nov_legal_crime */
+} nov_crime_event;
+
 typedef struct nov_traffic {
     nov_npc npcs[NOV_MAX_NPCS];
     nov_fx  fx[NOV_MAX_FX];
     int     kill_count;
+    nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
+    int             crime_count;
 } nov_traffic;
+
+/* Queue a crime (no-op when the queue is full). */
+void nov_traffic_push_crime(nov_traffic *t, nov_i16 victim_govt, int crime);
+/* Clear the queue after the caller has applied it. */
+void nov_traffic_clear_crimes(nov_traffic *t);
 
 void nov_traffic_init(nov_traffic *t);
 void nov_traffic_free(nov_traffic *t);

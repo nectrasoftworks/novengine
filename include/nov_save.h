@@ -4,6 +4,7 @@
 #include "nov_bits.h"
 #include "nov_escort.h"
 #include "nov_misn.h"
+struct nov_legal;
 #include "nov_port.h"
 #include "nov_types.h"
 
@@ -12,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 3 };
+enum { NOV_SAVE_VERSION = 4 };
 
 /*
  * Active mission progress for multi-session play.
@@ -71,7 +72,18 @@ typedef struct nov_save_blob {
     char        ship_name[64];
     nov_i16     gender; /* 1 male, 0 female */
     nov_i16     strict; /* strict play */
+    /*
+     * v4: per-system legal records (PE DAT_00733bc8). Sparse — only systems
+     * whose record differs from 0 are written.
+     */
+    nov_i16     legal_syst[128];
+    nov_i16     legal_rec[128];
+    int         legal_count;
 } nov_save_blob;
+
+/* Copy non-zero per-system records into / out of the blob. */
+void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l);
+void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
 
 int nov_save_write(const char *path, const nov_save_blob *s);
 int nov_save_read(const char *path, nov_save_blob *s);
