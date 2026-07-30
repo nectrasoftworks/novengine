@@ -66,18 +66,35 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
         out->frames_per = 36;
     }
 
-    /* Gun exits: need through short 43 → byte 88. */
+    /*
+     * Exit points: Bible order GunPosX, GunPosY, TurretPosX, TurretPosY,
+     * GuidedPosX, GuidedPosY, BeamPosX, BeamPosY — x/y interleaved, one
+     * pair per class (shorts 36–43 → bytes 72–87).
+     */
     if (size >= 88u) {
         for (i = 0; i < 4; i++) {
-            out->gun_x[i] = nov_read_be16s(data + 72 + (size_t)i * 2u);
-            out->gun_y[i] = nov_read_be16s(data + 80 + (size_t)i * 2u);
+            out->exit_x[i] = nov_read_be16s(data + 72 + (size_t)i * 4u);
+            out->exit_y[i] = nov_read_be16s(data + 74 + (size_t)i * 4u);
+        }
+    }
+    /* UpCompressX/Y, DnCompressX/Y (shorts 44–47 → bytes 88–95). */
+    if (size >= 96u) {
+        out->up_compress_x = nov_read_be16s(data + 88);
+        out->up_compress_y = nov_read_be16s(data + 90);
+        out->dn_compress_x = nov_read_be16s(data + 92);
+        out->dn_compress_y = nov_read_be16s(data + 94);
+    }
+    /* GunPosZ, TurretPosZ, GuidedPosZ, BeamPosZ (bytes 96–103). */
+    if (size >= 104u) {
+        for (i = 0; i < 4; i++) {
+            out->pos_z[i] = nov_read_be16s(data + 96 + (size_t)i * 2u);
         }
     }
     return NOV_OK;
 }
 
 void nov_shan_gun_world_offset(const nov_shan *shan,
-                               int mount,
+                               int exit_class,
                                float heading_deg,
                                float *out_dx,
                                float *out_dy)
@@ -91,21 +108,49 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
     if (out_dx == NULL || out_dy == NULL) {
         return;
     }
-    if (shan == NULL || mount < 0 || mount > 3) {
+    if (shan == NULL || exit_class < 0 || exit_class > 3) {
         *out_dx = 0.0f;
         *out_dy = 0.0f;
         return;
     }
 
     /* Bible: +x right, +y down when nose-up. Our +forward is −Y. */
-    lx = (float)shan->gun_x[mount];
-    ly = -(float)shan->gun_y[mount];
+    lx = (float)shan->exit_x[exit_class];
+    ly = -(float)shan->exit_y[exit_class];
     rad = heading_deg * (float)(M_PI / 180.0);
     c = cosf(rad);
     s = sinf(rad);
-    /* heading 0 = up: (lx, -ly) → (lx, gun_y) in screen/world */
+    /* heading 0 = up: (lx, -ly) → (lx, exit_y) in screen/world */
     *out_dx = lx * c + ly * s;
     *out_dy = lx * s - ly * c;
+    /*
+     * Bible compression: heading 0–90 or 270–359 ("up") uses
+     * UpCompressX/Y, 91–269 ("down") uses DnCompressX/Y. Values are
+     * /100 and multiplied into the ROTATED x/y; 0 reads as 100.
+     */
+    {
+        float h = heading_deg;
+        int up;
+        nov_i16 cx;
+        nov_i16 cy;
+        while (h < 0.0f) {
+            h += 360.0f;
+        }
+        while (h >= 360.0f) {
+            h -= 360.0f;
+        }
+        up = (h <= 90.0f || h >= 270.0f);
+        cx = up ? shan->up_compress_x : shan->dn_compress_x;
+        cy = up ? shan->up_compress_y : shan->dn_compress_y;
+        if (cx > 0 && cx != 100) {
+            *out_dx *= (float)cx / 100.0f;
+        }
+        if (cy > 0 && cy != 100) {
+            *out_dy *= (float)cy / 100.0f;
+        }
+    }
+    /* Bible PosZ: added after rotation + compression, unscaled. */
+    *out_dy += (float)shan->pos_z[exit_class];
 }
 
 int nov_shan_bank_row(const nov_shan *shan, float bank)

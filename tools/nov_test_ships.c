@@ -227,6 +227,48 @@ int main(void)
                    nov_shan_alt_set(&al, 2.1f) == 0);
         }
 
+        /* Bible weapon exit points: per-class (x,y), compress, PosZ. */
+        {
+            nov_shan ex;
+            float dx = 0.0f, dy = 0.0f;
+            memset(&ex, 0, sizeof(ex));
+            ex.exit_x[0] = 0;  ex.exit_y[0] = -10; /* Gun: 10 px forward */
+            ex.exit_x[1] = 6;  ex.exit_y[1] = 0;   /* Turret: 6 px right */
+            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            expect("gun exit forward at heading 0",
+                   dx > -0.01f && dx < 0.01f && dy > -10.01f && dy < -9.99f);
+            nov_shan_gun_world_offset(&ex, 1, 0.0f, &dx, &dy);
+            expect("turret exit uses its own class point",
+                   dx > 5.99f && dx < 6.01f);
+            nov_shan_gun_world_offset(&ex, 0, 90.0f, &dx, &dy);
+            expect("exit rotates with the hull",
+                   dx > 9.99f && dx < 10.01f);
+            /* UpCompressY 50 halves the rotated y while pointing up. */
+            ex.up_compress_y = 50;
+            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            expect("UpCompressY 50 halves the exit offset",
+                   dy > -5.01f && dy < -4.99f);
+            /* Bible: 0 is read as 100 (no change). */
+            ex.up_compress_y = 0;
+            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            expect("compress 0 means no compression",
+                   dy > -10.01f && dy < -9.99f);
+            /* Down heading uses DnCompress instead. */
+            ex.dn_compress_y = 50;
+            nov_shan_gun_world_offset(&ex, 0, 180.0f, &dx, &dy);
+            expect("DnCompress applies past 90 degrees",
+                   dy > 4.99f && dy < 5.01f);
+            /* PosZ is added unscaled, after compression. */
+            ex.dn_compress_y = 0;
+            ex.pos_z[0] = 3;
+            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            expect("PosZ adds unscaled after compression",
+                   dy > -7.01f && dy < -6.99f);
+            expect("out-of-range exit class is refused",
+                   (nov_shan_gun_world_offset(&ex, 4, 0.0f, &dx, &dy),
+                    dx == 0.0f && dy == 0.0f));
+        }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

@@ -354,8 +354,14 @@ int nov_combat_fire_aimed(nov_combat *c,
             break;
         }
 
-        /* Position: successive gun exits (Bible), not an angular fan. */
-        nov_shan_gun_world_offset(shan, m, heading_deg, &ox, &oy);
+        /*
+         * Bible: the exit point is chosen by the weapon's ExitType
+         * (0 Gun / 1 Turret / 2 Guided / 3 Beam), not by shot index.
+         * The wëap disk offset for ExitType is not yet verified, so
+         * every weapon fires from the Gun exit (class 0) — correct for
+         * the common case and never mis-indexes another class.
+         */
+        nov_shan_gun_world_offset(shan, 0, heading_deg, &ox, &oy);
 
         /*
          * Inaccuracy: up to ±N degrees as the shot leaves the ship

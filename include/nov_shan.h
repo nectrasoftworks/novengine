@@ -46,9 +46,29 @@ typedef struct nov_shan {
     /* Bible: delay between animation frames, in 30ths of a second. */
     nov_i16 anim_delay;
     nov_u16 flags;
-    /* Gun exit points: pixels from ship center, nose-up (Bible +y is screen-down). */
-    nov_i16 gun_x[4];
-    nov_i16 gun_y[4];
+    /*
+     * Weapon exit points, pixels from ship center with the nose up
+     * (Bible +y is screen-down). One (x, y) per weapon CLASS, selected
+     * by the weapon's ExitType: 0 Gun, 1 Turret, 2 Guided, 3 Beam
+     * (ExitType −1 fires from the ship's center). Bible field order is
+     * GunPosX, GunPosY, TurretPosX, TurretPosY, … so x/y interleave.
+     */
+    nov_i16 exit_x[4];
+    nov_i16 exit_y[4];
+    /*
+     * Bible UpCompressX/Y (heading 0–90 or 270–359) and DnCompressX/Y
+     * (91–269): perspective correction for exit points. Divided by 100
+     * and multiplied into the rotated x/y; 0 is read as 100 (no-op).
+     */
+    nov_i16 up_compress_x;
+    nov_i16 up_compress_y;
+    nov_i16 dn_compress_x;
+    nov_i16 dn_compress_y;
+    /*
+     * Bible GunPosZ / TurretPosZ / GuidedPosZ / BeamPosZ: added to the
+     * exit point after rotation and compression, unscaled.
+     */
+    nov_i16 pos_z[4];
 } nov_shan;
 
 /* Parse a 192-byte (typical) shän resource. */
@@ -141,11 +161,14 @@ int nov_shan_state_set(const nov_shan *shan, int carrying, int firing);
 int nov_shan_alt_set(const nov_shan *shan, float t_sec);
 
 /*
- * World offset of gun exit mount (0–3) at ship heading.
- * heading 0 = nose up (−Y), clockwise positive.
+ * World offset of a weapon exit point at the ship's heading.
+ * `exit_class` is the Bible ExitType: 0 Gun, 1 Turret, 2 Guided,
+ * 3 Beam (ExitType −1 means "fire from the ship centre" — callers
+ * should skip this call entirely). heading 0 = nose up (−Y),
+ * clockwise positive. Applies Up/DnCompress and the class PosZ.
  */
 void nov_shan_gun_world_offset(const nov_shan *shan,
-                               int mount,
+                               int exit_class,
                                float heading_deg,
                                float *out_dx,
                                float *out_dy);
