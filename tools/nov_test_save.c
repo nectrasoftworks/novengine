@@ -1,4 +1,5 @@
 #include "nov_legal.h"
+#include "nov_plt.h"
 #include "nov_save.h"
 
 #include <stdio.h>
@@ -201,6 +202,46 @@ int main(void)
         expect(got2.strict == 0, "plain save defaults to non-strict");
         expect(got2.pilot_name[0] == '\0', "plain save has no pilot name");
         (void)remove(p2path);
+    }
+
+    /* CE .plt parse (PilotFileRead 004cb260 layout). */
+    {
+        static nov_u8 blob[0xE952];
+        static nov_plt plt;
+        memset(blob, 0, sizeof(blob));
+        /* stellar 3, ship class 16 (id 144), 20t food, $54321,
+         * outfit idx 5 ×2, weapon idx 1 ×3 with 40 rounds, bits 7+9001,
+         * rating 777. All big-endian. */
+        blob[0x00] = 0; blob[0x01] = 3;
+        blob[0x02] = 0; blob[0x03] = 16;
+        blob[0x04] = 0; blob[0x05] = 20;
+        blob[0x281a] = 0; blob[0x281b] = 0;
+        blob[0x281c] = (nov_u8)(54321 >> 8); blob[0x281d] = 54321 & 0xff;
+        blob[0x101a + 5 * 2 + 1] = 2;
+        blob[0x241a + 1 * 2 + 1] = 3;
+        blob[0x261a + 1 * 2 + 1] = 40;
+        blob[0xb7be + 7] = 1;
+        blob[0xb7be + 9001] = 1;
+        blob[0xe94e + 2] = (nov_u8)(777 >> 8);
+        blob[0xe94e + 3] = 777 & 0xff;
+        expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_OK,
+               ".plt blob parses");
+        expect(plt.stellar == 3 && plt.ship_class == 16,
+               ".plt stellar/ship class");
+        expect(plt.cargo[0] == 20, ".plt cargo");
+        expect(plt.credits == 54321, ".plt credits");
+        expect(plt.outfits[5] == 2, ".plt outfit counts");
+        expect(plt.weapons[1] == 3 && plt.ammo[1] == 40,
+               ".plt weapons + ammo");
+        expect(nov_bits_test(&plt.bits, 7) == 1 &&
+                   nov_bits_test(&plt.bits, 9001) == 1 &&
+                   nov_bits_test(&plt.bits, 8) == 0,
+               ".plt control bits (one byte per bit)");
+        expect(plt.rating == 777, ".plt rating points");
+        /* PE FUN_008725b0: stellar index >= 0x800 rejects the file. */
+        blob[0x00] = 0x08; blob[0x01] = 0x00;
+        expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_ERR_FORMAT,
+               ".plt bad leading stellar rejected");
     }
 
     if (fails == 0) {

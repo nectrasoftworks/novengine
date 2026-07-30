@@ -8,6 +8,7 @@
 #include "nov_legal.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
+#include "nov_plt.h"
 #include "nov_prefs.h"
 #include "nov_save.h"
 #include "nov_sound.h"
@@ -269,7 +270,9 @@ static int scan_pilot_files(const char *root,
     }
     while ((ent = readdir(dir)) != NULL && n < max_names) {
         const char *dot = strrchr(ent->d_name, '.');
-        if (dot == NULL || strcmp(dot, ".npil") != 0) {
+        /* Engine saves plus CE .plt pilots (docs/re/pilot-file-ce.md). */
+        if (dot == NULL ||
+            (strcmp(dot, ".npil") != 0 && strcmp(dot, ".plt") != 0)) {
             continue;
         }
         snprintf(names[n], 64, "%s", ent->d_name);
@@ -4947,6 +4950,59 @@ int main(int argc, char **argv)
                 SDL_StopTextInput();
             } else if (ovl == 4) { /* Open pilot */
                 if (act == NOV_DLG_ACT_OK && open_count > 0 &&
+                    open_sel >= 0 && open_sel < open_count &&
+                    strstr(open_names[open_sel], ".plt") != NULL) {
+                    /* CE .plt import (PilotFileRead 004cb260 port). */
+                    char path[600];
+                    static nov_plt plt;
+                    snprintf(path, sizeof(path), "%s/Pilots/%s", root,
+                             open_names[open_sel]);
+                    if (nov_plt_load(&plt, path) == NOV_OK &&
+                        game_ship_load(&player, &store,
+                                       (nov_i16)(128 + plt.ship_class)) ==
+                            NOV_OK) {
+                        int oi;
+                        nov_pilot_init(&pilot, &player.cls, plt.credits);
+                        pilot.credits = plt.credits;
+                        for (oi = 0; oi < 6; oi++) {
+                            pilot.cargo[oi] = plt.cargo[oi];
+                        }
+                        for (oi = 0; oi < 0x200; oi++) {
+                            if (plt.outfits[oi] > 0) {
+                                (void)nov_pilot_add_outf(
+                                    &pilot, (nov_i16)(128 + oi),
+                                    plt.outfits[oi], 0);
+                            }
+                        }
+                        pilot.bits = plt.bits;
+                        pilot.combat_rating = plt.rating;
+                        {
+                            nov_ship_class rebuilt;
+                            if (nov_port_rebuild_ship(&rebuilt, &store,
+                                                      player.id,
+                                                      &pilot) == NOV_OK) {
+                                player.cls = rebuilt;
+                            }
+                        }
+                        nov_player_vitals_init(&vitals, &player.cls);
+                        nov_misn_log_init(&missions);
+                        nov_escort_init(&escorts);
+                        nov_calendar_init(&cal);
+                        nov_legal_init(&legal, &legal_map, &govts);
+                        place_at_first_stellar(&player, &world);
+                        menu_pilot_loaded = 1;
+                        menu_sel = NOV_MENU_RESUME;
+                        snprintf(pilot_file, sizeof(pilot_file), "%s",
+                                 open_names[open_sel]);
+                        printf("Imported CE pilot %s — ship %d, $%d, "
+                               "%d outfit stacks. Enter Ship (E).\n",
+                               open_names[open_sel], (int)player.id,
+                               pilot.credits, pilot.inv_count);
+                    } else {
+                        printf("CE pilot import failed: %s\n", path);
+                    }
+                    menu_overlay = 0;
+                } else if (act == NOV_DLG_ACT_OK && open_count > 0 &&
                     open_sel >= 0 && open_sel < open_count) {
                     char path[600];
                     nov_save_blob blob;

@@ -54,6 +54,7 @@ set(NOV_CORE_SOURCES
   src/nov_govt.c
   src/nov_ai.c
   src/nov_ai_move.c
+  src/nov_plt.c
   src/nov_dude.c
   src/nov_legal.c
   src/nov_board.c
