@@ -234,6 +234,11 @@ typedef struct nov_misn_world {
     nov_i16          syst_id;
     nov_i16          spob_id;
     nov_calendar    *cal; /* non-const: day-pass mutates */
+    /*
+     * Rank table, so a set string's Kxxx / Lxxx operators can grant and
+     * revoke ranks. Optional; NULL simply skips them.
+     */
+    struct nov_rank_table *ranks;
 } nov_misn_world;
 
 void nov_misn_world_init(nov_misn_world *w,

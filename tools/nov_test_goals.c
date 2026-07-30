@@ -277,8 +277,14 @@ int main(void)
                                       .cal = &cal});
                 snprintf(msg, sizeof(msg), "CE %d accept", ce_ids[ci]);
                 expect(slot >= 0, msg);
-                expect(log.active[slot].return_spob < 0,
-                       "CE return_spob unresolved (-1)");
+                /*
+                 * These are "board a ship, then bring the cargo somewhere":
+                 * they all carry a real ReturnStel at disk +0x0e. We used to
+                 * read that field two bytes early and see -1, so every one
+                 * of them looked like it had no return leg at all.
+                 */
+                expect(log.active[slot].return_spob == m.return_stel,
+                       "CE return_spob resolves to ReturnStel");
                 /* Board special (ShipGoal BOARD) + cargo pickup */
                 nov_misn_note_boarded(&log, &pilot, 2);
                 expect(log.active[slot].cargo_picked == 1,
@@ -288,11 +294,24 @@ int main(void)
                                log.active[slot].special_quota <= 0,
                            "CE board goal progress");
                 }
+                /* Landing anywhere else must NOT complete it. */
                 pay = nov_misn_on_land(
                     &log, &pilot, 0,
                     &(nov_misn_world){.store = &store,
                                       .syst_id = 130,
                                       .spob_id = 128,
+                                      .cal = &cal},
+                    &done);
+                snprintf(msg, sizeof(msg),
+                         "CE %d does not complete on the wrong stellar",
+                         ce_ids[ci]);
+                expect(done == 0, msg);
+                /* Landing on the return stellar does. */
+                pay = nov_misn_on_land(
+                    &log, &pilot, 0,
+                    &(nov_misn_world){.store = &store,
+                                      .syst_id = 130,
+                                      .spob_id = m.return_stel,
                                       .cal = &cal},
                     &done);
                 snprintf(msg, sizeof(msg), "CE %d completes after board+land",

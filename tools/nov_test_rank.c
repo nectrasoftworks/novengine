@@ -1,0 +1,321 @@
+/*
+ * ränk: record layout, the activate/deactivate sweeps, crime revocation,
+ * PriceMod stacking, AdjustPrice and salary. See docs/re/ranks.md.
+ * PE loader 004c60f7, sweeps 00427e37/00427eac/00427f89/00427ff8,
+ * crime 004670e9/004670f0, price 00491f30 + AdjustPrice 0049d640,
+ * salary 00466d64.
+ */
+#include "nov_govt.h"
+#include "nov_legal.h"
+#include "nov_rank.h"
+#include "nov_store.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static void put16(nov_u8 *b, size_t off, int v)
+{
+    b[off] = (nov_u8)((unsigned)v >> 8);
+    b[off + 1] = (nov_u8)((unsigned)v & 0xffu);
+}
+
+static void put32(nov_u8 *b, size_t off, long v)
+{
+    unsigned long u = (unsigned long)v;
+
+    b[off] = (nov_u8)(u >> 24);
+    b[off + 1] = (nov_u8)(u >> 16);
+    b[off + 2] = (nov_u8)(u >> 8);
+    b[off + 3] = (nov_u8)u;
+}
+
+/* Build a rank in the table without needing a store. */
+static void add_rank(nov_rank_table *t,
+                     nov_i16 id,
+                     nov_i16 govt,
+                     nov_i16 weight,
+                     nov_u16 flags,
+                     nov_i16 price_mod,
+                     nov_i32 salary,
+                     nov_i32 cap)
+{
+    int s = id - NOV_RANK_FIRST_ID;
+
+    memset(&t->rank[s], 0, sizeof(t->rank[s]));
+    t->rank[s].id = id;
+    t->rank[s].govt = govt;
+    t->rank[s].weight = weight;
+    t->rank[s].flags = flags;
+    t->rank[s].price_mod = price_mod;
+    t->rank[s].salary = salary;
+    t->rank[s].salary_cap = cap;
+    t->loaded[s] = 1;
+    t->count++;
+}
+
+int main(void)
+{
+    /* Record layout — the PE's order, not the Bible's. */
+    {
+        nov_u8 b[NOV_RANK_SIZE];
+        nov_rank r;
+
+        memset(b, 0, sizeof(b));
+        put16(b, 0x00, 40);        /* Weight */
+        put16(b, 0x02, 128 + 5);   /* AffilGovt, 128-based */
+        put16(b, 0x04, 85);        /* PriceMod */
+        put32(b, 0x06, 350);       /* Salary */
+        put32(b, 0x0a, 350000);    /* SalaryCap */
+        put32(b, 0x0e, 0x00000003);
+        put32(b, 0x12, 0x00000100);
+        put16(b, 0x16, NOV_RANK_F_PERMANENT | NOV_RANK_F_FREE_REPAIR);
+        memcpy(b + 0x18, "Captain", 7);
+        memcpy(b + 0x58, "capt", 4);
+
+        expect(nov_rank_parse(&r, 144, "Militia Captain;notes", b,
+                              sizeof(b)) == NOV_OK,
+               "ränk record parses");
+        expect(r.weight == 40, "Weight at 0x00");
+        expect(r.govt == 5, "AffilGovt rebased by -128");
+        expect(r.price_mod == 85, "PriceMod at 0x04, not where the Bible says");
+        expect(r.salary == 350 && r.salary_cap == 350000,
+               "Salary and SalaryCap are i32 at 0x06/0x0a");
+        expect(r.contribute_lo == 3u && r.contribute_hi == 0x100u,
+               "Contribute at 0x0e/0x12");
+        expect(r.flags == (NOV_RANK_F_PERMANENT | NOV_RANK_F_FREE_REPAIR),
+               "Flags at 0x16");
+        expect(strcmp(r.conv_name, "Captain") == 0, "ConvName at 0x18");
+        expect(strcmp(r.short_name, "capt") == 0, "ShortName at 0x58");
+        expect(strcmp(r.name, "Militia Captain") == 0,
+               "the ';' comment is stripped from the resource name");
+
+        /* PE rewrites PriceMod < 1 to 100, so 0 means "unchanged". */
+        put16(b, 0x04, 0);
+        (void)nov_rank_parse(&r, 144, "x", b, sizeof(b));
+        expect(r.price_mod == 100, "PriceMod 0 means unchanged, not free");
+        put16(b, 0x04, (int)0xff9c); /* -100 */
+        (void)nov_rank_parse(&r, 144, "x", b, sizeof(b));
+        expect(r.price_mod == 100, "a negative PriceMod is unchanged too");
+
+        /* A govt below 128 means "unaffiliated". */
+        put16(b, 0x02, 3);
+        (void)nov_rank_parse(&r, 144, "x", b, sizeof(b));
+        expect(r.govt == -1, "AffilGovt below 128 reads as none");
+
+        expect(nov_rank_parse(&r, 144, "x", b, 0x40) == NOV_ERR_FORMAT,
+               "short ränk blob rejected");
+    }
+
+    /* Activation sweeps. */
+    {
+        nov_rank_table t;
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, 0, 100, 0, 0);
+        add_rank(&t, 129, 5, 20, NOV_RANK_F_DEACT_SAME_ON, 100, 0, 0);
+        add_rank(&t, 130, 6, 10, 0, 100, 0, 0); /* other government */
+
+        nov_rank_activate(&t, 128);
+        nov_rank_activate(&t, 130);
+        expect(nov_rank_is_active(&t, 128) && nov_rank_is_active(&t, 130),
+               "two ranks granted");
+        nov_rank_activate(&t, 129);
+        expect(!nov_rank_is_active(&t, 128),
+               "0x0001 clears same-government ranks on activate");
+        expect(nov_rank_is_active(&t, 130),
+               "a different government is untouched");
+        expect(nov_rank_is_active(&t, 129), "and the new rank stays");
+    }
+
+    /* 0x0010 only clears LOWER-weighted ranks. */
+    {
+        nov_rank_table t;
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 5, 0, 100, 0, 0);  /* lower */
+        add_rank(&t, 129, 5, 50, 0, 100, 0, 0); /* higher */
+        add_rank(&t, 130, 5, 20, NOV_RANK_F_DEACT_LOWER_ON, 100, 0, 0);
+        nov_rank_activate(&t, 128);
+        nov_rank_activate(&t, 129);
+        nov_rank_activate(&t, 130);
+        expect(!nov_rank_is_active(&t, 128), "a lower-weighted rank is cleared");
+        expect(nov_rank_is_active(&t, 129),
+               "a higher-weighted rank survives");
+    }
+
+    /* 0x0008 is exempt from the sweeps, but an explicit revoke still works. */
+    {
+        nov_rank_table t;
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, NOV_RANK_F_PERMANENT, 100, 0, 0);
+        add_rank(&t, 129, 5, 20, NOV_RANK_F_DEACT_SAME_ON, 100, 0, 0);
+        nov_rank_activate(&t, 128);
+        nov_rank_activate(&t, 129);
+        expect(nov_rank_is_active(&t, 128),
+               "a permanent rank survives the sweep");
+        nov_rank_deactivate(&t, 128);
+        expect(!nov_rank_is_active(&t, 128),
+               "but an explicit revoke still removes it");
+    }
+
+    /* Crime revocation. */
+    {
+        nov_rank_table t;
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, NOV_RANK_F_REVOKE_ANY_CRIME, 100, 0, 0);
+        add_rank(&t, 129, 5, 10, NOV_RANK_F_REVOKE_AFFIL, 100, 0, 0);
+        add_rank(&t, 130, 5, 10, 0, 100, 0, 0);
+
+        nov_rank_activate(&t, 128);
+        nov_rank_activate(&t, 129);
+        nov_rank_activate(&t, 130);
+        /* A mission-flagged crime never revokes. */
+        nov_rank_on_crime(&t, NOV_CRIME_KILL, 1, 0);
+        expect(nov_rank_is_active(&t, 128) && nov_rank_is_active(&t, 129),
+               "a crime committed on a mission revokes nothing");
+        /* Nor does one against a government that keeps no record. */
+        nov_rank_on_crime(&t, NOV_CRIME_KILL, 0, 1);
+        expect(nov_rank_is_active(&t, 128),
+               "a government with no legal record revokes nothing");
+
+        nov_rank_on_crime(&t, 0, 0, 0); /* a lesser crime */
+        expect(!nov_rank_is_active(&t, 128),
+               "0x0040 is revoked by any crime");
+        expect(nov_rank_is_active(&t, 129),
+               "0x0004 ignores crimes other than disable and destroy");
+        nov_rank_on_crime(&t, NOV_CRIME_DISABLE, 0, 0);
+        expect(!nov_rank_is_active(&t, 129),
+               "0x0004 is revoked by disabling a ship");
+        expect(nov_rank_is_active(&t, 130),
+               "a rank with neither flag is never revoked by crime");
+    }
+
+    /* PriceMod stacks multiplicatively over matching ranks. */
+    {
+        nov_rank_table t;
+        static nov_govt_table g;
+        float m;
+
+        memset(&g, 0, sizeof(g));
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, 0, 50, 0, 0);
+        add_rank(&t, 129, 5, 10, 0, 50, 0, 0);
+        add_rank(&t, 130, 9, 10, 0, 10, 0, 0); /* different government */
+
+        m = nov_rank_price_mult(&t, &g, 5);
+        expect(m == 1.0f, "an inactive rank does not change prices");
+        nov_rank_activate(&t, 128);
+        m = nov_rank_price_mult(&t, &g, 5);
+        expect(m > 0.49f && m < 0.51f, "one 50% rank halves prices");
+        nov_rank_activate(&t, 129);
+        m = nov_rank_price_mult(&t, &g, 5);
+        expect(m > 0.24f && m < 0.26f, "two 50% ranks stack to 25%");
+        nov_rank_activate(&t, 130);
+        m = nov_rank_price_mult(&t, &g, 5);
+        expect(m > 0.24f && m < 0.26f,
+               "a rank of an unrelated government does not apply");
+        expect(nov_rank_price_mult(&t, &g, -1) == 1.0f,
+               "an unowned stellar has no rank discount");
+    }
+
+    /* AdjustPrice: tech discount, then the multiplier, then quantisation. */
+    {
+        expect(nov_rank_adjust_price(0, 0.5f, 0, 0) == 0,
+               "a free item stays free");
+        expect(nov_rank_adjust_price(1000, 1.0f, 3, 3) == 1000,
+               "equal tech levels are no discount");
+        /* tech 1 item at a tech 4 port: 100 - 3*3 = 91%. */
+        expect(nov_rank_adjust_price(1000, 1.0f, 1, 4) == 910,
+               "low-tech goods are 3% cheaper per tech level");
+        expect(nov_rank_adjust_price(99, 1.0f, 1, 4) == 99,
+               "the tech discount needs a price above 99");
+        expect(nov_rank_adjust_price(1000, 1.0f, 7, 9) == 1000,
+               "tech 6 and above is exempt");
+        /* Quantisation bands. */
+        expect(nov_rank_adjust_price(1234, 1.0f, 0, 0) == 1230,
+               "prices above 100 round down to 10s");
+        expect(nov_rank_adjust_price(12345, 1.0f, 0, 0) == 12300,
+               "prices above 10000 round down to 100s");
+        expect(nov_rank_adjust_price(123456, 1.0f, 0, 0) == 123000,
+               "prices above 100000 round down to 1000s");
+        expect(nov_rank_adjust_price(10, 0.001f, 0, 0) == 1,
+               "a price never drops below 1 credit");
+    }
+
+    /* Salary is per game day, capped on credits BEFORE payment. */
+    {
+        nov_rank_table t;
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, 0, 100, 350, 350000);
+        nov_rank_activate(&t, 128);
+        expect(nov_rank_daily_salary(&t, 0) == 350, "salary is credited");
+        expect(nov_rank_daily_salary(&t, 349999) == 350,
+               "the cap test is a strict < on credits before payment");
+        expect(nov_rank_daily_salary(&t, 350000) == 0,
+               "at the cap the salary stops");
+
+        /* An uncapped, negative salary is a standing fee. */
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, 0, 100, -100, 0);
+        nov_rank_activate(&t, 128);
+        expect(nov_rank_daily_salary(&t, 5000) == -100,
+               "a negative salary is charged");
+        expect(nov_rank_daily_salary(&t, 50) == -50,
+               "and it cannot take credits below zero");
+    }
+
+    /* Real CE data. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st;
+        static nov_rank_table t;
+
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            int n = nov_rank_table_load(&t, &st);
+            int i;
+            int with_price = 0;
+            int bad = 0;
+
+            expect(n > 0, "CE ships ränk resources");
+            for (i = 0; i < NOV_RANK_MAX; i++) {
+                if (!t.loaded[i]) {
+                    continue;
+                }
+                /* Every PriceMod must be a sane percentage after the fixup. */
+                if (t.rank[i].price_mod < 1 || t.rank[i].price_mod > 1000) {
+                    bad++;
+                }
+                if (t.rank[i].price_mod != 100) {
+                    with_price++;
+                }
+                /* Salary and cap only decode sanely under the PE's order. */
+                if (t.rank[i].salary < -100000 ||
+                    t.rank[i].salary > 100000) {
+                    bad++;
+                }
+            }
+            expect(bad == 0,
+                   "every CE ränk decodes to sane PriceMod and Salary");
+            expect(with_price > 0, "some CE ranks really do change prices");
+        }
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}

@@ -13,6 +13,7 @@
 #include "nov_dialog.h"
 #include "nov_plt.h"
 #include "nov_prefs.h"
+#include "nov_rank.h"
 #include "nov_save.h"
 #include "nov_sound.h"
 #include "nov_galaxy.h"
@@ -652,6 +653,15 @@ static int pilot_save_exists(const char *root)
     /* Any Pilots/*.npil counts (PE: file dialog opens unconditionally). */
     return scan_pilot_files(root, names, 1) > 0;
 }
+
+/*
+ * Rank table. The PE keeps this as a global (DAT_005914c4) consulted from
+ * the spaceport, the crime handler, the daily tick and the hail path, so a
+ * file-scope table matches how it is used.
+ */
+static nov_rank_table ranks;
+/* Government table; a PE global too, and needed by the rank price lookup. */
+static nov_govt_table govts;
 
 #include "nov_port_ui.h"
 #include "nov_status.h"
@@ -2238,6 +2248,22 @@ static void enter_landed(const nov_stellar *st,
     /* PE 00466cb0: landing advances the game date by one day. */
     nov_calendar_add_days(cal, 1);
     /*
+     * PE 00466d64 pays every active rank's salary on each day tick,
+     * honouring its SalaryCap. Salary can be negative (a standing fee).
+     */
+    if (pilot != NULL) {
+        nov_i32 pay = nov_rank_daily_salary(&ranks, pilot->credits);
+
+        if (pay != 0) {
+            pilot->credits += pay;
+            if (pilot->credits < 0) {
+                pilot->credits = 0;
+            }
+            printf("  Rank %s: %d cr (credits %d)\n",
+                   pay > 0 ? "salary" : "dues", pay, pilot->credits);
+        }
+    }
+    /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
      * missions, separately from the bar and the mission computer.
      */
@@ -2258,6 +2284,7 @@ static void enter_landed(const nov_stellar *st,
         int ncomp = 0;
         nov_misn_world mw;
         nov_misn_world_init(&mw, store, syst_id, st->spob.id, cal);
+        mw.ranks = &ranks;
         int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
                                    &ncomp);
         /* pay already applied to pilot->credits inside nov_misn_on_land */
@@ -2401,8 +2428,15 @@ static void activate_hub_service(int svc,
     if (svc == HUB_OUTFIT) {
         /* PE: visiting the outfitter costs a further day. */
         nov_calendar_add_days(cal, 1);
+        pilot->credits += nov_rank_daily_salary(&ranks, pilot->credits);
+        if (pilot->credits < 0) {
+            pilot->credits = 0;
+        }
         if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0,
-                                   &pilot->bits) ==
+                                   &pilot->bits,
+                                   nov_rank_price_mult(
+                                       &ranks, &govts,
+                                       (*landed)->spob.government)) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
             printf("Outfitter: %d items  free mass %d  credits %d\n",
@@ -2415,9 +2449,23 @@ static void activate_hub_service(int svc,
     }
     if (svc == HUB_SHIPYARD) {
         /* PE: the shipyard costs four days. */
-        nov_calendar_add_days(cal, 4);
+        {
+            int d;
+
+            for (d = 0; d < 4; d++) {
+                nov_calendar_add_days(cal, 1);
+                pilot->credits +=
+                    nov_rank_daily_salary(&ranks, pilot->credits);
+                if (pilot->credits < 0) {
+                    pilot->credits = 0;
+                }
+            }
+        }
         if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
-                                 &pilot->bits) == NOV_OK) {
+                                 &pilot->bits,
+                                 nov_rank_price_mult(
+                                     &ranks, &govts,
+                                     (*landed)->spob.government)) == NOV_OK) {
             *land_screen = LAND_SHIPYARD;
             printf("Shipyard: %d hulls  credits %d  trade-in %d\n",
                    ship_shop->count, pilot->credits,
@@ -2587,6 +2635,7 @@ static void after_hyper_calendar(nov_misn_log *missions,
         return;
     }
     nov_misn_world_init(&mw, store, syst_id, 0, cal);
+    mw.ranks = &ranks;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
     printf("  calendar day %d\n", cal->day + 1);
 }
@@ -3047,7 +3096,6 @@ int main(int argc, char **argv)
     int menu_overlay = 0;
     nov_dialog menu_dlg;
     nov_prefs prefs;
-    nov_govt_table govts;
     static nov_legal legal;
     static nov_legal_map legal_map;
     nov_ditl prefs_ditl;
@@ -3213,6 +3261,11 @@ int main(int argc, char **argv)
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
 
+    nov_rank_table_init(&ranks);
+    {
+        int nr = nov_rank_table_load(&ranks, &store);
+        printf("  ränks: %d loaded\n", nr);
+    }
     nov_hyper_init(&hyper_state);
     nov_starfield_init(&starfield);
     if (nov_starfield_load(&starfield, &store) != NOV_OK) {
@@ -3895,6 +3948,7 @@ int main(int argc, char **argv)
                                 nov_misn_world_init(&mw, &store, world.syst.id,
                                                     landed ? landed->spob.id : 0,
                                                     &cal);
+                                mw.ranks = &ranks;
                                 nov_misn_refuse(&missions,
                                                 &misn_offers[misn_offer_sel].def,
                                                 &pilot, &mw);
@@ -4287,6 +4341,7 @@ int main(int argc, char **argv)
                                 nov_misn_world_init(&mw, &store, world.syst.id,
                                                     landed ? landed->spob.id : 0,
                                                     &cal);
+                                mw.ranks = &ranks;
                                 nov_misn_refuse(&missions,
                                                 &misn_offers[misn_offer_sel].def,
                                                 &pilot, &mw);
@@ -4792,6 +4847,7 @@ int main(int argc, char **argv)
                         nov_misn_world mw;
                         nov_misn_world_init(&mw, &store, world.syst.id, 0,
                                             &cal);
+                        mw.ranks = &ranks;
                         nov_misn_refuse(&missions, &pending_misn, &pilot,
                                         &mw);
                         printf("Job declined.\n");
@@ -4805,6 +4861,7 @@ int main(int argc, char **argv)
                         nov_misn_world mw;
                         nov_misn_world_init(&mw, &store, world.syst.id, 0,
                                             &cal);
+                        mw.ranks = &ranks;
                         if (nov_misn_accept(&missions, &pending_misn, &pilot,
                                             &mw) >= 0) {
                             printf("Mission %d accepted.\n",
@@ -5033,6 +5090,7 @@ int main(int argc, char **argv)
                                     nov_misn_world_init(&mw, &store,
                                                         world.syst.id, 0,
                                                         &cal);
+                                    mw.ranks = &ranks;
                                     nov_type mt;
                                     const nov_res_ref *mref;
                                     nov_u32 mlen = 0;
@@ -5420,6 +5478,7 @@ int main(int argc, char **argv)
                             int slot;
                             nov_misn_world_init(&mw, &store, world.syst.id,
                                                 landed->spob.id, &cal);
+                            mw.ranks = &ranks;
                             slot = nov_misn_accept(&missions, m, &pilot, &mw);
                             if (slot < 0) {
                                 printf("Cannot accept (log full or no cargo "
@@ -5485,6 +5544,7 @@ int main(int argc, char **argv)
                         nov_misn_world mw;
                         nov_misn_world_init(&mw, &store, world.syst.id,
                                             landed ? landed->spob.id : 0, &cal);
+                        mw.ranks = &ranks;
                         if (nov_misn_abort_first(&missions, &pilot, &mw) < 0) {
                             printf("No abortable active mission.\n");
                         }
@@ -6366,6 +6426,7 @@ int main(int argc, char **argv)
                         pilot.legal += dk;
                     }
                     nov_misn_world_init(&mw, &store, world.syst.id, 0, &cal);
+                    mw.ranks = &ranks;
                     nov_misn_update_combat_goals(&missions, traffic.kill_count,
                                                  escort_alive, &pilot, &mw);
                     nov_misn_update_special_goals(&missions, &traffic);

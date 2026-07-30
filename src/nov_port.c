@@ -1,4 +1,5 @@
 #include "nov_port.h"
+#include "nov_rank.h"
 #include "nov_bits.h"
 
 #include "nov_rmap.h"
@@ -226,7 +227,8 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
                            const nov_store *store,
                            const nov_spob *spob,
                            int stats_only,
-                           const nov_bits *bits)
+                           const nov_bits *bits,
+                           float price_mult)
 {
     nov_type t;
     int id;
@@ -264,6 +266,13 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
             continue;
         }
         (void)stats_only;
+        /*
+         * PE 0048ea70 shows AdjustPrice(cost, rank multiplier, item tech,
+         * stellar tech): the low-tech discount first, then any rank
+         * PriceMod, then rounding to a presentable number.
+         */
+        item.cost = nov_rank_adjust_price(item.cost, price_mult,
+                                          item.tech_level, spob->tech_level);
         list->items[list->count++] = item;
     }
 
@@ -288,7 +297,8 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
-                         const nov_bits *bits)
+                         const nov_bits *bits,
+                         float price_mult)
 {
     nov_type t;
     int id;

@@ -135,11 +135,17 @@ int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_pri
  * Build outfit catalog. When bits != NULL, Availability test must pass
  * (Bible; empty → true). Unpurchasable items are omitted (clean-room).
  */
+/*
+ * Build the shop lists. `price_mult` is the combined rank PriceMod for this
+ * stellar (nov_rank_price_mult); pass 1.0f for no rank effect. Prices are
+ * stored already adjusted, as the PE's dialogs show them.
+ */
 int nov_port_build_outfits(nov_port_outfit_list *list,
                            const nov_store *store,
                            const nov_spob *spob,
                            int stats_only,
-                           const nov_bits *bits);
+                           const nov_bits *bits,
+                           float price_mult);
 
 /*
  * Build shipyard catalog (tech + optional Availability bits).
@@ -149,7 +155,8 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
-                         const nov_bits *bits);
+                         const nov_bits *bits,
+                         float price_mult);
 
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);

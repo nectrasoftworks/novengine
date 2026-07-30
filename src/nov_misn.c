@@ -4,6 +4,7 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_spob.h"
+#include "nov_rank.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
 #include "nov_traffic.h"
@@ -788,8 +789,22 @@ static void process_set_fx(nov_misn_log *log,
         }
     }
 
+    /*
+     * Kxxx / Lxxx (PE 00449d1d / 00449d64). Granting a rank runs its
+     * 0x0001 / 0x0010 sweeps over the other ranks of the same government;
+     * revoking runs 0x0002 / 0x0020. See docs/re/ranks.md.
+     */
     for (i = 0; i < ctx->n_rank_on; i++) {
+        if (world != NULL && world->ranks != NULL) {
+            nov_rank_activate(world->ranks, (nov_i16)ctx->rank_on[i]);
+        }
         printf("  K%d: rank activated\n", ctx->rank_on[i]);
+    }
+    for (i = 0; i < ctx->n_rank_off; i++) {
+        if (world != NULL && world->ranks != NULL) {
+            nov_rank_deactivate(world->ranks, (nov_i16)ctx->rank_off[i]);
+        }
+        printf("  L%d: rank revoked\n", ctx->rank_off[i]);
     }
 
     s_set_fx_depth--;
@@ -808,6 +823,7 @@ void nov_misn_world_init(nov_misn_world *w,
     w->syst_id = syst_id;
     w->spob_id = spob_id;
     w->cal = cal;
+    w->ranks = NULL; /* callers that care set it after init */
 }
 
 static int cargo_goal_satisfied(const nov_misn_active *a)
