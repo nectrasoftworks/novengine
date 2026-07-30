@@ -106,8 +106,28 @@ PE's "do you actually need help" test is **fuel-based**: your fuel
 below 100 with a real tank, or you are disabled — not hull damage.
 (My first cut used an armour threshold; the decomp corrected it.)
 
-**Open (documented, not guessed):** the beg-for-mercy / demand-
-surrender / bribe buttons, which share this mood machinery but need
-the remaining branches of `0047e470`'s 594 lines, and the përs
-mission-offer path (`00441b40` → `00442510`, with përs flags 0x100
-disable-after, 0x800 hyper-out, 0x40 ship-swap).
+## Bribing an attacker
+
+An attacking ship can be paid off when its government allows it —
+Bible gövt **Flags 0x2000** "Freighters will take bribes" (AiType < 3)
+and **0x0200** "Warships will take bribes" (AiType > 2); PE splits on
+exactly that AiType boundary. Person **0x3fe** always refuses.
+
+PE announces the mood band first (0x17 / 0x12 / 0x18), then opens the
+amount entry and branches on its result:
+
+| Result | Line | Effect |
+|--------|------|--------|
+| paid | 0x14 "A pleasure doing business with you." | `00410670` — it hyper-outs, and its AiType is forced to **1** (wimpy trader), so it stops attacking |
+| insulting offer | 0x1e "What? How dare you! Prepare to die!" | `00410700` — it attacks |
+| cancelled | 0x0c "…come back when you actually have some money." | nothing |
+
+Engine: `nov_hail_bribable` / `nov_hail_bribe_demand` / `nov_hail_bribe`
+port this; **Ctrl+Y** on a hostile pays it off, deducts the credits and
+applies both PE effects.
+
+**Open (documented, not guessed):** the beg-for-mercy and demand-
+surrender buttons (predicates `0040fca0` / `0040fce0`, which gate the
+"Okay, I'm on my way." vs "I'm busy." / "Sorry sir, I can't help you."
+split), and the përs mission-offer path (`00441b40` → `00442510`, with
+përs flags 0x100 disable-after, 0x800 hyper-out, 0x40 ship-swap).

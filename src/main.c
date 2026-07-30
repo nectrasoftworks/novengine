@@ -4495,6 +4495,62 @@ int main(int argc, char **argv)
                                 printf("%s: %s\n", tn->name, line);
                             }
                             /*
+                             * Ctrl+Y = the comm dialog's bribe path
+                             * (0047e470): an attacker that takes
+                             * bribes names a price scaled by its mood.
+                             */
+                            if ((SDL_GetModState() & KMOD_CTRL) != 0 &&
+                                hin.target_hostile) {
+                                float mood = nov_hail_mood(rand(), rand(),
+                                                           rand());
+                                int bribable = nov_hail_bribable(
+                                    hin.target_govt_flags, tn->ai_type,
+                                    tn->is_hector);
+                                int demand = nov_hail_bribe_demand(
+                                    500 + tn->cls.cost / 100, mood);
+                                /* Offer what PE's amount dialog would
+                                 * default to: the demanded sum if the
+                                 * player can cover it. */
+                                int offer = pilot.credits >= demand
+                                                ? demand
+                                                : 0;
+                                nov_hail_bribe_result br = nov_hail_bribe(
+                                    bribable, offer, demand,
+                                    pilot.credits);
+                                if (bribable) {
+                                    printf("%s demands %d credits.\n",
+                                           tn->name, demand);
+                                }
+                                if (nov_hail_message(
+                                        &store, nov_hail_bribe_msg(br),
+                                        rand() % 5, line,
+                                        sizeof(line)) == NOV_OK &&
+                                    line[0] != '\0') {
+                                    printf("%s: %s\n", tn->name, line);
+                                }
+                                if (br == NOV_HAIL_BRIBE_PAID) {
+                                    /* PE: pay, it turns AiType 1 and
+                                     * hyper-outs. */
+                                    pilot.credits -= demand;
+                                    traffic.npcs[ti].ai_type =
+                                        NOV_AITYPE_WIMPY_TRADER;
+                                    traffic.npcs[ti].ai_order =
+                                        NOV_AIO_HYPOUT;
+                                    traffic.npcs[ti].ai_state =
+                                        NOV_AI_CRUISE;
+                                    traffic.npcs[ti].took_damage = 0;
+                                } else if (br ==
+                                           NOV_HAIL_BRIBE_INSULTED) {
+                                    /* PE FUN_00410700: it attacks. */
+                                    traffic.npcs[ti].ai_state =
+                                        NOV_AI_ENGAGE;
+                                    traffic.npcs[ti].fof =
+                                        NOV_FOF_HOSTILE;
+                                }
+                                (void)nov_sound_play("comm");
+                                break;
+                            }
+                            /*
                              * Shift+Y = the comm dialog's "request
                              * assistance" button (0047e470 item 2):
                              * PE rolls a mood multiplier when the

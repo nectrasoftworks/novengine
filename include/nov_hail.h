@@ -95,6 +95,35 @@ typedef struct nov_hail_assist_in {
 /* Returns the STR# 3000 message class for the exchange. */
 int nov_hail_assist(const nov_hail_assist_in *in);
 
+/*
+ * Bribe an attacker to leave (comm dialog 0047e470). Bible gövt
+ * Flags: 0x2000 "Freighters will take bribes" (AiType < 3) and
+ * 0x0200 "Warships will take bribes" (AiType > 2). Person 0x3fe
+ * never takes one.
+ */
+int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe);
+
+typedef enum nov_hail_bribe_result {
+    NOV_HAIL_BRIBE_PAID = 0,     /* 0x14 "A pleasure doing business…" */
+    NOV_HAIL_BRIBE_INSULTED = 1, /* 0x1e "How dare you! Prepare to die!" */
+    NOV_HAIL_BRIBE_CANCEL = 2,   /* 0x0c "…come back when you have money." */
+    NOV_HAIL_BRIBE_REFUSED = 3   /* 0x13 "In your dreams, pal." */
+} nov_hail_bribe_result;
+
+/*
+ * The demanded sum scales with the mood multiplier; PE announces the
+ * band first (good/normal/bad → 0x17 / 0x12 / 0x18) and then takes
+ * the player's offer. An offer at or above the demand is accepted, a
+ * lesser one is an insult, and a zero offer cancels.
+ */
+int nov_hail_bribe_demand(int base_credits, float mood);
+nov_hail_bribe_result nov_hail_bribe(int bribable,
+                                     int offer,
+                                     int demand,
+                                     int player_credits);
+/* STR# 3000 class for a bribe result. */
+int nov_hail_bribe_msg(nov_hail_bribe_result r);
+
 /* Outcome of trying to hail. */
 typedef enum nov_hail_result {
     NOV_HAIL_OK = 0,          /* channel opens; use `msg` */

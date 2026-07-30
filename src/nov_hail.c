@@ -160,3 +160,69 @@ int nov_hail_assist(const nov_hail_assist_in *in)
     }
     return NOV_HAIL_MSG_ON_MY_WAY;
 }
+
+int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe)
+{
+    /* PE: person 0x3fe always refuses, whatever its government. */
+    if (is_pers_3fe) {
+        return 0;
+    }
+    /*
+     * Bible gövt Flags: 0x2000 freighters (AiType < 3) take bribes,
+     * 0x0200 warships (AiType > 2) take bribes. PE splits on the same
+     * AiType boundary.
+     */
+    if (ai_type < 3) {
+        return (govt_flags & 0x2000u) != 0u;
+    }
+    return (govt_flags & 0x0200u) != 0u;
+}
+
+int nov_hail_bribe_demand(int base_credits, float mood)
+{
+    float d;
+    if (base_credits < 0) {
+        base_credits = 0;
+    }
+    if (mood <= 0.0f) {
+        mood = 1.0f;
+    }
+    d = (float)base_credits * mood;
+    if (d < 1.0f) {
+        d = 1.0f;
+    }
+    return (int)(d + 0.5f);
+}
+
+nov_hail_bribe_result nov_hail_bribe(int bribable,
+                                     int offer,
+                                     int demand,
+                                     int player_credits)
+{
+    if (!bribable) {
+        return NOV_HAIL_BRIBE_REFUSED;
+    }
+    /* PE treats "no offer" as cancelling out of the amount dialog. */
+    if (offer <= 0 || offer > player_credits) {
+        return NOV_HAIL_BRIBE_CANCEL;
+    }
+    if (offer >= demand) {
+        return NOV_HAIL_BRIBE_PAID;
+    }
+    return NOV_HAIL_BRIBE_INSULTED;
+}
+
+int nov_hail_bribe_msg(nov_hail_bribe_result r)
+{
+    switch (r) {
+    case NOV_HAIL_BRIBE_PAID:
+        return NOV_HAIL_MSG_PLEASURE;
+    case NOV_HAIL_BRIBE_INSULTED:
+        return NOV_HAIL_MSG_INSULTED;
+    case NOV_HAIL_BRIBE_CANCEL:
+        return NOV_HAIL_MSG_BROKE;
+    default:
+        break;
+    }
+    return NOV_HAIL_MSG_DREAMS;
+}

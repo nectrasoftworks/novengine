@@ -201,6 +201,49 @@ int main(void)
                "a bad mood plus an empty wallet gets you nothing");
     }
 
+    /* Bribes (Bible gövt Flags 0x2000 freighters / 0x0200 warships). */
+    {
+        nov_hail_bribe_result r;
+        expect(nov_hail_bribable(0x2000u, 2, 0) == 1,
+               "freighter govt flag 0x2000 takes bribes");
+        expect(nov_hail_bribable(0x2000u, 4, 0) == 0,
+               "0x2000 does not cover warships");
+        expect(nov_hail_bribable(0x0200u, 4, 0) == 1,
+               "warship govt flag 0x0200 takes bribes");
+        expect(nov_hail_bribable(0x0200u, 1, 0) == 0,
+               "0x0200 does not cover freighters");
+        expect(nov_hail_bribable(0x2200u, 4, 1) == 0,
+               "person 0x3fe never takes a bribe");
+        /* The demand scales with mood. */
+        expect(nov_hail_bribe_demand(1000, 1.0f) == 1000,
+               "a normal mood asks for the base sum");
+        expect(nov_hail_bribe_demand(1000, 0.5f) == 500,
+               "a good mood asks for less");
+        expect(nov_hail_bribe_demand(1000, 1.7f) == 1700,
+               "a bad mood asks for more");
+        expect(nov_hail_bribe_demand(0, 1.0f) >= 1,
+               "the demand is never zero");
+        /* Outcomes. */
+        r = nov_hail_bribe(1, 1000, 1000, 5000);
+        expect(r == NOV_HAIL_BRIBE_PAID &&
+                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_PLEASURE,
+               "meeting the demand buys them off");
+        r = nov_hail_bribe(1, 400, 1000, 5000);
+        expect(r == NOV_HAIL_BRIBE_INSULTED &&
+                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_INSULTED,
+               "a lowball offer is an insult");
+        r = nov_hail_bribe(1, 0, 1000, 5000);
+        expect(r == NOV_HAIL_BRIBE_CANCEL,
+               "offering nothing cancels");
+        r = nov_hail_bribe(1, 9000, 1000, 500);
+        expect(r == NOV_HAIL_BRIBE_CANCEL,
+               "you cannot offer more than you have");
+        r = nov_hail_bribe(0, 1000, 1000, 5000);
+        expect(r == NOV_HAIL_BRIBE_REFUSED &&
+                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_DREAMS,
+               "an unbribable ship says 'In your dreams'");
+    }
+
     /* Real STR# 3000 text (msg * 5 + variant + 1). */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;
