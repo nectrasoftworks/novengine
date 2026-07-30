@@ -123,7 +123,17 @@ int nov_traffic_hyper_churn(nov_traffic *t,
         dx = n->body.x - cx;
         dy = n->body.y - cy;
         if (dx * dx + dy * dy > 2200.0f * 2200.0f) {
+            int fi;
             printf("%s jumped out of the system.\n", n->name);
+            /*
+             * PE JmpPar (state 13): fighters hyper out with their
+             * parent — a departing carrier takes its wing along.
+             */
+            for (fi = 0; fi < NOV_MAX_NPCS; fi++) {
+                if (t->npcs[fi].alive && t->npcs[fi].parent == i) {
+                    nov_traffic_despawn(t, fi);
+                }
+            }
             nov_traffic_despawn(t, i);
         }
     }
@@ -1384,16 +1394,23 @@ void nov_traffic_step_v(nov_traffic *t,
                 tvy = player_vy;
                 t_head = player_heading_deg;
             }
-            if (n->combat.primary >= 0 &&
-                n->combat.weapons[n->combat.primary].loaded) {
-                /* wëap speed = px/frame × 100 → px/s. */
-                shot_speed =
-                    (float)n->combat.weapons[n->combat.primary].def.speed /
-                    100.0f * (float)NOV_TICK_HZ;
+            {
+                int guided = 0;
+                if (n->combat.primary >= 0 &&
+                    n->combat.weapons[n->combat.primary].loaded) {
+                    /* wëap speed = px/frame × 100 → px/s. */
+                    shot_speed =
+                        (float)n->combat.weapons[n->combat.primary]
+                            .def.speed /
+                        100.0f * (float)NOV_TICK_HZ;
+                    guided =
+                        n->combat.weapons[n->combat.primary].def.guidance ==
+                        1;
+                }
+                nov_ai_move_attack(&n->mov, &n->body, &n->cls, tx, ty, tvx,
+                                   tvy, t_head, shot_speed, guided,
+                                   n->has_afterburner, i, dt);
             }
-            nov_ai_move_attack(&n->mov, &n->body, &n->cls, tx, ty, tvx, tvy,
-                               t_head, shot_speed, n->has_afterburner, i,
-                               dt);
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
             /*
              * Turrets fire while merely in range (they aim themselves);

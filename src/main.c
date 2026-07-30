@@ -1417,13 +1417,19 @@ static void draw_npcs(SDL_Renderer *ren,
             continue;
         }
         frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
-        frame = nov_body_frame(&n->body, frames_per);
-        /* PE banking rows: shän flag 1 art shifts to the bank set. */
-        {
-            int row = nov_shan_bank_row(&n->shan, n->body.bank);
-            if (row > 0 &&
-                n->sprite.frame_count >= (row + 1) * frames_per) {
-                frame += row * frames_per;
+        if ((n->shan.flags & 0x0002u) != 0u) {
+            /* PE shän flag 2: frame counter +2 per 30 Hz frame —
+             * continuous spin regardless of heading (ship+0xc8d4). */
+            frame = (int)(SDL_GetTicks() * 60u / 1000u);
+        } else {
+            frame = nov_body_frame(&n->body, frames_per);
+            /* PE banking rows: shän flag 1 art shifts to the bank set. */
+            {
+                int row = nov_shan_bank_row(&n->shan, n->body.bank);
+                if (row > 0 &&
+                    n->sprite.frame_count >= (row + 1) * frames_per) {
+                    frame += row * frames_per;
+                }
             }
         }
         if (n->sprite.frame_count > 0) {
@@ -5347,13 +5353,18 @@ int main(int argc, char **argv)
         }
 
         frames_per = player.shan.frames_per > 0 ? player.shan.frames_per : 36;
-        frame = nov_body_frame(&player.body, frames_per);
-        /* PE banking rows (shän flag 1): shift into the bank frame set. */
-        {
-            int row = nov_shan_bank_row(&player.shan, player.body.bank);
-            if (row > 0 &&
-                player.sprite.frame_count >= (row + 1) * frames_per) {
-                frame += row * frames_per;
+        if ((player.shan.flags & 0x0002u) != 0u) {
+            /* PE shän flag 2: continuous spin (+2 frames per frame). */
+            frame = (int)(SDL_GetTicks() * 60u / 1000u);
+        } else {
+            frame = nov_body_frame(&player.body, frames_per);
+            /* PE banking rows (shän flag 1): shift into the bank set. */
+            {
+                int row = nov_shan_bank_row(&player.shan, player.body.bank);
+                if (row > 0 &&
+                    player.sprite.frame_count >= (row + 1) * frames_per) {
+                    frame += row * frames_per;
+                }
             }
         }
         if (frame >= player.sprite.frame_count) {

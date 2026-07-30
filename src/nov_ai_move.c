@@ -98,6 +98,7 @@ void nov_ai_move_attack(nov_ai_move *m,
                         float tvy,
                         float t_heading_deg,
                         float shot_speed,
+                        int guided,
                         int has_afterburner,
                         int ship_index,
                         float dt)
@@ -163,7 +164,20 @@ void nov_ai_move_attack(nov_ai_move *m,
     } else {
         want = nov_ai_angle_to(b->x, b->y, tx, ty);
     }
-    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK)) {
+    if (guided) {
+        /*
+         * PE Missle state (7): a stand-off missile boat faces the
+         * target and thrusts inside turn×4 (_DAT_00575150) instead of
+         * the T+F turn+15° window.
+         */
+        float turn_pf = turn_dps / 30.0f;
+        float err = fabsf(nov_ai_angdiff(want, b->heading_deg));
+        (void)nov_ai_face(b, want, turn_dps, dt, 0.0f);
+        m->state = NOV_MS_MISSLE;
+        if (err < turn_pf * 4.0f) {
+            m->thrust_mult = 1.0f;
+        }
+    } else if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK)) {
         m->thrust_mult = 1.0f;
     }
 

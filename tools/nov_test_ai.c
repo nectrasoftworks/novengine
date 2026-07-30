@@ -211,7 +211,7 @@ int main(void)
         nov_ai_move_init(&mv);
         nov_body_init(&b, 0, 0, 0.0f);
         nov_ai_move_attack(&mv, &b, &cls, 0.0f, -800.0f, 0, 0, 180.0f, 0,
-                           0, 2, 1.0f / 30.0f);
+                           0, 0, 2, 1.0f / 30.0f);
         expect(mv.state == NOV_MS_TNF, "attack state is T+F");
         expect(mv.thrust_mult == 1.0f, "aligned attack thrusts");
 
@@ -223,7 +223,7 @@ int main(void)
                 nov_ai_move_init(&mv);
                 nov_body_init(&b, 0, 0, 0.0f);
                 nov_ai_move_attack(&mv, &b, &cls, 30.0f, -90.0f, 0, 0,
-                                   200.0f, 0, 0, 2, 1.0f / 30.0f);
+                                   200.0f, 0, 0, 0, 2, 1.0f / 30.0f);
                 if (mv.state == NOV_MS_VEEROFF) {
                     veers = 1;
                     expect(fabsf(nov_ai_angdiff(mv.veer_heading,

@@ -118,6 +118,7 @@ void nov_ai_move_attack(nov_ai_move *m,
                         float tvy,
                         float t_heading_deg,
                         float shot_speed,
+                        int guided,
                         int has_afterburner,
                         int ship_index,
                         float dt);
