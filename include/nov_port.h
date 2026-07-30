@@ -62,6 +62,7 @@ typedef struct nov_pilot {
      */
     int         has_iff;
     int         has_density;
+    int         has_autorefuel; /* outfit ModType 19, FUN_004250f0 */
     /*
      * PE NewPilot 00489d70 / dialog 0048a7e0: pilot + ship names (random
      * defaults STR# 128), gender char 'm'/'f' → DAT_00734c1c (drives {G}
@@ -80,6 +81,18 @@ typedef struct nov_pilot {
      */
     unsigned char visited[(0x800 + 7) / 8];
 } nov_pilot;
+
+/*
+ * Fuel units the Recharge button buys, given the current tank and purse.
+ * PE spaceport dialog 00491f30:
+ *   deficit = round(GetMaxFuel(ship)) - round(ship fuel)
+ *   if the stellar is not dominated: bought = min(deficit, credits),
+ *                                    credits -= bought
+ *   otherwise:                       bought = deficit, free
+ * so the price is exactly 1 credit per unit and partial fills are allowed.
+ * Returns the units to add; the caller deducts `dominated ? 0 : result`.
+ */
+int nov_port_refuel_units(int fuel, int max_fuel, int credits, int dominated);
 
 /* Visited-stellar flags by spöb id (id − 128 indexes the table). */
 int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id);

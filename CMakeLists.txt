@@ -138,6 +138,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
 
+add_executable(nov-test-spaceport tools/nov_test_spaceport.c)
+target_link_libraries(nov-test-spaceport PRIVATE novcore)
+
 add_executable(nov-test-starfield tools/nov_test_starfield.c)
 target_link_libraries(nov-test-starfield PRIVATE novcore)
 

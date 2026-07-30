@@ -2005,18 +2005,33 @@ static const char *hub_name(int id)
         return "Missions";
     case HUB_TRADE:
         return "Trade";
+    case HUB_RECHARGE:
+        return "Recharge";
     default:
         return "?";
     }
 }
 
-static void land_build_hub(const nov_spob *spob, int *hub_ids, int *hub_n)
+static void land_build_hub(const nov_spob *spob,
+                           int can_recharge,
+                           int *hub_ids,
+                           int *hub_n)
 {
     int n = 0;
     if (spob == NULL || hub_ids == NULL || hub_n == NULL) {
         return;
     }
-    /* Order roughly matches classic spaceport: trade → outfit → yard → bar → BBS. */
+    /*
+     * PE order (draw table in 004a0220, DITL 1000): Leave, Recharge, Trade
+     * Center, Outfitter, Shipyard, Mission BBS, Bar. The Mission BBS and
+     * Recharge are gated only on the stellar being inhabited — spöb flag
+     * 0x0020 marks it uninhabited — while the three shops each have their
+     * own flag. Recharge is additionally gated at draw time on having
+     * credits and a part-empty tank, which the caller supplies.
+     */
+    if (!(spob->flags1 & NOV_SPOB_UNINHABITED) && can_recharge) {
+        hub_ids[n++] = HUB_RECHARGE;
+    }
     if (nov_spob_has_trade(spob)) {
         hub_ids[n++] = HUB_TRADE;
     }
@@ -2026,10 +2041,12 @@ static void land_build_hub(const nov_spob *spob, int *hub_ids, int *hub_n)
     if (nov_spob_has_shipyard(spob)) {
         hub_ids[n++] = HUB_SHIPYARD;
     }
+    if (!(spob->flags1 & NOV_SPOB_UNINHABITED)) {
+        hub_ids[n++] = HUB_MISSIONS;
+    }
     if (nov_spob_has_bar(spob)) {
         hub_ids[n++] = HUB_BAR;
     }
-    hub_ids[n++] = HUB_MISSIONS;
     hub_ids[n++] = HUB_LEAVE;
     *hub_n = n;
 }
@@ -2199,11 +2216,38 @@ static void enter_landed(const nov_stellar *st,
     }
     *land_screen = LAND_HUB;
     *hub_sel = 0;
-    land_build_hub(&st->spob, hub_ids, hub_n);
+    /*
+     * PE 00491f30 greys Recharge unless the player has credits and a
+     * part-empty tank; a dominated stellar fuels for free, so credits stop
+     * mattering there.
+     */
+    {
+        int dominated = (pilot != NULL && pilot->dominated_any &&
+                         pilot->dominated_spob == st->spob.id);
+        int can_recharge = vitals->fuel < vitals->max_fuel &&
+                           (dominated || (pilot != NULL && pilot->credits > 0));
+        land_build_hub(&st->spob, can_recharge, hub_ids, hub_n);
+    }
     /* Caller binds nov_port_ui slots after enter_landed when pui available. */
-    vitals->fuel = vitals->max_fuel;
-    vitals->shields = vitals->max_shields;
-    /* Armor not auto-repaired on land (Bible: needs outfitter). */
+    /*
+     * No free top-up on landing: PE only refuels automatically for a player
+     * carrying an auto-refueller (outfit ModType 19), and charges 1 cr per
+     * unit even then (FUN_004250f0). Everyone else uses Recharge. Repair is
+     * likewise not done here — the PE restores shields and armour on
+     * takeoff (00455e10), not on arrival.
+     */
+    if (pilot != NULL && pilot->has_autorefuel &&
+        vitals->fuel < vitals->max_fuel) {
+        int want = vitals->max_fuel - vitals->fuel;
+        int bought = want < pilot->credits ? want : pilot->credits;
+        if (bought > 0) {
+            pilot->credits -= bought;
+            vitals->fuel += bought;
+            printf("  Auto-refueller: %d units for %d cr\n", bought, bought);
+        }
+    }
+    /* PE 00466cb0: landing advances the game date by one day. */
+    nov_calendar_add_days(cal, 1);
 
     if (missions != NULL && pilot != NULL) {
         int ncomp = 0;
@@ -2243,8 +2287,18 @@ static void enter_landed(const nov_stellar *st,
 static void leave_landed(int *mode,
                          const nov_stellar **landed,
                          int *land_screen,
-                         SDL_Texture **land_tex)
+                         SDL_Texture **land_tex,
+                         nov_player_vitals *vitals)
 {
+    /*
+     * PE 00455e10 restores shields AND armour to maximum on takeoff,
+     * unconditionally and free of charge — there is no repair to buy and
+     * no per-point cost anywhere in the binary.
+     */
+    if (vitals != NULL) {
+        vitals->shields = vitals->max_shields;
+        vitals->armor = vitals->max_armor;
+    }
     *mode = MODE_SPACE;
     *landed = NULL;
     *land_screen = LAND_HUB;
@@ -2267,7 +2321,8 @@ static void leave_and_form_escorts(int *mode,
                                    nov_i16 syst_id,
                                    float px,
                                    float py,
-                                   int strict_play);
+                                   int strict_play,
+                                   nov_player_vitals *vitals);
 
 /* Activate a hub service (keyboard Enter or mouse DITL hit). */
 static void activate_hub_service(int svc,
@@ -2289,7 +2344,11 @@ static void activate_hub_service(int svc,
                                  nov_escort_fleet *fleet,
                                  nov_traffic *traffic,
                                  float player_x,
-                                 float player_y)
+                                 float player_y,
+                                 nov_player_vitals *vitals,
+                                 nov_calendar *cal,
+                                 int *hub_ids,
+                                 int *hub_n)
 {
     if (landed == NULL || *landed == NULL) {
         return;
@@ -2299,10 +2358,44 @@ static void activate_hub_service(int svc,
         leave_and_form_escorts(mode, landed, land_screen, land_tex, fleet,
                                traffic, store, missions,
                                world != NULL ? world->syst.id : 0, player_x,
-                               player_y, pilot != NULL ? pilot->strict : 0);
+                               player_y, pilot != NULL ? pilot->strict : 0,
+                               vitals);
+        return;
+    }
+    if (svc == HUB_RECHARGE) {
+        /*
+         * PE 00491f30: deficit = maxFuel - fuel, bought = min(deficit,
+         * credits) at 1 credit per unit, and free at a stellar the player
+         * has dominated. Partial fills are allowed.
+         */
+        int dominated = (pilot != NULL && pilot->dominated_any &&
+                         pilot->dominated_spob == (*landed)->spob.id);
+        int bought;
+
+        if (vitals == NULL || pilot == NULL ||
+            vitals->fuel >= vitals->max_fuel) {
+            printf("Fuel tanks already full.\n");
+            return;
+        }
+        bought = nov_port_refuel_units(vitals->fuel, vitals->max_fuel,
+                                       pilot->credits, dominated);
+        if (!dominated) {
+            pilot->credits -= bought;
+        }
+        vitals->fuel += bought;
+        printf("Recharged %d fuel unit(s)%s — %d/%d, credits %d\n", bought,
+               dominated ? " (free, you rule this world)" : " at 1 cr each",
+               vitals->fuel, vitals->max_fuel, pilot->credits);
+        if (hub_ids != NULL && hub_n != NULL) {
+            int can = vitals->fuel < vitals->max_fuel &&
+                      (dominated || pilot->credits > 0);
+            land_build_hub(&(*landed)->spob, can, hub_ids, hub_n);
+        }
         return;
     }
     if (svc == HUB_OUTFIT) {
+        /* PE: visiting the outfitter costs a further day. */
+        nov_calendar_add_days(cal, 1);
         if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits) ==
             NOV_OK) {
@@ -2316,6 +2409,8 @@ static void activate_hub_service(int svc,
         return;
     }
     if (svc == HUB_SHIPYARD) {
+        /* PE: the shipyard costs four days. */
+        nov_calendar_add_days(cal, 4);
         if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
                                  &pilot->bits) == NOV_OK) {
             *land_screen = LAND_SHIPYARD;
@@ -2665,9 +2760,10 @@ static void leave_and_form_escorts(int *mode,
                                    nov_i16 syst_id,
                                    float px,
                                    float py,
-                                   int strict_play)
+                                   int strict_play,
+                                   nov_player_vitals *vitals)
 {
-    leave_landed(mode, landed, land_screen, land_tex);
+    leave_landed(mode, landed, land_screen, land_tex, vitals);
     /* free+init like hyper/menu — do not stack traffic or ghost escorts. */
     respawn_system_traffic(traffic, store, syst_id, px, py);
     respawn_escorts(fleet, traffic, store, px, py, strict_play);
@@ -3474,7 +3570,8 @@ int main(int argc, char **argv)
                                 &pilot, misn_offers, &misn_offer_count,
                                 &misn_offer_sel, &misn_offer_loc, &missions,
                                 &world, &escorts, &traffic, player.body.x,
-                                player.body.y);
+                                player.body.y, &vitals, &cal, hub_ids,
+                                &hub_n);
                         }
                     } else if (land_screen == LAND_OUTFIT &&
                                pui.outfit.loaded && outfit_shop.count > 0) {
@@ -4090,7 +4187,7 @@ int main(int argc, char **argv)
                             leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y,
-                                               pilot.strict);
+                                               pilot.strict, &vitals);
                         }
                     } else {
                         running = 0;
@@ -4103,7 +4200,7 @@ int main(int argc, char **argv)
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y,
-                                               pilot.strict);
+                                               pilot.strict, &vitals);
                     } else {
                         running = 0;
                     }
@@ -4362,7 +4459,7 @@ int main(int argc, char **argv)
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
                                                player.body.x, player.body.y,
-                                               pilot.strict);
+                                               pilot.strict, &vitals);
                     } else if (mode == MODE_SPACE) {
                         float nd = 0.0f;
                         const nov_stellar *near;
@@ -5073,7 +5170,8 @@ int main(int argc, char **argv)
                                 &player, &pilot, misn_offers, &misn_offer_count,
                                 &misn_offer_sel, &misn_offer_loc, &missions,
                                 &world, &escorts, &traffic, player.body.x,
-                                player.body.y);
+                                player.body.y, &vitals, &cal, hub_ids,
+                                &hub_n);
                         } else if (land_screen == LAND_OUTFIT &&
                                    outfit_shop.count > 0) {
                             const nov_outf *o =

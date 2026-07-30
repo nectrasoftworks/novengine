@@ -78,7 +78,13 @@ enum {
     HUB_BAR = 3,
     HUB_MISSIONS = 4,
     HUB_TRADE = 5,
-    HUB_MAX = 6
+    /*
+     * PE spaceport dialog 00491f30, DITL 1000 item 4, STR# 150 index 6.
+     * Gated on the stellar being inhabited, the player having credits and
+     * the tank not being full.
+     */
+    HUB_RECHARGE = 6,
+    HUB_MAX = 7
 };
 
 /* DITL 1-based item indices used by main input. */

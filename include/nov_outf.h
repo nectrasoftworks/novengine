@@ -43,6 +43,13 @@ enum {
     NOV_MOD_CLOAK = 17,
     /* Ramscoop: adds 1/ModVal fuel units per 30 Hz frame (00463b30). */
     NOV_MOD_RAMSCOOP = 18,
+    /*
+     * Auto-refueller. The Bible's ModType table says 19 is "ignored", but
+     * FUN_004250f0 scans every owned outfit for ModType 0x13 on landing and
+     * tops the tank up at 1 cr per unit (capped by the player's credits).
+     * The binary wins.
+     */
+    NOV_MOD_AUTOREFUEL = 19,
     /* Armor recharge booster: ModVal/1000 per frame (004638e0). */
     NOV_MOD_ARMOR_RECH = 29,
     /* ModVal marines added to the boarding crew (PE FUN_00484230 uses 0x19). */

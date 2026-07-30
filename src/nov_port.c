@@ -598,6 +598,7 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
     if (pilot != NULL) {
         pilot->has_iff = 0;
         pilot->has_density = 0;
+        pilot->has_autorefuel = 0;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
             const nov_res_ref *oref;
@@ -622,6 +623,9 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
             }
             if (item.mod_type == NOV_MOD_DENSITY_SCAN) {
                 pilot->has_density = 1;
+            }
+            if (item.mod_type == NOV_MOD_AUTOREFUEL) {
+                pilot->has_autorefuel = 1;
             }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {
@@ -740,4 +744,20 @@ void nov_pilot_seed_stock(nov_pilot *p,
             (void)nov_pilot_add_outf(p, oid, cnt, (nov_i32)unit);
         }
     }
+}
+
+int nov_port_refuel_units(int fuel, int max_fuel, int credits, int dominated)
+{
+    int deficit = max_fuel - fuel;
+
+    if (deficit <= 0) {
+        return 0;
+    }
+    if (dominated) {
+        return deficit;
+    }
+    if (credits < 0) {
+        credits = 0;
+    }
+    return deficit < credits ? deficit : credits;
 }
