@@ -234,6 +234,7 @@ static void status_draw_radar(SDL_Renderer *ren,
                               const nov_status_bar *sb,
                               const nov_world *world,
                               const nov_traffic *traffic,
+                              const nov_pilot *pilot,
                               float px,
                               float py)
 {
@@ -298,13 +299,31 @@ static void status_draw_radar(SDL_Renderer *ren,
             }
             sx = area.x + (int)(((dx / range) + 0.5f) * (float)area.w);
             sy = area.y + (int)(((dy / range) + 0.5f) * (float)area.h);
-            /* FOF radar colors via shipped nov_radar_blip_rgb (PLAY-GAPS R19). */
-            {
+            /*
+             * PE RadarDraw 0045d600: colorized blips only with IFF
+             * (ModType 14); otherwise every ship uses the default blip
+             * color (engine: intf bright radar). R19.
+             */
+            if (pilot != NULL && pilot->has_iff) {
                 int rr, gg, bb;
                 nov_radar_blip_rgb(n, &rr, &gg, &bb);
                 SDL_SetRenderDrawColor(ren, rr, gg, bb, 255);
+            } else {
+                SDL_SetRenderDrawColor(ren, ui->bright_radar.r,
+                                       ui->bright_radar.g, ui->bright_radar.b,
+                                       255);
             }
-            SDL_RenderDrawPoint(ren, sx, sy);
+            /* Density scanner: Mass >= 100 draws a fat blip (0045d600). */
+            if (pilot != NULL && pilot->has_density && n->cls.mass >= 100) {
+                SDL_Rect d;
+                d.x = sx;
+                d.y = sy;
+                d.w = 2;
+                d.h = 2;
+                SDL_RenderFillRect(ren, &d);
+            } else {
+                SDL_RenderDrawPoint(ren, sx, sy);
+            }
         }
     }
 
@@ -406,7 +425,7 @@ void nov_status_draw(SDL_Renderer *ren,
     status_fill_bar(ren, sb, &sb->intf.shield, &sb->intf.shield_color, sh_frac);
     status_fill_bar(ren, sb, &sb->intf.armor, &sb->intf.armor_color, ar_frac);
     status_fill_fuel(ren, sb, vitals->fuel, vitals->max_fuel);
-    status_draw_radar(ren, sb, world, traffic, px, py);
+    status_draw_radar(ren, sb, world, traffic, pilot, px, py);
 
     /* Nav: system + ship */
     snprintf(nav1, sizeof(nav1), "%s", world ? world->syst.name : "-");

@@ -362,6 +362,8 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
     }
     smass = base.mass > 0 ? base.mass : base.free_mass;
     if (pilot != NULL) {
+        pilot->has_iff = 0;
+        pilot->has_density = 0;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
             const nov_res_ref *oref;
@@ -381,6 +383,12 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 continue;
             }
             c = (int)pilot->inv[i].count;
+            if (item.mod_type == NOV_MOD_IFF) {
+                pilot->has_iff = 1;
+            }
+            if (item.mod_type == NOV_MOD_DENSITY_SCAN) {
+                pilot->has_density = 1;
+            }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {
                 (void)nov_port_apply_outf(&base, &item);

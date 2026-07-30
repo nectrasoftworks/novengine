@@ -54,6 +54,13 @@ typedef struct nov_pilot {
      */
     int         legal;
     int         combat_rating;
+    /*
+     * PE RadarDraw 0045d600: colorized blips only with an IFF outfit
+     * (ModType 14, PlayerHasIFF 004654b0); density scanner (ModType 13)
+     * fattens blips of ships with Mass >= 100. Cached by rebuild.
+     */
+    int         has_iff;
+    int         has_density;
     int         dominated_any; /* 1 if player has dominated ≥1 stellar */
     nov_i16     dominated_spob; /* last dominated spob id, or 0 */
 } nov_pilot;

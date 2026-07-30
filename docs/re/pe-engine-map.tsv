@@ -38,7 +38,7 @@ R15	PickupModeBoard	doc-context	nov_misn_note_boarded; on_land DROP_RETURN retur
 R16	MainMenu	doc-context	nov_menu_*; MODE_MENU; PICT 131/8000; spïn 600-610; cölr128	Match	PE splash→title; n/o/q/e/p/a; 6 buttons+logo+slides; colr layout; prefs/about overlays
 R17	EscortFormUp	doc-context	nov_escort_formup_point; nov_traffic_step wingman	Close	Fleet slot trail ~80px; PE matrix unexported
 R18	TrafficSpawnWire	doc-context	respawn_system_traffic; nov_traffic_spawn_system	Match	Wired menu→space land leave hyper F9
-R19	RadarFOF	doc-context	nov_status.c status_draw_radar	Match	Friendly green hostile red by fof/role
+R19	RadarFOF	doc-context	nov_status.c status_draw_radar	Match	RadarDraw 0045d600: colors gated on IFF ModType 14; density 13 fat blips; blink/interference residual
 R20	DescBitDualString	doc-context	nov_desc_expand {b}/{G}/{P}	Match	Bible dual-string; CE license fixture nov-test-desc
 R21	ShipyardAvailability	doc-context	nov_port_build_ships; ship Availability@+108	Match	Tech+Availability; Require mask Close
 R22	RadioHail	doc-context	(none)	RE-first	HandleShip person branch only; no hail tables exported

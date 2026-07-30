@@ -69,10 +69,10 @@ Full write-up: [PLAY-GAPS-INVENTORY.md](PLAY-GAPS-INVENTORY.md). **Classify befo
 
 | ID | Topic | PE anchors | Engine | Disposition | What “done” needs |
 |----|-------|------------|--------|-------------|-------------------|
-| R16 | Main menu / boot | `00416100` splash 131→main; `00486ed0` n/o/q/e/p/a; PICT 8000; spïn 600–610; cölr128; `0048bc90` slides | `MODE_MENU` + `nov_menu_*` + splash/title + 6 buttons + logo/slides + prefs/about | **Match** | Full PE main-screen art + action set; no main-menu deferrals |
+| R16 | Main menu / boot | MainScreen family `00486880/0048bfb0/0048c210/0048c580/004861b0/00486ed0` — [main-menu.md](main-menu.md) | `nov_menu_*` PE tick rates, rollover 607 fade, press tracking, New/Open stay-at-menu flow, pilot panel | **Match** | Logic 1:1; residual chrome: pixel-mask hit, pilot name/thumbnail, prefs/about DLOGs |
 | R17 | Escort form-up | max 6 `00468920`; parent +0x9a | `nov_escort_formup_point` + hold band | **Close** | slot trail; PE matrix unexported |
 | R18 | Traffic spawn call sites | syst dudes @+68 | `respawn_system_traffic` on menu→space, land leave, hyper, F9 | **Match** | shipped spawn path |
-| R19 | Radar FOF colors | npc.fof / role=1 | green friendly / red hostile | **Match** | palette Close |
+| R19 | Radar FOF colors | RadarDraw `0045d600` + `PlayerHasIFF` 004654b0 | IFF-gated FOF colors + density fat blips | **Match** | colors need IFF outfit (ModType 14); target blink + interference static residual |
 | R20 | dësc `{b}/{G}/{P}` | Bible dual-string; CE fixture | `nov_desc_expand` + port UI | **Match** | nov-test-desc |
 | R21 | Shipyard gates | Availability CE **+108** | tech + Availability bits | **Match** (Avail); Require **Close** | nov-test-ships |
 | R22 | Radio / hail | HandleShip person branch only | none | **RE-first** | PE hail strings/hooks |

@@ -37,6 +37,8 @@ enum {
     NOV_MOD_SPEED = 8,
     NOV_MOD_TURN = 9,
     NOV_MOD_FUEL = 12,
+    NOV_MOD_DENSITY_SCAN = 13, /* fat radar blips for Mass>=100 (0045d600) */
+    NOV_MOD_IFF = 14,          /* colorized radar (PlayerHasIFF 004654b0) */
     /* ModVal = fuel units/sec while burning (Bible; PE GetAfterburnerFuelRate
      * 0046e060 = ModVal * 1/30 per tick). docs/re/afterburner.md */
     NOV_MOD_AFTERBURNER = 15
