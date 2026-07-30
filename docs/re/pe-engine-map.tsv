@@ -2,7 +2,7 @@ address	name	census_status	engine_locus	disposition	reason
 00417600	GameLoop	doc	src/main.c while(running)	Close	SDL main loop; PE profiler slots not mirrored
 004186b0	FrameSimUpdate	doc	src/main.c space tick (body/combat/world/traffic)	Close	Per-frame orchestration collapsed; PE order/slots not 1:1
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
-0044aa70	UpdatePlayer	doc	src/main.c player input/fire/land/hyper	Close	Player frame distributed across main
+0044aa70	UpdatePlayer	doc	src/main.c + nov_hyper.c	Close	Hyper departure ported; rest of player frame distributed
 00401000	AI_Routines	doc	nov_npc_ai_think; nov_ai_move	Match	AiType dispatch + order layer + retreats + all 24 movement states (00408150) shipped; frame slicing resolved N/A (adaptive divisor is 1 at full rate)
 00435830	HandleShot	doc	nov_combat_step; nov_traffic_apply_hits*	Close	Integrator AABB Match; damage 004192d0 unverified; audit A4
 004133f0	CalcAIOdds	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	Pools by govt relations (FOF fallback); player term Strength x clamp(rating/(base*6400),1,2); rating = sum of kill Strength; audit A3 complete
@@ -42,3 +42,13 @@ R19	RadarFOF	doc-context	nov_status.c status_draw_radar	Match	RadarDraw 0045d600
 R20	DescBitDualString	doc-context	nov_desc_expand {b}/{G}/{P}	Match	Bible dual-string; CE license fixture nov-test-desc
 R21	ShipyardAvailability	doc-context	nov_port_build_ships; ship Availability@+108	Match	Tech+Availability; Require mask Close
 R22	RadioHail	doc	nov_hail; nov_pers; y/Shift+Y/Ctrl+Y/Alt+Y in space	Match	Gate 00454910 + STR# 3000 responses + mood + all three comm buttons (assist/bribe/info+escort) + pers mission offers with ship-swap; docs/re/hail.md
+0046ebf0	StarfieldSeed	doc	nov_starfield_seed (nov_starfield.c)	Match	20 slots, round(viewH/600*20), depth rand(35)*0.01
+0046ee50	StarfieldScroll	doc	nov_starfield_scroll (nov_starfield.c)	Match	moves with camera by depth; apparent 1-depth
+0042e590	StarfieldWrapDraw	doc	nov_starfield_wrap (nov_starfield.c)	Match	band +2w, perpendicular axis re-rolled
+004cd4b0	ApplyStartChar	doc	nov_char_default/apply_char_start	Match	cash/ship/system/kills/legal/date from chär
+004cd3b0	CharIntroPicts	doc	nov_char_parse (nov_char.c)	Match	PICT ids + delays clamped 0..300
+00466c40	AdvanceDate	doc	nov_calendar_add_days (nov_misn.c)	Match	year%4 leap rule, no 100/400 correction
+00468450	FormatDate	doc	nov_calendar_format (nov_misn.c)	Match	STR# 137 abbrev month + ordinal + affixes
+00491f30	SpaceportDialog	doc	land_build_hub/activate_hub_service	Close	Buttons+gating+recharge ported; DITL chrome differs
+004250f0	AutoRefuel	doc	enter_landed (src/main.c)	Match	ModType 19, 1 cr/unit, capped by credits
+0046d080	HasFastJump	doc	nov_hyper_has_fast_jump (nov_hyper.c)	Match	flags2 0x20 or ModType 37
