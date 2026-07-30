@@ -44,6 +44,15 @@ int nov_weap_parse(nov_weap *out,
         out->blast_radius = nov_read_be16s(data + 26);
         out->flags = nov_read_be16(data + 28);
     }
+    if (size >= 0x3eu) {
+        out->beam_length = nov_read_be16s(data + 0x30);
+        out->beam_width = nov_read_be16s(data + 0x32);
+        out->falloff = nov_read_be16s(data + 0x34);
+        out->beam_color = ((nov_u32)nov_read_be16(data + 0x36) << 16) |
+                          (nov_u32)nov_read_be16(data + 0x38);
+        out->corona_color = ((nov_u32)nov_read_be16(data + 0x3a) << 16) |
+                            (nov_u32)nov_read_be16(data + 0x3c);
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);

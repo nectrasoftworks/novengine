@@ -35,6 +35,17 @@ typedef struct nov_weap {
     nov_i16 prox_radius;
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
+    /*
+     * Beam fields (Bible BeamLength / BeamWidth / Falloff / BeamColor /
+     * CoronaColor). Disk offsets verified across all 16 CE beam weapons:
+     * lengths 100–400, widths 1–3, falloff 0 (lightning) or 2–16, and colours
+     * that match the real game (BioRelay red, Solar Lance yellow, Ion cyan).
+     */
+    nov_i16 beam_length; /* +0x30 */
+    nov_i16 beam_width;  /* +0x32 (radius; 0 = corona only) */
+    nov_i16 falloff;     /* +0x34 */
+    nov_u32 beam_color;  /* +0x36, 00RRGGBB */
+    nov_u32 corona_color; /* +0x3a, 00RRGGBB */
 } nov_weap;
 
 /* Bible wëap Flags 0x0020: weapon passes through shields (PE ApplyShotDamage
