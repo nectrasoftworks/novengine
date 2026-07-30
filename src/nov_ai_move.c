@@ -255,7 +255,11 @@ int nov_ai_move_board(nov_ai_move *m,
     motion_params(cls, &turn_dps);
     m->state = NOV_MS_BOARD;
     m->thrust_mult = 0.0f;
-    m->speed_mult = 1.0f;
+    /*
+     * PE GetMaxSpeed: a ship with a linked board target (+0xc8dc set)
+     * caps at ×0.333 (_DAT_00575788) — the careful approach speed.
+     */
+    m->speed_mult = 0.333f;
     rvx = b->vx - victim->vx;
     rvy = b->vy - victim->vy;
 

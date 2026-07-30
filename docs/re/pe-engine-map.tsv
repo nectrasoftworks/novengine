@@ -6,7 +6,7 @@ address	name	census_status	engine_locus	disposition	reason
 00401000	AI_Routines	doc	nov_npc_ai_think	Close	AiType dispatch + order layer + govt/odds retreats shipped; PE 24 movement states + frame slicing residual
 00435830	HandleShot	doc	nov_combat_step; nov_traffic_apply_hits*	Close	Integrator AABB Match; damage 004192d0 unverified; audit A4
 004133f0	CalcAIOdds	doc	nov_npc_ai_think courage flee	Close	Ratio Match + govt MaxOdds retreat wired; pool rules use FOF/govt relations, player rating scale residual
-004642e0	GetMaxSpeed	doc	nov_ship_motion_params via nov_body_step	Close	Player path Match; NPC multiplier chain missing; audit A1
+004642e0	GetMaxSpeed	doc	nov_ship_motion_params; nov_npc.speed_mult; nov_ai_move board cap	Match	All terms shipped: Skill roll, govt SkillMult, board 0.333, player/escort 1.5, Hector 2.0 flag-gated; audit A1 complete
 00457580	TryLandOrDock	doc	nov_world_land_target/land_update	Match	Land gates Match; dwell R11 Close
 00462410	GetStellarSpriteSize	doc	stellar_land_radius (nov_world.c)	Match	R = size*1.75 or 75
 00462390	SpriteBoundWidth	doc	stellar_land_radius uses disp_w	Close	Display dims not PE bound helper

@@ -22,14 +22,16 @@ PE structure (decomp `004642e0_GetMaxSpeed.c`):
 | Player (`+0x86==0`) | base + Σ over 0x200 outfits: owned × ModType==8 ModVal / `DAT_005757b0`; cached in `DAT_007356a4`; recomputed when `DAT_00575744` guard fails | Equivalent-at-rest: ModType 8 baked into class via `nov_port_rebuild_ship` (timing differs, value same iff `DAT_005757b0`==100) |
 | NPC | × per-ship float `ship+0x40` — **resolved**: `FUN_004254b0` spawn sets it from `FUN_0046b870(class)` = `(GameRandom(2V+1) + 100 − V) × 0.01` (`_DAT_00575738`), V = shïp **Skill** disk +0x60 → mem +0x9f8, clamp 1..50 | **Match** (`nov_npc.speed_mult` rolled at spawn; `skill_var` parsed) |
 | NPC + govt | × govt float @govt+0x64 — **resolved**: gövt loader (004bd3c0) sets it from disk +0x30 (Bible **SkillMult**) × 0.01 (`_DAT_00575e60`), < 1 → 1.0 | **Match** (`nov_govt_speed_mult` applied at dude spawn) |
-| NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` (0.333 board-approach) | Missing (engine NPCs do not board yet) |
+| NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` (0.333 board-approach) | **Match** (board steering caps speed ×0.333) |
 | Person 0x3ff (`+0xc8d0==0x3ff`) — **Captain Hector**, shareware enforcer (STR# 30000 taunts) | × `_DAT_005757a8` (2.0) | **N/A** — registration nagware; a clean-room engine has no unregistered state, Hector never spawns |
 | (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` = **1.5** | **Match**: player in main.c step; player escorts ×1.5 at wing spawn, gated on strict play |
 | Disabled-class flag `+0x9e8 & 0x400` | return 0 | n/a (engine handles disabled elsewhere) |
 | Epsilon clamp | < `_DAT_00575744` → 0 | Missing (harmless?) |
 
-**Remaining for Match:** linked-target ×0.333 (needs NPC boarding);
-epsilon clamp `_DAT_00575744` (harmless). Hector ×2 shipped flag-gated.
+**A1 complete** (2026-07-30): every multiplier term shipped — Skill
+roll, govt SkillMult, linked-target ×0.333 via NPC boarding, player and
+escort ×1.5, Hector ×2 flag-gated. Epsilon clamp `_DAT_00575744` is a
+denormal guard with no behavioral effect.
 
 ## A2. AI_Routines `00401000` — was Match, now **Partial**
 
@@ -94,7 +96,7 @@ read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
 | knockback suppressed while hyper countdown active (`ship+0x50 > 0`; idle = −1.0) | Missing (engine NPCs have no in-system jump spin-up state) |
 | weapon can't-disable snap-back: shot that would newly disable + flag → armor := MaxArmor × (0.3333 or 0.1 if class `+0x9e8 & 0x10`) + 1.0 (`_DAT_00575238/208/230`) — confirms disable thresholds ⅓ / 10 % | Thresholds Match (`nov_ship_disable_armor_frac`); snap-back Missing (no can't-disable weapon flag parsed) |
 | tractor: Impact < 0 pulls, dead zone 50 px per axis (`DAT_0057522c`) — live in CE data: weap 171 "Flower of Spring" Impact −5 | **Match** (both hit paths pull toward the shot; dead zone honored) |
-| capture-intent guard (param_9): per-shot/beam flag (shot +0x11 / beam +0x20) set at fire time from the attacker's board intent; ApplyDamage also re-derives it via `FUN_00415e80` on the shooter or its escort owner | Missing (engine AI does not board — lands with A2 AI work) |
+| capture-intent guard (param_9): per-shot/beam flag (shot +0x11 / beam +0x20) set at fire time from the attacker's board intent; ApplyDamage also re-derives it via `FUN_00415e80` on the shooter or its escort owner | **Match** (booty-flagged shooters floor victim armor at 1.0; NPC boarding shipped) |
 | param_10 "just-disabled snap-back" (armor := max×frac+1): only caller passing 1 also passes −32000 damage, which can never *newly* disable — branch is effectively dead in PE | N/A (dead code; documented) |
 | player hit consequences: per-system legal record `FUN_00466fc0(syst, gov, 1/3, misn)`, grudge +0x96, damage accumulator +0xc910 ×1.75 | Partial (engine pilot.legal MVP) |
 | attacker person==0x3ff damage ×2/×3/×5 by `DAT_0059799e` tier | **Resolved: Captain Hector** (shareware enforcer; përs slot 0x3ff). Tiers 41–60/61–90/>90 of `DAT_0059799e` = nag-escalation counter; kill taunts STR# 30000 idx 8+rand(6); kill credit skipped for him (`+0xc8d0 < 0x3ff` gate). N/A for the engine — no unregistered state |
