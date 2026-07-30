@@ -56,6 +56,7 @@ set(NOV_CORE_SOURCES
   src/nov_ai_move.c
   src/nov_plt.c
   src/nov_hail.c
+  src/nov_pers.c
   src/nov_dude.c
   src/nov_legal.c
   src/nov_board.c
@@ -128,6 +129,9 @@ target_link_libraries(nov-test-menu PRIVATE novcore)
 
 add_executable(nov-test-dialog tools/nov_test_dialog.c)
 target_link_libraries(nov-test-dialog PRIVATE novcore)
+
+add_executable(nov-test-pers tools/nov_test_pers.c)
+target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-hail tools/nov_test_hail.c)
 target_link_libraries(nov-test-hail PRIVATE novcore)

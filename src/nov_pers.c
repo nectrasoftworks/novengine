@@ -1,0 +1,82 @@
+#include "nov_pers.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int nov_pers_parse(nov_pers *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size)
+{
+    if (out == NULL || data == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    if (size < 0x34u) {
+        return NOV_ERR_FORMAT;
+    }
+    out->id = id;
+    out->aggression = nov_read_be16s(data + 0x28);
+    out->govt = nov_read_be16s(data + 0x2a);
+    out->link_mission = nov_read_be16s(data + 0x30);
+    out->flags = nov_read_be16(data + 0x32);
+    /* PE: ids below 0x80 mean "unset"; otherwise they are 128-based. */
+    if (out->link_mission < 0x80) {
+        out->link_mission = -1;
+    }
+    if (out->govt < 0x80) {
+        out->govt = -1;
+    }
+    /*
+     * PE: disk +0x0a → mem +0x0a, valid range 0x80..0x37f (else 0),
+     * then rebased by −0x80 and checked against the shïp table.
+     */
+    out->ship_type = -1;
+    {
+        nov_i16 st = nov_read_be16s(data + 0x0a);
+        if (st >= 0x80 && st <= 0x37f) {
+            out->ship_type = st;
+        }
+    }
+    if (name != NULL) {
+        snprintf(out->name, sizeof(out->name), "%s", name);
+    }
+    return NOV_OK;
+}
+
+int nov_pers_load(nov_pers *out, const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (out == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    if (nov_type_parse("pers", &t) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    return nov_pers_parse(out, id, ref->name, blob, (size_t)len);
+}
+
+int nov_pers_offers_mission(const nov_pers *p)
+{
+    if (p == NULL || p->link_mission < 128) {
+        return 0;
+    }
+    /* PE 00454910: flag 0x0200 suppresses the hail mission offer. */
+    return (p->flags & NOV_PERS_FLAG_NO_HAIL_MISN) == 0u;
+}

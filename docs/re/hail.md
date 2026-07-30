@@ -154,6 +154,38 @@ flies the helper to the player with the PE goto steering, and arrival
 restores armour above the disable threshold (or fills the fuel tank)
 before sending the ship on its way.
 
-**Open (documented, not guessed):** the përs mission-offer path
-(`00441b40` → `00442510`, with përs flags 0x100 disable-after, 0x800
-hyper-out, 0x40 ship-swap).
+## përs mission offers
+
+Hailing a **special ship** can hand you a job. PE sets a "hailing"
+marker (`DAT_00773eea`) before testing availability, and the mission
+test `00441b40` requires **AvailLoc 2** in that state — which the
+Bible names exactly: *"Offered from ship (must set up associated përs
+resource as well)"*. Note that for the ship case PE never applies the
+AvailStel stellar test; the përs record carries the location
+constraints instead.
+
+The përs record (`docs` in `nov_pers.h`, loader block of `004bd3c0`,
+stride 0x794) supplies the link:
+
+| Disk | Field |
+|------|-------|
+| +0x0a | ShipType (valid 0x80–0x37f, rebased −0x80, checked against shïp) |
+| +0x28 | aggression / grudge scale |
+| +0x2a | Government |
+| +0x30 | **LinkMission** (< 0x80 → none) |
+| +0x32 | **Flags** |
+
+Flags used by the hail path: **0x0200** suppresses the offer entirely,
+**0x0100** retires the përs once used, **0x0800** makes the ship jump
+out afterwards, **0x0040** lets the mission swap its ship.
+
+CE data check: 516 përs records, 277 with a LinkMission, 260 of those
+offering on hail.
+
+Engine: `nov_pers` parses the record, `nov_npc.pers_id` marks a
+special ship, and hailing one accepts its mission and applies the
+0x0800 / 0x0100 effects.
+
+**Open (documented, not guessed):** `00442510`'s dialog for *choosing*
+whether to accept, and the 0x0040 ship-swap branch, which spawns a
+replacement hull inheriting position and velocity.

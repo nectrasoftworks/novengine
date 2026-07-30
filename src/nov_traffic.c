@@ -551,6 +551,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->courage = 0.35f;
     n->role = 0;
     n->parent = -1;
+    n->pers_id = -1;
     n->board_victim = -1;
     n->cloak_dir = -1;
     resolve_default_outfits(n, store);

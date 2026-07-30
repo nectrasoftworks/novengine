@@ -19,6 +19,7 @@
 #include "nov_nebu.h"
 #include "nov_path.h"
 #include "nov_phys.h"
+#include "nov_pers.h"
 #include "nov_pict.h"
 #include "nov_port.h"
 #include "nov_rle.h"
@@ -4607,6 +4608,60 @@ int main(int argc, char **argv)
                                             ? NOV_AIO_REPAIR
                                             : NOV_AIO_REFUEL;
                                     an->assist_target = 1;
+                                }
+                            }
+                            /*
+                             * PE 00454910: a përs ship with a
+                             * LinkMission and without flag 0x0200
+                             * offers that mission when hailed.
+                             * Accepting applies flag 0x0100 (retire
+                             * the përs) and 0x0800 (it hyper-outs).
+                             */
+                            if (tn->pers_id >= 128) {
+                                nov_pers pr;
+                                if (nov_pers_load(&pr, &store,
+                                                  tn->pers_id) == NOV_OK &&
+                                    nov_pers_offers_mission(&pr)) {
+                                    nov_misn_world mw;
+                                    nov_misn def;
+                                    nov_misn_world_init(&mw, &store,
+                                                        world.syst.id, 0,
+                                                        &cal);
+                                    nov_type mt;
+                                    const nov_res_ref *mref;
+                                    nov_u32 mlen = 0;
+                                    const nov_u8 *mblob = NULL;
+                                    (void)nov_type_parse("misn", &mt);
+                                    mref = nov_store_find(&store, &mt,
+                                                          pr.link_mission);
+                                    if (mref != NULL) {
+                                        mblob = nov_store_data(&store, mref,
+                                                               &mlen);
+                                    }
+                                    if (mblob != NULL &&
+                                        nov_misn_parse(&def,
+                                                       pr.link_mission,
+                                                       mref->name, mblob,
+                                                       (size_t)mlen) ==
+                                            NOV_OK &&
+                                        nov_misn_accept(&missions, &def,
+                                                        &pilot, &mw) >= 0) {
+                                        printf("%s offers a job: mission "
+                                               "%d accepted.\n",
+                                               tn->name,
+                                               (int)pr.link_mission);
+                                        if ((pr.flags &
+                                             NOV_PERS_FLAG_HYPER_AFTER) !=
+                                            0u) {
+                                            traffic.npcs[ti].ai_order =
+                                                NOV_AIO_HYPOUT;
+                                        }
+                                        if ((pr.flags &
+                                             NOV_PERS_FLAG_DISABLE_AFTER) !=
+                                            0u) {
+                                            traffic.npcs[ti].pers_id = -1;
+                                        }
+                                    }
                                 }
                             }
                             (void)nov_sound_play("comm");
