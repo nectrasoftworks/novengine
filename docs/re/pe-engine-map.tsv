@@ -8,8 +8,8 @@ address	name	census_status	engine_locus	disposition	reason
 004133f0	CalcAIOdds	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	Pools by govt relations (FOF fallback); player term Strength x clamp(rating/(base*6400),1,2); rating = sum of kill Strength; audit A3 complete
 004642e0	GetMaxSpeed	doc	nov_ship_motion_params; nov_npc.speed_mult; nov_ai_move board cap	Match	All terms shipped: Skill roll, govt SkillMult, board 0.333, player/escort 1.5, Hector 2.0 flag-gated; audit A1 complete
 00457580	TryLandOrDock	doc	nov_world_land_target/land_update	Match	Land gates Match; dwell R11 Close
-00462410	GetStellarSpriteSize	doc	stellar_land_radius (nov_world.c)	Match	R = size*1.75 or 75
-00462390	SpriteBoundWidth	doc	stellar_land_radius uses disp_w	Close	Display dims not PE bound helper
+00462410	GetStellarSpriteSize	doc	stellar_land_radius (nov_world.c)	Match	R = round(width*1.75); 150 when no sprite
+00462390	SpriteBoundWidth	doc	stellar_land_radius (nov_world.c)	Match	width=right-left; 32 no frame, 150 no sprite
 004ce4d0	LoadResourceMap	doc	nov_rmap_parse via nov_store_load_game_dir	Match	resource.map BE parse
 0046e910	OutfitPrice	doc	nov_outf_price	Match	Cost + mass-flag scale
 0046e950	OutfitMass	doc	nov_outf_mass_tons	Match	Mass + proportional flag

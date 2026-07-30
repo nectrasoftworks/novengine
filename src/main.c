@@ -1,3 +1,4 @@
+#include "nov_char.h"
 #include "nov_combat.h"
 #include "nov_desc.h"
 #include "nov_desc_expand.h"
@@ -653,7 +654,6 @@ static int pilot_save_exists(const char *root)
 #include "nov_port_ui.h"
 #include "nov_status.h"
 
-#define NOV_START_CREDITS 75000
 
 /* Original: |vx|,|vy| each ≤ 0.75/frame @ 30 Hz → 22.5 px/s continuous. */
 
@@ -928,6 +928,89 @@ static void place_at_first_stellar(game_ship *gs, const nov_world *world)
     gs->body.vx = 0.0f;
     gs->body.vy = 0.0f;
     gs->body.heading_deg = 270.0f; /* face toward planet center (left) */
+}
+
+static void hyper_dests_build(hyper_dests *hd,
+                              const nov_store *store,
+                              const nov_syst *syst);
+
+static int char_rnd4(void)
+{
+    return rand() % 4;
+}
+
+/*
+ * Apply a chär starting-character template, mirroring PE FUN_004cd4b0's
+ * "phase 1" pass: money, ship, starting system, combat rating, the legal
+ * record seeded from the Govt/Status pairs, and the calendar start date.
+ * The OnStart control-bit string is PE's phase 0 and runs last, after the
+ * world is in place, so it is applied by the caller.
+ *
+ * `world`, `player` and `hyper` are reloaded to the chosen system/ship.
+ * Returns the chär that was used.
+ */
+static void apply_char_start(const nov_char *c,
+                             const nov_store *store,
+                             nov_pilot *pilot,
+                             game_ship *player,
+                             nov_world *world,
+                             hyper_dests *hyper,
+                             nov_calendar *cal,
+                             nov_legal *legal,
+                             const nov_legal_map *legal_map,
+                             const nov_govt_table *govts)
+{
+    nov_i16 syst_idx;
+    int i;
+
+    if (c == NULL) {
+        return;
+    }
+    pilot->credits = c->cash;
+    pilot->combat_rating = c->kills;
+
+    /* Resource ids are 128-based; chär stores already-rebased indices. */
+    if (game_ship_load(player, store, (nov_i16)(128 + c->ship_index)) !=
+        NOV_OK) {
+        printf("chär %d: starting ship %d unavailable\n", (int)c->id,
+               128 + (int)c->ship_index);
+    }
+
+    syst_idx = nov_char_pick_system(c, char_rnd4);
+    if (nov_world_load_system(world, store, (nov_i16)(128 + syst_idx)) ==
+        NOV_OK) {
+        hyper_dests_build(hyper, store, &world->syst);
+    }
+    place_at_first_stellar(player, world);
+
+    /*
+     * PE walks every system for each populated Govt slot: allies of that
+     * government get +Status, enemies get -Status, and anything unrelated
+     * keeps the InitialRec that nov_legal_init already applied.
+     */
+    nov_legal_init(legal, legal_map, govts);
+    for (i = 0; i < 4; i++) {
+        int s;
+
+        if (c->govts[i] < 0) {
+            continue;
+        }
+        for (s = 0; s < NOV_LEGAL_MAX_SYST; s++) {
+            nov_i16 sg = legal_map->syst[s].govt;
+
+            if (sg < -1) {
+                continue; /* no such system */
+            }
+            if (nov_govt_allied(govts, sg, c->govts[i])) {
+                nov_legal_set(legal, (nov_i16)s, c->status[i]);
+            } else if (nov_govt_enemy(govts, sg, c->govts[i])) {
+                nov_legal_set(legal, (nov_i16)s, -c->status[i]);
+            }
+        }
+    }
+
+    nov_calendar_set_start(cal, c->start_day, c->start_month, c->start_year,
+                           c->date_prefix, c->date_suffix);
 }
 
 /* Arrive from the direction of the previous system on the galaxy map. */
@@ -2971,7 +3054,7 @@ int main(int argc, char **argv)
     place_at_first_stellar(&player, &world);
     (void)nov_combat_load_ship(&combat, &store, &player.cls);
     nov_player_vitals_init(&vitals, &player.cls);
-    nov_pilot_init(&pilot, &player.cls, NOV_START_CREDITS);
+    nov_pilot_init(&pilot, &player.cls, 0);
     nov_pilot_seed_stock(&pilot, &store, &player.cls);
     {
         float hx = (float)(player.shan.base_x_size > 0 ? player.shan.base_x_size
@@ -5401,20 +5484,39 @@ int main(int argc, char **argv)
                 menu_overlay = 0;
             } else if (ovl == 3) { /* New pilot */
                 if (act == NOV_DLG_ACT_OK) {
-                    nov_pilot_init(&pilot, &player.cls, NOV_START_CREDITS);
+                    nov_char start_char;
+                    nov_pilot_init(&pilot, &player.cls, 0);
                     snprintf(pilot.name, sizeof(pilot.name), "%s",
                              newp_name[0] != '\0' ? newp_name : "Captain");
                     snprintf(pilot.ship_name, sizeof(pilot.ship_name), "%s",
                              newp_ship[0] != '\0' ? newp_ship : "Starbird");
                     pilot.gender = newp_gender != 0;
                     pilot.strict = newp_strict != 0;
-                    nov_pilot_seed_stock(&pilot, &store, &player.cls);
-                    nov_player_vitals_init(&vitals, &player.cls);
                     nov_misn_log_init(&missions);
                     nov_escort_init(&escorts);
                     nov_calendar_init(&cal);
-                    place_at_first_stellar(&player, &world);
-                    nov_legal_init(&legal, &legal_map, &govts);
+                    /*
+                     * PE NewPilot 00489d70 seeds everything from the chär
+                     * template; with no chär in the scenario nov_char_default
+                     * hands back the engine's own fallbacks instead.
+                     */
+                    if (nov_char_default(&start_char, &store) != NOV_OK) {
+                        printf("No chär resource; using built-in start.\n");
+                    }
+                    apply_char_start(&start_char, &store, &pilot, &player,
+                                     &world, &hyper, &cal, &legal, &legal_map,
+                                     &govts);
+                    nov_pilot_seed_stock(&pilot, &store, &player.cls);
+                    (void)nov_port_rebuild_ship(&player.cls, &store, player.id,
+                                                &pilot);
+                    nov_combat_free(&combat);
+                    nov_combat_init(&combat);
+                    (void)nov_combat_load_ship(&combat, &store, &player.cls);
+                    nov_player_vitals_init(&vitals, &player.cls);
+                    /* PE phase 0: the OnStart bit string runs last. */
+                    if (start_char.on_start[0] != '\0') {
+                        (void)nov_bits_apply(&pilot.bits, start_char.on_start);
+                    }
                     menu_pilot_loaded = 1;
                     menu_sel = NOV_MENU_RESUME;
                     /*
@@ -5439,12 +5541,18 @@ int main(int argc, char **argv)
                             printf("Pilot file save FAILED: %s\n", path);
                         }
                     }
-                    printf("New pilot %s aboard %s (%s%s) — $%d in %s. "
-                           "Enter Ship (E) to fly.\n",
-                           pilot.name, pilot.ship_name,
-                           pilot.gender ? "male" : "female",
-                           pilot.strict ? ", strict" : "", pilot.credits,
-                           world.syst.name);
+                    {
+                        char datebuf[96];
+                        nov_calendar_format(&cal, &store, datebuf,
+                                            sizeof(datebuf));
+                        printf("New pilot %s aboard %s (%s%s) — $%d, %s, "
+                               "%s in %s. Enter Ship (E) to fly.\n",
+                               pilot.name, pilot.ship_name,
+                               pilot.gender ? "male" : "female",
+                               pilot.strict ? ", strict" : "",
+                               pilot.credits, player.cls.name, datebuf,
+                               world.syst.name);
+                    }
                 } else {
                     printf("New pilot cancelled.\n");
                 }

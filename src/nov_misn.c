@@ -4,6 +4,7 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_spob.h"
+#include "nov_strl.h"
 #include "nov_trade.h"
 #include "nov_traffic.h"
 
@@ -62,11 +63,55 @@ void nov_calendar_init(nov_calendar *cal)
     if (cal == NULL) {
         return;
     }
-    cal->day = 0;
+    memset(cal, 0, sizeof(*cal));
+    /* PE FUN_004cd4b0's no-chär fallback date. */
+    cal->mday = 1;
+    cal->month = 1;
+    cal->year = 2250;
+}
+
+int nov_calendar_month_days(int year, int month)
+{
+    switch (month) {
+    case 2:
+        /* PE tests (year & 3) with the sign fixup only — no 100/400 rule. */
+        return (year % 4 == 0) ? 29 : 28;
+    case 4:
+    case 6:
+    case 9:
+    case 11:
+        return 30;
+    default:
+        return 31;
+    }
+}
+
+void nov_calendar_set_start(nov_calendar *cal,
+                            int mday,
+                            int month,
+                            int year,
+                            const char *prefix,
+                            const char *suffix)
+{
+    if (cal == NULL) {
+        return;
+    }
+    memset(cal, 0, sizeof(*cal));
+    cal->mday = mday;
+    cal->month = month;
+    cal->year = year;
+    if (prefix != NULL) {
+        snprintf(cal->prefix, sizeof(cal->prefix), "%s", prefix);
+    }
+    if (suffix != NULL) {
+        snprintf(cal->suffix, sizeof(cal->suffix), "%s", suffix);
+    }
 }
 
 void nov_calendar_add_days(nov_calendar *cal, int n)
 {
+    int i;
+
     if (cal == NULL || n == 0) {
         return;
     }
@@ -74,6 +119,86 @@ void nov_calendar_add_days(nov_calendar *cal, int n)
     if (cal->day < 0) {
         cal->day = 0;
     }
+    /*
+     * PE FUN_00466c40, one day at a time: bump the day, and when it passes
+     * the month length reset to 1 and carry into month, then year.
+     */
+    for (i = 0; i < n; i++) {
+        cal->mday++;
+        if (cal->mday > nov_calendar_month_days(cal->year, cal->month)) {
+            cal->mday = 1;
+            cal->month++;
+            if (cal->month > 12) {
+                cal->month = 1;
+                cal->year++;
+            }
+        }
+    }
+}
+
+char *nov_calendar_format(const nov_calendar *cal,
+                          const nov_store *store,
+                          char *out,
+                          size_t out_sz)
+{
+    /* STR# 137 entries 13..24; used when the scenario has no STR# 137. */
+    static const char *k_months[12] = { "Jan.", "Feb.",  "Mar.", "Apr.",
+                                        "May",  "June",  "July", "Aug.",
+                                        "Sept.", "Oct.", "Nov.", "Dec." };
+    char month[64];
+    char ord[16];
+    int m;
+    int idx;
+
+    if (out == NULL || out_sz == 0) {
+        return out;
+    }
+    if (cal == NULL) {
+        out[0] = '\0';
+        return out;
+    }
+    m = cal->month;
+    if (m < 1 || m > 12) {
+        m = 1;
+    }
+    snprintf(month, sizeof(month), "%s", k_months[m - 1]);
+    if (store != NULL) {
+        (void)nov_strl_get_one(store, 137, 12 + m, month, sizeof(month));
+    }
+
+    /*
+     * PE picks by last digit, then unconditionally overrides 11..13 to
+     * "th" — so 11th/12th/13th, but 21st/22nd/23rd.
+     */
+    idx = 28;
+    switch (cal->mday % 10) {
+    case 1:
+        idx = 25;
+        break;
+    case 2:
+        idx = 26;
+        break;
+    case 3:
+        idx = 27;
+        break;
+    default:
+        break;
+    }
+    if (cal->mday > 10 && cal->mday < 14) {
+        idx = 28;
+    }
+    snprintf(ord, sizeof(ord), "%s",
+             idx == 25   ? "st"
+             : idx == 26 ? "nd"
+             : idx == 27 ? "rd"
+                         : "th");
+    if (store != NULL) {
+        (void)nov_strl_get_one(store, 137, idx, ord, sizeof(ord));
+    }
+
+    snprintf(out, out_sz, "%s%s %d%s, %d%s", cal->prefix, month, cal->mday,
+             ord, cal->year, cal->suffix);
+    return out;
 }
 
 void nov_misn_log_init(nov_misn_log *log)

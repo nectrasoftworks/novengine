@@ -111,21 +111,19 @@ static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
 static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
 {
     float size;
-    float r;
     (void)s;
     /*
-     * PE: size = sprite bound width (FUN_00462390); we use spin xSize
-     * (disp_w) when available, else max(w,h). R = round(size * 1.75) or 75.
+     * PE TryLandOrDock: radius = StellarSpriteWidth x 1.75, rounded.
+     * SpriteWidth (00462390) yields the sprite's bounds width, 32 when
+     * the frame index is out of range, and StellarSpriteWidth
+     * (00462410) yields 150 when the stellar has no sprite at all.
+     * PE applies no floor to the result.
      */
     size = (float)(disp_w > 0 ? disp_w : (disp_h > 0 ? disp_h : 0));
     if (size <= 0.0f) {
-        return NOV_LAND_RADIUS_DEFAULT;
+        size = NOV_LAND_WIDTH_NO_SPRITE;
     }
-    r = (float)(int)(size * 1.75f + 0.5f);
-    if (r < NOV_LAND_RADIUS_DEFAULT) {
-        r = NOV_LAND_RADIUS_DEFAULT;
-    }
-    return r;
+    return (float)(int)(size * NOV_LAND_RADIUS_SCALE + 0.5f);
 }
 
 static int speed_ok(float vx, float vy, float vmax_cs)

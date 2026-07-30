@@ -18,6 +18,18 @@ enum {
  * Land half-extent (AABB). Default 0x4B; with art R = width * 1.75.
  * See docs/re/GHIDRA-BIBLE.md §6.4.
  */
+/*
+ * PE landing radius = stellar sprite width x 1.75 (_DAT_005756a0),
+ * rounded (TryLandOrDock 00457580). The width comes from
+ * StellarSpriteWidth 00462410 -> SpriteWidth 00462390:
+ *   sprite present with a valid frame -> bounds right - left
+ *   sprite present, frame out of range -> 32
+ *   stellar has no sprite at all      -> 150 (and PE warns)
+ * so the fallback radii are 32 x 1.75 = 56 and 150 x 1.75 = 263.
+ */
+#define NOV_LAND_RADIUS_SCALE 1.75f
+#define NOV_LAND_WIDTH_NO_FRAME 32.0f
+#define NOV_LAND_WIDTH_NO_SPRITE 150.0f
 #define NOV_LAND_RADIUS_DEFAULT 75.0f
 
 /* Per-frame |vx|,|vy| cap 0.75 → continuous @ 30 Hz. */

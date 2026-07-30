@@ -122,13 +122,51 @@ typedef struct nov_misn_log {
     int             active_count;
 } nov_misn_log;
 
-/* Simple calendar (T2.1): days since pilot start. */
+/*
+ * Game calendar. `day` stays the 0-based elapsed-day counter that mission
+ * deadlines are expressed in; year/month/mday are the displayed date, which
+ * starts from the chär template and rolls over exactly as PE FUN_00466c40
+ * does (one day per FUN_00466cb0 tick).
+ */
 typedef struct nov_calendar {
-    int day; /* 0-based day index; display as day+1 */
+    int day; /* 0-based elapsed day index; display as day+1 */
+    int year;
+    int month; /* 1..12 */
+    int mday;  /* 1..month length */
+    char prefix[17];
+    char suffix[17];
 } nov_calendar;
 
 void nov_calendar_init(nov_calendar *cal);
 void nov_calendar_add_days(nov_calendar *cal, int n);
+
+/*
+ * Days in `month` (1-based) of `year`. PE FUN_00466c40 uses a plain
+ * year % 4 leap rule with no 100/400 correction, so this is deliberately
+ * not the Gregorian calendar.
+ */
+int nov_calendar_month_days(int year, int month);
+
+/* Seed the displayed date (elapsed `day` is reset to 0). */
+void nov_calendar_set_start(nov_calendar *cal,
+                            int mday,
+                            int month,
+                            int year,
+                            const char *prefix,
+                            const char *suffix);
+
+/*
+ * Render the date the way PE FUN_00468450 does:
+ *   <prefix><MonthName> <day><ordinal>, <year><suffix>
+ * MonthName is STR# 137 entry 12 + month (the abbreviated set) and the
+ * ordinal is entry 25/26/27 for a final digit of 1/2/3, else 28 ("th"),
+ * with 11..13 forced to "th". Falls back to built-in names when the store
+ * has no STR# 137. Returns `out`.
+ */
+char *nov_calendar_format(const nov_calendar *cal,
+                          const nov_store *store,
+                          char *out,
+                          size_t out_sz);
 
 void nov_misn_log_init(nov_misn_log *log);
 
