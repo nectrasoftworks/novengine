@@ -2167,7 +2167,11 @@ static void respawn_system_traffic(nov_traffic *traffic,
     if (traffic == NULL || store == NULL) {
         return;
     }
-    (void)nov_traffic_refresh_system(traffic, store, syst_id, cx, cy, 6);
+    /*
+     * Bible AvgShips decides the population (0 = genuinely empty system);
+     * pass 0 so nov_traffic reads it from the sÿst instead of a fixed count.
+     */
+    (void)nov_traffic_refresh_system(traffic, store, syst_id, cx, cy, 0);
 }
 
 static void apply_prefs(const nov_prefs *p, SDL_Window *w)

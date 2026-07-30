@@ -124,6 +124,54 @@ int nov_legal_penalty(const nov_govt_table *govts, nov_i16 govt, int crime)
     }
 }
 
+int nov_legal_scan_fine(const nov_govt_table *govts,
+                        nov_i16 govt,
+                        int legal_record,
+                        int contraband,
+                        int player_credits,
+                        int *out_attack)
+{
+    const nov_govt *g = nov_govt_get(govts, govt);
+    int fine;
+
+    if (out_attack != NULL) {
+        *out_attack = 0;
+    }
+    if (g == NULL) {
+        return 0;
+    }
+    /*
+     * Bible: a record below CrimeTol means they attack rather than fine.
+     * (CrimeTol is the tolerance; the record is negative when criminal.)
+     */
+    if (legal_record < -(int)g->crime_tol) {
+        if (out_attack != NULL) {
+            *out_attack = 1;
+        }
+        return 0;
+    }
+    if (!contraband) {
+        return 0; /* clean scan: nothing happens */
+    }
+    fine = (int)g->scan_fine;
+    if (fine == 0) {
+        return 0; /* Bible: warning only */
+    }
+    if (fine < 0) {
+        /* Bible: -5 means 5 % of the player's cash. */
+        long pct = (long)(-fine);
+        long amount = ((long)player_credits * pct) / 100L;
+        if (amount < 0) {
+            amount = 0;
+        }
+        fine = (int)amount;
+    }
+    if (fine > player_credits) {
+        fine = player_credits; /* cannot take more than they have */
+    }
+    return fine;
+}
+
 double nov_legal_delta(const nov_govt_table *govts,
                        nov_i16 syst_govt,
                        nov_i16 victim_govt,

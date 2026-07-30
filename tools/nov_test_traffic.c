@@ -4,6 +4,7 @@
  */
 #include "nov_escort.h"
 #include "nov_store.h"
+#include "nov_syst.h"
 #include "nov_traffic.h"
 
 #include <math.h>
@@ -275,6 +276,70 @@ int main(void)
                                        8, &acc) == 0,
                "no arrivals without a store");
         nov_traffic_free(&ht);
+    }
+
+    /* Bible AvgShips / DudeTypes weights drive system population. */
+    {
+        nov_syst sy;
+        memset(&sy, 0, sizeof(sy));
+
+        /* AvgShips 0 → a genuinely empty system. */
+        expect(nov_syst_ship_count(&sy, 0) == 0, "AvgShips 0 means no traffic");
+
+        /* AvgShips n → n ±50%, never below 1. */
+        sy.num_ships = 6;
+        {
+            unsigned r;
+            int lo = 99;
+            int hi = -1;
+            for (r = 0; r < 64u; r++) {
+                int n = nov_syst_ship_count(&sy, r);
+                if (n < lo) {
+                    lo = n;
+                }
+                if (n > hi) {
+                    hi = n;
+                }
+            }
+            expect(lo >= 3, "population stays within -50%");
+            expect(hi <= 9, "population stays within +50%");
+            expect(hi > lo, "population actually varies");
+        }
+        sy.num_ships = 1;
+        expect(nov_syst_ship_count(&sy, 3) >= 1,
+               "a one-ship system still gets one");
+        expect(nov_syst_ship_count(NULL, 0) == 0, "NULL system is empty");
+
+        /* Weighted dude choice. */
+        sy.dude_types[0] = 200;
+        sy.dude_probs[0] = 25;
+        sy.dude_types[1] = 201;
+        sy.dude_probs[1] = 75;
+        {
+            unsigned r;
+            int first = 0;
+            int second = 0;
+            for (r = 0; r < 100u; r++) {
+                nov_i16 d = nov_syst_pick_dude(&sy, r);
+                if (d == 200) {
+                    first++;
+                } else if (d == 201) {
+                    second++;
+                }
+            }
+            expect(first + second == 100, "every roll picks a listed dude");
+            expect(first == 25 && second == 75,
+                   "dude probabilities are honoured");
+        }
+        /* Unweighted table falls back to the first listed dude. */
+        memset(&sy, 0, sizeof(sy));
+        sy.dude_types[0] = -1;
+        sy.dude_types[1] = 205;
+        expect(nov_syst_pick_dude(&sy, 9) == 205,
+               "unweighted table uses the first real dude");
+        memset(&sy, 0, sizeof(sy));
+        expect(nov_syst_pick_dude(&sy, 1) == -1,
+               "a system with no dudes picks nothing");
     }
 
     printf("nov_test_traffic: ALL PASS\n");

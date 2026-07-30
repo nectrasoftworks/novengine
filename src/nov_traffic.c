@@ -6,6 +6,7 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
+#include "nov_syst.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -714,25 +715,40 @@ int nov_traffic_spawn_system(nov_traffic *t,
     const nov_res_ref *sref;
     const nov_u8 *blob;
     nov_u32 len = 0;
-    nov_i16 dudes[8];
+    nov_syst syst;
+    int have_syst = 0;
     int i;
     int spawned = 0;
     static const nov_i16 fallback_ships[] = {128, 129, 133, 142, 144};
 
-    if (t == NULL || store == NULL || count <= 0) {
+    if (t == NULL || store == NULL) {
         return NOV_ERR_ARG;
     }
 
-    memset(dudes, 0, sizeof(dudes));
+    memset(&syst, 0, sizeof(syst));
     (void)nov_type_parse("syst", &t_syst);
     sref = nov_store_find(store, &t_syst, syst_id);
     if (sref != NULL) {
         blob = nov_store_data(store, sref, &len);
-        if (blob != NULL && len >= 100u) {
-            for (i = 0; i < 8; i++) {
-                dudes[i] = nov_read_be16s(blob + 68 + (size_t)i * 2u);
-            }
+        if (blob != NULL &&
+            nov_syst_parse(&syst, syst_id, sref->name, blob, (size_t)len) ==
+                NOV_OK) {
+            have_syst = 1;
         }
+    }
+    /*
+     * count <= 0 means "whatever this system should hold": Bible AvgShips
+     * ±50 %, and 0 for a genuinely empty system.
+     */
+    if (count <= 0) {
+        count = have_syst ? nov_syst_ship_count(&syst, (unsigned)syst_id * 7u)
+                          : 0;
+        if (count <= 0) {
+            return NOV_ERR_NOTFOUND; /* empty system: no traffic */
+        }
+    }
+    if (count > NOV_MAX_NPCS) {
+        count = NOV_MAX_NPCS;
     }
 
     for (i = 0; i < count && spawned < count; i++) {
@@ -746,8 +762,11 @@ int nov_traffic_spawn_system(nov_traffic *t,
         nov_dude dude;
         int have_dude = 0;
 
-        if (dudes[i % 8] > 0 &&
-            nov_dude_load(&dude, store, dudes[i % 8]) == NOV_OK) {
+        nov_i16 dude_id = have_syst
+                              ? nov_syst_pick_dude(&syst,
+                                                   (unsigned)(i * 31 + 17))
+                              : (nov_i16)-1;
+        if (dude_id >= 128 && nov_dude_load(&dude, store, dude_id) == NOV_OK) {
             have_dude = 1;
             /* Bible Probability weights; vary the roll per slot. */
             ship_id = nov_dude_pick_ship(&dude, (unsigned)(i * 37 + 11));

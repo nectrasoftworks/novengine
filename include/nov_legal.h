@@ -95,6 +95,19 @@ int nov_legal_apply(nov_legal *l,
                     int crime);
 
 /*
+ * Police scan outcome (Bible ScanFine + CrimeTol, PE interceptor Inspect
+ * order). `contraband` is 1 when the player carries illegal, non-mission
+ * cargo. Returns the credits taken (0 = warning only) and sets *out_attack
+ * when the government is already hostile enough to open fire instead.
+ */
+int nov_legal_scan_fine(const nov_govt_table *govts,
+                        nov_i16 govt,
+                        int legal_record,
+                        int contraband,
+                        int player_credits,
+                        int *out_attack);
+
+/*
  * Signed record delta for one system (positive = record improves).
  * Exposed for tests: PE decides this per system from the government
  * relationship before subtracting it from the record.

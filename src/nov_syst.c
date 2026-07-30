@@ -43,6 +43,13 @@ int nov_syst_parse(nov_syst *out,
 
     /* After hyperlinks(32)+stellars(32)+dudes(16)+probs(16) → offset 100 */
     if (size >= 104u) {
+        {
+            int k;
+            for (k = 0; k < 8; k++) {
+                out->dude_types[k] = nov_read_be16s(data + 68 + (size_t)k * 2u);
+                out->dude_probs[k] = nov_read_be16s(data + 84 + (size_t)k * 2u);
+            }
+        }
         out->num_ships = nov_read_be16s(data + 100);
         out->government = nov_read_be16s(data + 102);
     }
@@ -83,4 +90,63 @@ int nov_syst_hyper_count(const nov_syst *s)
         }
     }
     return n;
+}
+
+int nov_syst_ship_count(const nov_syst *s, unsigned roll)
+{
+    int avg;
+    int span;
+    int n;
+
+    if (s == NULL) {
+        return 0;
+    }
+    avg = (int)s->num_ships;
+    if (avg <= 0) {
+        return 0; /* Bible: AvgShips 0 means an empty system */
+    }
+    /* Bible: ±50 % of the average. */
+    span = avg; /* avg/2 either way → a span of avg values */
+    n = avg - avg / 2 + (int)(roll % (unsigned)(span > 0 ? span + 1 : 1));
+    if (n < 1) {
+        n = 1;
+    }
+    return n;
+}
+
+nov_i16 nov_syst_pick_dude(const nov_syst *s, unsigned roll)
+{
+    int total = 0;
+    int acc = 0;
+    int i;
+    unsigned pick;
+
+    if (s == NULL) {
+        return -1;
+    }
+    for (i = 0; i < 8; i++) {
+        if (s->dude_types[i] >= 128 && s->dude_probs[i] > 0) {
+            total += (int)s->dude_probs[i];
+        }
+    }
+    if (total <= 0) {
+        /* No weights: first listed dude (PE tolerates sparse tables). */
+        for (i = 0; i < 8; i++) {
+            if (s->dude_types[i] >= 128) {
+                return s->dude_types[i];
+            }
+        }
+        return -1;
+    }
+    pick = roll % (unsigned)total;
+    for (i = 0; i < 8; i++) {
+        if (s->dude_types[i] < 128 || s->dude_probs[i] <= 0) {
+            continue;
+        }
+        acc += (int)s->dude_probs[i];
+        if (pick < (unsigned)acc) {
+            return s->dude_types[i];
+        }
+    }
+    return -1;
 }
