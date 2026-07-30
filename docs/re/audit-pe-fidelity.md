@@ -93,8 +93,9 @@ read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
 | knockback Δv = Impact / ship Mass, shot→ship, then \|v\| ≤ GetMaxSpeed — player with afterburner lit clamps to ×1.8 (`_DAT_00575218` double = 1.8) | Match (NPC path clamps to class max; player path clamps to passed cap incl. ×1.5/×1.8 — body step no longer clamps coasting) |
 | knockback suppressed while hyper countdown active (`ship+0x50 > 0`; idle = −1.0) | Missing (engine NPCs have no in-system jump spin-up state) |
 | weapon can't-disable snap-back: shot that would newly disable + flag → armor := MaxArmor × (0.3333 or 0.1 if class `+0x9e8 & 0x10`) + 1.0 (`_DAT_00575238/208/230`) — confirms disable thresholds ⅓ / 10 % | Thresholds Match (`nov_ship_disable_armor_frac`); snap-back Missing (no can't-disable weapon flag parsed) |
-| tractor: Impact < 0 pulls, dead zone 50 px (`DAT_0057522c`) | Missing (no negative-Impact weapons in play yet) |
-| capture-intent guard: attacker boarding → armor floors at 1.0 | Missing (T5 AI) |
+| tractor: Impact < 0 pulls, dead zone 50 px per axis (`DAT_0057522c`) — live in CE data: weap 171 "Flower of Spring" Impact −5 | **Match** (both hit paths pull toward the shot; dead zone honored) |
+| capture-intent guard (param_9): per-shot/beam flag (shot +0x11 / beam +0x20) set at fire time from the attacker's board intent; ApplyDamage also re-derives it via `FUN_00415e80` on the shooter or its escort owner | Missing (engine AI does not board — lands with A2 AI work) |
+| param_10 "just-disabled snap-back" (armor := max×frac+1): only caller passing 1 also passes −32000 damage, which can never *newly* disable — branch is effectively dead in PE | N/A (dead code; documented) |
 | player hit consequences: per-system legal record `FUN_00466fc0(syst, gov, 1/3, misn)`, grudge +0x96, damage accumulator +0xc910 ×1.75 | Partial (engine pilot.legal MVP) |
 | attacker person==0x3ff damage ×2/×3/×5 by `DAT_0059799e` tier | **Resolved: Captain Hector** (shareware enforcer; përs slot 0x3ff). Tiers 41–60/61–90/>90 of `DAT_0059799e` = nag-escalation counter; kill taunts STR# 30000 idx 8+rand(6); kill credit skipped for him (`+0xc8d0 < 0x3ff` gate). N/A for the engine — no unregistered state |
 
@@ -116,8 +117,12 @@ threshold (not a double). `ship+0x50` identified as the hyperspace
 countdown timer (idle −1.0; HandleShip `00433050` jump path). Player
 knockback clamp implemented engine-side with afterburner-aware cap.
 
-**Close needs:** `FUN_0046f3f0` (hit FX/knock) compare. (0x3ff marker
-resolved: Captain Hector — see row above.)
+**Fourth pass (2026-07-30):** beam-hit resolver `0042f270` exported
+(`docs/re/decomp/0042f270_BeamHits.c`) — beams call ApplyDamage with
+impact = weap mem+0x10, mass +0x2, energy +0x4, pierce = flags&0x20,
+no-kill = beam+0x20; param_8 = (shooter's target == victim). Tractor
+implemented (weap 171 live). Remaining: `FUN_0046f3f0` compare;
+capture-intent flag once NPC boarding exists.
 
 ## A5. HandleShip `00433050` — Match rows stand, three gaps
 

@@ -1458,9 +1458,16 @@ static int apply_player_team_pool(nov_traffic *t,
             /*
              * PE ApplyShotDamage knockback: Δv = Impact / ship Mass toward
              * (shot → ship), then |v| clamped to GetMaxSpeed (0043b6a0).
+             * Negative Impact is a tractor (CE weap 171 "Flower of
+             * Spring"): pulls toward the shot, zeroed inside a 50 px
+             * component-wise dead zone (DAT_0057522c).
              * Continuous units: ×NOV_TICK_HZ (PE step is px/frame).
              */
-            if (s->impact > 0.0f) {
+            if (s->impact < 0.0f &&
+                (fabsf(n->body.x - s->x) < 50.0f ||
+                 fabsf(n->body.y - s->y) < 50.0f)) {
+                /* tractor dead zone — no pull */
+            } else if (s->impact != 0.0f) {
                 float kx = n->body.x - s->x;
                 float ky = n->body.y - s->y;
                 float kd = sqrtf(kx * kx + ky * ky);
@@ -1605,9 +1612,15 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
              * afterburner cap when the burner is lit (caller passes the
              * effective cap incl. player ×1.5 and afterburn ×1.8).
              * nov_body_step no longer clamps coasting speed, so this is
-             * the only bound on impact pile-up.
+             * the only bound on impact pile-up. Negative Impact = tractor
+             * pull, dead inside 50 px per-axis (DAT_0057522c).
              */
-            if (s->impact > 0.0f && player_vx != NULL && player_vy != NULL) {
+            if (s->impact < 0.0f &&
+                (fabsf(player_x - s->x) < 50.0f ||
+                 fabsf(player_y - s->y) < 50.0f)) {
+                /* tractor dead zone */
+            } else if (s->impact != 0.0f && player_vx != NULL &&
+                       player_vy != NULL) {
                 float kx = player_x - s->x;
                 float ky = player_y - s->y;
                 float kd = sqrtf(kx * kx + ky * ky);

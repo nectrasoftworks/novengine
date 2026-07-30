@@ -159,6 +159,31 @@ int main(void)
         expect(pvx < 0.0f, "impulse points shot→ship");
     }
 
+    /* Tractor (Impact < 0, CE weap 171): pulls; dead inside 50 px/axis. */
+    {
+        float pvx = 0.0f;
+        float pvy = 0.0f;
+        t.npcs[1].combat.shots[0].alive = 1;
+        t.npcs[1].combat.shots[0].x = 60.0f;
+        t.npcs[1].combat.shots[0].y = 60.0f;
+        t.npcs[1].combat.shots[0].impact = -100.0f;
+        vit.radius = 200.0f; /* let the distant shot connect */
+        (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, &pvx, &pvy,
+                                            20.0f, 0.0f, NULL);
+        expect(pvx > 0.0f && pvy > 0.0f,
+               "tractor pulls the ship toward the shot");
+        pvx = 0.0f;
+        pvy = 0.0f;
+        t.npcs[1].combat.shots[0].alive = 1;
+        t.npcs[1].combat.shots[0].x = 30.0f; /* inside 50 px dead zone */
+        t.npcs[1].combat.shots[0].y = 90.0f;
+        (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, &pvx, &pvy,
+                                            20.0f, 0.0f, NULL);
+        expect(pvx == 0.0f && pvy == 0.0f,
+               "tractor dead zone (50 px per axis) leaves velocity alone");
+        vit.radius = 20.0f;
+    }
+
     nov_combat_free(&pc);
     nov_combat_free(&t.npcs[1].combat);
     printf("\nhits fails: %d\n", fails);
