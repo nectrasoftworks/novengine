@@ -3,6 +3,7 @@
  * capture/plunder via nov_traffic_board_attempt.
  */
 #include "nov_ship.h"
+#include "nov_board.h"
 #include "nov_traffic.h"
 
 #include <stdio.h>
@@ -58,10 +59,32 @@ int main(void)
     t.npcs[0].cls.flags = 0;
     t.npcs[0].armor = 10;
 
-    /* board_attempt outcomes with fixed seeds */
+    /*
+     * Bible: a dude with no Booty flags yields nothing — the player is
+     * "repelled while attempting to board" (PE FUN_00484230 leaves every
+     * loot slot empty).
+     */
+    {
+        int loot = 0;
+        unsigned s;
+        int any = 0;
+        t.npcs[0].booty = 0;
+        for (s = 0; s < 50; s++) {
+            t.npcs[0].alive = 1;
+            t.npcs[0].armor = 10;
+            if (nov_traffic_board_attempt(&t, 0, 1, 10, s, &loot) == 2) {
+                any = 1;
+            }
+        }
+        expect(any == 0, "no booty flags → nothing to plunder");
+    }
+
+    /* board_attempt outcomes with fixed seeds (money-carrying victim) */
     {
         int loot = 0;
         int o;
+        t.npcs[0].booty = NOV_DUDE_BOOTY_MONEY;
+        t.npcs[0].cls.cost = 500000;
         int captures = 0;
         int plunders = 0;
         int fails_n = 0;
@@ -82,7 +105,13 @@ int main(void)
         }
         expect(captures > 0, "some captures");
         expect(plunders > 0, "some plunders");
-        expect(fails_n > 0, "some fails");
+        /*
+         * PE: a victim with loot always offers a plunder menu — being
+         * repelled outright only happens when the dude carries no booty
+         * (checked above), so every seed here lands on capture or plunder.
+         */
+        expect(fails_n == 0, "loot-carrying victim is never repelled");
+        expect(captures + plunders == 200, "every seed produces an outcome");
     }
 
     t.npcs[0].alive = 1;

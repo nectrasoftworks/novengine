@@ -1,0 +1,158 @@
+#include "nov_board.h"
+
+#include <string.h>
+
+/* Small deterministic PRNG so a given `roll` always yields the same loot. */
+static unsigned rnd_next(unsigned *state)
+{
+    *state = (*state * 1103515245u) + 12345u;
+    return (*state >> 16) & 0x7fffu;
+}
+
+static int rnd_below(unsigned *state, int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    return (int)(rnd_next(state) % (unsigned)n);
+}
+
+float nov_board_start_danger(unsigned roll)
+{
+    unsigned st = roll * 2654435761u + 1u;
+    /* PE: random(0x1a) + 0xf. */
+    return (float)(rnd_below(&st, 26) + 15);
+}
+
+float nov_board_danger_mult(int action)
+{
+    switch (action) {
+    case NOV_BOARD_TAKE_CARGO:
+    case NOV_BOARD_TAKE_OUTFIT:
+        return NOV_BOARD_DANGER_CARGO;
+    case NOV_BOARD_TAKE_MONEY:
+        return NOV_BOARD_DANGER_MONEY;
+    case NOV_BOARD_TAKE_FUEL:
+        return NOV_BOARD_DANGER_FUEL;
+    default:
+        return 1.0f;
+    }
+}
+
+int nov_board_risk_triggers(float danger, unsigned roll)
+{
+    unsigned st = roll * 69069u + 7u;
+    int r = rnd_below(&st, 100);
+    if (danger <= 0.0f) {
+        return 0;
+    }
+    /* PE: random(100) <= danger → the crew destroys the ship. */
+    return (float)r <= danger ? 1 : 0;
+}
+
+int nov_board_capture_pct(const nov_board_in *in)
+{
+    float crew;
+    float strength;
+    float pct;
+    int target_crew;
+    unsigned st;
+
+    if (in == NULL || in->target == NULL) {
+        return 0;
+    }
+    if (in->target_govt_exempt || !in->capturable || in->escort_roster_full) {
+        return 0;
+    }
+    target_crew = (int)in->target->crew;
+    if (target_crew <= 0) {
+        return 0; /* Bible: Crew 0 cannot be captured */
+    }
+
+    crew = (float)in->player_crew + (float)in->player_marines +
+           (float)in->escort_crew * NOV_BOARD_ESCORT_FRAC;
+    strength = (float)in->player_strength +
+               (float)in->escort_strength * NOV_BOARD_ESCORT_FRAC;
+
+    pct = (crew / ((float)target_crew * NOV_BOARD_CREW_FACTOR)) * 100.0f;
+    /* PE bonus when the boarder massively outguns the victim. */
+    if (strength > (float)in->target->strength * 5.0f) {
+        pct += 10.0f;
+    }
+    /* PE jitter: +5 − random(11). */
+    st = in->roll * 40503u + 13u;
+    pct += 5.0f - (float)rnd_below(&st, 11);
+
+    if (pct < 1.0f) {
+        pct = 1.0f;
+    }
+    if (pct > (float)NOV_BOARD_CAPTURE_MAX) {
+        pct = (float)NOV_BOARD_CAPTURE_MAX;
+    }
+    return (int)pct;
+}
+
+void nov_board_roll(const nov_board_in *in, nov_board_loot *out)
+{
+    unsigned st;
+
+    if (out == NULL) {
+        return;
+    }
+    memset(out, 0, sizeof(*out));
+    out->credits = -1;
+    out->cargo_type = -1;
+    out->outfit_id = -1;
+    if (in == NULL || in->target == NULL) {
+        return;
+    }
+    st = in->roll * 22695477u + 3u;
+
+    /* Money: ~2.5 % of hull cost, randomised, floor 1000 (PE min). */
+    if ((in->booty & NOV_DUDE_BOOTY_MONEY) != 0u) {
+        double base = (double)(in->target->cost / 1000) *
+                      (double)NOV_BOARD_MONEY_FRAC;
+        double amount;
+        if (base > 2.0) {
+            amount = ((double)rnd_below(&st, (int)base) + base) * 1000.0;
+        } else {
+            amount = base * 1000.0;
+        }
+        out->credits = (int)amount;
+        if (out->credits < NOV_BOARD_MONEY_MIN) {
+            out->credits = NOV_BOARD_MONEY_MIN;
+        }
+    }
+
+    /* Cargo: a random flagged commodity, 50–100 % of the victim's hold. */
+    if ((in->booty & 0x3fu) != 0u) {
+        int tries;
+        int type = -1;
+        for (tries = 0; tries < 64; tries++) {
+            int t = rnd_below(&st, 7);
+            if (t < 6 && (in->booty & (nov_u16)(1u << t)) != 0u) {
+                type = t;
+                break;
+            }
+        }
+        if (type >= 0) {
+            int hold = (int)in->target->cargo;
+            if (hold < 0) {
+                hold = -hold;
+            }
+            if (hold > 0) {
+                int half = (hold + 1) / 2;
+                out->cargo_type = type;
+                out->cargo_qty = rnd_below(&st, half) + half;
+            }
+        }
+    }
+
+    /* Fuel: a random multiple of 10 up to the hull's capacity. */
+    if (in->target->fuel > 0) {
+        out->fuel = rnd_below(&st, (int)in->target->fuel / 10) * 10;
+    }
+
+    out->capture_pct = nov_board_capture_pct(in);
+    out->danger = nov_board_start_danger(in->roll);
+}

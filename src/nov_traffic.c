@@ -1,6 +1,7 @@
 #include "nov_traffic.h"
 
 #include "nov_dude.h"
+#include "nov_board.h"
 #include "nov_legal.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -1462,6 +1463,8 @@ int nov_traffic_board_attempt(nov_traffic *t,
 
     enemy_crew = n->cls.crew > 0 ? (int)n->cls.crew : 1;
     enemy_str = n->cls.strength > 0 ? (int)n->cls.strength : 1;
+    (void)enemy_crew;
+    (void)enemy_str;
     if (player_crew < 1) {
         player_crew = 1;
     }
@@ -1470,36 +1473,48 @@ int nov_traffic_board_attempt(nov_traffic *t,
     }
 
     /*
-     * Capture odds MVP from Bible Strength/Crew:
-     * scale by (player crew*str) / (enemy crew*str), clamped so
-     * fail remains possible (PE can repel — STR# path in FUN_00482940).
+     * PE FUN_00484230 capture odds and FUN_00482940 loot roll
+     * (docs/re/boarding.md) — no invented ratios.
      */
     {
-        float ratio =
-            ((float)player_crew * (float)player_strength) /
-            ((float)enemy_crew * (float)enemy_str + 1.0f);
-        capture_pct = 20 + (int)(ratio * 20.0f);
-        if (capture_pct < 10) {
-            capture_pct = 10;
-        }
-        if (capture_pct > 60) {
-            capture_pct = 60;
-        }
-    }
+        nov_board_in bin;
+        nov_board_loot loot;
+        memset(&bin, 0, sizeof(bin));
+        bin.target = &n->cls;
+        bin.booty = n->booty;
+        bin.capturable = 1;
+        bin.player_crew = player_crew;
+        bin.player_strength = player_strength;
+        bin.roll = seed;
+        nov_board_roll(&bin, &loot);
+        capture_pct = loot.capture_pct;
 
-    r = seed % 100u;
-    if ((int)r < capture_pct) {
-        return 1; /* capture */
-    }
-    if ((int)r < capture_pct + 25) {
-        /* Plunder: scale with enemy strength */
-        int loot = 200 + enemy_str * 4 + (int)(r % 50u) * 10;
-        if (out_loot) {
-            *out_loot = loot;
+        /* Boarding is a crime against the victim's government. */
+        nov_traffic_push_crime(t, n->gov, NOV_CRIME_BOARD);
+
+        r = seed % 100u;
+        if ((int)r < capture_pct) {
+            return 1; /* capture */
         }
-        return 2;
+        /*
+         * Otherwise the player plunders: PE offers cargo/money/outfits/fuel
+         * with an escalating danger counter; the engine reports the money
+         * value of one grab here and leaves the menu to the caller.
+         */
+        if (loot.credits > 0) {
+            if (out_loot) {
+                *out_loot = loot.credits;
+            }
+            return 2;
+        }
+        if (loot.cargo_qty > 0 || loot.fuel > 0) {
+            if (out_loot) {
+                *out_loot = 0;
+            }
+            return 2;
+        }
     }
-    return 0; /* fail / repelled */
+    return 0; /* nothing worth taking / repelled */
 }
 
 void nov_traffic_despawn(nov_traffic *t, int index)
