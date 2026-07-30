@@ -255,6 +255,27 @@ int main(void)
                "dispatch orders match the PE AI order enum");
     }
 
+    /* Comm button 3: ask for information (0047e470 local_22 == 3). */
+    {
+        expect(nov_hail_info(1, 0, 0, 1) == NOV_HAIL_MSG_NO_RESPONSE,
+               "a hulk gives no response to an info request");
+        expect(nov_hail_info(0, 1, 0, 1) == NOV_HAIL_MSG_NO_RESPONSE,
+               "a not-talkative govt gives no response");
+        expect(nov_hail_info(0, 0, 1, 1) == NOV_HAIL_MSG_TIME_WASTER,
+               "an attacker says 'Stop wasting my time.'");
+        expect(nov_hail_info(0, 0, 0, 0) == NOV_HAIL_MSG_TIME_WASTER,
+               "a ship that would not help brushes you off");
+        expect(nov_hail_info(0, 0, 0, 1) == NOV_HAIL_MSG_GREETING,
+               "a willing ship transmits its greeting");
+        /* Escort command menu (PE: parent is the player, AiType 6). */
+        expect(nov_hail_is_own_escort(1, 6) == 1,
+               "your own AiType-6 escort gets the command menu");
+        expect(nov_hail_is_own_escort(0, 6) == 0,
+               "someone else's escort does not");
+        expect(nov_hail_is_own_escort(1, 3) == 0,
+               "a non-escort AiType does not get the menu");
+    }
+
     /* Real STR# 3000 text (msg * 5 + variant + 1). */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;

@@ -199,6 +199,25 @@ Engine: `nov_traffic_swap_mission_ship` does exactly that, taking the
 hull from `nov_dude_pick_ship` and inheriting the government and AI
 type from the dëde, with the FOF chosen by the mission's ShipBehav.
 
+### Button 3 — ask for information
+
+`local_22 == 3` in `0047e470`: a hulk, or a government whose **Flags2
+0x0001** marks it "not talkative" (the Bible's *"the request
+assistance / beg for mercy button is disabled and the govt is not
+talkative"*), answers 0x01 "No response."; a ship that is attacking
+you — or that `WillHelpMe` rejects — answers 0x0d "Stop wasting my
+time."; anyone else transmits its greeting text.
+
+Hailing **your own escort** (parent is the player, AiType 6) opens
+PE's escort command menu instead (message 0x26). The dialog epilogue
+shows what dismissal does: clear the parent, restore the hull's
+default AiType, mark the ship, and send it out of the system
+(`00410670`).
+
+Engine: `nov_hail_info` and `nov_hail_is_own_escort`; **Alt+Y** asks
+for information, and hailing your own escort offers **D** to dismiss
+it.
+
 ### The offer itself (`00442510`)
 
 The dialog loads the briefing from **dësc 4000 + index** — the Bible

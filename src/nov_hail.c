@@ -233,3 +233,24 @@ nov_hail_dispatch nov_hail_dispatch_for(int player_disabled)
     return player_disabled ? NOV_HAIL_DISPATCH_REPAIR
                            : NOV_HAIL_DISPATCH_REFUEL;
 }
+
+int nov_hail_info(int target_disabled,
+                  int target_not_talkative,
+                  int target_attacking,
+                  int target_will_help)
+{
+    /* PE checks the hulk / not-talkative pair first. */
+    if (target_disabled || target_not_talkative) {
+        return NOV_HAIL_MSG_NO_RESPONSE;
+    }
+    if (target_attacking || !target_will_help) {
+        return NOV_HAIL_MSG_TIME_WASTER;
+    }
+    return NOV_HAIL_MSG_GREETING;
+}
+
+int nov_hail_is_own_escort(int is_player_escort, int ai_type)
+{
+    /* PE: parent is the player (+0x9a == 0) and AiType 6. */
+    return is_player_escort && ai_type == 6;
+}

@@ -29,6 +29,7 @@ enum {
     NOV_HAIL_MSG_HELP_SIR = 5,     /* respectful "…, sir?" */
     /* Assistance / bribe exchange (comm dialog 0047e470 button 2). */
     NOV_HAIL_MSG_BROKE = 0x0c,     /* "…come back when you have some money." */
+    NOV_HAIL_MSG_TIME_WASTER = 0x0d, /* "Stop wasting my time." */
     NOV_HAIL_MSG_NO_TROUBLE = 0x0e,/* "You're not in any trouble." */
     NOV_HAIL_MSG_BUSY = 0x10,      /* "I'm busy." */
     NOV_HAIL_MSG_RATHER_NOT = 0x11,/* "I'd rather not." */
@@ -140,6 +141,27 @@ typedef enum nov_hail_dispatch {
 } nov_hail_dispatch;
 
 nov_hail_dispatch nov_hail_dispatch_for(int player_disabled);
+
+/*
+ * Comm dialog button 3 — ask for information / a greeting
+ * (0047e470 `local_22 == 3`): a hulk or a government whose Flags2
+ * 0x0001 marks it "not talkative" gives 0x01 "No response."; a ship
+ * that is attacking you, or that would not help you, answers 0x0d
+ * "Stop wasting my time."; anyone else offers its greeting text.
+ */
+#define NOV_HAIL_MSG_GREETING (-1) /* use the ship's own comm quote */
+int nov_hail_info(int target_disabled,
+                  int target_not_talkative,
+                  int target_attacking,
+                  int target_will_help);
+
+/*
+ * PE offers an escort command menu (message 0x26) when you hail your
+ * own escort — a ship whose parent is the player and whose AiType is
+ * 6. Confirming dismissal clears the parent, restores the hull's
+ * default AiType, and sends the ship out of the system (00410670).
+ */
+int nov_hail_is_own_escort(int is_player_escort, int ai_type);
 
 /* Outcome of trying to hail. */
 typedef enum nov_hail_result {

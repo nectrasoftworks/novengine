@@ -2792,6 +2792,7 @@ int main(int argc, char **argv)
     nov_misn pending_misn;
     nov_i16 pending_misn_id = -1;
     int pending_misn_npc = -1;
+    int escort_hail_npc = -1; /* escort awaiting a dismissal order */
     int open_sel = 0;
     char open_names[16][64];
     int open_count = 0;
@@ -4459,6 +4460,26 @@ int main(int argc, char **argv)
                         }
                     }
                     break;
+                case SDLK_d:
+                    /*
+                     * PE 0047e470 epilogue: dismissing an escort clears
+                     * its parent, restores the hull's default AiType and
+                     * sends it out of the system (00410670).
+                     */
+                    if (mode == MODE_SPACE && escort_hail_npc >= 0 &&
+                        escort_hail_npc < NOV_MAX_NPCS &&
+                        traffic.npcs[escort_hail_npc].alive) {
+                        nov_npc *en = &traffic.npcs[escort_hail_npc];
+                        printf("%s has been dismissed.\n", en->name);
+                        en->parent = -1;
+                        en->role = 0;
+                        en->ai_type = NOV_AITYPE_WIMPY_TRADER;
+                        en->ai_order = NOV_AIO_HYPOUT;
+                        en->ai_state = NOV_AI_CRUISE;
+                        en->fof = NOV_FOF_NEUTRAL;
+                        escort_hail_npc = -1;
+                    }
+                    break;
                 case SDLK_n:
                     /* Decline a pending hail offer (PE runs OnRefuse). */
                     if (mode == MODE_SPACE && pending_misn_id >= 128) {
@@ -4540,6 +4561,39 @@ int main(int argc, char **argv)
                                                  sizeof(line)) == NOV_OK &&
                                 line[0] != '\0') {
                                 printf("%s: %s\n", tn->name, line);
+                            }
+                            /*
+                             * Alt+Y = comm button 3, "ask for info".
+                             * Your own escort gets PE's command menu
+                             * instead, where D dismisses it.
+                             */
+                            if ((SDL_GetModState() & KMOD_ALT) != 0) {
+                                if (nov_hail_is_own_escort(tn->role == 1,
+                                                           tn->ai_type)) {
+                                    printf("%s awaits orders. Press D to "
+                                           "dismiss it.\n", tn->name);
+                                    escort_hail_npc = ti;
+                                } else {
+                                    int imsg = nov_hail_info(
+                                        tn->disabled,
+                                        (hin.target_govt_flags2 &
+                                         0x0001u) != 0u,
+                                        hin.target_hostile,
+                                        tn->fof != NOV_FOF_HOSTILE);
+                                    if (imsg == NOV_HAIL_MSG_GREETING) {
+                                        printf("%s: %s\n", tn->name,
+                                               "(transmits its "
+                                               "identification)");
+                                    } else if (nov_hail_message(
+                                                   &store, imsg,
+                                                   rand() % 5, line,
+                                                   sizeof(line)) ==
+                                               NOV_OK) {
+                                        printf("%s: %s\n", tn->name, line);
+                                    }
+                                }
+                                (void)nov_sound_play("comm");
+                                break;
                             }
                             /*
                              * Ctrl+Y = the comm dialog's bribe path
