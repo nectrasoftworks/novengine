@@ -71,18 +71,40 @@ int main(void)
         expect(r == 80 && g == 220 && b == 120, "role=1 escort always green");
     }
 
-    /* Form-up geometry pure (no data). Heading 0° = up: behind is +Y. */
-    nov_escort_formup_point(0, 100.0f, 200.0f, 0.0f, &fx, &fy);
-    dist = sqrtf((fx - 100.0f) * (fx - 100.0f) + (fy - 200.0f) * (fy - 200.0f));
-    expect(dist > 70.0f && dist < 130.0f, "slot0 ~80px from player");
-    expect(fy > 200.0f, "slot0 behind player heading 0 ( +Y )");
-
-    nov_escort_formup_point(1, 0.0f, 0.0f, 0.0f, &fx, &fy);
+    /*
+     * Escort station-keeping bands (PE FormFly in AIMoveExec 00405590).
+     * There is no formation matrix and no per-escort slot: an escort keeps
+     * station on the player, and its own turn rate sets how far it may
+     * drift. inner = (10 - turnPerFrame) * 30, outer = the same * 60.
+     */
     {
-        float fx0, fy0;
-        nov_escort_formup_point(0, 0.0f, 0.0f, 0.0f, &fx0, &fy0);
-        expect(fabsf(fx - fx0) > 10.0f || fabsf(fy - fy0) > 1.0f,
-               "slot1 differs from slot0");
+        float inner;
+        float outer;
+
+        /* 90 deg/s = 3 deg/frame: (10-3)*30 = 210, *60 = 420. */
+        nov_escort_bands(90.0f, &inner, &outer);
+        expect(inner == 210.0f, "a 3 deg/frame escort holds inside 210 px");
+        expect(outer == 420.0f, "and closes hard beyond 420 px");
+        expect(outer == inner * 2.0f, "the outer band is twice the inner");
+
+        /* A nimbler ship keeps tighter station. */
+        {
+            float qi;
+            float qo;
+
+            nov_escort_bands(180.0f, &qi, &qo);
+            expect(qi < inner && qo < outer,
+                   "a more manoeuvrable escort stations closer in");
+        }
+        /* A sluggish one drifts wider. */
+        {
+            float si;
+            float so;
+
+            nov_escort_bands(30.0f, &si, &so);
+            expect(si > inner && so > outer,
+                   "a sluggish escort is allowed to drift further");
+        }
     }
 
     if (nov_store_load_game_dir(&store, "EV Nova") != NOV_OK) {
@@ -133,7 +155,9 @@ int main(void)
             }
         }
         expect(escort_n >= 1, "escort in traffic");
-        nov_escort_formup_point(0, 0.0f, 0.0f, 0.0f, &sx, &sy);
+        /* Escorts converge on the player itself, which is at the origin. */
+        sx = 0.0f;
+        sy = 0.0f;
         d0 = 0.0f;
         for (i = 0; i < NOV_MAX_NPCS; i++) {
             if (t.npcs[i].alive && t.npcs[i].role == 1) {

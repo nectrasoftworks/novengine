@@ -439,12 +439,24 @@ void nov_traffic_step_v(nov_traffic *t,
  * behind player (PLAY-GAPS R17; PE slot matrix unexported).
  * hold_dist ≈ 80 px for slot 0.
  */
-void nov_escort_formup_point(int slot_index,
-                             float player_x,
-                             float player_y,
-                             float player_heading_deg,
-                             float *out_x,
-                             float *out_y);
+/*
+ * Escort station-keeping bands (PE FormFly, order 0xc, in AIMoveExec
+ * 00405590). There is NO formation matrix and no per-escort slot: an
+ * escort simply keeps station on the PLAYER, and how loosely it may drift
+ * comes from its own turn rate.
+ *
+ *   inner = round((10.0 - turn_deg_per_frame) * 30.0)
+ *   outer = round((10.0 - turn_deg_per_frame) * 60.0)
+ *
+ * (_DAT_005750a0 = 10.0f, _DAT_005750c0 = 30.0f, _DAT_005750d0 = 60.0f;
+ * shipclass +0x38 is the shïp Turn field scaled by 0.1.) A nimble escort
+ * therefore holds a tighter station than a sluggish one.
+ *
+ * The test is per-axis, not radial: outside `inner` on EITHER axis the
+ * escort closes, and outside `outer` on either axis it closes hard.
+ */
+void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
+                      float *out_outer);
 
 /*
  * Pure AI transition for tests.

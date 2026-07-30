@@ -21,7 +21,7 @@ address	name	census_status	engine_locus	disposition	reason
 004ca2c0	DebugDumpFuel	doc	(none)	Close	PE pilotlog debug; non-goal
 00428340	HandleShipDisplay	doc	src/main.c ship/NPC draw	Close	SDL draw vs PE display path
 R1	ThrustWriter	doc	nov_body_thrust_write_pf; nov_body_step	Match	PE FUN_0043b020 + DAT_005754ac=4.0 + disabled damp 0.995
-R2	HypergateDestUI	doc-context	main.c hyper dest list	Close	Playable list; PE dest chrome open
+R2	HypergateDestUI	doc-context	nov_map gate mode; spöb hyper_links	Match	Map gate mode; HyperLink1-8 at disk +38
 R3	HandleShotHits	doc	nov_combat_step; nov_traffic_apply_hits*	Match	PE 004192d0 damage core: shields-gate-armor, -10% floor, flag 0x20 pierce; audit A4
 R4	ControlBitVM	doc	nov_bits_eval_ctx/apply_ctx	Match	VM found: FUN_00447f20 validate+normalise -> FUN_00449020 evaluator; grammar Match plus PE's undocumented [group] count with <,=,> and #
 R5	Afterburner	doc	nov_body_step_boost; nov_pilot_afterburn_rate; main.c Tab	Match	PE 1.8x cap (DAT_00575610) + ModVal/sec drain (0046e060); docs/re/afterburner.md
@@ -36,7 +36,7 @@ R13	AvailRecordRating	doc-context	nov_misn_avail_*	Match	closed
 R14	OnRefuse	doc-context	nov_misn_refuse	Match	closed
 R15	PickupModeBoard	doc-context	nov_misn_note_boarded; on_land DROP_RETURN return=-1	Match	CE 350/155/394 board+land complete+pay; drop when return unresolved
 R16	MainMenu	doc-context	nov_menu_*; MODE_MENU; PICT 131/8000; spïn 600-610; cölr128	Match	Verified vs decomp: pixel-mask hits, rollover icon panel + neutral idle, drag re-press/cancel snd, STR#128 random names, PICT3000+idx thumbnail, no-pilot 0x114; residuals: file-name prompt, dead-pilot string, DLOG chrome
-R17	EscortFormUp	doc-context	nov_escort_formup_point; nov_traffic_step wingman	Close	Fleet slot trail ~80px; PE matrix unexported
+R17	EscortFormUp	doc-context	nov_escort_bands; nov_traffic_step wingman	Match	No matrix exists: per-axis bands (10-turn)*30/*60 on the player
 R18	TrafficSpawnWire	doc-context	respawn_system_traffic; nov_traffic_spawn_system	Match	Wired menu→space land leave hyper F9
 R19	RadarFOF	doc-context	nov_status.c status_draw_radar	Match	RadarDraw 0045d600: colors gated on IFF ModType 14; density 13 fat blips; blink/interference residual
 R20	DescBitDualString	doc-context	nov_desc_expand {b}/{G}/{P}	Match	Bible dual-string; CE license fixture nov-test-desc
@@ -57,5 +57,5 @@ R22	RadioHail	doc	nov_hail; nov_pers; y/Shift+Y/Ctrl+Y/Alt+Y in space	Match	Gate
 0049d640	AdjustPrice	doc	nov_rank_adjust_price (nov_rank.c)	Match	tech discount, rank mult, then quantise
 00466d64	RankSalary	doc	nov_rank_daily_salary (nov_rank.c)	Match	per game day, cap tested before payment
 0043bbb0	MisnLoad	doc	nov_misn_parse (nov_misn.c)	Match	disk +0x02 is padding; AvailLoc at +0x04
-004a3aa0	MapDialog	doc	draw_galaxy_full + nov_map.c	Close	DITL 2000 chrome/buttons/route/panels ported; borders raster + Finder open
+004a3aa0	MapDialog	doc	draw_galaxy_full + nov_map.c	Match	DITL 2000 chrome, buttons, route, Finder, borders, gate mode
 0045e400	NavReadout	doc	nov_status_draw nav box (nov_status.c)	Match	mode/destination, bright only when a jump is possible

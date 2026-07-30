@@ -1151,34 +1151,18 @@ int nov_traffic_refresh_system(nov_traffic *t,
     return nov_traffic_spawn_system(t, store, syst_id, cx, cy, count);
 }
 
-void nov_escort_formup_point(int slot_index,
-                             float player_x,
-                             float player_y,
-                             float player_heading_deg,
-                             float *out_x,
-                             float *out_y)
+void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
+                      float *out_outer)
 {
-    float rad;
-    float sin_h;
-    float cos_h;
-    float behind;
-    float side;
-    int s = slot_index;
-    if (s < 0) {
-        s = 0;
+    /* PE works in degrees per 30 Hz frame; ours are continuous. */
+    float per_frame = turn_rate_deg_s / NOV_TICK_HZ;
+    float base = 10.0f - per_frame;
+
+    if (out_inner != NULL) {
+        *out_inner = (float)(int)(base * 30.0f + 0.5f);
     }
-    /* PE heading 0° = up (-Y), CW+. Forward=(sin,-cos); behind=(-sin,cos). */
-    rad = player_heading_deg * (float)(M_PI / 180.0);
-    sin_h = sinf(rad);
-    cos_h = cosf(rad);
-    /* Trail: 80 + 35*slot behind; alternate left/right lateral. */
-    behind = 80.0f + 35.0f * (float)s;
-    side = ((s % 2) == 0 ? -1.0f : 1.0f) * (30.0f + 20.0f * (float)(s / 2));
-    if (out_x != NULL) {
-        *out_x = player_x + (-sin_h) * behind + cos_h * side;
-    }
-    if (out_y != NULL) {
-        *out_y = player_y + cos_h * behind + sin_h * side;
+    if (out_outer != NULL) {
+        *out_outer = (float)(int)(base * 60.0f + 0.5f);
     }
 }
 
@@ -1622,13 +1606,24 @@ void nov_traffic_step_v(nov_traffic *t,
              * Form-up on fleet slot behind player (not pure chase → orbit).
              * Thrust only when roughly facing the slot; brake when overshooting.
              */
+            /*
+             * PE FormFly: station-keep on the PLAYER inside a per-axis
+             * band derived from this escort's own turn rate. We used to
+             * invent a trailing fleet slot, which is the wrong shape
+             * entirely — escorts converge on the player, not on a lattice.
+             */
             float fx = player_x;
             float fy = player_y;
-            float hold = 45.0f;
+            float inner;
+            float outer;
+            float hold;
             float spd;
             float approach;
-            nov_escort_formup_point(my_escort_slot, player_x, player_y,
-                                    player_heading_deg, &fx, &fy);
+            float tr = 0.0f;
+
+            nov_ship_motion_params(&n->cls, NULL, NULL, &tr);
+            nov_escort_bands(tr, &inner, &outer);
+            hold = inner;
             dx = fx - n->body.x;
             dy = fy - n->body.y;
             dist = sqrtf(dx * dx + dy * dy);
@@ -1644,12 +1639,12 @@ void nov_traffic_step_v(nov_traffic *t,
             } else if (err < -8.0f) {
                 n->body.turn = -1;
             }
-            if (dist > 200.0f) {
-                /* Far: burn toward slot only when nosed-in. */
+            if (fabsf(dx) > outer || fabsf(dy) > outer) {
+                /* Beyond the outer band: close hard when nosed-in. */
                 if (fabsf(err) < 25.0f) {
                     n->body.thrust = 1;
                 }
-            } else if (dist > hold) {
+            } else if (fabsf(dx) > inner || fabsf(dy) > inner) {
                 /* Near: creep in; reverse if closing too fast. */
                 if (approach > 50.0f || spd > 60.0f) {
                     n->body.thrust = -1;
