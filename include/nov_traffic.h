@@ -345,6 +345,8 @@ int nov_traffic_apply_hits(nov_traffic *t,
 
 /*
  * Enemy shots vs player vitals. Returns 1 if player was destroyed this frame.
+ * player_max_speed: effective speed cap for the PE post-knockback |v| clamp
+ * (GetMaxSpeed incl. player ×1.5 and afterburn ×1.8; 0 = no clamp).
  */
 int nov_traffic_apply_hits_player(nov_traffic *t,
                                   nov_player_vitals *player,
@@ -353,6 +355,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   float *player_vx,
                                   float *player_vy,
                                   float player_mass_tons,
+                                  float player_max_speed,
                                   const nov_store *store);
 
 /*

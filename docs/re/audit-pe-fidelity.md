@@ -23,7 +23,7 @@ PE structure (decomp `004642e0_GetMaxSpeed.c`):
 | NPC | × per-ship float `ship+0x40` (per-ship speed factor) | **Missing** |
 | NPC + govt | × govt float @`DAT_005912d0 + 100 + gov*0x88` | **Missing** |
 | NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` | **Missing** |
-| Person 0x3ff (`+0xc8d0==0x3ff`) | × `_DAT_005757a8` | **Missing** |
+| Person 0x3ff (`+0xc8d0==0x3ff`) — **Captain Hector**, shareware enforcer (STR# 30000 taunts) | × `_DAT_005757a8` (2.0) | **N/A** — registration nagware; a clean-room engine has no unregistered state, Hector never spawns |
 | (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` = **1.5** | Player: **Match** (`NOV_PLAYER_SPEED_BONUS` in main.c step). Player escorts/fighters: missing (traffic path) |
 | Disabled-class flag `+0x9e8 & 0x400` | return 0 | n/a (engine handles disabled elsewhere) |
 | Epsilon clamp | < `_DAT_00575744` → 0 | Missing (harmless?) |
@@ -90,11 +90,13 @@ read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
 | shields go negative, floored at −MaxShield × 0.1 (`_DAT_00575208`) | Match |
 | mass damage hits armor only once shields ≤ 0 | Match |
 | weap flag 0x0020 pass-through: mass straight to armor, energy skipped | Match (`NOV_WEAP_FLAG_PASS_SHIELDS`, parsed @+28) |
-| knockback Δv = Impact / ship Mass, shot→ship, then \|v\| ≤ GetMaxSpeed | Match (NPC path; player clamp via body step) |
+| knockback Δv = Impact / ship Mass, shot→ship, then \|v\| ≤ GetMaxSpeed — player with afterburner lit clamps to ×1.8 (`_DAT_00575218` double = 1.8) | Match (NPC path clamps to class max; player path clamps to passed cap incl. ×1.5/×1.8 — body step no longer clamps coasting) |
+| knockback suppressed while hyper countdown active (`ship+0x50 > 0`; idle = −1.0) | Missing (engine NPCs have no in-system jump spin-up state) |
+| weapon can't-disable snap-back: shot that would newly disable + flag → armor := MaxArmor × (0.3333 or 0.1 if class `+0x9e8 & 0x10`) + 1.0 (`_DAT_00575238/208/230`) — confirms disable thresholds ⅓ / 10 % | Thresholds Match (`nov_ship_disable_armor_frac`); snap-back Missing (no can't-disable weapon flag parsed) |
 | tractor: Impact < 0 pulls, dead zone 50 px (`DAT_0057522c`) | Missing (no negative-Impact weapons in play yet) |
 | capture-intent guard: attacker boarding → armor floors at 1.0 | Missing (T5 AI) |
 | player hit consequences: per-system legal record `FUN_00466fc0(syst, gov, 1/3, misn)`, grudge +0x96, damage accumulator +0xc910 ×1.75 | Partial (engine pilot.legal MVP) |
-| attacker person==0x3ff damage ×2/×3/×5 by `DAT_0059799e` tier | **RE lead** — identify 0x3ff marker + tier variable |
+| attacker person==0x3ff damage ×2/×3/×5 by `DAT_0059799e` tier | **Resolved: Captain Hector** (shareware enforcer; përs slot 0x3ff). Tiers 41–60/61–90/>90 of `DAT_0059799e` = nag-escalation counter; kill taunts STR# 30000 idx 8+rand(6); kill credit skipped for him (`+0xc8d0 < 0x3ff` gate). N/A for the engine — no unregistered state |
 
 Confirmed in integrator (keep):
 - Blast on expiry: square AABB `|dx|<=R && |dy|<=R`, R = weap `+0x18`;
@@ -106,8 +108,16 @@ Confirmed in integrator (keep):
 - Frame anim via FrameRate `+0x72`; trail/puff spawn from `+0x60`.
 - Type 9 (beam-ish) forces target -1.
 
-**Close needs:** export + compare `FUN_004192d0` (damage order, shield
-pierce %, disable threshold interaction) and `FUN_0046f3f0` (hit FX/knock).
+**Third pass (2026-07-30):** full decomp exported to
+`docs/re/decomp/004192d0_ApplyDamage.c`. Constant block `005751f0`
+re-read: 60.0 d, 0.1 d @208, 1.8 d @218, 50.0 f @22c (tractor dead
+zone), 1.0 d @230, 0.3333 d @238; `_DAT_005751fc` is a **float 0.0**
+threshold (not a double). `ship+0x50` identified as the hyperspace
+countdown timer (idle −1.0; HandleShip `00433050` jump path). Player
+knockback clamp implemented engine-side with afterburner-aware cap.
+
+**Close needs:** `FUN_0046f3f0` (hit FX/knock) compare. (0x3ff marker
+resolved: Captain Hector — see row above.)
 
 ## A5. HandleShip `00433050` — Match rows stand, three gaps
 

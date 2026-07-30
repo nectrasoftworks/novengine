@@ -117,7 +117,8 @@ attacker is out of range".
 Warship rules plus: it picks a **random** in-system ship to buzz
 (`Inspect`, remembering it at `+0x90` so it does not re-scan), parks at a
 stellar when it finds no enemies, and drops the inspection when the target
-stops being scannable. Person `0x3ff` ships take an early branch.
+stops being scannable. Person `0x3ff` ships (Captain Hector, the
+shareware enforcer — never spawns registered) take an early branch.
 
 ### 5+ / defense fleet (`004048a0`, `00405120`)
 

@@ -1493,6 +1493,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   float *player_vx,
                                   float *player_vy,
                                   float player_mass_tons,
+                                  float player_max_speed,
                                   const nov_store *store)
 {
     int ni;
@@ -1529,8 +1530,14 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                               player->max_shields, s->energy_damage,
                               s->mass_damage, s->shield_pierce);
 
-            /* PE knockback: Δv = Impact/Mass shot→ship (player mass via
-             * player_mass_tons; |v| clamp left to nov_body_step). */
+            /*
+             * PE ApplyShotDamage knockback: Δv = Impact/Mass shot→ship,
+             * then |v| clamped immediately to GetMaxSpeed — with the ×1.8
+             * afterburner cap when the burner is lit (caller passes the
+             * effective cap incl. player ×1.5 and afterburn ×1.8).
+             * nov_body_step no longer clamps coasting speed, so this is
+             * the only bound on impact pile-up.
+             */
             if (s->impact > 0.0f && player_vx != NULL && player_vy != NULL) {
                 float kx = player_x - s->x;
                 float ky = player_y - s->y;
@@ -1545,6 +1552,14 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                 if (kd > 0.1f) {
                     *player_vx += (kx / kd) * k;
                     *player_vy += (ky / kd) * k;
+                }
+                if (player_max_speed > 0.0f) {
+                    spd = sqrtf(*player_vx * *player_vx +
+                                *player_vy * *player_vy);
+                    if (spd > player_max_speed) {
+                        *player_vx *= player_max_speed / spd;
+                        *player_vy *= player_max_speed / spd;
+                    }
                 }
             }
 

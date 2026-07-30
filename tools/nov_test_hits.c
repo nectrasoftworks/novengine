@@ -137,10 +137,27 @@ int main(void)
     snprintf(t.npcs[1].name, sizeof t.npcs[1].name, "foe");
 
     (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, NULL, NULL, 20.0f,
-                                        NULL);
+                                        0.0f, NULL);
     /* PE 004192d0: energy only hits shields; mass needs shields <= 0. */
     expect(vit.shields == 25.0f, "player energy→shields");
     expect(vit.armor == 80.0f, "mass blocked while shields up (PE)");
+
+    /* PE knockback: Δv = Impact/Mass, then |v| clamped to the passed cap. */
+    {
+        float pvx = 0.0f;
+        float pvy = 0.0f;
+        float spd;
+        t.npcs[1].combat.shots[0].alive = 1;
+        t.npcs[1].combat.shots[0].x = 10.0f;
+        t.npcs[1].combat.shots[0].y = 0.0f;
+        t.npcs[1].combat.shots[0].impact = 400.0f; /* Δv = 400/20×30 = 600 */
+        (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, &pvx, &pvy,
+                                            20.0f, 50.0f, NULL);
+        spd = (float)sqrt((double)(pvx * pvx + pvy * pvy));
+        expect(spd > 49.9f && spd < 50.1f,
+               "impact overshoot clamped to player cap (PE 004192d0)");
+        expect(pvx < 0.0f, "impulse points shot→ship");
+    }
 
     nov_combat_free(&pc);
     nov_combat_free(&t.npcs[1].combat);

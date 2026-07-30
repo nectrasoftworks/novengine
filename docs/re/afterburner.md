@@ -59,7 +59,7 @@ Cached in `_DAT_007356b0`; cache invalidated by setting < `_DAT_005757d8`(0).
 | `00575540` | 0.0 | fuel floor |
 | `005757b0` | 100.0 (f64) | ModType 8 speed ModVal scale (GetMaxSpeed) |
 | `005757a0` | (accel twin of above in GetAccel) | ModType 7 scale |
-| `005757a8` | 2.0 (f64) | ×2: GetAccel global; GetMaxSpeed when +0xc8d0==0x3ff (hyper-out) |
+| `005757a8` | 2.0 (f64) | ×2: GetAccel global; GetMaxSpeed when +0xc8d0==0x3ff (**Captain Hector**, the shareware enforcer — përs slot 0x3ff; STR# 30000) |
 | `005757b8` | 1.5 (f64) | player (+ parent==0) speed bonus unless `DAT_00596d2f` (strict play) |
 | `00575788` | 0.333 (f64) | linked-target (board/dock approach) speed+accel factor |
 | `00575448` | 0.995 (f64) | disabled velocity damp (also spin +0x48) |

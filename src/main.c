@@ -4990,16 +4990,23 @@ int main(int argc, char **argv)
                 printf("Legal record in %s: %d\n", world.syst.name,
                        pilot.legal);
             }
-            if (nov_traffic_apply_hits_player(&traffic, &vitals, player.body.x,
-                                              player.body.y, &player.body.vx,
-                                              &player.body.vy,
-                                              (float)player.cls.mass,
-                                              &store)) {
-                /* Respawn near first stellar after a beat. */
-                place_at_first_stellar(&player, &world);
-                nov_player_vitals_refill(&vitals);
-                printf("Respawned (deaths=%d). Shields/armor/fuel restored.\n",
-                       vitals.deaths);
+            {
+                /* PE post-knockback clamp cap: GetMaxSpeed ×1.5 (×1.8 AB). */
+                float knock_cap = 0.0f;
+                nov_ship_motion_params(&player.cls, &knock_cap, NULL, NULL);
+                knock_cap *= NOV_PLAYER_SPEED_BONUS *
+                             (afterburning ? NOV_AFTERBURN_SPEED_MULT : 1.0f);
+                if (nov_traffic_apply_hits_player(
+                        &traffic, &vitals, player.body.x, player.body.y,
+                        &player.body.vx, &player.body.vy,
+                        (float)player.cls.mass, knock_cap, &store)) {
+                    /* Respawn near first stellar after a beat. */
+                    place_at_first_stellar(&player, &world);
+                    nov_player_vitals_refill(&vitals);
+                    printf("Respawned (deaths=%d). "
+                           "Shields/armor/fuel restored.\n",
+                           vitals.deaths);
+                }
             }
             {
                 int ei;
