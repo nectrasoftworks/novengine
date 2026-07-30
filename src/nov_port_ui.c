@@ -61,10 +61,16 @@ static SDL_Texture *port_image_texture(SDL_Renderer *ren, const nov_image *img)
  *
  * Buttons: STR# 150. Hit-test: DITL userItems (mouse in PE).
  */
-/* Spaceport service slots: left col top→bottom, then right, then Leave. */
-static const int k_spob_left_items[] = {11, 10, 7, 13}; /* 1-based DITL */
-static const int k_spob_right_items[] = {9, 8, 4, 12};
-static const int k_spob_leave_item = 1;
+/*
+ * Spaceport service slots (1-based DITL 1000). PE's draw and hit-test walk
+ * a fixed 7-entry table: left column Bar / Mission BBS / Trade Center, right
+ * column Shipyard / Outfitter / Recharge / Leave. Item 13 exists in the
+ * resource but no PE code ever touches it, and item 1's rect sits below the
+ * 517-pixel window, so Leave is item 12 rather than item 1.
+ */
+static const int k_spob_left_items[] = {11, 10, 7};
+static const int k_spob_right_items[] = {9, 8, 4};
+static const int k_spob_leave_item = 12;
 
 static const char *hub_name(int id)
 {
