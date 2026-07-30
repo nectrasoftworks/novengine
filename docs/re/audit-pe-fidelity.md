@@ -151,8 +151,23 @@ Priority export list for the next deepen pass:
 
 | Root | Old | New |
 |------|-----|-----|
-| GetMaxSpeed | Match | **Close** (NPC multiplier chain missing) |
+| GetMaxSpeed | Match | **Close** (NPC multiplier chain missing; player 1.5× shipped) |
 | AI_Routines | Match | **Partial** (AiType dispatch flattened) |
-| CalcAIOdds | Match | **Close** (pool rules + player scale) |
-| HandleShot | Match | **Close** (damage fn unverified) |
+| CalcAIOdds | Match | **Close** (pool rules + player scale; engine FOF pools are the model stand-in until gov relations land) |
+| HandleShot | Match→Close | damage core **Match** (004192d0 verified + implemented); integrator chrome Close |
 | HandleShip | Match | **Match** (3 noted gaps: spin damp, banking, fuel rates) |
+
+## Third pass (same day, /goal review)
+
+Every claim marked this session was re-reviewed against the binary:
+
+| Item | Verdict | Action |
+|------|---------|--------|
+| R16 main menu | was chrome-guesswork | full RE ([main-menu.md](main-menu.md)); engine rebuilt to PE logic (rollover 607, tick rates, press tracking, stay-at-menu flow, pilot panel) |
+| R3 damage | claim unbacked | 004192d0 decompiled; engine damage order rewritten + tests |
+| R19 radar | over-colored | IFF gate (ModType 14) + density blips implemented |
+| R5 afterburner | — | verified + shipped earlier this session |
+| R18 spawn | claim scoped to call sites | holds; PE continuous arrivals = T5.b8 (open) |
+| R20 dësc | Bible grammar + CE fixture + tests | holds without PE decompile (data-driven) |
+| R21 shipyard Avail | CE +108 data-verified + tests | holds; Require offsets still Close |
+| R17 escort form-up | Close | unchanged; PE escort AI handler `00405120` is the next deepen target |
