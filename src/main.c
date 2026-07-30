@@ -717,6 +717,19 @@ static int pilot_save_exists(const char *root)
  */
 static nov_rank_table ranks;
 
+/*
+ * Which system holds the stellar the player has dominated, for the map's
+ * green ring. The pilot only records the spöb id, so the map answers this
+ * through a lookup the main loop keeps current.
+ */
+static nov_i16 g_dominated_syst = -1;
+
+static int map_dominated_syst(nov_i16 syst_id)
+{
+    return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
+}
+
+
 /* System name for map/HUD readouts; "Unexplored System" when unknown. */
 static const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
 {
@@ -3009,7 +3022,9 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                              nov_i16 here_id,
                              const nov_map_state *map,
                              const nov_syst *here,
-                             nov_port_ui *pui)
+                             nov_port_ui *pui,
+                             const nov_legal *legal,
+                             int (*dominated_here)(nov_i16 syst_id))
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -3122,13 +3137,20 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             continue;
         }
         /*
-         * PE colours the ring by what you know about the system: dark grey
-         * unexplored, light grey nothing to land on, otherwise orange. The
-         * dominated/blocked/hostile shades need per-stellar state we do not
-         * track on the map yet.
+         * PE FUN_00466260, in its order: unexplored dark grey, nothing
+         * landable light grey, a stellar you have dominated bright green,
+         * a negative legal record red, otherwise orange. The blue
+         * "cannot land here" shade additionally needs per-govt MinStatus,
+         * which is not surfaced on the map yet.
          */
         if (!s->visited) {
             SDL_SetRenderDrawColor(ren, 64, 64, 64, 255);
+        } else if (!s->landable) {
+            SDL_SetRenderDrawColor(ren, 192, 192, 192, 255);
+        } else if (dominated_here != NULL && dominated_here(s->id)) {
+            SDL_SetRenderDrawColor(ren, 0, 255, 0, 255);
+        } else if (legal != NULL && nov_legal_get(legal, s->id) < 0) {
+            SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
         } else {
             SDL_SetRenderDrawColor(ren, 255, 102, 0, 255);
         }
@@ -6860,6 +6882,10 @@ int main(int argc, char **argv)
              * and then, each frame, scrolls by the camera delta and wraps
              * (FUN_0046ee50 / FUN_0042e590).
              */
+            /* The map's green ring needs the dominated stellar's system. */
+            g_dominated_syst = (pilot.dominated_any && pilot.dominated_spob > 0)
+                                   ? world.syst.id
+                                   : -1;
             if (star_syst != world.syst.id) {
                 star_syst = world.syst.id;
                 nov_starfield_seed(&starfield, view_w, win_h, player.body.x,
@@ -7343,7 +7369,8 @@ int main(int argc, char **argv)
                 tname = nearest->spob.name;
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
-                             world.syst.id, &map, &world.syst, &pui);
+                             world.syst.id, &map, &world.syst, &pui, &legal,
+                             map_dominated_syst);
             if (map_find_open) {
                 draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
             }

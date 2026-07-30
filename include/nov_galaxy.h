@@ -22,6 +22,14 @@ typedef struct nov_galaxy_sys {
     nov_i16 links[NOV_SYST_MAX_HYPER];
     int     link_count;
     int     visited; /* 1 once player has been there */
+    /*
+     * Does the system hold a stellar the player could land on? PE's map
+     * colour rule (FUN_00466260) paints a system light grey when it has
+     * none. Computed once at load; a landable stellar is one with CanLand
+     * set and the uninhabited flag clear.
+     */
+    int     landable;
+    nov_i16 govt;
 } nov_galaxy_sys;
 
 typedef struct nov_galaxy {

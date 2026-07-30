@@ -1,4 +1,5 @@
 #include "nov_galaxy.h"
+#include "nov_spob.h"
 
 #include "nov_rmap.h"
 
@@ -119,6 +120,38 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
         gs->gx = s.galaxy_x;
         gs->gy = s.galaxy_y;
         snprintf(gs->name, sizeof(gs->name), "%s", s.name);
+        gs->govt = s.government;
+        {
+            nov_type t_spob;
+            int k;
+
+            (void)nov_type_parse("spob", &t_spob);
+            for (k = 0; k < NOV_SYST_MAX_STELLARS; k++) {
+                const nov_res_ref *sref;
+                const nov_u8 *sblob;
+                nov_u32 slen = 0;
+                nov_spob sp;
+
+                if (s.stellars[k] < 128) {
+                    continue;
+                }
+                sref = nov_store_find(store, &t_spob, s.stellars[k]);
+                if (sref == NULL) {
+                    continue;
+                }
+                sblob = nov_store_data(store, sref, &slen);
+                if (sblob == NULL ||
+                    nov_spob_parse(&sp, s.stellars[k], sref->name, sblob,
+                                   (size_t)slen) != NOV_OK) {
+                    continue;
+                }
+                if ((sp.flags1 & NOV_SPOB_CAN_LAND) != 0u &&
+                    (sp.flags1 & NOV_SPOB_UNINHABITED) == 0u) {
+                    gs->landable = 1;
+                    break;
+                }
+            }
+        }
         gs->link_count = 0;
         for (j = 0; j < NOV_SYST_MAX_HYPER && gs->link_count < NOV_SYST_MAX_HYPER;
              j++) {
