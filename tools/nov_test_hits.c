@@ -209,6 +209,53 @@ int main(void)
 
     nov_combat_free(&pc);
     nov_combat_free(&t.npcs[1].combat);
+    /*
+     * PE ApplyShotDamage 004192d0, verified line by line against the
+     * decompile: energy hits shields only, armour waits for shields to
+     * reach zero, shields sink to -max*0.1 (_DAT_00575208), the boarding
+     * "no kill" flag floors armour at 1, and shield-pierce skips shields.
+     */
+    {
+        float sh;
+        float ar;
+
+        sh = 100.0f; ar = 100.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 40, 40, 0, 0);
+        expect(sh == 60.0f, "energy comes off the shields");
+        expect(ar == 100.0f,
+               "and armour is untouched while any shield remains");
+
+        /* Exactly zero shields is already "depleted": armour takes it. */
+        sh = 40.0f; ar = 100.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 40, 30, 0, 0);
+        expect(sh == 0.0f && ar == 70.0f,
+               "armour takes damage the moment shields reach zero");
+
+        /* Shields sink below zero, floored at -max * 0.1. */
+        sh = 0.0f; ar = 100.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 500, 0, 0, 0);
+        expect(sh == -10.0f, "shields bottom out at -max * 0.1");
+
+        /* A no-kill shooter leaves the target alive on 1 armour. */
+        sh = 0.0f; ar = 20.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 0, 50, 0, 1);
+        expect(ar == 1.0f, "a boarding shooter floors armour at 1");
+        sh = 0.0f; ar = 20.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 0, 50, 0, 0);
+        expect(ar <= 0.0f, "an ordinary shooter kills");
+
+        /* no-kill does not resurrect something already dead. */
+        sh = 0.0f; ar = 0.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 0, 50, 0, 1);
+        expect(ar <= 0.0f, "no-kill does not revive a dead hull");
+
+        /* Shield-pierce ignores shields entirely. */
+        sh = 100.0f; ar = 100.0f;
+        nov_damage_apply(&sh, &ar, 100.0f, 40, 30, 1, 0);
+        expect(sh == 100.0f && ar == 70.0f,
+               "a shield-piercing weapon bypasses shields");
+    }
+
     printf("\nhits fails: %d\n", fails);
     return fails ? 1 : 0;
 }

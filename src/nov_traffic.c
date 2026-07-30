@@ -1924,13 +1924,13 @@ static int spawn_boom_id(nov_traffic *t,
  * no_kill mirrors PE param_9 (ApplyShotDamage 004192d0): a shooter that
  * intends to board never destroys — armor floors at 1.0 instead.
  */
-static void apply_damage_ship(float *shields,
-                              float *armor,
-                              float max_shields,
-                              nov_i16 energy,
-                              nov_i16 mass,
-                              int shield_pierce,
-                              int no_kill)
+void nov_damage_apply(float *shields,
+                      float *armor,
+                      float max_shields,
+                      nov_i16 energy,
+                      nov_i16 mass,
+                      int shield_pierce,
+                      int no_kill)
 {
     if (shield_pierce) {
         if (mass > 0) {
@@ -2013,7 +2013,7 @@ static int apply_player_team_pool(nov_traffic *t,
                 continue;
             }
 
-            apply_damage_ship(&n->shields, &n->armor, n->max_shields,
+            nov_damage_apply(&n->shields, &n->armor, n->max_shields,
                               s->energy_damage, s->mass_damage,
                               s->shield_pierce, 0);
 
@@ -2178,7 +2178,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                 /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
                 int hm = n->is_hector && n->hector_mult > 1 ? n->hector_mult
                                                             : 1;
-                apply_damage_ship(&player->shields, &player->armor,
+                nov_damage_apply(&player->shields, &player->armor,
                                   player->max_shields,
                                   (nov_i16)(s->energy_damage * hm),
                                   (nov_i16)(s->mass_damage * hm),

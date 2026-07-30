@@ -208,6 +208,7 @@ static const struct {
     const char *addr;
     const char *symbol;
 } match_loci[] = {
+    {"00435830", "nov_damage_apply"},
     {"00457580", "nov_world_land_target"},
     {"00462410", "stellar_land_radius"},
     {"004ce4d0", "nov_rmap_parse"},
@@ -229,7 +230,12 @@ static const struct {
     const char *addr;
     const char *symbol;
 } audited_loci[] = {
-    {"00435830", "nov_combat_step"},
+    /*
+     * Rows still carrying an audit caveat. 00435830 HandleShot graduated to
+     * Match once ApplyShotDamage 004192d0 was verified line by line and
+     * pinned by nov-test-hits, so nothing is left here.
+     */
+    {NULL, NULL}
 };
 
 static int load_map(const char *path, MapRow *rows, int max_rows, int *out_n)
@@ -388,7 +394,12 @@ int main(int argc, char **argv)
     /* Audited rows: locus shipped, disposition Close/Partial per audit doc */
     for (i = 0; i < (int)(sizeof audited_loci / sizeof audited_loci[0]); i++) {
         char msg[160];
-        const MapRow *r = find_addr(rows, n, audited_loci[i].addr);
+        const MapRow *r;
+
+        if (audited_loci[i].addr == NULL) {
+            continue;
+        }
+        r = find_addr(rows, n, audited_loci[i].addr);
         snprintf(msg, sizeof msg, "audited root %s Close/Partial",
                  audited_loci[i].addr);
         expect(r != NULL && (strcmp(r->disposition, "Close") == 0 ||

@@ -459,6 +459,23 @@ void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
                       float *out_outer);
 
 /*
+ * Apply one shot's damage (PE ApplyShotDamage 004192d0). Energy damage
+ * only ever hits shields, which may go negative down to
+ * -max_shields * 0.1; mass damage reaches armour only once shields have
+ * reached zero. `shield_pierce` is the wëap pass-through flag, which sends
+ * mass straight to armour and skips shields entirely. `no_kill` is PE's
+ * param_9: a shooter that means to board floors armour at 1 instead of
+ * destroying. Exposed so the rule can be tested directly.
+ */
+void nov_damage_apply(float *shields,
+                      float *armor,
+                      float max_shields,
+                      nov_i16 energy,
+                      nov_i16 mass,
+                      int shield_pierce,
+                      int no_kill);
+
+/*
  * Pure AI transition for tests.
  * wingman=0: hostile traffic vs player (FOF_HOSTILE engages player).
  * wingman=1: escort (role=1) — engage nearest hostile at dist_to_focus; never
