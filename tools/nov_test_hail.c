@@ -187,6 +187,10 @@ int main(void)
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_NO_TROUBLE,
                "no trouble → nothing to help with");
         a.player_in_trouble = 1;
+        a.target_busy = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_BUSY,
+               "a ship on an errand says 'I'm busy.'");
+        a.target_busy = 0;
         a.accepts = 0;
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_COMEDIAN,
                "an unwilling ship laughs you off");

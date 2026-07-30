@@ -4508,9 +4508,18 @@ int main(int argc, char **argv)
                                 ain.target_not_talkative =
                                     (hin.target_govt_flags2 & 0x0009u) != 0u;
                                 ain.target_hostile = hin.target_hostile;
+                                /* PE: low fuel (with a real tank) or
+                                 * a disabled player — not hull damage. */
                                 ain.player_in_trouble =
-                                    vitals.armor < vitals.max_armor * 0.9f ||
-                                    vitals.fuel < (int)NOV_HAIL_FUEL_LOW;
+                                    (vitals.fuel < (int)NOV_HAIL_FUEL_LOW &&
+                                     vitals.max_fuel > 0) ||
+                                    !vitals.alive;
+                                /* PE IsBusy: order outside {0,1,2,7,0x14}. */
+                                ain.target_busy =
+                                    tn->ai_order != NOV_AIO_HIJACK &&
+                                    tn->ai_order != NOV_AIO_GOSTEL &&
+                                    tn->ai_order != NOV_AIO_HYPOUT &&
+                                    tn->ai_order != NOV_AIO_INSPECT;
                                 ain.player_credits = pilot.credits;
                                 ain.accepts = (rand() % 5) != 0;
                                 ain.mood = nov_hail_mood(rand(), rand(),

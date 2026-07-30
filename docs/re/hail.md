@@ -89,10 +89,25 @@ Engine: `nov_hail_mood`, `nov_hail_mood_band` and `nov_hail_assist`
 port these exactly; **Shift+Y** requests assistance after the
 greeting, and a ship that agrees breaks off and turns friendly.
 
-**Open (documented, not guessed):** the remaining dialog buttons —
-beg for mercy / demand surrender / bribe, which share the same mood
-machinery but branch through `0040f780` / `0040fd20` / `0040fc00` /
-`00411270` (bribery, surrender and fleet-command predicates I have not
-yet decompiled) — and the përs mission-offer branch (`00441b40` →
-`00442510`, with përs flags 0x100 disable-after, 0x800 hyper-out,
-0x40 ship-swap).
+## The four comm predicates (decompiled)
+
+| PE | Meaning |
+|----|---------|
+| `FUN_0040f780` **IsAttackingMe** | alive, not disabled, not the player's own escort (`+0x9a != 0`), has a target that is hostile to the player (`00464a90`), and either it belongs to a defense fleet (`+0x8c != -1`) or its target *is* the player with an order outside the busy set |
+| `FUN_00411270` **IsBusy** | order not in {0 HiJack, 1 GoStel, 2 HypOut, 7 Inspect, 0x14} |
+| `FUN_0040fc00` **IsUnderAttack** | some other live ship is targeting it with a non-busy order |
+| `FUN_0040fd20` **WillHelpMe** | 0 when it is attacking you; 1 when it is your own escort or its government is an ally (`0046e860`); otherwise decided from your legal record in that government's space |
+
+The busy-order exclusion set shared by the first and third is
+{5 GoHome, 7 Inspect, 9 Refuel, 10 FlyPr, 0xb HypPr, 0xc Protect,
+0xf Repair, 0x12}.
+
+PE's "do you actually need help" test is **fuel-based**: your fuel
+below 100 with a real tank, or you are disabled — not hull damage.
+(My first cut used an armour threshold; the decomp corrected it.)
+
+**Open (documented, not guessed):** the beg-for-mercy / demand-
+surrender / bribe buttons, which share this mood machinery but need
+the remaining branches of `0047e470`'s 594 lines, and the përs
+mission-offer path (`00441b40` → `00442510`, with përs flags 0x100
+disable-after, 0x800 hyper-out, 0x40 ship-swap).

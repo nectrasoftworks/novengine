@@ -139,6 +139,10 @@ int nov_hail_assist(const nov_hail_assist_in *in)
     if (in->target_hostile) {
         return NOV_HAIL_MSG_DREAMS;
     }
+    /* PE IsBusy: a ship on an errand brushes you off. */
+    if (in->target_busy) {
+        return NOV_HAIL_MSG_BUSY;
+    }
     if (!in->player_in_trouble) {
         return NOV_HAIL_MSG_NO_TROUBLE;
     }

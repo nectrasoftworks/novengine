@@ -72,8 +72,21 @@ int nov_hail_mood_band(float mood);
 typedef struct nov_hail_assist_in {
     int target_disabled;    /* a hulk cannot help */
     int target_not_talkative; /* gövt Flags2 0x0001/0x0008 */
-    int target_hostile;     /* will not help someone it is shooting at */
-    int player_in_trouble;  /* nothing to help with → "not in any trouble" */
+    /*
+     * PE IsAttackingMe (FUN_0040f780): alive, not disabled, not the
+     * player's own escort, has a target, that target is the player,
+     * and its order is not one of the busy set {5 GoHome, 7 Inspect,
+     * 9 Refuel, 10 FlyPr, 0xb HypPr, 0xc Protect, 0xf Repair, 0x12}.
+     */
+    int target_hostile;
+    /* PE IsBusy (FUN_00411270): order not in {0, 1, 2, 7, 0x14}. */
+    int target_busy;
+    /*
+     * PE's "do you need help" test: the player's fuel is below 100
+     * (_DAT_005758d0) with a real fuel capacity, or the player is
+     * disabled. Not a hull-damage check.
+     */
+    int player_in_trouble;
     int player_credits;
     float mood;
     int accepts;            /* the ship's own willingness roll */
