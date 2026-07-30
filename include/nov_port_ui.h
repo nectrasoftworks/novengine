@@ -21,6 +21,7 @@ extern "C" {
 /* PE DLOG / PICT resource IDs. */
 enum {
     NOV_DLOG_SPACEPORT = 1000,
+    NOV_DLOG_MAP = 2000,
     NOV_DLOG_TRADE = 1001,
     NOV_DLOG_OUTFIT = 1002,
     NOV_DLOG_SHIPYARD = 1004,
@@ -35,6 +36,7 @@ enum {
     NOV_PICT_SPACEPORT = 8500,
     NOV_PICT_SHIPYARD = 8501,
     NOV_PICT_OUTFIT = 8502,
+    NOV_PICT_MAP = 8509,
     NOV_PICT_BAR = 8503,
     NOV_PICT_MISSION = 8505,
     NOV_PICT_TRADE = 8510,
@@ -185,6 +187,7 @@ typedef struct nov_port_ui {
     nov_port_dlg   gamble;
     nov_port_dlg   news;
     nov_port_dlg   escorts; /* PE DLOG 1012 */
+    nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
     SDL_Texture   *btn_l;
@@ -210,6 +213,22 @@ void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n);
 void nov_port_dlg_layout(nov_port_dlg *d, int view_w, int view_h);
 void nov_port_dlg_item_rect(const nov_port_dlg *d, int item1, SDL_Rect *r);
 int nov_port_dlg_hit(const nov_port_dlg *d, int mx, int my);
+
+/*
+ * Draw the star map's dialog chrome (PICT 8509 over DLOG 2000) and its six
+ * buttons, and hand back the canvas rect (DITL item 3) for the caller to
+ * plot systems into. `borders_on` picks STR# 150 "Hide Borders" over
+ * "Show Borders". Returns 0 when the dialog is not loaded, in which case
+ * the caller should fall back to a full-window canvas.
+ */
+int nov_port_ui_map_frame(SDL_Renderer *ren,
+                          nov_port_ui *p,
+                          int view_w,
+                          int view_h,
+                          int borders_on,
+                          SDL_Rect *out_canvas,
+                          SDL_Rect *out_infobar,
+                          SDL_Rect *out_panel);
 int nov_port_dlg_item_in_frame(const nov_port_dlg *d, int item1);
 int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
 

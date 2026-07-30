@@ -2959,10 +2959,15 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                              const nov_nebu_set *nebs,
                              nov_i16 here_id,
                              const nov_map_state *map,
-                             const nov_syst *here)
+                             const nov_syst *here,
+                             nov_port_ui *pui)
 {
-    int cx = win_w / 2;
-    int cy = win_h / 2;
+    SDL_Rect canvas;
+    SDL_Rect infobar;
+    SDL_Rect panel;
+    int framed;
+    int cx;
+    int cy;
     int i;
     int j;
     int dot_r;
@@ -2971,13 +2976,32 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     if (gal == NULL || gal->count <= 0 || map == NULL) {
         return;
     }
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
+    SDL_RenderClear(ren);
+    /*
+     * PE dialog 2000: chrome PICT 8509, canvas at DITL item 3, six buttons
+     * and two info areas. Without the resource we fall back to the whole
+     * window so the map is still usable.
+     */
+    framed = nov_port_ui_map_frame(ren, pui, win_w, win_h, map->show_borders,
+                                   &canvas, &infobar, &panel);
+    if (!framed) {
+        canvas.x = 0;
+        canvas.y = 0;
+        canvas.w = win_w;
+        canvas.h = win_h;
+        infobar.w = 0;
+        panel.w = 0;
+    }
+    /* PE centre: left + ((right - left) + 1) >> 1. */
+    cx = canvas.x + ((canvas.w + 1) >> 1);
+    cy = canvas.y + ((canvas.h + 1) >> 1);
+    SDL_RenderSetClipRect(ren, &canvas);
     /* PE picks the bigger dot below the 0.5 "big dots" threshold. */
     dot_r = (map->scale <= NOV_MAP_SCALE_MIN) ? 5 : 4;
     dest = (here != NULL) ? nov_map_dest_syst(map, here->hyperlinks) : -1;
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
-    SDL_RenderClear(ren);
 
     /* Nebulae sit behind everything, in the same transform. */
     if (nebs != NULL) {
@@ -3041,7 +3065,9 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         int sy;
 
         nov_map_project(map, cx, cy, s->gx, s->gy, &sx, &sy);
-        if (sx < -20 || sy < -20 || sx > win_w + 20 || sy > win_h + 20) {
+        if (sx < canvas.x - 20 || sy < canvas.y - 20 ||
+            sx > canvas.x + canvas.w + 20 ||
+            sy > canvas.y + canvas.h + 20) {
             continue;
         }
         /*
@@ -3091,22 +3117,51 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         }
     }
 
-    {
-        char hdr[128];
+    SDL_RenderSetClipRect(ren, NULL);
 
-        SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
-        snprintf(hdr, sizeof(hdr), "%s    %.0f%%",
-                 map->selected >= 0 ? map_syst_name(gal, map->selected)
-                                    : "Star map",
+    /* Right panel: the selected system's details (DITL item 6). */
+    if (panel.w > 8) {
+        int ty = panel.y + 6;
+        char line[128];
+
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        nov_font_draw(ren, panel.x + 6, ty,
+                      map->selected >= 0 ? map_syst_name(gal, map->selected)
+                                         : "No selection",
+                      2);
+        ty += 22;
+        SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+        if (here != NULL && map->selected == here->id) {
+            nov_font_draw(ren, panel.x + 6, ty, "You are here", 1);
+            ty += 14;
+        }
+        snprintf(line, sizeof(line), "Zoom  %.0f%%",
                  nov_map_zoom_percent(map));
-        nov_font_draw(ren, 16, 12, hdr, 2);
-        SDL_SetRenderDrawColor(ren, 120, 140, 170, 255);
-        snprintf(hdr, sizeof(hdr), "Destination: %s",
-                 dest >= 0 ? map_syst_name(gal, dest) : "None");
-        nov_font_draw(ren, 16, 32, hdr, 1);
-        nov_font_draw(ren, 16, 48,
-                      "Tab destination   +/- zoom   arrows pan   Esc close",
-                      1);
+        nov_font_draw(ren, panel.x + 6, ty, line, 1);
+        ty += 14;
+        snprintf(line, sizeof(line), "Destination");
+        nov_font_draw(ren, panel.x + 6, ty, line, 1);
+        ty += 12;
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        nov_font_draw(ren, panel.x + 6, ty,
+                      dest >= 0 ? map_syst_name(gal, dest) : "None", 1);
+        ty += 18;
+        if (map->route_len > 0) {
+            SDL_SetRenderDrawColor(ren, 60, 200, 90, 255);
+            snprintf(line, sizeof(line), "Route  %d hop%s", map->route_len,
+                     map->route_len == 1 ? "" : "s");
+            nov_font_draw(ren, panel.x + 6, ty, line, 1);
+        }
+    }
+
+    /* Bottom bar: the keys, since we have no mouse-over readout yet. */
+    if (infobar.w > 8) {
+        SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
+                      "Tab destination   +/- zoom   arrows pan   "
+                      "click select   shift-click route", 1);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 24,
+                      "b borders   c clear route   f find   Esc close", 1);
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
@@ -3691,6 +3746,104 @@ int main(int argc, char **argv)
                 running = 0;
             } else if (ev.type == SDL_MOUSEBUTTONDOWN &&
                        ev.button.button == SDL_BUTTON_LEFT) {
+                /*
+                 * Star map: buttons first, then a click on the canvas
+                 * selects the nearest system within the PE's 20x20 hit box.
+                 * Shift-click appends to the route instead.
+                 */
+                if (mode == MODE_MAP) {
+                    int mx = ev.button.x;
+                    int my = ev.button.y;
+                    int item = nov_port_dlg_hit(&pui.map, mx, my);
+                    int handled = 1;
+
+                    switch (item) {
+                    case NOV_MAP_ITEM_DONE:
+                        nov_map_route_commit(&map, world.syst.hyperlinks);
+                        mode = MODE_SPACE;
+                        break;
+                    case NOV_MAP_ITEM_ZOOM_IN:
+                        (void)nov_map_zoom_in(&map);
+                        break;
+                    case NOV_MAP_ITEM_ZOOM_OUT:
+                        (void)nov_map_zoom_out(&map);
+                        break;
+                    case NOV_MAP_ITEM_BORDERS:
+                        map.show_borders = !map.show_borders;
+                        break;
+                    case NOV_MAP_ITEM_CLEAR_ROUTE:
+                        nov_map_route_clear(&map);
+                        printf("Route cleared.\n");
+                        break;
+                    case NOV_MAP_ITEM_FIND:
+                        printf("System Finder is not implemented yet.\n");
+                        break;
+                    default:
+                        handled = 0;
+                        break;
+                    }
+                    if (!handled) {
+                        SDL_Rect canvas;
+                        int cx;
+                        int cy;
+                        int best = -1;
+                        int best_d = 0;
+                        int gi;
+
+                        nov_port_dlg_item_rect(&pui.map, NOV_MAP_ITEM_CANVAS,
+                                               &canvas);
+                        if (canvas.w <= 1) {
+                            canvas.x = 0;
+                            canvas.y = 0;
+                            canvas.w = win_w;
+                            canvas.h = win_h;
+                        }
+                        cx = canvas.x + ((canvas.w + 1) >> 1);
+                        cy = canvas.y + ((canvas.h + 1) >> 1);
+                        for (gi = 0; gi < galaxy.count; gi++) {
+                            int sx;
+                            int sy;
+                            int dx;
+                            int dy;
+                            int d2;
+
+                            nov_map_project(&map, cx, cy, galaxy.sys[gi].gx,
+                                            galaxy.sys[gi].gy, &sx, &sy);
+                            dx = sx - mx;
+                            dy = sy - my;
+                            /* PE uses a 20x20 box around the dot. */
+                            if (dx < -10 || dx > 10 || dy < -10 || dy > 10) {
+                                continue;
+                            }
+                            d2 = dx * dx + dy * dy;
+                            if (best < 0 || d2 < best_d) {
+                                best = gi;
+                                best_d = d2;
+                            }
+                        }
+                        if (best >= 0) {
+                            nov_i16 sid = galaxy.sys[best].id;
+
+                            if ((SDL_GetModState() & KMOD_SHIFT) != 0) {
+                                if (nov_map_route_add(&map, sid)) {
+                                    printf("Route + %s (%d hops)\n",
+                                           map_syst_name(&galaxy, sid),
+                                           map.route_len);
+                                }
+                            } else {
+                                nov_map_select(&map, sid,
+                                               world.syst.hyperlinks);
+                                printf("Selected %s%s\n",
+                                       map_syst_name(&galaxy, sid),
+                                       nov_map_dest_syst(
+                                           &map, world.syst.hyperlinks) == sid
+                                           ? " (destination)"
+                                           : "");
+                            }
+                        }
+                    }
+                    continue;
+                }
                 /* PE main screen: splash dismiss or button hit (004861b0 path). */
                 if (mode == MODE_MENU) {
                     int mx = ev.button.x;
@@ -4403,6 +4556,8 @@ int main(int argc, char **argv)
                 switch (ev.key.keysym.sym) {
                 case SDLK_ESCAPE:
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
+                        /* PE FUN_004a8080: hop 1 becomes the destination. */
+                        nov_map_route_commit(&map, world.syst.hyperlinks);
                         mode = MODE_SPACE;
                         printf("Map closed.\n");
                     } else if (mode == MODE_LANDED) {
@@ -4488,6 +4643,12 @@ int main(int argc, char **argv)
                         }
                     }
                     break;
+                case SDLK_c:
+                    if (mode == MODE_MAP) {
+                        nov_map_route_clear(&map);
+                        printf("Route cleared.\n");
+                    }
+                    break;
                 case SDLK_EQUALS:
                 case SDLK_PLUS:
                     if (mode == MODE_MAP && nov_map_zoom_in(&map)) {
@@ -4522,6 +4683,13 @@ int main(int argc, char **argv)
                 case SDLK_UP:
                 case SDLK_w:
                     if (mode == MODE_MAP) {
+                        /* PE: arrows pan the map; they do not move a
+                         * selection cursor. Step by a tenth of a screen. */
+                        map.pan_y = (nov_i16)(map.pan_y -
+                                              (int)(40.0f * map.scale));
+                        break;
+                    }
+                    if (0) {
                         nov_galaxy_select_delta(&galaxy, world.syst.id, -1,
                                                 map_links_only);
                         if (galaxy.selected >= 0) {
@@ -5296,6 +5464,12 @@ int main(int argc, char **argv)
                     break;
                 case SDLK_b:
                 case SDLK_RETURN:
+                    if (mode == MODE_MAP && ev.key.keysym.sym == SDLK_b) {
+                        map.show_borders = !map.show_borders;
+                        printf("Borders %s.\n",
+                               map.show_borders ? "shown" : "hidden");
+                        break;
+                    }
                     if (mode == MODE_SPACE && ev.key.keysym.sym == SDLK_b) {
                         /* PE FUN_00482940 boarding; disable thr Bible 33%/10%. */
                         int bi = nov_traffic_find_boardable(
@@ -7058,7 +7232,7 @@ int main(int argc, char **argv)
                 tname = nearest->spob.name;
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
-                             world.syst.id, &map, &world.syst);
+                             world.syst.id, &map, &world.syst, &pui);
             nov_status_draw(ren, &sbar, win_w, win_h, &world, &traffic, &vitals,
                             &combat, &pilot, player.cls.name, tname, tland,
                             player.body.x, player.body.y, map.nav_mode,

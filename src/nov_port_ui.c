@@ -1,3 +1,4 @@
+#include "nov_map.h"
 #include "nov_port_ui.h"
 #include "nov_bits.h"
 #include "nov_desc_expand.h"
@@ -261,6 +262,7 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
                       NOV_PICT_SPACEPORT) == NOV_OK) {
         n_ok++;
     }
+    (void)port_dlg_load(&p->map, ren, store, NOV_DLOG_MAP, NOV_PICT_MAP);
     if (port_dlg_load(&p->outfit, ren, store, NOV_DLOG_OUTFIT, NOV_PICT_OUTFIT) ==
         NOV_OK) {
         n_ok++;
@@ -2297,3 +2299,68 @@ nov_port_dlg *nov_port_ui_offer(nov_port_ui *p) { return p ? &p->offer : NULL; }
 nov_port_dlg *nov_port_ui_gamble(nov_port_ui *p) { return p ? &p->gamble : NULL; }
 nov_port_dlg *nov_port_ui_news(nov_port_ui *p) { return p ? &p->news : NULL; }
 nov_port_dlg *nov_port_ui_spaceport(nov_port_ui *p) { return p ? &p->spaceport : NULL; }
+
+int nov_port_ui_map_frame(SDL_Renderer *ren,
+                          nov_port_ui *p,
+                          int view_w,
+                          int view_h,
+                          int borders_on,
+                          SDL_Rect *out_canvas,
+                          SDL_Rect *out_infobar,
+                          SDL_Rect *out_panel)
+{
+    static const struct {
+        int item;
+        int label; /* STR# 150 index */
+    } k_buttons[] = {
+        { NOV_MAP_ITEM_BORDERS, 56 },     /* label swaps to 57 when on */
+        { NOV_MAP_ITEM_CLEAR_ROUTE, 49 },
+        { NOV_MAP_ITEM_FIND, 60 },
+        { NOV_MAP_ITEM_ZOOM_OUT, 17 },
+        { NOV_MAP_ITEM_ZOOM_IN, 18 },
+        { NOV_MAP_ITEM_DONE, 5 }
+    };
+    size_t i;
+
+    if (ren == NULL || p == NULL || !p->map.loaded) {
+        return 0;
+    }
+    port_dlg_draw_chrome(ren, &p->map, view_w, view_h, 0);
+
+    if (out_canvas != NULL) {
+        nov_port_dlg_item_rect(&p->map, NOV_MAP_ITEM_CANVAS, out_canvas);
+    }
+    if (out_infobar != NULL) {
+        nov_port_dlg_item_rect(&p->map, NOV_MAP_ITEM_INFOBAR, out_infobar);
+    }
+    if (out_panel != NULL) {
+        nov_port_dlg_item_rect(&p->map, NOV_MAP_ITEM_PANEL, out_panel);
+    }
+
+    for (i = 0; i < sizeof(k_buttons) / sizeof(k_buttons[0]); i++) {
+        SDL_Rect r;
+        char label[64];
+        int idx = k_buttons[i].label;
+
+        if (k_buttons[i].item == NOV_MAP_ITEM_BORDERS && borders_on) {
+            idx = 57; /* "Hide Borders" */
+        }
+        nov_port_dlg_item_rect(&p->map, k_buttons[i].item, &r);
+        if (r.w <= 1 || r.h <= 1) {
+            continue;
+        }
+        {
+            const char *t = nov_strl_get(&p->btn_labels, idx);
+
+            snprintf(label, sizeof(label), "%s",
+                     (t != NULL && t[0] != '\0') ? t : "?");
+        }
+        SDL_SetRenderDrawColor(ren, 120, 140, 170, 255);
+        SDL_RenderDrawRect(ren, &r);
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        nov_font_draw(ren, r.x + r.w / 2 -
+                               (int)(strlen(label) * 3),
+                      r.y + r.h / 2 - 4, label, 1);
+    }
+    return 1;
+}
