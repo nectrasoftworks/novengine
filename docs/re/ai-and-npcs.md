@@ -74,6 +74,11 @@ if disabled                  → clear orders / skip
 frame slicing: the full think runs only when
     DAT_00597992 % DAT_00591184 == ship_index % DAT_00591184
   (otherwise only cheap upkeep runs)
+  — resolved (FUN_00432ea0): DAT_00591184 adapts to frame time
+  (_DAT_00735448, nominal frames): ≤1.0 → 1, ≤1.3 → 2, ≤1.7 → 4,
+  else 8. On-spec hardware N=1: every ship thinks every frame, so the
+  engine's think-every-frame IS the PE behavior; slicing is slow-machine
+  degradation only. N/A for the engine.
 if defensive-fleet index +0x8c != -1     → 00405120
 else if class flags2 & 3 and no parent   → 00402980   (carrier fighter)
 else switch (AiType +0x88):

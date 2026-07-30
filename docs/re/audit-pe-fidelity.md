@@ -228,7 +228,11 @@ re-derived from the binary, not from the previous notes.
 - `govt+0x64` per-government speed/accel multiplier: read site known
   (`GetMaxSpeed`/`GetAccel`), source of the value not yet found — A1 remains
   **Close**.
-- PE's 24 movement states and AI frame slicing (`DAT_00591184`).
+- PE's 24 movement states (mapper `00405590` exported and scoped; the
+  engine steering layer is the remaining gap). Frame slicing resolved:
+  `DAT_00591184` is frame-time-adaptive (`FUN_00432ea0`: ≤1.0 nominal
+  frame → 1); at full rate every ship thinks every frame — engine
+  behavior already matches, N/A.
 - Beams, point-defence auto-fire, fighter bays (guidance 0/3/9/10/99 are
   classified and excluded from the projectile path, not yet simulated).
 - Ammo *consumption* wiring (semantics done; inventory decrement pending).
