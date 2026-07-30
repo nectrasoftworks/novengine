@@ -94,9 +94,27 @@ two behaviours we did not have:
   reports `frames * 60 / elapsed`, rounded, as STR# 2002 idx 283 `"fps"` —
   or idx 282 `"Calculating FPS..."` on the first pass. Ported on F10.
 
-What genuinely cannot be matched is the event pump itself: PE calls the Mac
-Toolbox `WaitNextEvent`, and we call `SDL_PollEvent`. Both drain the OS
-event queue at the same point in the loop; there is no `WaitNextEvent` to
-call on SDL, and writing that we call it would be false. Everything else in
-the loop — the order, the profiler slots, the star scroll, the FPS
-counter — now matches.
+### The event pump — I had this wrong
+
+I wrote earlier that PE calls the Mac Toolbox `WaitNextEvent` and that this
+was an unclosable platform boundary. **That is false**, and it came from
+carrying over a description of the Mac original instead of checking this
+binary. `list_imports` on the PE shows `USER32.DLL!PeekMessageA` and
+`WaitMessage` — it is a Windows program using the Windows message queue.
+`SDL_PollEvent` is the same operation: a non-blocking drain of the OS queue
+at the same point in the loop. There is no boundary here to close.
+
+While checking, the two GameLoop slots I had guessed were event handling
+turned out to be **SpriteWorld** (the sprite library, ported alongside the
+game — its assertions name `SpriteWorld.c` with line numbers):
+
+* `004781f0` = `SWProcessSpriteWorld`: maintains a millisecond clock at
+  `sw+0x32`, gates on a minimum interval at `sw+0xc6`, then advances each
+  sprite's animation from its own timer fields — `+0x5c` interval, `+0x60`
+  last-advance, `+0x64` frame delta, `+0x68`/`+0x6c` current and limit, and
+  `+0xa1` for ping-pong playback.
+* `00478480` = `SWAnimateSpriteWorld`: the blit.
+
+Our per-sprite animation (stellar `anim_delay`/`anim_t`, the shän sequence
+and blink timers) is the same behaviour built directly rather than through
+a sprite-library layer.

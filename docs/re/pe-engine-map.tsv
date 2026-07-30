@@ -1,5 +1,5 @@
 address	name	census_status	engine_locus	disposition	reason
-00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Match	Order, profiler slots, x2 star scroll, FPS readout; event pump is the OS boundary
+00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Match	Order, profiler slots, x2 star scroll, FPS readout; PeekMessageA == SDL_PollEvent
 004186b0	FrameSimUpdate	doc	src/main.c space tick; docs/re/frame-order.md	Match	All 23 slots read, mapped and ordered; display pass separated as PE does
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
 0044aa70	UpdatePlayer	doc	update_player (src/main.c) + nov_hyper.c	Match	One function, profiler slot 2, PE's order
