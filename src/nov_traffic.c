@@ -919,12 +919,20 @@ void nov_traffic_step(nov_traffic *t,
             } else if (dist < 140.0f) {
                 n->body.thrust = -1;
             }
-            if (dist < n->fire_range && fabsf(err) < 18.0f &&
-                n->combat.primary >= 0) {
-                (void)nov_combat_fire(&n->combat, &n->cls, &n->shan,
-                                      n->combat.primary, n->body.x, n->body.y,
-                                      n->body.heading_deg, n->body.vx,
-                                      n->body.vy, fire_team);
+            /*
+             * Turrets fire while merely in range (they aim themselves);
+             * fixed guns still need the nose on target.
+             */
+            if (n->combat.primary >= 0 && dist < n->fire_range) {
+                const nov_weap *wd = &n->combat.weapons[n->combat.primary].def;
+                int turret = nov_weap_is_turret(wd);
+                if (turret || fabsf(err) < 18.0f) {
+                    float bearing = heading_to(n->body.x, n->body.y, tx, ty);
+                    (void)nov_combat_fire_aimed(
+                        &n->combat, &n->cls, &n->shan, n->combat.primary,
+                        n->body.x, n->body.y, n->body.heading_deg, n->body.vx,
+                        n->body.vy, fire_team, bearing, 1);
+                }
             }
         } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
             err = nov_npc_heading_err(n, tx, ty);

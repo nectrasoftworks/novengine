@@ -228,6 +228,23 @@ int nov_combat_fire(nov_combat *c,
                     float ship_vy,
                     int team)
 {
+    return nov_combat_fire_aimed(c, ship, shan, slot_index, x, y, heading_deg,
+                                 ship_vx, ship_vy, team, 0.0f, 0);
+}
+
+int nov_combat_fire_aimed(nov_combat *c,
+                          const nov_ship_class *ship,
+                          const nov_shan *shan,
+                          int slot_index,
+                          float x,
+                          float y,
+                          float heading_deg,
+                          float ship_vx,
+                          float ship_vy,
+                          int team,
+                          float target_bearing_deg,
+                          int has_target)
+{
     const nov_ship_weapon_slot *slot;
     nov_weapon_runtime *wr;
     float speed;
@@ -237,8 +254,7 @@ int nov_combat_fire(nov_combat *c,
     int m;
     static int fire_seq;
 
-    (void)ship_vx;
-    (void)ship_vy;
+    float fire_base;
     if (team != NOV_TEAM_ENEMY) {
         team = NOV_TEAM_PLAYER;
     }
@@ -259,6 +275,13 @@ int nov_combat_fire(nov_combat *c,
     if (mounts > 4) {
         mounts = 4;
     }
+
+    /*
+     * Turret modes aim off the hull (Bible Guidance 3/4/7/8/9/10); plain
+     * guns and rockets fire along the hull heading.
+     */
+    fire_base = nov_weap_aim_deg(&wr->def, heading_deg, target_bearing_deg,
+                                has_target);
 
     speed = nov_weap_speed_cs(&wr->def);
     life = nov_weap_lifetime_s(&wr->def);
@@ -288,7 +311,7 @@ int nov_combat_fire(nov_combat *c,
          * Inaccuracy: up to ±N degrees as the shot leaves the ship
          * (Nova Bible). Applied once at fire — not a per-frame spread.
          */
-        h = heading_deg +
+        h = fire_base +
             inaccuracy_deg(fire_seq * 17 + m * 31 + slot_index * 13,
                            (int)wr->def.inaccuracy);
 
@@ -296,6 +319,11 @@ int nov_combat_fire(nov_combat *c,
         /* Absolute muzzle velocity along fire heading (no partial ship inherit). */
         vx = sinf(rad) * speed;
         vy = -cosf(rad) * speed;
+        /* Bible: freefall bombs launch at 80% of the ship's velocity. */
+        if (wr->def.guidance == NOV_GUIDE_BOMB) {
+            vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
+            vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
+        }
 
         memset(s, 0, sizeof(*s));
         s->alive = 1;

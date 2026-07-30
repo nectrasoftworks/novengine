@@ -60,6 +60,64 @@ float nov_weap_reload_s(const nov_weap *w);
 
 int nov_weap_is_projectile(const nov_weap *w);
 
+/*
+ * Bible Guidance modes (wëap Guidance @+0x08). Verified against the Bible
+ * table; PE HandleShot dispatches turret/beam/point-defence off these.
+ */
+enum {
+    NOV_GUIDE_UNGUIDED = -1,
+    NOV_GUIDE_BEAM = 0,
+    NOV_GUIDE_HOMING = 1,
+    NOV_GUIDE_TURRET_BEAM = 3,
+    NOV_GUIDE_TURRET = 4,
+    NOV_GUIDE_BOMB = 5,        /* launched at 80% of ship velocity */
+    NOV_GUIDE_ROCKET = 6,      /* straight ahead, accelerates */
+    NOV_GUIDE_FRONT_TURRET = 7,/* ±45° off the nose */
+    NOV_GUIDE_REAR_TURRET = 8, /* ±45° off the tail */
+    NOV_GUIDE_PD_TURRET = 9,   /* point defence */
+    NOV_GUIDE_PD_BEAM = 10,
+    NOV_GUIDE_FIGHTER_BAY = 99 /* AmmoType is a ship class id */
+};
+
+/* Freefall bombs inherit 80% of the launching ship's velocity (Bible). */
+#define NOV_WEAP_BOMB_VEL_FRAC 0.8f
+/* Quadrant turrets are limited to ±45° (Bible modes 7 and 8). */
+#define NOV_WEAP_QUADRANT_DEG 45.0f
+
+int nov_weap_is_beam(const nov_weap *w);
+/* Any mode that can aim independently of the hull's facing. */
+int nov_weap_is_turret(const nov_weap *w);
+/* Modes 9/10: fire themselves at incoming missiles and nearby ships. */
+int nov_weap_is_point_defense(const nov_weap *w);
+int nov_weap_is_fighter_bay(const nov_weap *w);
+
+/*
+ * Aim for one shot, in degrees (0 = up, CW+).
+ *   full turrets (4, 3, 9, 10) → straight at the target
+ *   front/rear quadrant (7, 8) → target clamped to ±45° of nose/tail,
+ *       falling back to that facing when there is no target
+ *   everything else            → the hull's heading
+ * has_target = 0 uses the hull heading (or tail for mode 8).
+ */
+float nov_weap_aim_deg(const nov_weap *w,
+                       float ship_heading_deg,
+                       float target_bearing_deg,
+                       int has_target);
+
+/* Bible AmmoType semantics. */
+typedef enum nov_weap_ammo_kind {
+    NOV_AMMO_UNLIMITED = 0,
+    NOV_AMMO_FROM_WEAPON = 1, /* draws from weapon id 128 + AmmoType */
+    NOV_AMMO_SUICIDE = 2,     /* -999: firing destroys the ship */
+    NOV_AMMO_FUEL = 3         /* <= -1000: abs(AmmoType+1000)/10 fuel/shot */
+} nov_weap_ammo_kind;
+
+int nov_weap_ammo_kind_of(const nov_weap *w);
+/* Weapon id supplying ammo (NOV_AMMO_FROM_WEAPON only), else -1. */
+nov_i16 nov_weap_ammo_source(const nov_weap *w);
+/* Fuel units per shot ×10 (NOV_AMMO_FUEL only): -1005 → 5 tenths. */
+int nov_weap_ammo_fuel_tenths(const nov_weap *w);
+
 #ifdef __cplusplus
 }
 #endif

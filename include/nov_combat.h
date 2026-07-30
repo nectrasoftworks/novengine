@@ -70,6 +70,25 @@ void nov_combat_step(nov_combat *c, float dt);
  * Inaccuracy is applied once at fire time as ±degrees (Bible), not per frame.
  * Returns number of shots spawned.
  */
+/*
+ * Fire one weapon slot. `target_bearing_deg` / `has_target` let turret modes
+ * (Bible Guidance 3/4/7/8/9/10) aim independently of the hull; pass 0 for
+ * plain forward guns. Freefall bombs inherit 80% of the ship velocity.
+ * Returns the number of shots created.
+ */
+int nov_combat_fire_aimed(nov_combat *c,
+                          const nov_ship_class *ship,
+                          const nov_shan *shan,
+                          int slot_index,
+                          float x,
+                          float y,
+                          float heading_deg,
+                          float ship_vx,
+                          float ship_vy,
+                          int team,
+                          float target_bearing_deg,
+                          int has_target);
+
 int nov_combat_fire(nov_combat *c,
                     const nov_ship_class *ship,
                     const nov_shan *shan,

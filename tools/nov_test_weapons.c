@@ -1,0 +1,152 @@
+/*
+ * Weapon guidance modes and ammo semantics (Nova Bible wëap Guidance /
+ * AmmoType, PE HandleShot dispatch). Drives shipped nov_weap.
+ */
+#include "nov_weap.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static void expect_near(float a, float b, float tol, const char *msg)
+{
+    float d = a - b;
+    if (d < 0.0f) {
+        d = -d;
+    }
+    if (d > tol) {
+        printf("FAIL: %s (got %.2f want %.2f)\n", msg, (double)a, (double)b);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static void mk(nov_weap *w, int guidance, int ammo)
+{
+    memset(w, 0, sizeof(*w));
+    w->guidance = (nov_i16)guidance;
+    w->ammo_type = (nov_i16)ammo;
+    w->speed = 500;
+    w->lifetime = 60;
+}
+
+int main(void)
+{
+    nov_weap w;
+    fails = 0;
+
+    /* Classification per Bible guidance table. */
+    mk(&w, NOV_GUIDE_UNGUIDED, -1);
+    expect(!nov_weap_is_beam(&w) && !nov_weap_is_turret(&w), "plain gun");
+    expect(nov_weap_is_projectile(&w), "plain gun is a projectile");
+    mk(&w, NOV_GUIDE_BEAM, -1);
+    expect(nov_weap_is_beam(&w), "mode 0 is a beam");
+    expect(!nov_weap_is_projectile(&w), "beams are not projectiles");
+    mk(&w, NOV_GUIDE_TURRET_BEAM, -1);
+    expect(nov_weap_is_beam(&w) && nov_weap_is_turret(&w),
+           "mode 3 is a turreted beam");
+    mk(&w, NOV_GUIDE_TURRET, -1);
+    expect(nov_weap_is_turret(&w) && !nov_weap_is_beam(&w),
+           "mode 4 is a projectile turret");
+    mk(&w, NOV_GUIDE_HOMING, -1);
+    expect(!nov_weap_is_turret(&w), "homing missiles are not turrets");
+    mk(&w, NOV_GUIDE_PD_TURRET, -1);
+    expect(nov_weap_is_point_defense(&w) && nov_weap_is_turret(&w),
+           "mode 9 is point defence");
+    mk(&w, NOV_GUIDE_PD_BEAM, -1);
+    expect(nov_weap_is_point_defense(&w) && nov_weap_is_beam(&w),
+           "mode 10 is a point-defence beam");
+    mk(&w, NOV_GUIDE_FIGHTER_BAY, 140);
+    expect(nov_weap_is_fighter_bay(&w), "mode 99 is a fighter bay");
+    expect(!nov_weap_is_projectile(&w), "fighter bays are not projectiles");
+
+    /* Full turrets bear on the target regardless of hull facing. */
+    mk(&w, NOV_GUIDE_TURRET, -1);
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 90.0f, 1), 90.0f, 0.01f,
+                "turret tracks a target abeam");
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 200.0f, 1), 200.0f, 0.01f,
+                "turret tracks a target astern");
+    expect_near(nov_weap_aim_deg(&w, 33.0f, 0.0f, 0), 33.0f, 0.01f,
+                "turret with no target follows the hull");
+
+    /* Front quadrant clamps to ±45° of the nose. */
+    mk(&w, NOV_GUIDE_FRONT_TURRET, -1);
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 30.0f, 1), 30.0f, 0.01f,
+                "front turret tracks inside its arc");
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 90.0f, 1), 45.0f, 0.01f,
+                "front turret clamps to +45");
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 270.0f, 1), 315.0f, 0.01f,
+                "front turret clamps to -45");
+    expect_near(nov_weap_aim_deg(&w, 10.0f, 0.0f, 0), 10.0f, 0.01f,
+                "front turret with no target fires ahead");
+
+    /* Rear quadrant works off the tail. */
+    mk(&w, NOV_GUIDE_REAR_TURRET, -1);
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 180.0f, 1), 180.0f, 0.01f,
+                "rear turret tracks dead astern");
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 90.0f, 1), 135.0f, 0.01f,
+                "rear turret clamps to 45 off the tail");
+    expect_near(nov_weap_aim_deg(&w, 0.0f, 0.0f, 0), 180.0f, 0.01f,
+                "rear turret with no target points astern");
+
+    /* Non-turret modes ignore the target bearing. */
+    mk(&w, NOV_GUIDE_ROCKET, -1);
+    expect_near(nov_weap_aim_deg(&w, 77.0f, 200.0f, 1), 77.0f, 0.01f,
+                "rockets fly straight ahead");
+    mk(&w, NOV_GUIDE_BOMB, -1);
+    expect_near(nov_weap_aim_deg(&w, 12.0f, 200.0f, 1), 12.0f, 0.01f,
+                "bombs launch along the hull");
+    expect(NOV_WEAP_BOMB_VEL_FRAC == 0.8f,
+           "bombs inherit 80% of ship velocity");
+
+    /* Ammo kinds (Bible AmmoType). */
+    mk(&w, NOV_GUIDE_UNGUIDED, -1);
+    expect(nov_weap_ammo_kind_of(&w) == NOV_AMMO_UNLIMITED,
+           "AmmoType -1 is unlimited");
+    expect(nov_weap_ammo_source(&w) == -1, "unlimited has no source weapon");
+    mk(&w, NOV_GUIDE_HOMING, 3);
+    expect(nov_weap_ammo_kind_of(&w) == NOV_AMMO_FROM_WEAPON,
+           "AmmoType 3 draws from a weapon");
+    expect(nov_weap_ammo_source(&w) == 131,
+           "AmmoType 3 means weapon id 131 (Bible example)");
+    mk(&w, NOV_GUIDE_HOMING, 255);
+    expect(nov_weap_ammo_source(&w) == 383, "AmmoType 255 maps to id 383");
+    mk(&w, NOV_GUIDE_UNGUIDED, -999);
+    expect(nov_weap_ammo_kind_of(&w) == NOV_AMMO_SUICIDE,
+           "AmmoType -999 destroys the ship");
+    expect(nov_weap_ammo_fuel_tenths(&w) == 0, "suicide weapons burn no fuel");
+    mk(&w, NOV_GUIDE_UNGUIDED, -1005);
+    expect(nov_weap_ammo_kind_of(&w) == NOV_AMMO_FUEL,
+           "AmmoType -1005 burns fuel");
+    expect(nov_weap_ammo_fuel_tenths(&w) == 5,
+           "-1005 is half a fuel unit per shot");
+    mk(&w, NOV_GUIDE_UNGUIDED, -1010);
+    expect(nov_weap_ammo_fuel_tenths(&w) == 10, "-1010 is one fuel unit");
+    mk(&w, NOV_GUIDE_UNGUIDED, -1000);
+    expect(nov_weap_ammo_kind_of(&w) == NOV_AMMO_FUEL,
+           "-1000 is the start of the fuel range");
+    expect(nov_weap_ammo_fuel_tenths(&w) == 0, "-1000 costs no fuel");
+
+    /* NULL safety. */
+    expect(nov_weap_ammo_kind_of(NULL) == NOV_AMMO_UNLIMITED,
+           "NULL weapon is unlimited");
+    expect(nov_weap_is_turret(NULL) == 0, "NULL is not a turret");
+    expect_near(nov_weap_aim_deg(NULL, 5.0f, 90.0f, 1), 5.0f, 0.01f,
+                "NULL weapon aims along the hull");
+
+    printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");
+    return fails ? 1 : 0;
+}

@@ -4724,22 +4724,39 @@ int main(int argc, char **argv)
                                         player.body.vx, player.body.vy, dt,
                                         &land_dwell);
 
-            if (fire_primary && combat.primary >= 0) {
-                if (nov_combat_fire(&combat, &player.cls, &player.shan,
-                                    combat.primary, player.body.x,
-                                    player.body.y, player.body.heading_deg,
-                                    player.body.vx, player.body.vy,
-                                    NOV_TEAM_PLAYER) > 0) {
-                    (void)nov_sound_play("weap");
+            /*
+             * Player turrets aim at the nearest hostile (Bible Guidance
+             * 3/4/7/8/9/10); fixed guns keep firing along the nose.
+             */
+            {
+                float aim_bearing = 0.0f;
+                int aim_have = 0;
+                int ti = nov_traffic_nearest_hostile(&traffic, -1, NULL);
+                if (ti >= 0) {
+                    float adx = traffic.npcs[ti].body.x - player.body.x;
+                    float ady = traffic.npcs[ti].body.y - player.body.y;
+                    aim_bearing = atan2f(adx, -ady) * (float)(180.0 / M_PI);
+                    aim_have = 1;
                 }
-            }
-            if (fire_secondary && combat.secondary >= 0) {
-                if (nov_combat_fire(&combat, &player.cls, &player.shan,
-                                    combat.secondary, player.body.x,
-                                    player.body.y, player.body.heading_deg,
-                                    player.body.vx, player.body.vy,
-                                    NOV_TEAM_PLAYER) > 0) {
-                    (void)nov_sound_play("weap");
+                if (fire_primary && combat.primary >= 0) {
+                    if (nov_combat_fire_aimed(
+                            &combat, &player.cls, &player.shan, combat.primary,
+                            player.body.x, player.body.y,
+                            player.body.heading_deg, player.body.vx,
+                            player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
+                            aim_have) > 0) {
+                        (void)nov_sound_play("weap");
+                    }
+                }
+                if (fire_secondary && combat.secondary >= 0) {
+                    if (nov_combat_fire_aimed(
+                            &combat, &player.cls, &player.shan,
+                            combat.secondary, player.body.x, player.body.y,
+                            player.body.heading_deg, player.body.vx,
+                            player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
+                            aim_have) > 0) {
+                        (void)nov_sound_play("weap");
+                    }
                 }
             }
             fire_primary = 0;

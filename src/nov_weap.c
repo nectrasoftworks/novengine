@@ -83,14 +83,159 @@ float nov_weap_reload_s(const nov_weap *w)
     return (float)w->reload / NOV_TICK_HZ;
 }
 
+int nov_weap_is_beam(const nov_weap *w)
+{
+    if (w == NULL) {
+        return 0;
+    }
+    return (w->guidance == NOV_GUIDE_BEAM ||
+            w->guidance == NOV_GUIDE_TURRET_BEAM ||
+            w->guidance == NOV_GUIDE_PD_BEAM)
+               ? 1
+               : 0;
+}
+
+int nov_weap_is_turret(const nov_weap *w)
+{
+    if (w == NULL) {
+        return 0;
+    }
+    switch (w->guidance) {
+    case NOV_GUIDE_TURRET_BEAM:
+    case NOV_GUIDE_TURRET:
+    case NOV_GUIDE_FRONT_TURRET:
+    case NOV_GUIDE_REAR_TURRET:
+    case NOV_GUIDE_PD_TURRET:
+    case NOV_GUIDE_PD_BEAM:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+int nov_weap_is_point_defense(const nov_weap *w)
+{
+    if (w == NULL) {
+        return 0;
+    }
+    return (w->guidance == NOV_GUIDE_PD_TURRET ||
+            w->guidance == NOV_GUIDE_PD_BEAM)
+               ? 1
+               : 0;
+}
+
+int nov_weap_is_fighter_bay(const nov_weap *w)
+{
+    return (w != NULL && w->guidance == NOV_GUIDE_FIGHTER_BAY) ? 1 : 0;
+}
+
+static float wrap_deg(float d)
+{
+    while (d < 0.0f) {
+        d += 360.0f;
+    }
+    while (d >= 360.0f) {
+        d -= 360.0f;
+    }
+    return d;
+}
+
+static float delta_deg(float from, float to)
+{
+    float d = to - from;
+    while (d > 180.0f) {
+        d -= 360.0f;
+    }
+    while (d <= -180.0f) {
+        d += 360.0f;
+    }
+    return d;
+}
+
+float nov_weap_aim_deg(const nov_weap *w,
+                       float ship_heading_deg,
+                       float target_bearing_deg,
+                       int has_target)
+{
+    float centre;
+    float d;
+
+    if (w == NULL) {
+        return ship_heading_deg;
+    }
+    switch (w->guidance) {
+    case NOV_GUIDE_TURRET:
+    case NOV_GUIDE_TURRET_BEAM:
+    case NOV_GUIDE_PD_TURRET:
+    case NOV_GUIDE_PD_BEAM:
+        /* Full turrets bear straight on the target. */
+        return has_target ? wrap_deg(target_bearing_deg)
+                          : wrap_deg(ship_heading_deg);
+    case NOV_GUIDE_FRONT_TURRET:
+    case NOV_GUIDE_REAR_TURRET:
+        centre = (w->guidance == NOV_GUIDE_REAR_TURRET)
+                     ? wrap_deg(ship_heading_deg + 180.0f)
+                     : wrap_deg(ship_heading_deg);
+        if (!has_target) {
+            return centre; /* Bible: fires straight ahead with no target */
+        }
+        d = delta_deg(centre, target_bearing_deg);
+        if (d > NOV_WEAP_QUADRANT_DEG) {
+            d = NOV_WEAP_QUADRANT_DEG;
+        }
+        if (d < -NOV_WEAP_QUADRANT_DEG) {
+            d = -NOV_WEAP_QUADRANT_DEG;
+        }
+        return wrap_deg(centre + d);
+    default:
+        return wrap_deg(ship_heading_deg);
+    }
+}
+
+int nov_weap_ammo_kind_of(const nov_weap *w)
+{
+    if (w == NULL) {
+        return NOV_AMMO_UNLIMITED;
+    }
+    if (w->ammo_type == -999) {
+        return NOV_AMMO_SUICIDE;
+    }
+    if (w->ammo_type <= -1000) {
+        return NOV_AMMO_FUEL;
+    }
+    if (w->ammo_type >= 0 && w->ammo_type <= 255) {
+        return NOV_AMMO_FROM_WEAPON;
+    }
+    return NOV_AMMO_UNLIMITED;
+}
+
+nov_i16 nov_weap_ammo_source(const nov_weap *w)
+{
+    if (w == NULL || nov_weap_ammo_kind_of(w) != NOV_AMMO_FROM_WEAPON) {
+        return -1;
+    }
+    /* Bible: AmmoType 3 means weapon id 128 + 3. */
+    return (nov_i16)(128 + w->ammo_type);
+}
+
+int nov_weap_ammo_fuel_tenths(const nov_weap *w)
+{
+    int v;
+    if (w == NULL || nov_weap_ammo_kind_of(w) != NOV_AMMO_FUEL) {
+        return 0;
+    }
+    /* -1005 → abs(-1005 + 1000) = 5 tenths of a fuel unit. */
+    v = (int)w->ammo_type + 1000;
+    return v < 0 ? -v : v;
+}
+
 int nov_weap_is_projectile(const nov_weap *w)
 {
     if (w == NULL) {
         return 0;
     }
-    /* Beams need a separate path; skip for now. */
-    if (w->guidance == NOV_WEAP_GUIDE_BEAM ||
-        w->guidance == NOV_WEAP_GUIDE_TURRET_BEAM) {
+    /* Beams and fighter bays need their own paths. */
+    if (nov_weap_is_beam(w) || nov_weap_is_fighter_bay(w)) {
         return 0;
     }
     return 1;
