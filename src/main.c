@@ -234,6 +234,55 @@ static void build_prefs_dialog(nov_dialog *d,
     }
 }
 
+/*
+ * System Finder, PE DLOG/DITL 3005: a prompt, an edit field and Find /
+ * Cancel. Item 4's text is the resource's own wording.
+ */
+/*
+ * Prefix match over known system names, case-insensitive, as the Finder
+ * does. On a hit the system is selected and the map centres on it.
+ */
+static void map_find_apply(nov_map_state *m,
+                           const nov_galaxy *gal,
+                           const char *text,
+                           const nov_i16 *links)
+{
+    size_t n;
+    int i;
+
+    if (m == NULL || gal == NULL || text == NULL) {
+        return;
+    }
+    n = strlen(text);
+    if (n == 0) {
+        return;
+    }
+    for (i = 0; i < gal->count; i++) {
+        if (!gal->sys[i].visited) {
+            continue; /* you cannot find what you have not heard of */
+        }
+        if (nov_map_name_matches(gal->sys[i].name, text)) {
+            nov_map_select(m, gal->sys[i].id, links);
+            m->pan_x = gal->sys[i].gx;
+            m->pan_y = gal->sys[i].gy;
+            printf("Found %s.\n", gal->sys[i].name);
+            return;
+        }
+    }
+    printf("No known system starts with \"%s\".\n", text);
+}
+
+static void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz)
+{
+    nov_dialog_init(d, "Find System", 320, 120);
+    (void)nov_dialog_add_label(d, 16, 16,
+                               "Enter the name of a system to find:");
+    (void)nov_dialog_add_edit(d, 24, 44, 264, 18, "System", text, text_sz);
+    (void)nov_dialog_add_button(d, 60, 80, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+    (void)nov_dialog_add_button(d, 150, 80, 70, 20, "Find", NOV_DLG_ACT_OK);
+}
+
 static void build_new_pilot_dialog(nov_dialog *d,
                                    char *name,
                                    size_t name_sz,
@@ -2983,8 +3032,10 @@ static void draw_galaxy_full(SDL_Renderer *ren,
      * and two info areas. Without the resource we fall back to the whole
      * window so the map is still usable.
      */
-    framed = nov_port_ui_map_frame(ren, pui, win_w, win_h, map->show_borders,
-                                   &canvas, &infobar, &panel);
+    framed = nov_port_ui_map_frame(
+        ren, pui, win_w, win_h, map->show_borders,
+        map->scale > NOV_MAP_SCALE_MIN, map->scale < NOV_MAP_SCALE_MAX,
+        map->route_len > 0, &canvas, &infobar, &panel);
     if (!framed) {
         canvas.x = 0;
         canvas.y = 0;
@@ -3182,6 +3233,9 @@ int main(int argc, char **argv)
     nov_galaxy galaxy;
     nov_hyper hyper_state;
     nov_map_state map;
+    nov_dialog map_find_dlg;
+    int map_find_open = 0;
+    char map_find_text[64];
     static nov_starfield starfield;
     float star_prev_x = 0.0f;
     float star_prev_y = 0.0f;
@@ -3394,6 +3448,8 @@ int main(int argc, char **argv)
         printf("  ränks: %d loaded\n", nr);
     }
     nov_map_init(&map);
+    map_find_text[0] = '\0';
+    memset(&map_find_dlg, 0, sizeof(map_find_dlg));
     nov_hyper_init(&hyper_state);
     nov_starfield_init(&starfield);
     if (nov_starfield_load(&starfield, &store) != NOV_OK) {
@@ -3751,6 +3807,31 @@ int main(int argc, char **argv)
                  * selects the nearest system within the PE's 20x20 hit box.
                  * Shift-click appends to the route instead.
                  */
+                if (mode == MODE_MAP && map_find_open) {
+                    int ox;
+                    int oy;
+                    int hit;
+
+                    dialog_origin(&map_find_dlg, win_w, win_h, &ox, &oy);
+                    hit = nov_dialog_hit(&map_find_dlg, ev.button.x - ox,
+                                         ev.button.y - oy);
+                    if (hit >= 0) {
+                        int act = nov_dialog_click(&map_find_dlg, hit,
+                                                   ev.button.x - ox,
+                                                   ev.button.y - oy,
+                                                   DLG_LIST_ROW_H);
+                        if (act == NOV_DLG_ACT_OK) {
+                            map_find_apply(&map, &galaxy, map_find_text,
+                                           world.syst.hyperlinks);
+                            map_find_open = 0;
+                            SDL_StopTextInput();
+                        } else if (act == NOV_DLG_ACT_CANCEL) {
+                            map_find_open = 0;
+                            SDL_StopTextInput();
+                        }
+                    }
+                    continue;
+                }
                 if (mode == MODE_MAP) {
                     int mx = ev.button.x;
                     int my = ev.button.y;
@@ -3772,11 +3853,16 @@ int main(int argc, char **argv)
                         map.show_borders = !map.show_borders;
                         break;
                     case NOV_MAP_ITEM_CLEAR_ROUTE:
-                        nov_map_route_clear(&map);
-                        printf("Route cleared.\n");
+                        if (map.route_len > 0) {
+                            nov_map_route_clear(&map);
+                            printf("Route cleared.\n");
+                        }
                         break;
                     case NOV_MAP_ITEM_FIND:
-                        printf("System Finder is not implemented yet.\n");
+                        build_map_find_dialog(&map_find_dlg, map_find_text,
+                                              sizeof(map_find_text));
+                        map_find_open = 1;
+                        SDL_StartTextInput();
                         break;
                     default:
                         handled = 0;
@@ -4194,6 +4280,8 @@ int main(int argc, char **argv)
             } else if (ev.type == SDL_TEXTINPUT) {
                 if (mode == MODE_MENU && menu_overlay != 0) {
                     nov_dialog_text_input(&menu_dlg, ev.text.text);
+                } else if (mode == MODE_MAP && map_find_open) {
+                    nov_dialog_text_input(&map_find_dlg, ev.text.text);
                 }
             } else if (ev.type == SDL_MOUSEBUTTONUP &&
                        ev.button.button == SDL_BUTTON_LEFT) {
@@ -4553,6 +4641,21 @@ int main(int argc, char **argv)
                         }
                     }
                 }
+                if (mode == MODE_MAP && map_find_open) {
+                    if (ev.key.keysym.sym == SDLK_RETURN ||
+                        ev.key.keysym.sym == SDLK_KP_ENTER) {
+                        map_find_apply(&map, &galaxy, map_find_text,
+                                       world.syst.hyperlinks);
+                        map_find_open = 0;
+                        SDL_StopTextInput();
+                    } else if (ev.key.keysym.sym == SDLK_ESCAPE) {
+                        map_find_open = 0;
+                        SDL_StopTextInput();
+                    } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
+                        nov_dialog_backspace(&map_find_dlg);
+                    }
+                    continue;
+                }
                 switch (ev.key.keysym.sym) {
                 case SDLK_ESCAPE:
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
@@ -4647,6 +4750,14 @@ int main(int argc, char **argv)
                     if (mode == MODE_MAP) {
                         nov_map_route_clear(&map);
                         printf("Route cleared.\n");
+                    }
+                    break;
+                case SDLK_f:
+                    if (mode == MODE_MAP && !map_find_open) {
+                        build_map_find_dialog(&map_find_dlg, map_find_text,
+                                              sizeof(map_find_text));
+                        map_find_open = 1;
+                        SDL_StartTextInput();
                     }
                     break;
                 case SDLK_EQUALS:
@@ -7233,6 +7344,9 @@ int main(int argc, char **argv)
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                              world.syst.id, &map, &world.syst, &pui);
+            if (map_find_open) {
+                draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
+            }
             nov_status_draw(ren, &sbar, win_w, win_h, &world, &traffic, &vitals,
                             &combat, &pilot, player.cls.name, tname, tland,
                             player.body.x, player.body.y, map.nav_mode,

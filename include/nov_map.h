@@ -146,6 +146,12 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links);
  * first hop into the jump destination, which is what the PE does when the
  * map closes.
  */
+/*
+ * System Finder match (DLOG 3005): case-insensitive prefix. An empty
+ * prefix matches nothing, so pressing Find on an empty field is a no-op.
+ */
+int nov_map_name_matches(const char *name, const char *prefix);
+
 void nov_map_route_clear(nov_map_state *m);
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);
 void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);

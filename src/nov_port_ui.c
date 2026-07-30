@@ -2305,6 +2305,9 @@ int nov_port_ui_map_frame(SDL_Renderer *ren,
                           int view_w,
                           int view_h,
                           int borders_on,
+                          int zoom_in_ok,
+                          int zoom_out_ok,
+                          int have_route,
                           SDL_Rect *out_canvas,
                           SDL_Rect *out_infobar,
                           SDL_Rect *out_panel)
@@ -2355,9 +2358,26 @@ int nov_port_ui_map_frame(SDL_Renderer *ren,
             snprintf(label, sizeof(label), "%s",
                      (t != NULL && t[0] != '\0') ? t : "?");
         }
-        SDL_SetRenderDrawColor(ren, 120, 140, 170, 255);
-        SDL_RenderDrawRect(ren, &r);
-        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        /*
+         * PE 0049f1f0 greys the zoom buttons at the ladder's gates and
+         * Clear Route when there is no route; the others are always live.
+         */
+        {
+            int on = 1;
+
+            if (k_buttons[i].item == NOV_MAP_ITEM_ZOOM_IN) {
+                on = zoom_in_ok;
+            } else if (k_buttons[i].item == NOV_MAP_ITEM_ZOOM_OUT) {
+                on = zoom_out_ok;
+            } else if (k_buttons[i].item == NOV_MAP_ITEM_CLEAR_ROUTE) {
+                on = have_route;
+            }
+            SDL_SetRenderDrawColor(ren, on ? 120 : 60, on ? 140 : 70,
+                                   on ? 170 : 85, 255);
+            SDL_RenderDrawRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, on ? 210 : 100, on ? 220 : 108,
+                                   on ? 240 : 120, 255);
+        }
         nov_font_draw(ren, r.x + r.w / 2 -
                                (int)(strlen(label) * 3),
                       r.y + r.h / 2 - 4, label, 1);

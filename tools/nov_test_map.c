@@ -187,6 +187,53 @@ int main(void)
                "but it is not a reachable destination");
     }
 
+    /* System Finder prefix matching. */
+    {
+        expect(nov_map_name_matches("Sol", "sol") == 1,
+               "the Finder is case-insensitive");
+        expect(nov_map_name_matches("Solace", "sol") == 1,
+               "it is a prefix match, not an exact one");
+        expect(nov_map_name_matches("Sol", "solace") == 0,
+               "a prefix longer than the name does not match");
+        expect(nov_map_name_matches("Kania", "sol") == 0, "and misses miss");
+        expect(nov_map_name_matches("Sol", "") == 0,
+               "an empty field matches nothing");
+        expect(nov_map_name_matches(NULL, "sol") == 0, "NULL is safe");
+    }
+
+    /* Route planning. */
+    {
+        nov_map_state m;
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[0] = 145;
+
+        nov_map_init(&m);
+        expect(m.route_len == 0, "the route starts empty");
+        expect(nov_map_route_add(&m, 145) == 1, "a hop is appended");
+        expect(nov_map_route_add(&m, 145) == 0,
+               "appending the same hop twice is a no-op");
+        expect(nov_map_route_add(&m, 200) == 1, "a different hop appends");
+        expect(m.route_len == 2, "two hops planned");
+
+        /* Closing the map turns hop 1 into the destination. */
+        nov_map_route_commit(&m, links);
+        expect(nov_map_dest_syst(&m, links) == 145,
+               "the first hop becomes the jump destination");
+
+        for (i = 0; i < NOV_MAP_ROUTE_MAX + 5; i++) {
+            (void)nov_map_route_add(&m, (nov_i16)(300 + i));
+        }
+        expect(m.route_len == NOV_MAP_ROUTE_MAX,
+               "the route is capped at 32 hops");
+        nov_map_route_clear(&m);
+        expect(m.route_len == 0, "and can be cleared");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

@@ -157,6 +157,29 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links)
     return links[m->nav_index];
 }
 
+static char lower_ascii(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+}
+
+int nov_map_name_matches(const char *name, const char *prefix)
+{
+    size_t i;
+
+    if (name == NULL || prefix == NULL || prefix[0] == '\0') {
+        return 0;
+    }
+    for (i = 0; prefix[i] != '\0'; i++) {
+        if (name[i] == '\0') {
+            return 0;
+        }
+        if (lower_ascii(name[i]) != lower_ascii(prefix[i])) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 void nov_map_route_clear(nov_map_state *m)
 {
     if (m == NULL) {
