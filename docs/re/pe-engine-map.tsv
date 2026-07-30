@@ -16,7 +16,7 @@ address	name	census_status	engine_locus	disposition	reason
 0046fde0	ProfileRegister	doc	nov_profile_register (nov_profile.c)	Match	64 named slots, 31-char names
 0046fe20	ProfileBegin	doc	nov_profile_begin (nov_profile.c)	Match	stamps counter, records parent only if unset
 0046fe80	ProfileEnd	doc	nov_profile_end (nov_profile.c)	Match	accumulates us + call count, pops the parent chain
-0048ea70	OutfitShopDialog	doc	nov_port_ui outfit; nov_port_build_outfits	Close	List+buy+Availability; DITL chrome deferred
+0048ea70	OutfitShopDialog	doc	nov_port_ui outfit; nov_port_build_outfits	Match	DLOG 1002 + PICT 8502, items at DITL rects, rank-adjusted prices
 004bd3c0	ShipEconomyLoad	doc	nov_ship parse; nov_validate_run	Match	Motion/economy load + loader validation warnings ported
 004ca2c0	PilotLogDump	doc	nov_pilotlog_write (nov_pilotlog.c)	Match	pilotlog.txt; F12; field order/labels from PE format strings
 00428340	HandleShipDisplay	doc	src/main.c ship/NPC draw	Close	SDL draw vs PE display path
@@ -28,7 +28,7 @@ R5	Afterburner	doc	nov_body_step_boost; nov_pilot_afterburn_rate; main.c Tab	Mat
 R6	AIOddsGraph	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	A3 complete: govt pools + rating-scaled player term shipped
 R7	SpecialShipSpawn	doc-context	nov_misn_spawn_specials	Match	closed
 R8	OutfitAvailOnPurchase	doc-context	nov_port_build_outfits; buy apply	Match	closed
-R9	EscortsDITL1012	doc-context	LAND_ESCORTS; nov_escort_dismiss_nth	Close	chrome
+R9	EscortsDITL1012	doc-context	LAND_ESCORTS; nov_escort_dismiss_nth	Match	DLOG 1012 loaded; list and Done at their DITL rects
 R10	CEPilotFormat	doc	nov_plt; nov_save NOVP v4	Match	PilotFileRead 004cb260 decompiled field-by-field; .plt import shipped (no encryption - FUN_008725b0 is a range check); docs/re/pilot-file-ce.md
 R11	LandDwellTimer	doc	nov_npc.dock_dwell; NOV_LAND_DWELL_S	Match	PE mapper 00405590: docking clears the order, records the stellar (+0x92) and waits random(200)+300 frames, or random(75)+100 for fighters (class flags2 & 2)
 R12	BitOpsFull	doc-context	nov_bits_*	Match	closed
@@ -49,7 +49,7 @@ R22	RadioHail	doc	nov_hail; nov_pers; y/Shift+Y/Ctrl+Y/Alt+Y in space	Match	Gate
 004cd3b0	CharIntroPicts	doc	nov_char_parse (nov_char.c)	Match	PICT ids + delays clamped 0..300
 00466c40	AdvanceDate	doc	nov_calendar_add_days (nov_misn.c)	Match	year%4 leap rule, no 100/400 correction
 00468450	FormatDate	doc	nov_calendar_format (nov_misn.c)	Match	STR# 137 abbrev month + ordinal + affixes
-00491f30	SpaceportDialog	doc	land_build_hub/activate_hub_service	Close	Buttons+gating+recharge ported; DITL chrome differs
+00491f30	SpaceportDialog	doc	land_build_hub/activate_hub_service	Match	DLOG 1000 + PICT 8500, 7-slot table, gating, recharge, hot-keys
 004250f0	AutoRefuel	doc	enter_landed (src/main.c)	Match	ModType 19, 1 cr/unit, capped by credits
 0046d080	HasFastJump	doc	nov_hyper_has_fast_jump (nov_hyper.c)	Match	flags2 0x20 or ModType 37
 004c60f7	RankLoad	doc	nov_rank_parse (nov_rank.c)	Match	152B record; PriceMod@0x04 (Bible order wrong)
