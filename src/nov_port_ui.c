@@ -1178,7 +1178,8 @@ static void draw_port_trade(SDL_Renderer *ren,
     for (t = 0; t < NOV_CARGO_TYPES; t++) {
         SDL_Rect row;
         int lvl = nov_trade_level(spob, t);
-        int price = nov_trade_unit_price(spob, t);
+        /* PE: criminals see thinner spreads (FUN_0048c730). */
+        int price = nov_trade_unit_price_mult(spob, t, pilot->legal, 0);
         int item1 = NOV_TRD_ROW0 + t;
         nov_port_dlg_item_rect(d, item1, &row);
         if (row.w < 4) {

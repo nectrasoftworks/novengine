@@ -26,14 +26,38 @@ int nov_trade_level(const nov_spob *spob, int cargo_type);
 int nov_trade_base_price(int cargo_type);
 
 /*
+ * Price spread multiplier (PE FUN_0048c730 preamble):
+ *   1.25 normally, 1.10 when the player's legal record in this system is
+ *   negative (criminals get thinner margins), 1.50 when the stellar sets the
+ *   wide-spread flag. Pass legal_record and wide_spread from the caller.
+ */
+#define NOV_TRADE_MULT_DEFAULT 1.25f
+#define NOV_TRADE_MULT_CRIMINAL 1.10f
+#define NOV_TRADE_MULT_WIDE 1.50f
+
+float nov_trade_mult(int legal_record, int wide_spread);
+
+/*
  * Unit price at this stellar (PE FUN_0048c730):
- *   mult ≈ 1.25 (default)
  *   low  → base/mult  (min 5)
  *   med  → base
  *   high → base*mult  (min 5)
  *   none → 0
  */
 int nov_trade_unit_price(const nov_spob *spob, int cargo_type);
+
+/* Same, with the PE spread multiplier applied (legal record aware). */
+int nov_trade_unit_price_mult(const nov_spob *spob,
+                             int cargo_type,
+                             int legal_record,
+                             int wide_spread);
+
+/*
+ * Quantity one buy/sell click moves (PE FUN_0048c730 items 0xd/0xe):
+ * 10 at a time, or the amount typed when the modifier key is held.
+ * Returns the clamped amount given what is affordable and what fits.
+ */
+int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held);
 
 /* 1 if spob has commodity exchange (flags1 & 0x2) and any cargo level. */
 int nov_spob_has_trade(const nov_spob *s);

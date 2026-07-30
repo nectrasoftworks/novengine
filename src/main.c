@@ -4008,7 +4008,8 @@ int main(int argc, char **argv)
                                landed != NULL) {
                         /* PE trade sell: 1 ton of selected commodity. */
                         int price =
-                            nov_trade_unit_price(&landed->spob, trade_sel);
+                            nov_trade_unit_price_mult(&landed->spob, trade_sel,
+                                                      pilot.legal, 0);
                         if (price <= 0) {
                             printf("Trade: not sold here: %s\n",
                                    nov_trade_name(trade_sel));
@@ -4110,7 +4111,8 @@ int main(int argc, char **argv)
                             (ev.key.keysym.sym == SDLK_b ||
                              ev.key.keysym.sym == SDLK_RETURN)) {
                             int price =
-                                nov_trade_unit_price(&landed->spob, trade_sel);
+                                nov_trade_unit_price_mult(&landed->spob, trade_sel,
+                                                      pilot.legal, 0);
                             if (price <= 0) {
                                 printf("Trade: not available: %s\n",
                                        nov_trade_name(trade_sel));

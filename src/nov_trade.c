@@ -14,7 +14,6 @@ static const char *k_abbr[NOV_CARGO_TYPES] = {
 };
 
 /* PE mult default 1.25 (double 0x3ff40000 in FUN_0048c730). */
-static const float k_mult = 1.25f;
 
 int nov_spob_has_trade(const nov_spob *s)
 {
@@ -119,10 +118,26 @@ int nov_trade_base_price(int cargo_type)
     return k_base[cargo_type];
 }
 
-int nov_trade_unit_price(const nov_spob *spob, int cargo_type)
+float nov_trade_mult(int legal_record, int wide_spread)
+{
+    /* PE order: wide-spread flag wins, then criminal record, else default. */
+    if (wide_spread) {
+        return NOV_TRADE_MULT_WIDE;
+    }
+    if (legal_record < 0) {
+        return NOV_TRADE_MULT_CRIMINAL;
+    }
+    return NOV_TRADE_MULT_DEFAULT;
+}
+
+int nov_trade_unit_price_mult(const nov_spob *spob,
+                             int cargo_type,
+                             int legal_record,
+                             int wide_spread)
 {
     int lvl;
     int base;
+    float mult;
     float p;
     int ip;
 
@@ -131,18 +146,43 @@ int nov_trade_unit_price(const nov_spob *spob, int cargo_type)
         return 0;
     }
     base = nov_trade_base_price(cargo_type);
+    mult = nov_trade_mult(legal_record, wide_spread);
     if (lvl == 1) {
-        p = (float)base / k_mult;
+        p = (float)base / mult;
     } else if (lvl == 4) {
-        p = (float)base * k_mult;
+        p = (float)base * mult;
     } else {
         p = (float)base;
     }
     ip = (int)(p + 0.5f);
     if (ip < 5) {
-        ip = 5;
+        ip = 5; /* PE floor */
     }
     return ip;
+}
+
+int nov_trade_unit_price(const nov_spob *spob, int cargo_type)
+{
+    return nov_trade_unit_price_mult(spob, cargo_type, 0, 0);
+}
+
+int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held)
+{
+    int n;
+    if (affordable < 0) {
+        affordable = 0;
+    }
+    if (space_or_held < 0) {
+        space_or_held = 0;
+    }
+    n = affordable < space_or_held ? affordable : space_or_held;
+    if (!modifier_held && n > 10) {
+        n = 10; /* PE default click moves ten units */
+    }
+    if (n > 32000) {
+        n = 32000; /* PE clamp before the amount dialog */
+    }
+    return n;
 }
 
 const char *nov_trade_name(int cargo_type)

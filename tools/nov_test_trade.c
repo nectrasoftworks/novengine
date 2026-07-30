@@ -1,0 +1,123 @@
+/*
+ * Commodity price levels and the PE spread multipliers
+ * (FUN_00469d30 level bits, FUN_0048c730 preamble). Drives shipped nov_trade.
+ */
+#include "nov_trade.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+int main(void)
+{
+    nov_spob s;
+    fails = 0;
+
+    /* Bible base prices (STR# 4004). */
+    expect(nov_trade_base_price(NOV_CARGO_FOOD) == 75, "food base 75");
+    expect(nov_trade_base_price(NOV_CARGO_INDUSTRIAL) == 350,
+           "industrial base 350");
+    expect(nov_trade_base_price(NOV_CARGO_MEDICAL) == 750, "medical base 750");
+    expect(nov_trade_base_price(NOV_CARGO_LUXURY) == 900, "luxury base 900");
+    expect(nov_trade_base_price(NOV_CARGO_METAL) == 200, "metal base 200");
+    expect(nov_trade_base_price(NOV_CARGO_EQUIPMENT) == 550,
+           "equipment base 550");
+
+    /* Level bits per commodity (PE FUN_00469d30). */
+    memset(&s, 0, sizeof(s));
+    expect(nov_trade_level(&s, NOV_CARGO_FOOD) == 0, "no flags → no trade");
+    s.flags1 = 0x10000000u; /* food low */
+    expect(nov_trade_level(&s, NOV_CARGO_FOOD) == 1, "food low bit");
+    s.flags1 = 0x20000000u;
+    expect(nov_trade_level(&s, NOV_CARGO_FOOD) == 2, "food medium bit");
+    s.flags1 = 0x40000000u;
+    expect(nov_trade_level(&s, NOV_CARGO_FOOD) == 4, "food high bit");
+    s.flags1 = 0x00001000u;
+    expect(nov_trade_level(&s, NOV_CARGO_METAL) == 1, "metal low bit");
+    s.flags1 = 0x00000400u;
+    expect(nov_trade_level(&s, NOV_CARGO_EQUIPMENT) == 4,
+           "equipment high bit");
+    s.flags1 = 0x00040000u;
+    expect(nov_trade_level(&s, NOV_CARGO_LUXURY) == 4, "luxury high bit");
+
+    /* Spread multipliers (PE FUN_0048c730 preamble doubles). */
+    expect(nov_trade_mult(0, 0) == NOV_TRADE_MULT_DEFAULT,
+           "clean record trades at 1.25");
+    expect(nov_trade_mult(50, 0) == NOV_TRADE_MULT_DEFAULT,
+           "good record still 1.25");
+    expect(nov_trade_mult(-1, 0) == NOV_TRADE_MULT_CRIMINAL,
+           "criminal record narrows to 1.10");
+    expect(nov_trade_mult(-500, 0) == NOV_TRADE_MULT_CRIMINAL,
+           "deeply criminal still 1.10");
+    expect(nov_trade_mult(0, 1) == NOV_TRADE_MULT_WIDE,
+           "wide-spread stellar trades at 1.50");
+    expect(nov_trade_mult(-500, 1) == NOV_TRADE_MULT_WIDE,
+           "wide-spread flag outranks the record");
+
+    /* Prices follow the level and multiplier. */
+    memset(&s, 0, sizeof(s));
+    s.flags1 = 0x10000000u; /* food LOW → base / mult */
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 60,
+           "food low at 1.25 → 60");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 0) == 68,
+           "criminal buys food low at 68 (worse deal)");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 1) == 50,
+           "wide spread sells food low at 50 (better deal)");
+    s.flags1 = 0x40000000u; /* food HIGH → base * mult */
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 94,
+           "food high at 1.25 → 94");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 0) == 83,
+           "criminal sells food high for less");
+    s.flags1 = 0x20000000u; /* MEDIUM → base exactly */
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 75,
+           "medium level ignores the multiplier");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 1) == 75,
+           "medium level ignores record and flag too");
+
+    /* PE floor of 5 credits. */
+    {
+        nov_spob cheap;
+        memset(&cheap, 0, sizeof(cheap));
+        cheap.flags1 = 0x00001000u; /* metal low: 200/1.25 = 160 */
+        expect(nov_trade_unit_price_mult(&cheap, NOV_CARGO_METAL, 0, 0) == 160,
+               "metal low at 160");
+        expect(nov_trade_unit_price(&cheap, NOV_CARGO_FOOD) == 0,
+               "unflagged commodity is not traded");
+    }
+
+    /* Buy/sell click quantity (PE 10 per click unless the modifier is held). */
+    expect(nov_trade_click_qty(100, 100, 0) == 10, "plain click moves ten");
+    expect(nov_trade_click_qty(3, 100, 0) == 3, "cash limits the click");
+    expect(nov_trade_click_qty(100, 4, 0) == 4, "space limits the click");
+    expect(nov_trade_click_qty(100, 100, 1) == 100,
+           "modifier click takes everything affordable");
+    expect(nov_trade_click_qty(0, 100, 1) == 0, "broke player buys nothing");
+    expect(nov_trade_click_qty(-5, 100, 0) == 0, "negative cash is clamped");
+    expect(nov_trade_click_qty(99999, 99999, 1) == 32000,
+           "PE clamps the amount at 32000");
+
+    /* Names / abbreviations exist for every commodity. */
+    {
+        int t;
+        for (t = 0; t < NOV_CARGO_TYPES; t++) {
+            expect(nov_trade_name(t)[0] != '\0' &&
+                       nov_trade_name(t)[0] != '?',
+                   "commodity has a name");
+        }
+        expect(nov_trade_name(-1)[0] == '?', "bad index is rejected");
+    }
+
+    printf("\nnov_test_trade: %s\n", fails ? "FAIL" : "ALL PASS");
+    return fails ? 1 : 0;
+}
