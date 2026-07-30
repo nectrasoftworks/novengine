@@ -20,6 +20,14 @@ extern "C" {
 #define NOV_SPOB2_HYPERGATE    0x1000u
 #define NOV_SPOB2_WORMHOLE     0x2000u
 
+/*
+ * PE TryLandOrDock 00457580 landing-hail rules (R22): the landing
+ * request IS a hail. flags1 0x10 (STATION) picks "docking" over
+ * "landing" phrasing for fees/denials; flags1 0x20 (UNINHABITED) means
+ * nobody answers — PE arms the 0x2ee response timer, prints STR# 2002
+ * idx 0x35 "No response." and lets you land unattended.
+ */
+
 enum { NOV_SPOB_MAX_SPECIAL_TECH = 3 };
 
 typedef struct nov_spob {
@@ -36,6 +44,13 @@ typedef struct nov_spob {
     nov_i16  government;
     nov_i16  min_status;
     nov_i16  cust_pic_id; /* landscape PICT, or <128 for none */
+    /*
+     * Landing/docking fee (disk +0x234 → PE mem +0x38): charged once,
+     * on landing, and skipped for stellars you have already visited
+     * (TryLandOrDock 00457580). Denial strings STR# 2002 0x3d + 0x3e
+     * hypergate / 0x3f docking / 0x40 landing.
+     */
+    nov_i32  land_fee;
 } nov_spob;
 
 int nov_spob_parse(nov_spob *out,

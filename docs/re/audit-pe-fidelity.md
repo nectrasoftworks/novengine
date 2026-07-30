@@ -140,8 +140,16 @@ Gaps:
    and selects the bank row (`+0xc8f8`). Engine: `nov_body.bank` ramps
    in the physics step; `nov_shan_bank_row` (engage at half deflection,
    set 1 left / 2 right) shifts both the player's and NPCs' sprite
-   frames. The `&2` continuous-spin variant (frame counter +2/frame)
-   remains open.
+   frames. **Correction (Bible-verified):** the flag word is the shän
+   Flags and `0x0002` is *not* a spin — it animates moving parts
+   (folding wings) on landing/takeoff/hyperspace, and `0x0001|0x0002`
+   means banking art **plus** engine glow whenever turning. The
+   sequenced animation is `0x0008`, paced by AnimDelay in 30ths of a
+   second. All three now implemented (`nov_shan_seq_set`,
+   `nov_shan_glow_on_turn`) with tests; `0x0010` stops NPC animation
+   while disabled. Remaining shän flags (0x0004 KeyCarried set, 0x0020
+   / 0x0040 disabled-sprite hiding, 0x0080 unfold-while-firing, 0x0100
+   skew correction) are documented in `nov_shan.h` and open.
 3. **Fuel/recharge — verified fifth pass (2026-07-30):**
    - Ship loader: mem+0x50 ← disk +0x10 ShieldRech × 0.001
      (`_DAT_00575e78`), mem+0x54 ← disk +0x36 **ArmorRech** × 0.001,

@@ -46,6 +46,7 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
     out->glow_y_size = nov_read_be16s(data + 28);
 
     out->flags = nov_read_be16(data + 46);
+    out->anim_delay = nov_read_be16s(data + 48);
     out->frames_per = nov_read_be16s(data + 52);
     if (out->frames_per <= 0) {
         out->frames_per = 36;
@@ -95,16 +96,50 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
 
 int nov_shan_bank_row(const nov_shan *shan, float bank)
 {
-    if (shan == NULL || (shan->flags & 0x0001u) == 0u ||
+    if (shan == NULL || (shan->flags & NOV_SHAN_BANKING) == 0u ||
         shan->base_set_count < 3) {
         return 0;
     }
     /* PE bank state: engage the bank art at half deflection (±4/8). */
     if (bank <= -4.0f) {
-        return 1; /* left bank set */
+        return 1; /* Bible: second set = banking left */
     }
     if (bank >= 4.0f) {
-        return 2; /* right bank set */
+        return 2; /* Bible: third set = banking right */
     }
     return 0;
+}
+
+int nov_shan_seq_set(const nov_shan *shan, float t_sec)
+{
+    float delay;
+    int sets;
+    int step;
+    if (shan == NULL || (shan->flags & NOV_SHAN_SEQ_ANIM) == 0u) {
+        return 0;
+    }
+    sets = shan->base_set_count > 0 ? shan->base_set_count : 1;
+    if (sets < 2) {
+        return 0;
+    }
+    /* Bible AnimDelay: 30ths of a second between frames. */
+    delay = (float)(shan->anim_delay > 0 ? shan->anim_delay : 1) / 30.0f;
+    if (delay <= 0.0f) {
+        return 0;
+    }
+    step = (int)(t_sec / delay);
+    if (step < 0) {
+        step = -step;
+    }
+    return step % sets;
+}
+
+int nov_shan_glow_on_turn(const nov_shan *shan)
+{
+    if (shan == NULL) {
+        return 0;
+    }
+    /* Bible: 0x0001|0x0002 together = glow whenever turning. */
+    return (shan->flags & (NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM)) ==
+           (NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM);
 }

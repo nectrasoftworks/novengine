@@ -1420,19 +1420,23 @@ static void draw_npcs(SDL_Renderer *ren,
             continue;
         }
         frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
-        if ((n->shan.flags & 0x0002u) != 0u) {
-            /* PE shän flag 2: frame counter +2 per 30 Hz frame —
-             * continuous spin regardless of heading (ship+0xc8d4). */
-            frame = (int)(SDL_GetTicks() * 60u / 1000u);
-        } else {
-            frame = nov_body_frame(&n->body, frames_per);
-            /* PE banking rows: shän flag 1 art shifts to the bank set. */
-            {
-                int row = nov_shan_bank_row(&n->shan, n->body.bank);
-                if (row > 0 &&
-                    n->sprite.frame_count >= (row + 1) * frames_per) {
-                    frame += row * frames_per;
-                }
+        frame = nov_body_frame(&n->body, frames_per);
+        /*
+         * Bible shän Flags: 0x0001 banking sets (level/left/right),
+         * 0x0008 sequenced animation paced by AnimDelay. Disabled
+         * ships stop animating when 0x0010 is set.
+         */
+        {
+            int set = nov_shan_bank_row(&n->shan, n->body.bank);
+            if (set == 0 &&
+                !(n->disabled &&
+                  (n->shan.flags & NOV_SHAN_STOP_DISAB) != 0u)) {
+                set = nov_shan_seq_set(&n->shan,
+                                       (float)SDL_GetTicks() / 1000.0f);
+            }
+            if (set > 0 &&
+                n->sprite.frame_count >= (set + 1) * frames_per) {
+                frame += set * frames_per;
             }
         }
         if (n->sprite.frame_count > 0) {
@@ -1442,7 +1446,9 @@ static void draw_npcs(SDL_Renderer *ren,
         sy = n->body.y - cam_y;
 
         /* Glow under hull while thrusters active (prefs "Engine Glows"). */
-        if (n->has_glow && n->body.thrust != 0 && g_prefs_glows) {
+        if (n->has_glow && g_prefs_glows &&
+            (n->body.thrust != 0 ||
+             (n->body.turn != 0 && nov_shan_glow_on_turn(&n->shan)))) {
             draw_engine_glow(ren, &n->glow, n->glow_w, n->glow_h, frame, sx, sy,
                              scale);
         }
@@ -4227,12 +4233,47 @@ int main(int argc, char **argv)
                                 printf("Wormhole: no exit links from %s.\n",
                                        world.syst.name);
                             }
+                        } else if (land_tgt != NULL &&
+                                   land_tgt->spob.land_fee > 0 &&
+                                   !nov_pilot_spob_visited(&pilot,
+                                                           land_tgt->spob.id) &&
+                                   pilot.credits < land_tgt->spob.land_fee) {
+                            /*
+                             * PE TryLandOrDock: not enough credits for the
+                             * fee → refused (STR# 2002 0x3d + 0x3f/0x40).
+                             */
+                            printf("You don't have enough credits to pay the "
+                                   "%s fee at %s ($%d).\n",
+                                   (land_tgt->spob.flags1 &
+                                    NOV_SPOB_STATION) != 0u
+                                       ? "docking"
+                                       : "landing",
+                                   land_tgt->spob.name,
+                                   land_tgt->spob.land_fee);
                         } else if (land_tgt != NULL) {
                             mode = MODE_LANDED;
                             landed = land_tgt;
                             player.body.vx = 0.0f;
                             player.body.vy = 0.0f;
                             land_dwell = 0.0f;
+                            /* PE charges the fee once, on first landing. */
+                            if (land_tgt->spob.land_fee > 0 &&
+                                !nov_pilot_spob_visited(&pilot,
+                                                        land_tgt->spob.id)) {
+                                pilot.credits -= land_tgt->spob.land_fee;
+                                if (pilot.credits < 0) {
+                                    pilot.credits = 0;
+                                }
+                                printf("Paid a $%d %s fee at %s.\n",
+                                       land_tgt->spob.land_fee,
+                                       (land_tgt->spob.flags1 &
+                                        NOV_SPOB_STATION) != 0u
+                                           ? "docking"
+                                           : "landing",
+                                       land_tgt->spob.name);
+                            }
+                            nov_pilot_spob_mark_visited(&pilot,
+                                                        land_tgt->spob.id);
                             enter_landed(land_tgt, &store, ren, &land_tex,
                                          &land_screen, hub_ids, &hub_n,
                                          &hub_sel, &vitals, &missions, &pilot,
@@ -4977,6 +5018,15 @@ int main(int argc, char **argv)
                         pilot.bits = plt.bits;
                         pilot.combat_rating = plt.rating;
                         {
+                            int vi;
+                            for (vi = 0; vi < 0x800; vi++) {
+                                if (plt.visited[vi] != 0) {
+                                    nov_pilot_spob_mark_visited(
+                                        &pilot, (nov_i16)(128 + vi));
+                                }
+                            }
+                        }
+                        {
                             nov_ship_class rebuilt;
                             if (nov_port_rebuild_ship(&rebuilt, &store,
                                                       player.id,
@@ -5409,18 +5459,17 @@ int main(int argc, char **argv)
         }
 
         frames_per = player.shan.frames_per > 0 ? player.shan.frames_per : 36;
-        if ((player.shan.flags & 0x0002u) != 0u) {
-            /* PE shän flag 2: continuous spin (+2 frames per frame). */
-            frame = (int)(SDL_GetTicks() * 60u / 1000u);
-        } else {
-            frame = nov_body_frame(&player.body, frames_per);
-            /* PE banking rows (shän flag 1): shift into the bank set. */
-            {
-                int row = nov_shan_bank_row(&player.shan, player.body.bank);
-                if (row > 0 &&
-                    player.sprite.frame_count >= (row + 1) * frames_per) {
-                    frame += row * frames_per;
-                }
+        frame = nov_body_frame(&player.body, frames_per);
+        /* Bible shän Flags 0x0001 banking sets / 0x0008 sequence. */
+        {
+            int set = nov_shan_bank_row(&player.shan, player.body.bank);
+            if (set == 0) {
+                set = nov_shan_seq_set(&player.shan,
+                                       (float)SDL_GetTicks() / 1000.0f);
+            }
+            if (set > 0 &&
+                player.sprite.frame_count >= (set + 1) * frames_per) {
+                frame += set * frames_per;
             }
         }
         if (frame >= player.sprite.frame_count) {
@@ -5973,9 +6022,12 @@ int main(int argc, char **argv)
                         }
                         draw_fx(ren, &traffic, cam_x, cam_y);
                     }
+                    /* Bible shän 0x0001|0x0002: glow whenever turning. */
                     if (mode == MODE_SPACE && player.has_glow &&
                         g_prefs_glows &&
-                        player.body.thrust != 0) {
+                        (player.body.thrust != 0 ||
+                         (player.body.turn != 0 &&
+                          nov_shan_glow_on_turn(&player.shan)))) {
                         draw_engine_glow(ren, &player.glow, player.glow_w,
                                          player.glow_h, frame, cx, cy, scale);
                     }

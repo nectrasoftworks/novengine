@@ -137,6 +137,24 @@ float nov_pilot_fuel_regen_rate(const nov_pilot *p,
     return rate;
 }
 
+int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id)
+{
+    int idx = (int)spob_id - 128;
+    if (p == NULL || idx < 0 || idx >= 0x800) {
+        return 0;
+    }
+    return (p->visited[idx / 8] >> (idx % 8)) & 1;
+}
+
+void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id)
+{
+    int idx = (int)spob_id - 128;
+    if (p == NULL || idx < 0 || idx >= 0x800) {
+        return;
+    }
+    p->visited[idx / 8] |= (unsigned char)(1u << (idx % 8));
+}
+
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 {
     int i;

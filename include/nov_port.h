@@ -73,7 +73,17 @@ typedef struct nov_pilot {
     int         strict; /* 1 = strict play */
     int         dominated_any; /* 1 if player has dominated ≥1 stellar */
     nov_i16     dominated_spob; /* last dominated spob id, or 0 */
+    /*
+     * Per-stellar visited flags (PE spob+0x46; pilot file +0xdece).
+     * Landing fees are charged only on the first visit
+     * (TryLandOrDock 00457580).
+     */
+    unsigned char visited[(0x800 + 7) / 8];
 } nov_pilot;
+
+/* Visited-stellar flags by spöb id (id − 128 indexes the table). */
+int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id);
+void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id);
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */
 int nov_pilot_cargo_used(const nov_pilot *p);

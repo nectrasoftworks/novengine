@@ -4,6 +4,7 @@
  */
 #include "nov_bits.h"
 #include "nov_port.h"
+#include "nov_shan.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_store.h"
@@ -115,6 +116,31 @@ int main(void)
                 expect("shuttle listed", list_has(&list, 128));
             }
         }
+    }
+
+    /* Bible shän Flags semantics (Nova Bible "Flags" table). */
+    {
+        nov_shan sh;
+        memset(&sh, 0, sizeof(sh));
+        sh.base_set_count = 3;
+        sh.frames_per = 36;
+        sh.anim_delay = 15; /* 0.5 s per frame */
+        sh.flags = NOV_SHAN_BANKING;
+        expect("level flight = set 0", nov_shan_bank_row(&sh, 0.0f) == 0);
+        expect("Bible: second set is banking LEFT", nov_shan_bank_row(&sh, -6.0f) == 1);
+        expect("Bible: third set is banking RIGHT", nov_shan_bank_row(&sh, 6.0f) == 2);
+        expect("half deflection needed to engage bank art", nov_shan_bank_row(&sh, -2.0f) == 0);
+        expect("banking art does not sequence-animate", nov_shan_seq_set(&sh, 10.0f) == 0);
+        sh.flags = NOV_SHAN_SEQ_ANIM;
+        expect("sequence starts at set 0", nov_shan_seq_set(&sh, 0.0f) == 0);
+        expect("AnimDelay 15/30ths advances one set per 0.5 s", nov_shan_seq_set(&sh, 0.6f) == 1);
+        expect("sequence advances again", nov_shan_seq_set(&sh, 1.1f) == 2);
+        expect("sequence wraps by set count", nov_shan_seq_set(&sh, 1.6f) == 0);
+        expect("sequence art has no banking sets", nov_shan_bank_row(&sh, 6.0f) == 0);
+        sh.flags = NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM;
+        expect("Bible: 0x0001|0x0002 glows whenever turning", nov_shan_glow_on_turn(&sh) == 1);
+        sh.flags = NOV_SHAN_BANKING;
+        expect("plain banking does not force the glow", nov_shan_glow_on_turn(&sh) == 0);
     }
 
     nov_store_free(&store);

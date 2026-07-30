@@ -56,6 +56,14 @@ int nov_spob_parse(nov_spob *out,
     if (size >= 26u) {
         out->cust_pic_id = nov_read_be16s(data + 24);
     }
+    /* PE loader: mem+0x38 ← disk +0x234 landing/docking fee (i32). */
+    out->land_fee = 0;
+    if (size >= 0x238u) {
+        out->land_fee = (nov_i32)nov_read_be32(data + 0x234);
+        if (out->land_fee < 0) {
+            out->land_fee = 0;
+        }
+    }
     if (size >= 34u) {
         out->flags2 = nov_read_be16(data + 32);
     }
