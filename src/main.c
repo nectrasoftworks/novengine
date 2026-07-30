@@ -1422,7 +1422,10 @@ static void draw_npcs(SDL_Renderer *ren,
             continue;
         }
         frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
-        frame = nov_body_frame(&n->body, frames_per);
+        /* shän 0x0100 remaps heading→frame for off-axis art. */
+        frame = (n->shan.flags & NOV_SHAN_SKEW_FIX) != 0u
+                    ? nov_shan_skew_frame(&n->shan, n->body.heading_deg)
+                    : nov_body_frame(&n->body, frames_per);
         /*
          * Bible shän Flags: 0x0001 banking sets (level/left/right),
          * 0x0008 sequenced animation paced by AnimDelay. Disabled
@@ -5908,7 +5911,10 @@ int main(int argc, char **argv)
         }
 
         frames_per = player.shan.frames_per > 0 ? player.shan.frames_per : 36;
-        frame = nov_body_frame(&player.body, frames_per);
+        frame = (player.shan.flags & NOV_SHAN_SKEW_FIX) != 0u
+                    ? nov_shan_skew_frame(&player.shan,
+                                          player.body.heading_deg)
+                    : nov_body_frame(&player.body, frames_per);
         /* Bible shän Flags 0x0001 banking sets / 0x0008 sequence. */
         {
             int set = nov_shan_bank_row(&player.shan, player.body.bank);

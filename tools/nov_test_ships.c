@@ -318,6 +318,49 @@ int main(void)
             }
         }
 
+        /* shän 0x0100 skew correction. */
+        {
+            nov_shan sk;
+            memset(&sk, 0, sizeof(sk));
+            sk.frames_per = 36;
+            sk.up_compress_y = 1.0f;
+            sk.dn_compress_y = 1.0f;
+            /* Without the flag: PE's plain heading→frame calculation. */
+            expect("no skew flag → frame 0 at heading 0",
+                   nov_shan_skew_frame(&sk, 0.0f) == 0);
+            expect("no skew flag → frame 9 at heading 90",
+                   nov_shan_skew_frame(&sk, 90.0f) == 9);
+            sk.flags = NOV_SHAN_SKEW_FIX;
+            /* compress 1.0 is the identity mapping. */
+            expect("skew with compress 1.0 matches the plain mapping",
+                   nov_shan_skew_frame(&sk, 90.0f) == 9);
+            expect("skew keeps the cardinal headings fixed",
+                   nov_shan_skew_frame(&sk, 0.0f) == 0 &&
+                       nov_shan_skew_frame(&sk, 180.0f) == 18);
+            /* Compressed art: intermediate headings shift toward the
+             * poles, cardinals stay put. */
+            sk.up_compress_y = 0.5f;
+            sk.dn_compress_y = 0.5f;
+            expect("skew leaves heading 0 on frame 0",
+                   nov_shan_skew_frame(&sk, 0.0f) == 0);
+            expect("skew leaves heading 90 on frame 9",
+                   nov_shan_skew_frame(&sk, 90.0f) == 9);
+            expect("compressed art shifts a 45 degree heading outward",
+                   nov_shan_skew_frame(&sk, 45.0f) > 4);
+            /* Every heading must land on a real frame. */
+            {
+                int deg;
+                int ok = 1;
+                for (deg = 0; deg < 360; deg++) {
+                    int f = nov_shan_skew_frame(&sk, (float)deg);
+                    if (f < 0 || f >= 36) {
+                        ok = 0;
+                    }
+                }
+                expect("skew frames stay inside the sprite range", ok);
+            }
+        }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

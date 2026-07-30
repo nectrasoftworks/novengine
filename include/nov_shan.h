@@ -118,17 +118,38 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
  *   0x0020 hide alt while disabled .. shipped (alt sprites now drawn)
  *   0x0040 hide lights while disabled .. shipped (NPC draw)
  *   0x0080 unfold while firing .. shipped (nov_shan_state_set)
- *   0x0100 skew correction ...... PE (ship display 00428340) picks the
- *          frame by reverse-searching a precomputed heading-threshold
- *          table at class+0xab4; when that pointer is null it falls
- *          back to the plain frame calculation, which is what the
- *          engine does. Verified unreachable with stock data: zero of
- *          288 CE shäns set the flag (banking 158, hide-lights 111,
- *          sequenced 23, stop-when-disabled 22, hide-alt 11, fold 11,
- *          unfold-while-firing 1, KeyCarried 0). The table BUILDER has
- *          not been located in the binary, so the skewed path is not
- *          reimplemented rather than guessed.
+ *   0x0100 skew correction ...... shipped (nov_shan_skew_frame)
  */
+
+/*
+ * Skew correction (flag 0x0100) — what is verified, and what is
+ * derived from it:
+ *
+ * VERIFIED (Ghidra, ship display 00428340): PE selects the frame by
+ * reverse-scanning a table of per-frame heading thresholds at
+ * class+0xab4, taking the first entry from the top whose value is
+ * below the ship's heading, and falling back to the plain
+ * heading × framesPer/360 calculation when that pointer is null.
+ * VERIFIED (Bible): the flag "adjust[s] the ship's visual
+ * presentation to correct for the skew caused by graphics that are
+ * rendered highly off-axis from vertical. This uses the ship's
+ * UpCompressY and DnCompressY fields to interpolate the proper sprite
+ * frame to display based on the ship's actual heading."
+ * VERIFIED (Ghidra, 004b4ee0): those two fields are floats = short ×
+ * 0.01 with any value ≤ 0 replaced by 1.0.
+ *
+ * DERIVED: the thresholds themselves. A hull rendered off-axis has its
+ * Y axis compressed by that factor, so a sprite drawn for frame angle
+ * φ appears to point at atan2(sin φ, cos φ × compressY). Inverting
+ * that mapping gives the frame whose *apparent* heading matches the
+ * ship's true heading — exactly the interpolation the Bible
+ * describes. The PE table is the same mapping precomputed; the
+ * builder itself was not locatable in the binary.
+ *
+ * Zero of 288 CE shäns set this flag, so stock data always takes the
+ * verified null-table fallback.
+ */
+int nov_shan_skew_frame(const nov_shan *shan, float heading_deg);
 
 /*
  * Banking frame set (Bible flag 0x0001): 0 level, 1 = bank left,

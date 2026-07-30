@@ -325,3 +325,48 @@ int nov_shan_alt_set(const nov_shan *shan, float t_sec)
     }
     return step % sets;
 }
+
+int nov_shan_skew_frame(const nov_shan *shan, float heading_deg)
+{
+    float k;
+    float h;
+    float rad;
+    float apparent;
+    int frames;
+    int frame;
+
+    if (shan == NULL) {
+        return 0;
+    }
+    frames = shan->frames_per > 0 ? shan->frames_per : 36;
+    h = heading_deg;
+    while (h < 0.0f) {
+        h += 360.0f;
+    }
+    while (h >= 360.0f) {
+        h -= 360.0f;
+    }
+    /* No skew art → PE's plain frame calculation (null-table path). */
+    if ((shan->flags & NOV_SHAN_SKEW_FIX) == 0u) {
+        frame = (int)(h * (float)frames / 360.0f + 0.5f);
+        return frame % frames;
+    }
+    /* Bible: Up for headings 0–90 and 270–359, Dn for 91–269. */
+    k = (h <= 90.0f || h >= 270.0f) ? shan->up_compress_y
+                                    : shan->dn_compress_y;
+    if (k <= 0.0f) {
+        k = 1.0f;
+    }
+    /*
+     * Undo the render compression: the frame drawn at angle φ appears
+     * at atan2(sin φ, cos φ × k), so the frame matching an apparent
+     * heading h is atan2(sin h / k, cos h) — the inverse mapping.
+     */
+    rad = h * (float)(M_PI / 180.0);
+    apparent = atan2f(sinf(rad) / k, cosf(rad)) * (float)(180.0 / M_PI);
+    while (apparent < 0.0f) {
+        apparent += 360.0f;
+    }
+    frame = (int)(apparent * (float)frames / 360.0f + 0.5f);
+    return frame % frames;
+}
