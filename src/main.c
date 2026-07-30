@@ -2041,7 +2041,8 @@ static void leave_and_form_escorts(int *mode,
                                    nov_misn_log *missions,
                                    nov_i16 syst_id,
                                    float px,
-                                   float py);
+                                   float py,
+                                   int strict_play);
 
 /* Activate a hub service (keyboard Enter or mouse DITL hit). */
 static void activate_hub_service(int svc,
@@ -2073,7 +2074,7 @@ static void activate_hub_service(int svc,
         leave_and_form_escorts(mode, landed, land_screen, land_tex, fleet,
                                traffic, store, missions,
                                world != NULL ? world->syst.id : 0, player_x,
-                               player_y);
+                               player_y, pilot != NULL ? pilot->strict : 0);
         return;
     }
     if (svc == HUB_OUTFIT) {
@@ -2285,7 +2286,8 @@ static void respawn_escorts(nov_escort_fleet *fleet,
                             nov_traffic *traffic,
                             const nov_store *store,
                             float px,
-                            float py)
+                            float py,
+                            int strict_play)
 {
     int n;
     if (fleet == NULL || traffic == NULL || store == NULL || fleet->count <= 0) {
@@ -2293,6 +2295,18 @@ static void respawn_escorts(nov_escort_fleet *fleet,
     }
     n = nov_escort_spawn_in_space(fleet, traffic, store, px, py);
     if (n > 0) {
+        int k;
+        /*
+         * PE GetMaxSpeed: player-parented ships get the ×1.5 bonus too
+         * (parent == slot 0), gated on strict play (DAT_00596d2f).
+         */
+        if (!strict_play) {
+            for (k = 0; k < NOV_MAX_NPCS; k++) {
+                if (traffic->npcs[k].alive && traffic->npcs[k].role == 1) {
+                    traffic->npcs[k].speed_mult *= NOV_PLAYER_SPEED_BONUS;
+                }
+            }
+        }
         printf("  escorts: %d wingmen formed up\n", n);
     }
 }
@@ -2425,12 +2439,13 @@ static void leave_and_form_escorts(int *mode,
                                    nov_misn_log *missions,
                                    nov_i16 syst_id,
                                    float px,
-                                   float py)
+                                   float py,
+                                   int strict_play)
 {
     leave_landed(mode, landed, land_screen, land_tex);
     /* free+init like hyper/menu — do not stack traffic or ghost escorts. */
     respawn_system_traffic(traffic, store, syst_id, px, py);
-    respawn_escorts(fleet, traffic, store, px, py);
+    respawn_escorts(fleet, traffic, store, px, py, strict_play);
     respawn_mission_specials(missions, traffic, store, syst_id, px, py);
 }
 
@@ -3767,7 +3782,7 @@ int main(int argc, char **argv)
                         respawn_system_traffic(&traffic, &store, world.syst.id,
                                                player.body.x, player.body.y);
                         respawn_escorts(&escorts, &traffic, &store,
-                                        player.body.x, player.body.y);
+                                        player.body.x, player.body.y, pilot.strict);
                         respawn_mission_specials(&missions, &traffic, &store,
                                                  world.syst.id, player.body.x,
                                                  player.body.y);
@@ -3808,7 +3823,8 @@ int main(int argc, char **argv)
                         } else {
                             leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
-                                               player.body.x, player.body.y);
+                                               player.body.x, player.body.y,
+                                               pilot.strict);
                         }
                     } else {
                         running = 0;
@@ -3820,7 +3836,8 @@ int main(int argc, char **argv)
                     } else if (mode == MODE_LANDED) {
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
-                                               player.body.x, player.body.y);
+                                               player.body.x, player.body.y,
+                                               pilot.strict);
                     } else {
                         running = 0;
                     }
@@ -4029,7 +4046,7 @@ int main(int argc, char **argv)
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y);
+                                            player.body.x, player.body.y, pilot.strict);
                             respawn_mission_specials(&missions, &traffic, &store,
                                                      world.syst.id,
                                                      player.body.x,
@@ -4055,7 +4072,7 @@ int main(int argc, char **argv)
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y);
+                                            player.body.x, player.body.y, pilot.strict);
                             respawn_mission_specials(&missions, &traffic, &store,
                                                      world.syst.id,
                                                      player.body.x,
@@ -4078,7 +4095,8 @@ int main(int argc, char **argv)
                     if (mode == MODE_LANDED) {
                         leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
                                                &escorts, &traffic, &store, &missions, world.syst.id,
-                                               player.body.x, player.body.y);
+                                               player.body.x, player.body.y,
+                                               pilot.strict);
                     } else if (mode == MODE_SPACE) {
                         float nd = 0.0f;
                         const nov_stellar *near;
@@ -4140,7 +4158,7 @@ int main(int argc, char **argv)
                                                            player.body.x, player.body.y);
                                     respawn_escorts(&escorts, &traffic, &store,
                                                     player.body.x,
-                                                    player.body.y);
+                                                    player.body.y, pilot.strict);
                                     respawn_mission_specials(&missions, &traffic,
                                                              &store,
                                                              world.syst.id,
@@ -4334,7 +4352,7 @@ int main(int argc, char **argv)
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y);
+                                            player.body.x, player.body.y, pilot.strict);
                             respawn_mission_specials(&missions, &traffic, &store,
                                                      world.syst.id,
                                                      player.body.x,
@@ -4703,7 +4721,7 @@ int main(int argc, char **argv)
                             respawn_system_traffic(&traffic, &store, world.syst.id,
                                                    player.body.x, player.body.y);
                             respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y);
+                                            player.body.x, player.body.y, pilot.strict);
                             /* Clear spawn flags so mid-mission specials reappear. */
                             respawn_mission_specials(&missions, &traffic, &store,
                                                      world.syst.id, player.body.x,

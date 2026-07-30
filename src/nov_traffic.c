@@ -450,6 +450,18 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
     n->courage = 0.35f;
     n->role = 0;
+    /*
+     * PE FUN_004254b0: ship+0x40 = FUN_0046b870(class) — per-ship speed
+     * factor uniform in [1−V/100, 1+V/100], V = shïp Skill (1..50).
+     */
+    {
+        int v = n->cls.skill_var >= 1 ? n->cls.skill_var : 1;
+        if (v > 50) {
+            v = 50;
+        }
+        n->speed_mult =
+            (float)((rand() % (2 * v + 1)) + 100 - v) * 0.01f;
+    }
     n->alive = 1;
     return NOV_OK;
 }
@@ -860,6 +872,18 @@ int nov_traffic_spawn_system(nov_traffic *t,
                          * (AIType 0 = keep the ship's own inherent type).
                          */
                         t->npcs[k].gov = dude.govt;
+                        /*
+                         * PE GetMaxSpeed govt term (audit A1): × govt+0x64
+                         * = SkillMult × 0.01, on top of the Skill roll.
+                         */
+                        if (dude.govt >= 128) {
+                            nov_govt g;
+                            if (nov_govt_load(&g, store, dude.govt) ==
+                                NOV_OK) {
+                                t->npcs[k].speed_mult *=
+                                    nov_govt_speed_mult(&g);
+                            }
+                        }
                         if (dude.ai_type > 0) {
                             t->npcs[k].ai_type = dude.ai_type;
                         }
@@ -1063,7 +1087,9 @@ void nov_traffic_step(nov_traffic *t,
             n->ai_state = NOV_AI_HOLD;
             n->body.thrust = 0;
             n->body.turn = 0;
-            nov_body_step(&n->body, &n->cls, dt);
+            nov_body_step_boost(&n->body, &n->cls, dt,
+                                n->speed_mult > 0.0f ? n->speed_mult
+                                                     : 1.0f);
             nov_body_wrap(&n->body, world_w, world_h);
             nov_combat_step(&n->combat, dt);
             continue;
@@ -1214,7 +1240,9 @@ void nov_traffic_step(nov_traffic *t,
             }
         }
 
-        nov_body_step(&n->body, &n->cls, dt);
+        nov_body_step_boost(&n->body, &n->cls, dt,
+                                n->speed_mult > 0.0f ? n->speed_mult
+                                                     : 1.0f);
         nov_body_wrap(&n->body, world_w, world_h);
         nov_combat_step(&n->combat, dt);
     }

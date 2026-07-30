@@ -36,8 +36,13 @@ typedef struct nov_govt {
     nov_i16 class_id[4];
     nov_i16 ally[4];
     nov_i16 enemy[4];
-    nov_i16 interface_id; /* < 128 → 128 */
-    nov_i16 news_pic;     /* < 128 → generic 9000 */
+    /*
+     * Bible SkillMult @disk +0x30 (PE govt+0x64): NPC speed multiplier %,
+     * < 1 → 100. nov_govt_speed_mult() gives the resolved factor.
+     */
+    nov_i16 skill_mult;
+    nov_i16 interface_id; /* < 128 → 128 (disk +0x32; PE mem +0x24) */
+    nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified) */
     int     loaded;
 } nov_govt;
 
@@ -60,6 +65,9 @@ int nov_govt_parse(nov_govt *out,
                    size_t size);
 
 int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id);
+
+/* Resolved SkillMult factor: < 1 → 1.0, else × 0.01 (PE 004bd3c0). */
+float nov_govt_speed_mult(const nov_govt *g);
 
 /* Cached table of every gövt in the store. */
 typedef struct nov_govt_table {

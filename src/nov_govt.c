@@ -42,8 +42,15 @@ int nov_govt_parse(nov_govt *out,
         out->ally[i] = nov_read_be16s(data + 0x20 + i * 2);
         out->enemy[i] = nov_read_be16s(data + 0x28 + i * 2);
     }
-    out->interface_id = nov_read_be16s(data + 0x30);
-    out->news_pic = nov_read_be16s(data + 0x32);
+    /*
+     * PE loader 004bd3c0: disk +0x30 → govt+0x64 float speed multiplier
+     * (Bible SkillMult): < 1 → 1.0, else value × 0.01 (_DAT_00575e60).
+     * GetMaxSpeed multiplies NPC top speed by it (audit A1).
+     */
+    out->skill_mult = nov_read_be16s(data + 0x30);
+    /* PE maps disk +0x32 → mem +0x24 (id field; engine keeps old guess). */
+    out->interface_id = nov_read_be16s(data + 0x32);
+    out->news_pic = nov_read_be16s(data + 0x34);
     if (out->name[0] == '\0') {
         /* Bible: govt name string follows the fields at +0x34. */
         size_t j;
@@ -82,6 +89,14 @@ int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
         return NOV_ERR_NOTFOUND;
     }
     return nov_govt_parse(out, id, ref->name, blob, (size_t)len);
+}
+
+float nov_govt_speed_mult(const nov_govt *g)
+{
+    if (g == NULL || g->skill_mult < 1) {
+        return 1.0f;
+    }
+    return (float)g->skill_mult * 0.01f;
 }
 
 void nov_govt_table_init(nov_govt_table *t)

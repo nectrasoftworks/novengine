@@ -37,6 +37,11 @@ typedef struct nov_ship_class {
     nov_i32 cost; /* purchase price */
     nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
     nov_i16 strength; /* Bible Strength @70; capture odds weight */
+    /*
+     * Bible Skill @0x60 → PE mem +0x9f8, clamped 1..50: NPC speed
+     * variance % (spawn rolls uniform ±V% — FUN_0046b870).
+     */
+    nov_i16 skill_var;
     nov_u16 flags;    /* Bible Flags @74; 0x0010 = disable at 10% armor */
     /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
     char availability[256];

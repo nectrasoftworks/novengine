@@ -20,16 +20,16 @@ PE structure (decomp `004642e0_GetMaxSpeed.c`):
 |--------|----------|--------|
 | Base | shïp class float @`class*0xabc+0x40` (already /100 scaled on load) | Match (`nov_ship_motion_params`) |
 | Player (`+0x86==0`) | base + Σ over 0x200 outfits: owned × ModType==8 ModVal / `DAT_005757b0`; cached in `DAT_007356a4`; recomputed when `DAT_00575744` guard fails | Equivalent-at-rest: ModType 8 baked into class via `nov_port_rebuild_ship` (timing differs, value same iff `DAT_005757b0`==100) |
-| NPC | × per-ship float `ship+0x40` (per-ship speed factor) | **Missing** |
-| NPC + govt | × govt float @`DAT_005912d0 + 100 + gov*0x88` | **Missing** |
-| NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` | **Missing** |
+| NPC | × per-ship float `ship+0x40` — **resolved**: `FUN_004254b0` spawn sets it from `FUN_0046b870(class)` = `(GameRandom(2V+1) + 100 − V) × 0.01` (`_DAT_00575738`), V = shïp **Skill** disk +0x60 → mem +0x9f8, clamp 1..50 | **Match** (`nov_npc.speed_mult` rolled at spawn; `skill_var` parsed) |
+| NPC + govt | × govt float @govt+0x64 — **resolved**: gövt loader (004bd3c0) sets it from disk +0x30 (Bible **SkillMult**) × 0.01 (`_DAT_00575e60`), < 1 → 1.0 | **Match** (`nov_govt_speed_mult` applied at dude spawn) |
+| NPC linked-target (`+0xc8dc` set, ≠ self) | × `_DAT_00575788` (0.333 board-approach) | Missing (engine NPCs do not board yet) |
 | Person 0x3ff (`+0xc8d0==0x3ff`) — **Captain Hector**, shareware enforcer (STR# 30000 taunts) | × `_DAT_005757a8` (2.0) | **N/A** — registration nagware; a clean-room engine has no unregistered state, Hector never spawns |
-| (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` = **1.5** | Player: **Match** (`NOV_PLAYER_SPEED_BONUS` in main.c step). Player escorts/fighters: missing (traffic path) |
+| (player or parent==0) && `DAT_00596d2f`==0 | × `_DAT_005757b8` = **1.5** | **Match**: player in main.c step; player escorts ×1.5 at wing spawn, gated on strict play |
 | Disabled-class flag `+0x9e8 & 0x400` | return 0 | n/a (engine handles disabled elsewhere) |
 | Epsilon clamp | < `_DAT_00575744` → 0 | Missing (harmless?) |
 
-**Close needs:** read the five DAT floats (read_bytes), name the govt field
-(likely SpeedMult), implement NPC multiplier chain.
+**Remaining for Match:** linked-target ×0.333 (needs NPC boarding);
+epsilon clamp `_DAT_00575744` (harmless). Hector ×2 shipped flag-gated.
 
 ## A2. AI_Routines `00401000` — was Match, now **Partial**
 

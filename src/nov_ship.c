@@ -77,6 +77,17 @@ int nov_ship_parse(nov_ship_class *out,
     out->crew = 1;
     out->strength = 1;
     out->flags = 0;
+    /* PE ship loader: disk +0x60 → mem +0x9f8, clamp [1, 50]. */
+    out->skill_var = 1;
+    if (size >= 0x62u) {
+        out->skill_var = nov_read_be16s(data + 0x60);
+        if (out->skill_var < 1) {
+            out->skill_var = 1;
+        }
+        if (out->skill_var > 50) {
+            out->skill_var = 50;
+        }
+    }
     out->buy_random = -1;
     out->availability[0] = '\0';
     if (size >= 76u) {

@@ -61,8 +61,9 @@ int main(void)
         put16(blob, 0x2a, -1);
         put16(blob, 0x2c, -1);
         put16(blob, 0x2e, -1);
-        put16(blob, 0x30, 100);    /* Interface (<128 → 128) */
-        put16(blob, 0x32, -32768); /* NewsPic */
+        put16(blob, 0x30, 120);    /* SkillMult (PE 004bd3c0 → govt+0x64) */
+        put16(blob, 0x32, 100);    /* Interface (<128 → 128) */
+        put16(blob, 0x34, -32768); /* NewsPic */
 
         expect(nov_govt_parse(&g, 200, "Testland", blob, sizeof(blob)) == NOV_OK,
                "parse synthetic govt");
@@ -77,6 +78,10 @@ int main(void)
         expect(g.class_id[0] == 7 && g.class_id[1] == -1, "Class1-4");
         expect(g.ally[0] == 9, "Ally1");
         expect(g.enemy[0] == 4, "Enemy1");
+        expect(g.skill_mult == 120, "SkillMult raw (disk +0x30)");
+        expect(nov_govt_speed_mult(&g) > 1.19f &&
+                   nov_govt_speed_mult(&g) < 1.21f,
+               "SkillMult 120 → speed ×1.2");
         expect(g.interface_id == 100, "Interface raw");
         expect(g.news_pic == -32768, "NewsPic raw");
         expect(nov_govt_max_odds_ratio(&g) > 1.99f &&

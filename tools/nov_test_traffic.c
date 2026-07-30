@@ -452,6 +452,11 @@ int main(void)
             expect(hidx >= 0, "Hector spawns");
             if (hidx >= 0) {
                 nov_npc *h2 = &ht.npcs[hidx];
+                /* A1: per-ship speed factor rolled from shïp Skill. */
+                expect(h2->speed_mult >= 0.5f && h2->speed_mult <= 1.5f,
+                       "spawn rolls speed factor in [1-V/100, 1+V/100]");
+                expect(h2->cls.skill_var >= 1 && h2->cls.skill_var <= 50,
+                       "shïp Skill parsed and clamped to 1..50");
                 expect(h2->is_hector == 1, "Hector flagged");
                 expect(h2->hector_mult == 3, "Hector damage tier stored");
                 expect(h2->gov == -1, "Hector has no government (PE +0x98)");

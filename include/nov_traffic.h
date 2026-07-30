@@ -87,6 +87,13 @@ typedef struct nov_npc {
      */
     int            is_hector;
     int            hector_mult;
+    /*
+     * PE GetMaxSpeed NPC chain (004642e0, audit A1): per-ship factor
+     * ship+0x40 rolled at spawn from shïp Skill (disk +0x60, clamp
+     * 1..50): uniform in [1−V/100, 1+V/100] (FUN_0046b870 ×0.01).
+     * Escorts multiply in the player ×1.5 bonus (parent == 0).
+     */
+    float          speed_mult;
 } nov_npc;
 
 typedef struct nov_fx {
