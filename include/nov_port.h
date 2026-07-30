@@ -63,6 +63,7 @@ typedef struct nov_pilot {
     int         has_iff;
     int         has_density;
     int         has_autorefuel; /* outfit ModType 19, FUN_004250f0 */
+    int         has_fastjump;   /* outfit ModType 37, HasFastJump 0046d080 */
     /*
      * PE NewPilot 00489d70 / dialog 0048a7e0: pilot + ship names (random
      * defaults STR# 128), gender char 'm'/'f' → DAT_00734c1c (drives {G}

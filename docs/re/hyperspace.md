@@ -474,3 +474,127 @@ reset (`0x7fff`).
 * Hypergate / wormhole transit is a **different** code path (the land routine,
   `FUN_00457580` + spob flags2 `0x1000` / `0x2000`) and is not part of this
   state machine — see `GHIDRA-BIBLE.md` §7.4.
+
+---
+
+## 10. Addendum — steering during the jump (does the PE turn the ship to `A`?)
+
+**Answer: yes, it is fully automatic, and player turn input is locked out for
+the whole jump.** Confidence **A** — every claim below is a raw address from
+`objdump -d` of `EV Nova.exe`, not inference.
+
+### 10.1 `+0x68` is written with `A` every frame of phase 2 — `0044eeb3`
+
+The write lives in a block reached from `0044c18a`, which executes **near the
+top** of the per-frame player update — *before* the jump gate at `0044c1d0`,
+before the phase-2 count-up at `0044c6de`, and before the stretch block at
+`0044ccaf`.
+
+```
+0044c18a: if (+0x6a != 3)                       -> 0044c195   (skip)
+0044ed00: DAT_00597a10 = -1 ; DAT_00597a0e = -1
+0044ed12: if (+0x6c == -1)                      -> 0044c195
+0044ed1d: if (+0x50 <= 0.0)                     -> 0044c195
+0044ed31: if (HasFastJump(ship))                -> 0044edfd
+0044ed40: if (|round(vel.x)| >= 2)              -> 0044c195
+0044ed9f: if (|round(vel.y)| >= 2)              -> 0044c195
+0044edfd: A = HeadingFromTo(syst[cur].map, syst[dest].map)     /* call at 0044eeac */
+0044eeb3:     mov WORD PTR [esi+0x68], ax       /* +0x68 = A                      */
+0044eeb7:     mov BYTE PTR [esp+0x47], 1        /* steer-override flag            */
+0044eebc:     jmp 0044c195
+```
+
+* It is **every frame**, not once at phase-2 entry.
+* The velocity test at `0044ed40`/`0044ed9f` is **the identical test** that
+  promotes the ship out of phase 1 at `0044f020`. So the instant the ship is
+  slow enough to enter phase 2, this block starts writing `A`, and it keeps
+  writing `A` for every subsequent phase-2 frame (velocity only decays from
+  there, ×0.98/frame).
+* During **phase 1** the test fails (that is the definition of phase 1), so
+  `+0x68` keeps the retrograde value written by the phase-1 block at
+  `0044f184`. Ships with fast jumping bypass the velocity test entirely
+  (`0044ed3a`) and get `A` immediately.
+
+**This is the piece the port was missing.** The correct sequence is:
+phase 1 steers to retrograde and brakes → the frame `|round(v)| < 2`, `+0x68`
+flips from retrograde to `A` **and** the jump promotes to phase 2 → phase 2
+turns the ship from retrograde to `A` at the ship's turn rate → once inside
+`max(30°, turnRate)` the stretch gate at `0044cd9b` opens. The turn is not
+instant, and the engine deliberately pays for it: the stretch progress
+subtracts a lead-in of `35·X / jumpSpeed` (`_DAT_00575568 = 35.0`), and the
+longer `Warp up.x2` sound is selected while `|AngDiff(+0x68, +0x44)| > 10°`.
+
+Nothing else fights the write: the nav-target heading write at `0044c181` is
+gated on `+0x50 <= 0` (`0044c0c7`), and the phase-1 retro write at `0044f184`
+is only reachable via `0044f275`, which requires `|round(v)| >= 2`.
+
+### 10.2 The turn rule — steer-override branch `0044c923` → `00450086`
+
+Also inside `FUN_0044aa70`. `[esp+0x47]` is the steer-override local (set at
+`0044c185`, `0044eeb7`, `0044f188`, `0045007c`, `00450b40`, `00450b82`,
+`0045299e` — i.e. shared by every autopilot mode, not jump-specific).
+
+```
+0044c8d0: turn = GetTurnRate(ship)                 /* FUN_00463e70, degrees      */
+0044c8d7..0044c921:  di = round(turn)              /* integer degrees            */
+0044c923: if ([esp+0x47] == 0) -> 0044c92e         /* manual-key path            */
+
+00450086: step = (double)di * dt                   /* dt = _DAT_00735448 (f64)   */
+004500f8: diff = |AngDiff(+0x68, round(+0x44))|    /* FUN_0046b210, abs          */
+0045011d: if (diff <= step) -> 004548d0 -> 0044c92e         /* no turn this frame */
+00450126: if (disabled [esp+0x5b]) -> 004548d7 -> 0044c92e  /* no turn            */
+00450131: d = (float)(+0x68) - (+0x44)
+00450148:   while (d >= 360.0) d -= 360.0          /* _DAT_00575604 = 360.0f     */
+0045016c:   while (d <  0.0)   d += 360.0
+0045019a: if (d <= 180.0)  { +0x44 += step ; dir = +1 }   /* _DAT_00575608 = 180.0f */
+          else             { +0x44 -= step ; dir = -1 }
+0044c980: wrap +0x44 into [0, 360)                 /* _DAT_005755b8 = 360.0 (f64) */
+```
+
+Precisely:
+
+* **Rate:** `round(GetTurnRate(ship))` degrees per 30 Hz frame, scaled by `dt`.
+  Note the **rounding to whole degrees** at `0044c8d7`.
+* **Slack / deadband:** if `|AngDiff| <= step` the ship does **not** turn and
+  does **not** snap — the heading simply converges to within one frame's worth
+  of turn of `A` and stays there. Combined with the stretch gate's
+  `max(30°, turnRate)` at `0044cd9b`, the gate opens well before convergence.
+* **Direction:** shortest path, decided by normalising `+0x68 − +0x44` into
+  `[0,360)` and comparing against `180.0`. `d <= 180` ⇒ heading increases.
+* `dir` (`ebx`, ±1) feeds the banking-sprite accumulator `+0xc8e4` /
+  `+0xc8f8` at `0044cb17`…`0044cb5d` (`[esp+0x47]` is re-read at `0044cb49`
+  and `00450591` for that purpose only).
+
+### 10.3 Player turn input is disabled for the whole jump — `0044c92e`
+
+```
+0044c92e: if (+0x50 > 0.0)        -> 0044c980   /* skip the turn keys entirely */
+0044c946: if (disabled)           -> 0044c980
+0044c94d: if ([esp+0x47] != 0)    -> 0044c980
+0044c954: read turn-left  binding DAT_0059150c    -> 004501f4
+0044c96a: read turn-right binding DAT_0059150e    -> 004501f4
+```
+
+Both `+0x50 > 0` and the steer-override flag independently suppress the manual
+turn keys, so manual steering is dead from the moment phase 1 starts until
+`+0x50` returns to `0` after arrival. **Do not keep player turn input live
+during phase 2** — that is not what the PE does.
+
+### 10.4 Implementation note for the port
+
+The gate as originally written in §4 is correct, but it must be paired with
+the automatic steering. Per phase-2 frame, in this order:
+
+1. If `nav_mode == 3 && link != -1 && jump_timer > 0` and
+   (`has_fast_jump || (|round(vx)| < 2 && |round(vy)| < 2)`):
+   set `desired_heading = A` and `steer_override = true`.
+2. If `steer_override`: turn toward `desired_heading` by
+   `round(turn_rate) * dt` degrees along the shortest path, no turn when
+   `|AngDiff| <= step`.
+3. Suppress player turn keys whenever `jump_timer > 0`.
+4. Then apply the §4 stretch gate `|AngDiff(A, heading)| <= max(30, turnRate)`.
+
+With that ordering the gate opens after roughly
+`|A − retrograde| / round(turnRate)` frames, which for a 180° flip on a 3 °/frame
+ship is 60 frames = 2 s — comfortably inside the ~4.7 s default departure and
+just past the ~1.26 s stretch lead-in.

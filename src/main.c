@@ -7,6 +7,7 @@
 #include "nov_font.h"
 #include "nov_govt.h"
 #include "nov_hail.h"
+#include "nov_hyper.h"
 #include "nov_legal.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
@@ -1029,33 +1030,17 @@ static void place_after_hyper(game_ship *gs,
                               nov_i16 from_gx,
                               nov_i16 from_gy)
 {
-    float dx = (float)(from_gx - world->syst.galaxy_x);
-    float dy = (float)(from_gy - world->syst.galaxy_y);
-    float len = sqrtf(dx * dx + dy * dy);
-    float dist = 2200.0f;
-    float face_x;
-    float face_y;
-    float head;
+    float max_speed = 0.0f;
 
-    if (len < 0.5f) {
-        dx = -1.0f;
-        dy = -0.5f;
-        len = sqrtf(dx * dx + dy * dy);
-    }
-    dx /= len;
-    dy /= len;
-    gs->body.x = world->origin_x + dx * dist;
-    gs->body.y = world->origin_y + dy * dist;
-    gs->body.vx = 0.0f;
-    gs->body.vy = 0.0f;
-    /* Face system center (nose-up heading 0 = −Y, clockwise +). */
-    face_x = world->origin_x - gs->body.x;
-    face_y = world->origin_y - gs->body.y;
-    head = atan2f(face_x, -face_y) * (180.0f / (float)M_PI);
-    if (head < 0.0f) {
-        head += 360.0f;
-    }
-    gs->body.heading_deg = head;
+    nov_ship_motion_params(&gs->cls, &max_speed, NULL, NULL);
+    /*
+     * PE arrival (0044f486): 1350 px from the system centre along
+     * (map heading departure->destination) + 180, heading untouched, and
+     * velocity set to exactly max speed along that heading.
+     */
+    nov_hyper_arrive(&gs->body, (float)from_gx, (float)from_gy,
+                     (float)world->syst.galaxy_x, (float)world->syst.galaxy_y,
+                     max_speed, world->origin_x, world->origin_y);
 }
 
 static void hyper_dests_clear(hyper_dests *hd)
@@ -2748,6 +2733,62 @@ static void apply_save_blob(const nov_save_blob *blob,
 }
 
 
+/*
+ * Start a hyperspace departure. The jump itself is not instantaneous: PE
+ * FUN_0044aa70 brakes and aligns the ship, then runs a stretch of up to
+ * 50 px per frame for as long as the warp-up sound lasts (about 4.7 s for
+ * a default ship). We only validate and arm here; nov_hyper_step drives it
+ * and the caller completes the jump when it reports NOV_HYPER_ARRIVED.
+ */
+static int begin_hyper_jump(nov_hyper *h,
+                            const game_ship *player,
+                            const nov_player_vitals *vitals,
+                            const nov_world *world,
+                            const nov_pilot *pilot,
+                            nov_i16 dest_id)
+{
+    int has_normal = 0;
+    int i;
+    int moving;
+    int has_fast;
+
+    if (h == NULL || player == NULL || vitals == NULL || world == NULL) {
+        return NOV_ERR_ARG;
+    }
+    if (vitals->fuel < NOV_FUEL_PER_JUMP) {
+        printf("Insufficient energy for hyperspace jump (%d/%d, need %d).\n",
+               vitals->fuel, vitals->max_fuel, NOV_FUEL_PER_JUMP);
+        return NOV_ERR_ARG;
+    }
+    /*
+     * The no-jump zone only applies when the system holds a stellar that is
+     * not a hypergate or wormhole (PE spob flags2 & 0x3000).
+     */
+    for (i = 0; i < world->stellar_count; i++) {
+        if (world->stellars[i].valid &&
+            (world->stellars[i].spob.flags2 & 0x3000u) == 0u) {
+            has_normal = 1;
+            break;
+        }
+    }
+    if (!nov_hyper_clear_of_center(player->body.x - world->origin_x,
+                                   player->body.y - world->origin_y, 0.0f,
+                                   has_normal)) {
+        printf("Can't initiate hyperspace jump - not yet far enough away "
+               "from system center.\n");
+        return NOV_ERR_ARG;
+    }
+    /* PE threshold: rounded per-axis velocity of 2 px per 30 Hz frame. */
+    moving = fabsf(player->body.vx) / NOV_TICK_HZ >= 2.0f ||
+             fabsf(player->body.vy) / NOV_TICK_HZ >= 2.0f;
+    has_fast = nov_hyper_has_fast_jump(player->cls.flags2,
+                                       pilot != NULL &&
+                                           pilot->has_fastjump);
+    nov_hyper_begin(h, dest_id, has_fast, moving);
+    printf("Hyperspace jump to system %d engaged.\n", (int)dest_id);
+    return NOV_OK;
+}
+
 /* Call after leave_landed to re-form escort wing + system traffic. */
 static void leave_and_form_escorts(int *mode,
                                    const nov_stellar **landed,
@@ -2944,6 +2985,7 @@ int main(int argc, char **argv)
     nov_nebu_set nebulae;
     hyper_dests hyper;
     nov_galaxy galaxy;
+    nov_hyper hyper_state;
     static nov_starfield starfield;
     float star_prev_x = 0.0f;
     float star_prev_y = 0.0f;
@@ -3151,6 +3193,7 @@ int main(int argc, char **argv)
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
 
+    nov_hyper_init(&hyper_state);
     nov_starfield_init(&starfield);
     if (nov_starfield_load(&starfield, &store) != NOV_OK) {
         printf("  starfield: spïn %d unavailable\n", NOV_STARFIELD_SPIN);
@@ -4398,56 +4441,17 @@ int main(int argc, char **argv)
                             printf("Map: %s not linked from here (Tab for all "
                                    "view only).\n",
                                    galaxy.sys[galaxy.selected].name);
-                        } else if (do_hyper_jump(
-                                       &player, &world, &combat, &traffic,
-                                       &vitals, &store, &nebulae, &active_nebu,
-                                       ren, &nebu_tex, &nebu_w, &nebu_h,
-                                       dest) == NOV_OK) {
-                            after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
-                            /* Legal standing is per system (PE DAT_00733bc8). */
-                            pilot.legal = nov_legal_get(&legal, world.syst.id);
-                            respawn_system_traffic(&traffic, &store, world.syst.id,
-                                                   player.body.x, player.body.y);
-                            respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y, pilot.strict);
-                            respawn_mission_specials(&missions, &traffic, &store,
-                                                     world.syst.id,
-                                                     player.body.x,
-                                                     player.body.y);
-                            nov_galaxy_visit(&galaxy, world.syst.id);
-                            hyper_dests_build(&hyper, &store, &world.syst);
+                        } else if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                                     &world, &pilot, dest) == NOV_OK) {
+                            /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
-                            if (tex != NULL) {
-                                SDL_DestroyTexture(tex);
-                                tex = NULL;
-                            }
-                            last_frame = -1;
                         }
                     } else if (mode == MODE_HYPER && hyper.count > 0) {
                         nov_i16 dest = hyper.id[hyper.selected];
-                        if (do_hyper_jump(&player, &world, &combat, &traffic,
-                                          &vitals, &store, &nebulae,
-                                          &active_nebu, ren, &nebu_tex, &nebu_w,
-                                          &nebu_h, dest) == NOV_OK) {
-                            after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
-                            /* Legal standing is per system (PE DAT_00733bc8). */
-                            pilot.legal = nov_legal_get(&legal, world.syst.id);
-                            respawn_system_traffic(&traffic, &store, world.syst.id,
-                                                   player.body.x, player.body.y);
-                            respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y, pilot.strict);
-                            respawn_mission_specials(&missions, &traffic, &store,
-                                                     world.syst.id,
-                                                     player.body.x,
-                                                     player.body.y);
-                            nov_galaxy_visit(&galaxy, world.syst.id);
-                            hyper_dests_build(&hyper, &store, &world.syst);
+                        if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                                     &world, &pilot, dest) == NOV_OK) {
+                            /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
-                            if (tex != NULL) {
-                                SDL_DestroyTexture(tex);
-                                tex = NULL;
-                            }
-                            last_frame = -1;
                         }
                     }
                     break;
@@ -5116,29 +5120,10 @@ int main(int argc, char **argv)
                     } else if (mode == MODE_HYPER && hyper.count > 0 &&
                         ev.key.keysym.sym == SDLK_RETURN) {
                         nov_i16 dest = hyper.id[hyper.selected];
-                        if (do_hyper_jump(&player, &world, &combat, &traffic,
-                                          &vitals, &store, &nebulae,
-                                          &active_nebu, ren, &nebu_tex, &nebu_w,
-                                          &nebu_h, dest) == NOV_OK) {
-                            after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
-                            /* Legal standing is per system (PE DAT_00733bc8). */
-                            pilot.legal = nov_legal_get(&legal, world.syst.id);
-                            respawn_system_traffic(&traffic, &store, world.syst.id,
-                                                   player.body.x, player.body.y);
-                            respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y, pilot.strict);
-                            respawn_mission_specials(&missions, &traffic, &store,
-                                                     world.syst.id,
-                                                     player.body.x,
-                                                     player.body.y);
-                            nov_galaxy_visit(&galaxy, world.syst.id);
-                            hyper_dests_build(&hyper, &store, &world.syst);
+                        if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                                     &world, &pilot, dest) == NOV_OK) {
+                            /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
-                            if (tex != NULL) {
-                                SDL_DestroyTexture(tex);
-                                tex = NULL;
-                            }
-                            last_frame = -1;
                         }
                     } else if (mode == MODE_LANDED && landed != NULL) {
                         if (land_screen == LAND_TRADE &&
@@ -5864,6 +5849,15 @@ int main(int argc, char **argv)
                 keys[SDL_SCANCODE_X]) {
                 fire_secondary = 1;
             }
+            /*
+             * PE 0044c92e: with a jump running, the turn keys are not read
+             * at all — the steer override owns the heading for the whole
+             * departure. Thrust likewise: phase 1 does its own retro-burn.
+             */
+            if (hyper_state.active) {
+                player.body.turn = 0;
+                player.body.thrust = 0;
+            }
 
             /*
              * Afterburner (docs/re/afterburner.md): Tab held + burner outfit
@@ -5889,6 +5883,78 @@ int main(int argc, char **argv)
                                     (afterburning ? NOV_AFTERBURN_SPEED_MULT
                                                   : 1.0f));
             nov_body_wrap(&player.body, world.width, world.height);
+            /*
+             * Hyperspace departure. PE FUN_0044aa70 runs this alongside the
+             * normal physics: braking and alignment first, then a stretch
+             * that advances the POSITION by up to 50 px/frame until the
+             * warp-up sound ends. Being disabled kills a running jump.
+             */
+            if (hyper_state.active) {
+                if (!vitals.alive) {
+                    nov_hyper_cancel(&hyper_state);
+                    printf("Hyperspace jump aborted.\n");
+                } else {
+                    float ms = 0.0f;
+                    float ac = 0.0f;
+                    float tr = 0.0f;
+                    float dest_head;
+                    nov_hyper_status hs;
+                    nov_i16 dst = hyper_state.dest_id;
+                    float gx = 0.0f;
+                    float gy = 0.0f;
+
+                    nov_ship_motion_params(&player.cls, &ms, &ac, &tr);
+                    ms *= NOV_PLAYER_SPEED_BONUS;
+                    {
+                        int gi = nov_galaxy_find(&galaxy, dst);
+                        if (gi >= 0) {
+                            gx = (float)galaxy.sys[gi].gx;
+                            gy = (float)galaxy.sys[gi].gy;
+                        }
+                    }
+                    dest_head = nov_hyper_map_heading(
+                        (float)world.syst.galaxy_x,
+                        (float)world.syst.galaxy_y, gx, gy);
+                    hs = nov_hyper_step(&hyper_state, &player.body, dt,
+                                        dest_head,
+                                        nov_hyper_jump_speed(player.cls.flags),
+                                        ms, ac, tr,
+                                        nov_hyper_has_fast_jump(
+                                            player.cls.flags2,
+                                            pilot.has_fastjump));
+                    if (hs == NOV_HYPER_ARRIVED) {
+                        nov_hyper_cancel(&hyper_state);
+                        if (do_hyper_jump(&player, &world, &combat, &traffic,
+                                          &vitals, &store, &nebulae,
+                                          &active_nebu, ren, &nebu_tex,
+                                          &nebu_w, &nebu_h, dst) == NOV_OK) {
+                            after_hyper_calendar(&missions, &cal, &pilot,
+                                                 &store, world.syst.id);
+                            pilot.legal =
+                                nov_legal_get(&legal, world.syst.id);
+                            respawn_system_traffic(&traffic, &store,
+                                                   world.syst.id,
+                                                   player.body.x,
+                                                   player.body.y);
+                            respawn_escorts(&escorts, &traffic, &store,
+                                            player.body.x, player.body.y,
+                                            pilot.strict);
+                            respawn_mission_specials(&missions, &traffic,
+                                                     &store, world.syst.id,
+                                                     player.body.x,
+                                                     player.body.y);
+                            nov_galaxy_visit(&galaxy, world.syst.id);
+                            hyper_dests_build(&hyper, &store, &world.syst);
+                            land_dwell = 0.0f;
+                            if (tex != NULL) {
+                                SDL_DestroyTexture(tex);
+                                tex = NULL;
+                            }
+                            last_frame = -1;
+                        }
+                    }
+                }
+            }
             nov_player_vitals_recharge(&vitals, &player.cls, dt);
             /* PE GetFuelRegen 00463b30: scoop hull / ramscoop outfits. */
             {

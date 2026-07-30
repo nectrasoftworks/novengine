@@ -50,6 +50,12 @@ enum {
      * The binary wins.
      */
     NOV_MOD_AUTOREFUEL = 19,
+    /*
+     * Fast jumping: skips the brake-and-align phase of a hyperspace
+     * departure. PE HasFastJump 0046d080 tests shipclass flags2 0x20 or
+     * this ModType (0x25); Bible line 3897 agrees.
+     */
+    NOV_MOD_FAST_JUMP = 37,
     /* Armor recharge booster: ModVal/1000 per frame (004638e0). */
     NOV_MOD_ARMOR_RECH = 29,
     /* ModVal marines added to the boarding crew (PE FUN_00484230 uses 0x19). */

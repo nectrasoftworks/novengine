@@ -599,6 +599,7 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->has_iff = 0;
         pilot->has_density = 0;
         pilot->has_autorefuel = 0;
+        pilot->has_fastjump = 0;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
             const nov_res_ref *oref;
@@ -626,6 +627,9 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
             }
             if (item.mod_type == NOV_MOD_AUTOREFUEL) {
                 pilot->has_autorefuel = 1;
+            }
+            if (item.mod_type == NOV_MOD_FAST_JUMP) {
+                pilot->has_fastjump = 1;
             }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {

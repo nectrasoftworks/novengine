@@ -57,6 +57,7 @@ set(NOV_CORE_SOURCES
   src/nov_plt.c
   src/nov_hail.c
   src/nov_char.c
+  src/nov_hyper.c
   src/nov_starfield.c
   src/nov_pers.c
   src/nov_dude.c
@@ -137,6 +138,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
+
+add_executable(nov-test-hyper tools/nov_test_hyper.c)
+target_link_libraries(nov-test-hyper PRIVATE novcore)
 
 add_executable(nov-test-spaceport tools/nov_test_spaceport.c)
 target_link_libraries(nov-test-spaceport PRIVATE novcore)

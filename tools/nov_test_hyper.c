@@ -1,0 +1,260 @@
+/*
+ * Hyperspace jump: jump speed, the stretch ramp, departure length and
+ * arrival placement. All of it lives in PE FUN_0044aa70; see
+ * docs/re/hyperspace.md for the address-level derivation.
+ */
+#include "nov_hyper.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static int close_to(float a, float b, float tol)
+{
+    return fabsf(a - b) <= tol;
+}
+
+int main(void)
+{
+    /* Jump speed is the flag base times 1.3 — 70/100/130/160 %, not the
+     * Bible's 75/125/150 %. */
+    {
+        expect(close_to(nov_hyper_jump_speed(0), 1.30f, 0.001f),
+               "default jump speed 1.30");
+        expect(close_to(nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_SLOW), 0.91f,
+                        0.001f),
+               "slow jump speed 0.91");
+        expect(close_to(nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_SEMI), 1.69f,
+                        0.001f),
+               "semi-fast jump speed 1.69");
+        expect(close_to(nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_FAST), 2.08f,
+                        0.001f),
+               "fast jump speed 2.08");
+    }
+
+    /* Fast jumping comes from either the hull flag or the outfit. */
+    {
+        expect(nov_hyper_has_fast_jump(NOV_SHIP_FLAG2_FAST_JUMP, 0) == 1,
+               "shïp Flags2 0x0020 gives fast jumping");
+        expect(nov_hyper_has_fast_jump(0, 1) == 1,
+               "the fast-jump outfit gives fast jumping");
+        expect(nov_hyper_has_fast_jump(0, 0) == 0, "otherwise it does not");
+    }
+
+    /* No-jump zone: 1000 px from the system centre, plus outfit bonus. */
+    {
+        expect(nov_hyper_clear_of_center(1200.0f, 0.0f, 0.0f, 1) == 1,
+               "1200 px out is clear of the 1000 px zone");
+        expect(nov_hyper_clear_of_center(900.0f, 0.0f, 0.0f, 1) == 0,
+               "900 px out is still inside it");
+        expect(nov_hyper_clear_of_center(1200.0f, 0.0f, 500.0f, 1) == 0,
+               "a ModType 23 outfit widens the zone");
+        expect(nov_hyper_clear_of_center(0.0f, 0.0f, 0.0f, 0) == 1,
+               "a system of only gates and wormholes has no zone");
+    }
+
+    /*
+     * The stretch ramp: zero until the onset, then linear, saturating at
+     * 50 px/frame. Default ship + snd 128 starts near tick 75 and saturates
+     * near tick 215.
+     */
+    {
+        float s = nov_hyper_jump_speed(0);
+
+        expect(nov_hyper_advance(0.0f, s, 0) == 0.0f,
+               "nothing moves at the instant the jump starts");
+        expect(nov_hyper_advance(60.0f, s, 0) == 0.0f,
+               "still nothing at 60 ticks");
+        expect(nov_hyper_advance(80.0f, s, 0) > 0.0f,
+               "the ramp has begun by 80 ticks");
+        expect(close_to(nov_hyper_advance(215.0f, s, 0),
+                        NOV_HYPER_MAX_ADVANCE, 1.0f),
+               "saturated near 215 ticks");
+        expect(nov_hyper_advance(1000.0f, s, 0) == NOV_HYPER_MAX_ADVANCE,
+               "the advance never exceeds 50 px/frame");
+
+        /* Onset: T crosses zero at 0.35 * X * L / s^2. */
+        {
+            float onset = 0.35f * 1.0f * NOV_HYPER_SND_UP_TICKS / (s * s);
+            expect(close_to(onset, 75.0f, 2.0f),
+                   "default-ship onset is about 75 ticks");
+            expect(nov_hyper_advance(onset - 2.0f, s, 0) == 0.0f &&
+                       nov_hyper_advance(onset + 2.0f, s, 0) > 0.0f,
+                   "the ramp crosses zero at the computed onset");
+        }
+    }
+
+    /* Departure length is the warp-up sound played at the jump rate. */
+    {
+        expect(close_to(nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 0),
+                        280.0f, 1.0f),
+               "a default ship departs in about 280 ticks (4.7 s)");
+        expect(close_to(nov_hyper_departure_ticks(
+                            nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_SLOW), 0),
+                        400.0f, 1.0f),
+               "a slow ship takes about 400 ticks (6.7 s)");
+        expect(close_to(nov_hyper_departure_ticks(
+                            nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_FAST), 0),
+                        175.0f, 1.0f),
+               "a fast ship takes about 175 ticks (2.9 s)");
+        expect(nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 1) <
+                   nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 0),
+               "the x2 warp-up is shorter");
+    }
+
+    /* A moving ship brakes first; a stopped or fast-jumping one does not. */
+    {
+        nov_hyper h;
+
+        nov_hyper_init(&h);
+        nov_hyper_begin(&h, 130, 0, 1);
+        expect(h.phase == 1.0f, "a moving ship enters the brake phase");
+
+        nov_hyper_begin(&h, 130, 0, 0);
+        expect(h.phase == 2.0f, "a stopped ship jumps straight away");
+
+        nov_hyper_begin(&h, 130, 1, 1);
+        expect(h.phase == 2.0f, "fast jumping skips the brake phase");
+    }
+
+    /*
+     * A full departure with realistic Shuttle-class numbers: max speed
+     * 90 px/s, accel 27 px/s^2, turn 90 deg/s. The ship steers itself to
+     * the destination heading once braking is done — the PE writes that
+     * target every phase 2 frame and turns under override, with player
+     * input locked out.
+     */
+    {
+        nov_hyper h;
+        nov_body b;
+        float dt = 1.0f / 30.0f;
+        int frames;
+        int saw_align = 0;
+        int saw_jump = 0;
+        nov_hyper_status st = NOV_HYPER_IDLE;
+        float dest_head = 0.0f;
+
+        memset(&b, 0, sizeof(b));
+        b.vx = 90.0f;
+        b.heading_deg = 0.0f;
+        nov_hyper_init(&h);
+        nov_hyper_begin(&h, 130, 0, 1);
+        for (frames = 0; frames < 2000; frames++) {
+            st = nov_hyper_step(&h, &b, dt, dest_head, nov_hyper_jump_speed(0),
+                                90.0f, 27.0f, 90.0f, 0);
+            if (st == NOV_HYPER_ALIGNING) {
+                saw_align = 1;
+            }
+            if (st == NOV_HYPER_JUMPING) {
+                saw_jump = 1;
+            }
+            if (st == NOV_HYPER_ARRIVED) {
+                break;
+            }
+        }
+        expect(saw_align && saw_jump, "the jump passes through both phases");
+        expect(st == NOV_HYPER_ARRIVED, "the jump completes");
+        expect(frames > 140 && frames < 600,
+               "a default-ship departure runs a few seconds, not instantly");
+        /*
+         * dest_head 0 is straight up, so the stretch drives -y. The doc's
+         * figure for a default ship is about 3400 px.
+         */
+        expect(b.y < -2500.0f && b.y > -4500.0f,
+               "the stretch covers roughly 3400 px");
+    }
+
+    /* Braking alone does not move the ship: the stretch is position-driven. */
+    {
+        nov_hyper h;
+        nov_body b;
+        float dt = 1.0f / 30.0f;
+        int i;
+
+        memset(&b, 0, sizeof(b));
+        b.vx = 90.0f;
+        nov_hyper_init(&h);
+        nov_hyper_begin(&h, 130, 0, 1);
+        for (i = 0; i < 10; i++) {
+            (void)nov_hyper_step(&h, &b, dt, 0.0f, nov_hyper_jump_speed(0),
+                                 90.0f, 27.0f, 90.0f, 0);
+        }
+        expect(b.x == 0.0f && b.y == 0.0f,
+               "the module never integrates velocity; that is the caller's job");
+        expect(fabsf(b.vx) < 90.0f, "braking is bleeding off speed");
+    }
+
+    /* A ship pointing the wrong way turns itself around before stretching. */
+    {
+        nov_hyper h;
+        nov_body b;
+        float dt = 1.0f / 30.0f;
+        int i;
+        int moved_early = 0;
+
+        memset(&b, 0, sizeof(b));
+        b.heading_deg = 180.0f; /* dead astern of the destination */
+        nov_hyper_init(&h);
+        nov_hyper_begin(&h, 130, 1, 0);
+        /* 3 deg/frame, so a 180 degree flip needs about 60 frames. */
+        for (i = 0; i < 45; i++) {
+            (void)nov_hyper_step(&h, &b, dt, 0.0f, nov_hyper_jump_speed(0),
+                                 90.0f, 27.0f, 90.0f, 1);
+            if (b.x != 0.0f || b.y != 0.0f) {
+                moved_early = 1;
+            }
+        }
+        for (i = 0; i < 40; i++) {
+            (void)nov_hyper_step(&h, &b, dt, 0.0f, nov_hyper_jump_speed(0),
+                                 90.0f, 27.0f, 90.0f, 1);
+        }
+        expect(!moved_early,
+               "no stretch while the nose is outside the 30 degree slack");
+        expect(fabsf(b.heading_deg - 0.0f) < 5.0f ||
+                   fabsf(b.heading_deg - 360.0f) < 5.0f,
+               "the ship turns itself onto the destination heading");
+        expect(h.x2 == 0, "and the x2 warp-up clears once it is aligned");
+    }
+
+    /* Arrival geometry. */
+    {
+        nov_body b;
+
+        memset(&b, 0, sizeof(b));
+        b.heading_deg = 90.0f;
+        /* Destination is due east on the map, so A = 90 and H = 270:
+         * the player appears 1350 px WEST of centre, facing east. */
+        nov_hyper_arrive(&b, 0.0f, 0.0f, 10.0f, 0.0f, 300.0f, 0.0f, 0.0f);
+        expect(close_to(b.x, -NOV_HYPER_ARRIVE_DIST, 1.0f) &&
+                   close_to(b.y, 0.0f, 1.0f),
+               "arrival is 1350 px on the near side of the destination");
+        expect(b.heading_deg == 90.0f, "arrival leaves the heading alone");
+        expect(close_to(sqrtf(b.vx * b.vx + b.vy * b.vy), 300.0f, 1.0f),
+               "arrival velocity is exactly max speed");
+        expect(b.vx > 0.0f,
+               "and it points along the heading, into the system");
+
+        /* Same again from the other direction. */
+        memset(&b, 0, sizeof(b));
+        b.heading_deg = 0.0f;
+        nov_hyper_arrive(&b, 0.0f, 10.0f, 0.0f, 0.0f, 100.0f, 500.0f, 500.0f);
+        expect(close_to(b.x, 500.0f, 1.0f) &&
+                   close_to(b.y, 500.0f + NOV_HYPER_ARRIVE_DIST, 1.0f),
+               "arrival is measured from the system origin");
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}
