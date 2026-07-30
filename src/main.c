@@ -5164,9 +5164,10 @@ int main(int argc, char **argv)
                                           !n->has_dest);
                 }
             }
-            nov_traffic_step(&traffic, dt, world.width, world.height,
-                             player.body.x, player.body.y,
-                             player.body.heading_deg);
+            nov_traffic_step_v(&traffic, dt, world.width, world.height,
+                               player.body.x, player.body.y,
+                               player.body.heading_deg, player.body.vx,
+                               player.body.vy);
             /* PE HypOut/JumpIn churn: ships leave and new ones arrive. */
             (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
                                           player.body.x, player.body.y, dt,

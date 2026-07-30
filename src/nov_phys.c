@@ -140,6 +140,19 @@ void nov_body_step_boost(nov_body *b,
                          float dt,
                          float speed_mult)
 {
+    nov_body_step_boost2(b, cls, dt, speed_mult, 1.0f);
+}
+
+/*
+ * PE AI steering scales thrust too (VeerOff ×1.5, AfterBurn ×2.75 —
+ * FUN_00408150). accel_mult scales GetAccel; speed_mult the cap.
+ */
+void nov_body_step_boost2(nov_body *b,
+                          const nov_ship_class *cls,
+                          float dt,
+                          float speed_mult,
+                          float accel_mult)
+{
     float max_speed;
     float accel;
     float turn_rate;
@@ -160,6 +173,9 @@ void nov_body_step_boost(nov_body *b,
     nov_ship_motion_params(cls, &max_speed, &accel, &turn_rate);
     if (speed_mult > 0.0f && speed_mult != 1.0f) {
         max_speed *= speed_mult;
+    }
+    if (accel_mult > 0.0f && accel_mult != 1.0f) {
+        accel *= accel_mult;
     }
     hz = NOV_TICK_HZ;
     frame_scale = dt * hz; /* ≈ 1.0 at fixed 30 Hz tick */

@@ -182,6 +182,84 @@ int main(void)
         nov_combat_free(&empty_player);
     }
 
+    /* PE movement steering (00408150) — nov_ai_move. */
+    {
+        nov_ai_move mv;
+        nov_body b;
+        nov_ship_class cls;
+        memset(&cls, 0, sizeof(cls));
+        cls.speed = 300;
+        cls.accel = 300;
+        cls.turn = 30;
+        cls.mass = 50;
+
+        /* Arrival radius: (9 − min(turn_pf, 8)) × 8 + 32. */
+        expect(nov_ai_arrival_radius(240.0f) == 40.0f,
+               "fast turner arrival radius 40 (turn_pf 8)");
+        expect(nov_ai_arrival_radius(30.0f) == 96.0f,
+               "slow turner arrival radius 96 (turn_pf 1)");
+
+        /* Bearings: PE convention 0 = up, clockwise. */
+        expect(fabsf(nov_ai_angle_to(0, 0, 0, -100) - 0.0f) < 0.01f,
+               "bearing up is 0");
+        expect(fabsf(nov_ai_angle_to(0, 0, 100, 0) - 90.0f) < 0.01f,
+               "bearing right is 90");
+        expect(fabsf(nov_ai_angdiff(350.0f, 10.0f) - (-20.0f)) < 0.01f,
+               "angdiff wraps shortest way");
+
+        /* Attack: aligned target ahead → full thrust. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0, 0, 0.0f);
+        nov_ai_move_attack(&mv, &b, &cls, 0.0f, -800.0f, 0, 0, 180.0f, 0,
+                           0, 2, 1.0f / 30.0f);
+        expect(mv.state == NOV_MS_TNF, "attack state is T+F");
+        expect(mv.thrust_mult == 1.0f, "aligned attack thrusts");
+
+        /* Head-on inside 123 px per axis can veer off at ±135°. */
+        {
+            int veers = 0;
+            int k;
+            for (k = 0; k < 64 && !veers; k++) {
+                nov_ai_move_init(&mv);
+                nov_body_init(&b, 0, 0, 0.0f);
+                nov_ai_move_attack(&mv, &b, &cls, 30.0f, -90.0f, 0, 0,
+                                   200.0f, 0, 0, 2, 1.0f / 30.0f);
+                if (mv.state == NOV_MS_VEEROFF) {
+                    veers = 1;
+                    expect(fabsf(nov_ai_angdiff(mv.veer_heading,
+                                                b.heading_deg -
+                                                    NOV_AIM_VEER_ANGLE)) <
+                               0.01f,
+                           "even ship index veers −135°");
+                }
+            }
+            expect(veers == 1, "head-on pass triggers VeerOff (rand gate)");
+        }
+
+        /* Flee: heading points away from the attacker. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0, 0, 180.0f);
+        nov_ai_move_flee(&mv, &b, &cls, 0.0f, 300.0f, 0, 1.0f / 30.0f);
+        expect(mv.state == NOV_MS_RUNAWY, "flee is RunAwy");
+        expect(b.turn != 0 || mv.thrust_mult > 0.0f,
+               "flee turns away or burns");
+
+        /* Goto: far → FlyStel; inside radius → braking KillSpd → dock. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0, 0, 0.0f);
+        expect(nov_ai_move_goto(&mv, &b, &cls, 0.0f, -2000.0f,
+                                1.0f / 30.0f) == 0 &&
+                   mv.state == NOV_MS_FLYSTEL,
+               "distant stellar → FlyStel");
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0, 0, 0.0f);
+        b.vx = 1.0f;
+        b.vy = 1.0f; /* nearly stopped on top of the stellar */
+        expect(nov_ai_move_goto(&mv, &b, &cls, 5.0f, 5.0f, 1.0f / 30.0f) ==
+                   1,
+               "stopped inside arrival radius docks");
+    }
+
     if (fails == 0) {
         printf("nov_test_ai: ALL PASS\n");
         return 0;

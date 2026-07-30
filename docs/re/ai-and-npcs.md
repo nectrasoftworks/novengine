@@ -156,9 +156,27 @@ afterburner-capable hulls VeerOff (state 6→0x10 dance); flags2 & 2
 chase path; `HypJmp` (4) reached via `FlyHypD` (3) with velocity scaled
 `_DAT_00575088`; formation `JmpPar` (0xd) synced to the parent's state.
 
-The engine's steering remains its own CRUISE/ENGAGE/FLEE machine mapped
-from PE orders — the full 24-state executor is the remaining A2 block,
-now scoped with all entry points identified.
+### State executor `FUN_00408150` (1801 lines, exported) — engine port
+
+`nov_ai_move` now ports the states the engine's NPCs exercise, with the
+PE constants:
+
+| State | PE steering (per 30 Hz frame) | Engine |
+|-------|-------------------------------|--------|
+| 1 KillSpd | retro-face (slack turn+1°); \|v\| ≥ 1.75 px/f → full burn, else half burn + damp ×0.94; \|v\| < 0.35 → damp ×0.95, state 0 | `nov_ai_move_goto` arrival phase |
+| 2 FlyStel | aim stellar (slack 5°); thrust when aligned; both axes < 500 px → speed target ×0.25; arrival radius = (9 − min(turn_pf, 8))×8 + 32, then brake ×0.98/frame | `nov_ai_move_goto` |
+| 5 RunAwy | heading = bearing attacker→self (slack 20°), full thrust; afterburner ships burn away when the attacker is inside 165 px | `nov_ai_move_flee` |
+| 6 T+F | lead-aim (FUN_0043b740; slack 15°); fires via 0040ce00/0040d470 | `nov_ai_move_attack` |
+| 16 VeerOff | entered on head-on passes (both axes < 123 px, both headings within 31° of reciprocal, hull mass < 200, coin flip): heading ± 135° by ship-index parity at ×1.5 thrust, back to T+F when aligned within turn×3 | `nov_ai_move_attack` |
+| 17 AfterBurn | ×2.75 thrust, speed cap ×1.8; drop to T+F inside 165 px per axis, else 1 %/frame | `nov_ai_move_attack`/`_flee` |
+| 3 FlyHypD / 4 HypJmp | fly outward from the system origin (slack 3°); countdown then despawn | traffic HypOut path (churn) |
+| 13 JmpPar | mirror parent heading, sync jump; give up after 30 s | open (needs parent linkage) |
+| 7 Missle, 9 Chase, 12 FormFly, 15 Board, 18 ChaseSwarm, 21–23 | exported in `00408150_AIStateSteer.c`, not yet exercised by engine NPCs | open |
+
+`nov_body_step_boost2` carries the per-state thrust multiplier into the
+physics step. Remaining A2: parent/fighter linkage (JmpPar, FormFly,
+bays via `0040d9a0`), boarding approach (state 15, unlocks the A4
+capture-intent clamp), swarm/asteroid states.
 
 ## Retreat rules (the earlier "PE exports no odds constants" claim was wrong)
 

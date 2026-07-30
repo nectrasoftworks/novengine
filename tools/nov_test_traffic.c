@@ -392,9 +392,13 @@ int main(void)
         dt2.npcs[0].max_armor = 100.0f;
         dt2.npcs[0].armor = 100.0f;
         {
+            /*
+             * PE FlyStel approaches at ×0.25 speed inside the 500 px
+             * zone (00408150), so a 500 px hop takes ~20 s of sim time.
+             */
             int step;
             int docked = 0;
-            for (step = 0; step < 600; step++) {
+            for (step = 0; step < 2400; step++) {
                 nov_traffic_step(&dt2, 1.0f / 30.0f, 100000.0f, 100000.0f,
                                  40000.0f, 40000.0f, 0.0f);
                 if (!dt2.npcs[0].alive) {

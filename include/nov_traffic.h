@@ -2,6 +2,7 @@
 #define NOV_TRAFFIC_H
 
 #include "nov_ai.h"
+#include "nov_ai_move.h"
 #include "nov_combat.h"
 #include "nov_phys.h"
 #include "nov_rle.h"
@@ -94,6 +95,8 @@ typedef struct nov_npc {
      * Escorts multiply in the player ×1.5 bonus (parent == 0).
      */
     float          speed_mult;
+    /* PE movement-state steering (FUN_00408150; nov_ai_move). */
+    nov_ai_move    mov;
 } nov_npc;
 
 typedef struct nov_fx {
@@ -299,6 +302,20 @@ void nov_traffic_step(nov_traffic *t,
                       float player_x,
                       float player_y,
                       float player_heading_deg);
+
+/*
+ * As nov_traffic_step, plus the player velocity so hostile AI can
+ * lead-aim its approach (PE FUN_0043b740).
+ */
+void nov_traffic_step_v(nov_traffic *t,
+                        float dt,
+                        float world_w,
+                        float world_h,
+                        float player_x,
+                        float player_y,
+                        float player_heading_deg,
+                        float player_vx,
+                        float player_vy);
 
 /*
  * Escort form-up world point for wingman slot (0..n). Clean-room diamond trail

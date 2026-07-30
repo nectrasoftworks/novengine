@@ -80,6 +80,16 @@ void nov_body_step_boost(nov_body *b,
                          float dt,
                          float speed_mult);
 
+/*
+ * As nov_body_step_boost, plus an accel multiplier — PE AI steering
+ * scales thrust per state (VeerOff ×1.5, AfterBurn ×2.75; 00408150).
+ */
+void nov_body_step_boost2(nov_body *b,
+                          const nov_ship_class *cls,
+                          float dt,
+                          float speed_mult,
+                          float accel_mult);
+
 /* PE disabled damp: multiply vx,vy by NOV_DISABLED_VEL_DAMP^frames. */
 void nov_body_damp_disabled(nov_body *b, float dt);
 

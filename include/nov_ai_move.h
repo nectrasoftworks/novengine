@@ -1,0 +1,144 @@
+#ifndef NOV_AI_MOVE_H
+#define NOV_AI_MOVE_H
+
+#include "nov_phys.h"
+#include "nov_ship.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * PE movement-state steering — clean-room port of the state executor
+ * FUN_00408150 (+ the order→state mapper FUN_00405590 arrival rules).
+ * docs/re/ai-and-npcs.md "Movement layer".
+ *
+ * PE model: the AI writes a desired heading (ship+0x68); the ship turns
+ * toward it at its turn rate and thrusts only when the heading error is
+ * inside a per-state slack. Damps and multipliers below are PE constants
+ * (per 30 Hz frame; the engine converts by dt).
+ */
+
+/* Movement states (ship+0xc8ca; name table 0x0056b0a0). */
+typedef enum nov_ai_mstate {
+    NOV_MS_LOJACK = 0,
+    NOV_MS_KILLSPD = 1,
+    NOV_MS_FLYSTEL = 2,
+    NOV_MS_FLYHYPD = 3,
+    NOV_MS_HYPJMP = 4,
+    NOV_MS_RUNAWY = 5,
+    NOV_MS_TNF = 6, /* "T+F": turn and fire — the attack approach */
+    NOV_MS_MISSLE = 7,
+    NOV_MS_DOCK = 8,
+    NOV_MS_CHASE = 9,
+    NOV_MS_FORMFLY = 12,
+    NOV_MS_JMPPAR = 13,
+    NOV_MS_BOARD = 15,
+    NOV_MS_VEEROFF = 16,
+    NOV_MS_AFTERBURN = 17,
+    NOV_MS_CHASESWARM = 18,
+    NOV_MS_ENTERHG = 23
+} nov_ai_mstate;
+
+/* Heading slacks in degrees added to the per-frame turn rate. */
+#define NOV_AIM_SLACK_KILLSPD 1.0f  /* _DAT_00575018 */
+#define NOV_AIM_SLACK_FLYSTEL 5.0f  /* _DAT_00575100 */
+#define NOV_AIM_SLACK_FLYHYPD 3.0f  /* _DAT_00575120 */
+#define NOV_AIM_SLACK_RUNAWY 20.0f  /* _DAT_00575110 */
+#define NOV_AIM_SLACK_ATTACK 15.0f  /* _DAT_005750d4 */
+
+/* Velocity thresholds, PE px/frame → engine px/sec (×30). */
+#define NOV_AIM_STOP_V (0.35f * 30.0f)   /* _DAT_00575080 */
+#define NOV_AIM_RETRO_FULL_V (1.75f * 30.0f) /* _DAT_00575118 */
+
+/* Per-frame damps (applied as pow(d, dt×30)). */
+#define NOV_AIM_BRAKE_DAMP 0.98f /* _DAT_00575088 — FlyStel arrival */
+#define NOV_AIM_KILL_DAMP 0.94f  /* _DAT_005750f8 — KillSpd half-burn */
+#define NOV_AIM_STOP_DAMP 0.95f  /* _DAT_005750f0 — final stop */
+
+/* Attack geometry (per-axis distances, px). */
+#define NOV_AIM_VEER_DIST 165.0f     /* _DAT_005750b0 */
+#define NOV_AIM_VEER_NEAR 123.0f     /* _DAT_00575124 */
+#define NOV_AIM_VEER_ANGLE 135.0f    /* _DAT_00575138 */
+#define NOV_AIM_VEER_THRUST 1.5f     /* _DAT_00575130 */
+#define NOV_AIM_HEADON_DEG 31.0f     /* 0x1f checks */
+#define NOV_AIM_AB_MIN_DIST 82.0f    /* _DAT_00575128 */
+#define NOV_AIM_AB_THRUST 2.75f      /* _DAT_00575140 */
+#define NOV_AIM_AB_SPEED 1.8f        /* _DAT_00575148 */
+#define NOV_AIM_SLOW_ZONE 500.0f     /* _DAT_00575104 — FlyStel approach */
+#define NOV_AIM_SLOW_SPEED 0.25f     /* _DAT_00575108 */
+
+typedef struct nov_ai_move {
+    int   state;        /* nov_ai_mstate (ship+0xc8ca) */
+    float veer_heading; /* ship+0x8e */
+    float ab_roll;      /* frame accumulator for the 1 % AB drop roll */
+    /* Per-frame outputs for nov_body_step_boost2. */
+    float thrust_mult;  /* accel scale; 0 = coast */
+    float speed_mult;   /* thrust speed-target scale */
+} nov_ai_move;
+
+void nov_ai_move_init(nov_ai_move *m);
+
+/* Bearing (degrees, 0 = up, clockwise) from (fx,fy) to (tx,ty). */
+float nov_ai_angle_to(float fx, float fy, float tx, float ty);
+/* Signed shortest angular difference a − b in (−180, 180]. */
+float nov_ai_angdiff(float a, float b);
+
+/*
+ * Turn toward `want`; returns 1 when the heading error is within the
+ * per-frame turn rate + slack (PE alignment test for thrusting).
+ */
+int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
+                float slack_deg);
+
+/*
+ * FlyStel arrival radius from the per-frame turn rate:
+ * (9 − min(turn_pf, 8)) × 8 + 32  (mapper 00405590; _DAT_00575068/70/78).
+ */
+float nov_ai_arrival_radius(float turn_dps);
+
+/*
+ * T+F attack steering with VeerOff and AfterBurn (states 6/16/17).
+ * (tvx,tvy) is the target velocity for lead aiming; shot_speed the
+ * primary weapon's shot speed in px/s (0 = aim direct).
+ * has_afterburner mirrors PE ship+0xbd. ship_index picks the veer side.
+ */
+void nov_ai_move_attack(nov_ai_move *m,
+                        nov_body *b,
+                        const nov_ship_class *cls,
+                        float tx,
+                        float ty,
+                        float tvx,
+                        float tvy,
+                        float t_heading_deg,
+                        float shot_speed,
+                        int has_afterburner,
+                        int ship_index,
+                        float dt);
+
+/* RunAwy (state 5): flee from (ax,ay); afterburner within 165 px. */
+void nov_ai_move_flee(nov_ai_move *m,
+                      nov_body *b,
+                      const nov_ship_class *cls,
+                      float ax,
+                      float ay,
+                      int has_afterburner,
+                      float dt);
+
+/*
+ * FlyStel + arrival braking (states 2/1): fly to (sx,sy), slow inside
+ * the 500 px zone, brake inside the arrival radius. Returns 1 when
+ * stopped on the stellar (PE would dock and roll the dwell timer).
+ */
+int nov_ai_move_goto(nov_ai_move *m,
+                     nov_body *b,
+                     const nov_ship_class *cls,
+                     float sx,
+                     float sy,
+                     float dt);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_AI_MOVE_H */

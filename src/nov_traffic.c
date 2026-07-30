@@ -970,6 +970,20 @@ void nov_traffic_step(nov_traffic *t,
                       float player_y,
                       float player_heading_deg)
 {
+    nov_traffic_step_v(t, dt, world_w, world_h, player_x, player_y,
+                       player_heading_deg, 0.0f, 0.0f);
+}
+
+void nov_traffic_step_v(nov_traffic *t,
+                        float dt,
+                        float world_w,
+                        float world_h,
+                        float player_x,
+                        float player_y,
+                        float player_heading_deg,
+                        float player_vx,
+                        float player_vy)
+{
     int i;
     int escort_seq = 0;
 
@@ -1127,21 +1141,39 @@ void nov_traffic_step(nov_traffic *t,
         }
 
         if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
-            err = nov_npc_heading_err(n, tx, ty);
-            if (err > 8.0f) {
-                n->body.turn = 1;
-            } else if (err < -8.0f) {
-                n->body.turn = -1;
+            /*
+             * PE T+F / VeerOff / AfterBurn (00408150 states 6/16/17):
+             * lead-aim toward the target, veer off head-on passes at
+             * ±135°, afterburn the approach when able.
+             */
+            float tvx = 0.0f;
+            float tvy = 0.0f;
+            float t_head = 0.0f;
+            float shot_speed = 0.0f;
+            if (wingman && hi >= 0) {
+                tvx = t->npcs[hi].body.vx;
+                tvy = t->npcs[hi].body.vy;
+                t_head = t->npcs[hi].body.heading_deg;
+            } else if (!wingman) {
+                tvx = player_vx;
+                tvy = player_vy;
+                t_head = player_heading_deg;
             }
-            if (dist > 280.0f) {
-                n->body.thrust = 1;
-            } else if (dist < 140.0f) {
-                n->body.thrust = -1;
+            if (n->combat.primary >= 0 &&
+                n->combat.weapons[n->combat.primary].loaded) {
+                /* wëap speed = px/frame × 100 → px/s. */
+                shot_speed =
+                    (float)n->combat.weapons[n->combat.primary].def.speed /
+                    100.0f * (float)NOV_TICK_HZ;
             }
+            nov_ai_move_attack(&n->mov, &n->body, &n->cls, tx, ty, tvx, tvy,
+                               t_head, shot_speed, 0, i, dt);
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
             /*
              * Turrets fire while merely in range (they aim themselves);
              * fixed guns still need the nose on target.
              */
+            err = nov_npc_heading_err(n, tx, ty);
             if (n->combat.primary >= 0 && dist < n->fire_range) {
                 const nov_weap *wd = &n->combat.weapons[n->combat.primary].def;
                 int turret = nov_weap_is_turret(wd);
@@ -1154,13 +1186,9 @@ void nov_traffic_step(nov_traffic *t,
                 }
             }
         } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
-            err = nov_npc_heading_err(n, tx, ty);
-            if (err > 0.0f) {
-                n->body.turn = -1;
-            } else {
-                n->body.turn = 1;
-            }
-            n->body.thrust = 1;
+            /* PE RunAwy (state 5): away-bearing, slack 20°. */
+            nov_ai_move_flee(&n->mov, &n->body, &n->cls, tx, ty, 0, dt);
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (wingman) {
             /*
              * Form-up on fleet slot behind player (not pure chase → orbit).
@@ -1226,42 +1254,18 @@ void nov_traffic_step(nov_traffic *t,
             }
         } else if (n->has_dest) {
             /*
-             * PE GoStel / FlyStel: head for the assigned stellar, then dock
-             * (the visit ends and the slot frees up for new arrivals).
+             * PE GoStel → FlyStel → KillSpd (00405590/00408150): fly in
+             * with a 5° slack, slow to ×0.25 speed inside 500 px, brake
+             * at 0.98/frame inside the turn-rate arrival radius, dock
+             * once |v| < 0.35 px/frame.
              */
-            float ddx = n->dest_x - n->body.x;
-            float ddy = n->dest_y - n->body.y;
-            float ddist = sqrtf(ddx * ddx + ddy * ddy);
-            float v_perp;
-            if (ddist <= NOV_TRAFFIC_DOCK_DIST) {
+            if (nov_ai_move_goto(&n->mov, &n->body, &n->cls, n->dest_x,
+                                 n->dest_y, dt)) {
                 printf("%s docked.\n", n->name);
                 nov_traffic_despawn(t, i);
                 continue;
             }
-            /*
-             * PE runs KillSpd before FlyStel: without cancelling sideways
-             * drift a ship just circles its destination at constant range.
-             * |v x d| / |d| is that drift; brake (the reverse path turns to
-             * face anti-velocity) until it is small, then fly in.
-             */
-            v_perp = 0.0f;
-            if (ddist > 1.0f) {
-                v_perp = fabsf(n->body.vx * ddy - n->body.vy * ddx) / ddist;
-            }
-            err = nov_npc_heading_err(n, n->dest_x, n->dest_y);
-            if (v_perp > 30.0f) {
-                n->body.thrust = -1; /* KillSpd */
-                n->body.turn = 0;
-            } else {
-                if (err > 8.0f) {
-                    n->body.turn = 1;
-                } else if (err < -8.0f) {
-                    n->body.turn = -1;
-                }
-                if (fabsf(err) < 30.0f) {
-                    n->body.thrust = 1;
-                }
-            }
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else {
             /* No destination yet: hold station instead of milling about. */
             float spd = sqrtf(n->body.vx * n->body.vx +
@@ -1271,9 +1275,18 @@ void nov_traffic_step(nov_traffic *t,
             }
         }
 
-        nov_body_step_boost(&n->body, &n->cls, dt,
-                                n->speed_mult > 0.0f ? n->speed_mult
-                                                     : 1.0f);
+        /*
+         * PE steering scales thrust and the speed target per movement
+         * state (VeerOff ×1.5, AfterBurn ×2.75 / cap ×1.8, FlyStel
+         * approach ×0.25) on top of the A1 per-ship factor.
+         */
+        nov_body_step_boost2(
+            &n->body, &n->cls, dt,
+            (n->speed_mult > 0.0f ? n->speed_mult : 1.0f) *
+                (n->mov.speed_mult > 0.0f ? n->mov.speed_mult : 1.0f),
+            n->mov.thrust_mult > 1.0f ? n->mov.thrust_mult : 1.0f);
+        n->mov.thrust_mult = 0.0f;
+        n->mov.speed_mult = 1.0f;
         nov_body_wrap(&n->body, world_w, world_h);
         nov_combat_step(&n->combat, dt);
     }

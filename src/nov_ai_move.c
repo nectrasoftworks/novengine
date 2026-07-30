@@ -1,0 +1,304 @@
+#include "nov_ai_move.h"
+
+#include <math.h>
+#include <stdlib.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+void nov_ai_move_init(nov_ai_move *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    m->state = NOV_MS_LOJACK;
+    m->veer_heading = 0.0f;
+    m->ab_roll = 0.0f;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+}
+
+float nov_ai_angle_to(float fx, float fy, float tx, float ty)
+{
+    /* PE FUN_0043b670: 0 = up (−Y), clockwise positive. */
+    float a = atan2f(tx - fx, -(ty - fy)) * (float)(180.0 / M_PI);
+    if (a < 0.0f) {
+        a += 360.0f;
+    }
+    return a;
+}
+
+float nov_ai_angdiff(float a, float b)
+{
+    float d = a - b;
+    while (d > 180.0f) {
+        d -= 360.0f;
+    }
+    while (d <= -180.0f) {
+        d += 360.0f;
+    }
+    return d;
+}
+
+int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
+                float slack_deg)
+{
+    float err;
+    float turn_pf;
+    if (b == NULL) {
+        return 0;
+    }
+    err = nov_ai_angdiff(want, b->heading_deg);
+    b->turn = err > 0.0f ? 1 : (err < 0.0f ? -1 : 0);
+    /* PE compares against the per-frame turn step + the state slack. */
+    turn_pf = turn_dps / 30.0f;
+    if (fabsf(err) < turn_pf + slack_deg) {
+        b->turn = fabsf(err) < 0.5f ? 0 : b->turn;
+        return 1;
+    }
+    return 0;
+}
+
+float nov_ai_arrival_radius(float turn_dps)
+{
+    float turn_pf = turn_dps / 30.0f;
+    if (turn_pf > 8.0f) {
+        turn_pf = 8.0f;
+    }
+    return (9.0f - turn_pf) * 8.0f + 32.0f;
+}
+
+/* damp^(dt×30): PE applies its damps once per 30 Hz frame. */
+static float damp_dt(float damp_per_frame, float dt)
+{
+    return powf(damp_per_frame, dt * 30.0f);
+}
+
+static void motion_params(const nov_ship_class *cls,
+                          float *out_turn_dps)
+{
+    float turn = 60.0f;
+    if (cls != NULL && cls->turn > 0) {
+        /* Bible turn: 30 = 100°/s (nov_ship_motion_params convention). */
+        nov_ship_motion_params(cls, NULL, NULL, &turn);
+    }
+    if (out_turn_dps != NULL) {
+        *out_turn_dps = turn;
+    }
+}
+
+void nov_ai_move_attack(nov_ai_move *m,
+                        nov_body *b,
+                        const nov_ship_class *cls,
+                        float tx,
+                        float ty,
+                        float tvx,
+                        float tvy,
+                        float t_heading_deg,
+                        float shot_speed,
+                        int has_afterburner,
+                        int ship_index,
+                        float dt)
+{
+    float turn_dps;
+    float adx;
+    float ady;
+    float want;
+    if (m == NULL || b == NULL) {
+        return;
+    }
+    motion_params(cls, &turn_dps);
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    adx = fabsf(tx - b->x);
+    ady = fabsf(ty - b->y);
+
+    if (m->state != NOV_MS_TNF && m->state != NOV_MS_VEEROFF &&
+        m->state != NOV_MS_AFTERBURN) {
+        m->state = NOV_MS_TNF;
+    }
+
+    if (m->state == NOV_MS_VEEROFF) {
+        /* State 16: hold the veer heading at ×1.5 thrust until aligned
+         * within turn×3 (then back to T+F); keep firing range logic to
+         * the caller. */
+        (void)nov_ai_face(b, m->veer_heading, turn_dps, dt, 0.0f);
+        m->thrust_mult = NOV_AIM_VEER_THRUST;
+        if (fabsf(nov_ai_angdiff(b->heading_deg, m->veer_heading)) <
+            (turn_dps / 30.0f) * 3.0f) {
+            m->state = NOV_MS_TNF;
+        }
+        return;
+    }
+
+    if (m->state == NOV_MS_AFTERBURN) {
+        /* State 17: ×2.75 thrust toward the target at ×1.8 speed cap;
+         * drop back to T+F inside 165 px per axis, else 1 %/frame. */
+        want = nov_ai_angle_to(b->x, b->y, tx, ty);
+        (void)nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_FLYHYPD);
+        m->thrust_mult = NOV_AIM_AB_THRUST;
+        m->speed_mult = NOV_AIM_AB_SPEED;
+        if (adx < NOV_AIM_VEER_DIST && ady < NOV_AIM_VEER_DIST) {
+            m->state = NOV_MS_TNF;
+        } else {
+            m->ab_roll += dt * 30.0f;
+            while (m->ab_roll >= 1.0f) {
+                m->ab_roll -= 1.0f;
+                if (rand() % 100 == 0) {
+                    m->state = NOV_MS_TNF;
+                }
+            }
+        }
+        return;
+    }
+
+    /* State 6 T+F: lead-aim (PE FUN_0043b740 when a weapon is armed). */
+    if (shot_speed > 1.0f) {
+        float dist = sqrtf((tx - b->x) * (tx - b->x) +
+                           (ty - b->y) * (ty - b->y));
+        float t = dist / shot_speed;
+        want = nov_ai_angle_to(b->x, b->y, tx + tvx * t, ty + tvy * t);
+    } else {
+        want = nov_ai_angle_to(b->x, b->y, tx, ty);
+    }
+    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK)) {
+        m->thrust_mult = 1.0f;
+    }
+
+    /* Veer-off: close per-axis + head-on pass + light hull → break away
+     * at heading ±135° by ship-index parity (PE 00408150). */
+    if (adx < NOV_AIM_VEER_NEAR && ady < NOV_AIM_VEER_NEAR &&
+        (cls == NULL || cls->mass < 200) && rand() % 2 == 0) {
+        float to_t = nov_ai_angle_to(b->x, b->y, tx, ty);
+        float head_err = fabsf(nov_ai_angdiff(b->heading_deg, to_t));
+        float recip = to_t + 180.0f;
+        float t_err;
+        if (recip >= 360.0f) {
+            recip -= 360.0f;
+        }
+        t_err = fabsf(nov_ai_angdiff(t_heading_deg, recip));
+        if (head_err < NOV_AIM_HEADON_DEG && t_err < NOV_AIM_HEADON_DEG) {
+            m->state = NOV_MS_VEEROFF;
+            m->veer_heading =
+                b->heading_deg + ((ship_index & 1) ? NOV_AIM_VEER_ANGLE
+                                                   : -NOV_AIM_VEER_ANGLE);
+            while (m->veer_heading < 0.0f) {
+                m->veer_heading += 360.0f;
+            }
+            while (m->veer_heading >= 360.0f) {
+                m->veer_heading -= 360.0f;
+            }
+            return;
+        }
+    }
+
+    /* AfterBurn entry: beyond 82 px per axis, roughly aligned. */
+    if (has_afterburner && adx > NOV_AIM_AB_MIN_DIST &&
+        ady > NOV_AIM_AB_MIN_DIST &&
+        fabsf(nov_ai_angdiff(b->heading_deg, want)) < NOV_AIM_HEADON_DEG) {
+        m->state = NOV_MS_AFTERBURN;
+        m->ab_roll = 0.0f;
+    }
+}
+
+void nov_ai_move_flee(nov_ai_move *m,
+                      nov_body *b,
+                      const nov_ship_class *cls,
+                      float ax,
+                      float ay,
+                      int has_afterburner,
+                      float dt)
+{
+    float turn_dps;
+    float want;
+    float adx;
+    float ady;
+    if (m == NULL || b == NULL) {
+        return;
+    }
+    motion_params(cls, &turn_dps);
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    /* PE state 5: desired heading = bearing attacker → self. */
+    want = nov_ai_angle_to(ax, ay, b->x, b->y);
+    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_RUNAWY)) {
+        m->thrust_mult = 1.0f;
+    }
+    m->state = NOV_MS_RUNAWY;
+    adx = fabsf(b->x - ax);
+    ady = fabsf(b->y - ay);
+    if (has_afterburner &&
+        (adx < NOV_AIM_VEER_DIST || ady < NOV_AIM_VEER_DIST)) {
+        /* PE: attacker close → burn away at ×2.75 / cap ×1.8. */
+        m->state = NOV_MS_AFTERBURN;
+        m->thrust_mult = NOV_AIM_AB_THRUST;
+        m->speed_mult = NOV_AIM_AB_SPEED;
+    }
+}
+
+int nov_ai_move_goto(nov_ai_move *m,
+                     nov_body *b,
+                     const nov_ship_class *cls,
+                     float sx,
+                     float sy,
+                     float dt)
+{
+    float turn_dps;
+    float adx;
+    float ady;
+    float radius;
+    if (m == NULL || b == NULL) {
+        return 0;
+    }
+    motion_params(cls, &turn_dps);
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    adx = fabsf(sx - b->x);
+    ady = fabsf(sy - b->y);
+    radius = nov_ai_arrival_radius(turn_dps);
+
+    if (adx > radius || ady > radius) {
+        /* State 2 FlyStel: aim, thrust when aligned within turn+5°;
+         * inside the 500 px zone the speed target drops to ×0.25. */
+        float want = nov_ai_angle_to(b->x, b->y, sx, sy);
+        m->state = NOV_MS_FLYSTEL;
+        if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_FLYSTEL)) {
+            m->thrust_mult = 1.0f;
+            if (adx < NOV_AIM_SLOW_ZONE && ady < NOV_AIM_SLOW_ZONE) {
+                m->speed_mult = NOV_AIM_SLOW_SPEED;
+            }
+        }
+        return 0;
+    }
+
+    /* Arrival: KillSpd braking — damp 0.98/frame, retro-face, done when
+     * |v| < 0.35 px/frame (mapper 00405590 + state 1). */
+    m->state = NOV_MS_KILLSPD;
+    {
+        float d = damp_dt(NOV_AIM_BRAKE_DAMP, dt);
+        float spd;
+        b->vx *= d;
+        b->vy *= d;
+        spd = sqrtf(b->vx * b->vx + b->vy * b->vy);
+        if (spd >= NOV_AIM_STOP_V) {
+            /* Retro-burn: face against velocity, thrust when aligned. */
+            float retro = nov_ai_angle_to(0.0f, 0.0f, -b->vx, -b->vy);
+            if (nov_ai_face(b, retro, turn_dps, dt, NOV_AIM_SLACK_KILLSPD)) {
+                if (spd >= NOV_AIM_RETRO_FULL_V) {
+                    m->thrust_mult = 1.0f;
+                } else {
+                    float kd = damp_dt(NOV_AIM_KILL_DAMP, dt);
+                    m->thrust_mult = 0.5f; /* _DAT_00575038 half burn */
+                    b->vx *= kd;
+                    b->vy *= kd;
+                }
+            }
+            return 0;
+        }
+        b->vx *= damp_dt(NOV_AIM_STOP_DAMP, dt);
+        b->vy *= damp_dt(NOV_AIM_STOP_DAMP, dt);
+        m->state = NOV_MS_LOJACK;
+        return 1;
+    }
+}
