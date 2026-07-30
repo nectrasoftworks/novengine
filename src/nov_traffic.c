@@ -1,5 +1,6 @@
 #include "nov_traffic.h"
 
+#include "nov_dude.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
@@ -450,6 +451,115 @@ int nov_ai_should_flee(float armor, float max_armor, float courage, float odds)
     return armor_frac < courage ? 1 : 0;
 }
 
+int nov_traffic_fof_from_govt(const nov_govt_table *govts,
+                              nov_i16 npc_gov,
+                              nov_i16 player_gov,
+                              int player_legal_record)
+{
+    const nov_govt *g = nov_govt_get(govts, npc_gov);
+
+    if (g == NULL) {
+        return NOV_FOF_NEUTRAL; /* independent / unknown govt */
+    }
+    if ((g->flags & NOV_GOVT_NEVER_ATTACK) != 0u) {
+        return NOV_FOF_FRIENDLY;
+    }
+    if (nov_govt_hostile_to_player(g, player_legal_record)) {
+        return NOV_FOF_HOSTILE;
+    }
+    /* Enemies of the flag the player flies shoot on sight. */
+    if (player_gov >= 0 && nov_govt_enemy(govts, npc_gov, player_gov)) {
+        return NOV_FOF_HOSTILE;
+    }
+    if (player_gov >= 0 && nov_govt_allied(govts, npc_gov, player_gov)) {
+        return NOV_FOF_FRIENDLY;
+    }
+    return NOV_FOF_NEUTRAL;
+}
+
+void nov_traffic_refresh_fof(nov_traffic *t,
+                            const nov_govt_table *govts,
+                            nov_i16 player_gov,
+                            int player_legal_record)
+{
+    int i;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        nov_npc *n = &t->npcs[i];
+        if (!n->alive || n->role == 1) {
+            continue; /* wingmen stay friendly */
+        }
+        n->fof = nov_traffic_fof_from_govt(govts, n->gov, player_gov,
+                                          player_legal_record);
+    }
+}
+
+void nov_npc_ai_order_step(nov_npc *n,
+                           const nov_govt_table *govts,
+                           float target_dx,
+                           float target_dy,
+                           int has_target,
+                           int target_alive,
+                           int enemy_available,
+                           int can_hyper)
+{
+    nov_ai_in in;
+    nov_ai_out out;
+    const nov_govt *g;
+
+    if (n == NULL || !n->alive) {
+        return;
+    }
+    memset(&in, 0, sizeof(in));
+    in.ai_type = n->ai_type > 0 ? n->ai_type : NOV_AITYPE_WARSHIP;
+    in.order = n->ai_order;
+    in.disabled = n->disabled;
+    in.has_target = has_target;
+    in.target_dx = target_dx;
+    in.target_dy = target_dy;
+    in.target_alive = target_alive;
+    in.took_damage = n->took_damage;
+    in.has_parent = n->role == 1;
+    in.parent_is_player = n->role == 1;
+    in.shields = n->shields;
+    in.max_shields = n->max_shields;
+    in.courage_class = n->courage_class > 0 ? n->courage_class
+                                            : NOV_AI_COURAGE_TIMID;
+    in.odds = n->odds;
+    in.enemy_available = enemy_available;
+    in.can_hyper = can_hyper;
+    /* No stellar routing in the sim yet: idle traders hold station. */
+    in.stellar_target = 0;
+
+    g = nov_govt_get(govts, n->gov);
+    in.govt_max_odds = g != NULL ? nov_govt_max_odds_ratio(g) : 1.0f;
+    in.govt_retreats = g != NULL ? ((g->flags & NOV_GOVT_RETREATS) != 0u) : 1;
+
+    nov_ai_decide(&in, &out);
+    n->ai_order = out.order;
+    if (out.clear_target) {
+        n->took_damage = 0;
+    }
+    switch (out.order) {
+    case NOV_AIO_FIGHTSH:
+    case NOV_AIO_INSPECT:
+        n->ai_state = NOV_AI_ENGAGE;
+        break;
+    case NOV_AIO_DEFRET:
+    case NOV_AIO_HYPOUT:
+        n->ai_state = NOV_AI_FLEE;
+        break;
+    case NOV_AIO_WAIT:
+        n->ai_state = NOV_AI_HOLD;
+        break;
+    default:
+        n->ai_state = NOV_AI_CRUISE;
+        break;
+    }
+}
+
 void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
                       int focus_alive,
@@ -546,8 +656,14 @@ int nov_traffic_spawn_system(nov_traffic *t,
         float y = cy + sinf(ang) * dist;
         float h = ang * (float)(180.0 / M_PI) + 90.0f;
 
-        if (dudes[i % 8] > 0) {
-            ship_id = dude_first_ship(store, dudes[i % 8]);
+        nov_dude dude;
+        int have_dude = 0;
+
+        if (dudes[i % 8] > 0 &&
+            nov_dude_load(&dude, store, dudes[i % 8]) == NOV_OK) {
+            have_dude = 1;
+            /* Bible Probability weights; vary the roll per slot. */
+            ship_id = nov_dude_pick_ship(&dude, (unsigned)(i * 37 + 11));
         }
         if (ship_id < 128) {
             ship_id = fallback_ships[i % 5];
@@ -557,6 +673,22 @@ int nov_traffic_spawn_system(nov_traffic *t,
             spawned++;
             for (k = NOV_MAX_NPCS - 1; k >= 0; k--) {
                 if (t->npcs[k].alive && t->npcs[k].ship_id == ship_id) {
+                    if (have_dude) {
+                        /*
+                         * Bible: ships inherit the dude's AI type and govt
+                         * (AIType 0 = keep the ship's own inherent type).
+                         */
+                        t->npcs[k].gov = dude.govt;
+                        if (dude.ai_type > 0) {
+                            t->npcs[k].ai_type = dude.ai_type;
+                        }
+                        t->npcs[k].booty = dude.booty;
+                        if ((dude.flags & NOV_DUDE_FLAG_NO_PLAYER_HIT) != 0u) {
+                            t->npcs[k].untouchable = 1;
+                        }
+                    } else {
+                        t->npcs[k].gov = -1;
+                    }
                     printf("  traffic: %s (#%d) at (%.0f,%.0f)  S/A %.0f/%.0f  "
                            "guns=%s\n",
                            t->npcs[k].name, (int)ship_id, (double)x, (double)y,

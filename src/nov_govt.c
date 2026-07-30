@@ -1,0 +1,209 @@
+#include "nov_govt.h"
+
+#include "nov_endian.h"
+#include "nov_rmap.h"
+
+#include <stdio.h>
+#include <string.h>
+
+int nov_govt_parse(nov_govt *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size)
+{
+    int i;
+    if (out == NULL || data == NULL) {
+        return NOV_ERR_ARG;
+    }
+    memset(out, 0, sizeof(*out));
+    /* Need through NewsPic @+0x32. */
+    if (size < 0x34u) {
+        return NOV_ERR_FORMAT;
+    }
+    out->id = id;
+    if (name != NULL) {
+        snprintf(out->name, sizeof(out->name), "%s", name);
+    }
+    out->voice_type = nov_read_be16s(data + 0x00);
+    out->flags = (nov_u16)nov_read_be16(data + 0x02);
+    out->flags2 = (nov_u16)nov_read_be16(data + 0x04);
+    out->crime_tol = nov_read_be16s(data + 0x06);
+    out->scan_fine = nov_read_be16s(data + 0x08);
+    out->smug_penalty = nov_read_be16s(data + 0x0a);
+    out->disab_penalty = nov_read_be16s(data + 0x0c);
+    out->board_penalty = nov_read_be16s(data + 0x0e);
+    out->kill_penalty = nov_read_be16s(data + 0x10);
+    out->shoot_penalty = nov_read_be16s(data + 0x12);
+    out->initial_rec = nov_read_be16s(data + 0x14);
+    out->max_odds = nov_read_be16s(data + 0x16);
+    for (i = 0; i < 4; i++) {
+        out->class_id[i] = nov_read_be16s(data + 0x18 + i * 2);
+        out->ally[i] = nov_read_be16s(data + 0x20 + i * 2);
+        out->enemy[i] = nov_read_be16s(data + 0x28 + i * 2);
+    }
+    out->interface_id = nov_read_be16s(data + 0x30);
+    out->news_pic = nov_read_be16s(data + 0x32);
+    if (out->name[0] == '\0') {
+        /* Bible: govt name string follows the fields at +0x34. */
+        size_t j;
+        for (j = 0; j + 0x34 < size && j + 1 < sizeof(out->name); j++) {
+            char c = (char)data[0x34 + j];
+            if (c == '\0') {
+                break;
+            }
+            out->name[j] = c;
+        }
+        out->name[j] = '\0';
+    }
+    out->loaded = 1;
+    return NOV_OK;
+}
+
+int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (out == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    if (nov_type_parse("govt", &t) != NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    return nov_govt_parse(out, id, ref->name, blob, (size_t)len);
+}
+
+void nov_govt_table_init(nov_govt_table *t)
+{
+    if (t != NULL) {
+        memset(t, 0, sizeof(*t));
+    }
+}
+
+int nov_govt_table_load(nov_govt_table *t, const nov_store *store)
+{
+    int id;
+    if (t == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    nov_govt_table_init(t);
+    for (id = NOV_GOVT_FIRST_ID; id < NOV_GOVT_MAX; id++) {
+        if (nov_govt_load(&t->g[id], store, (nov_i16)id) == NOV_OK) {
+            t->count++;
+        }
+    }
+    return t->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
+}
+
+const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id)
+{
+    if (t == NULL || id < 0 || id >= NOV_GOVT_MAX) {
+        return NULL;
+    }
+    return t->g[id].loaded ? &t->g[id] : NULL;
+}
+
+/* 1 if any of a's list values matches any class of b. */
+static int list_hits_class(const nov_i16 list[4], const nov_govt *b)
+{
+    int i;
+    int j;
+    for (i = 0; i < 4; i++) {
+        if (list[i] < 0) {
+            continue;
+        }
+        for (j = 0; j < 4; j++) {
+            if (b->class_id[j] >= 0 && b->class_id[j] == list[i]) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
+{
+    const nov_govt *ga;
+    const nov_govt *gb;
+    if (a < 0 || b < 0) {
+        return 0; /* independent is neither */
+    }
+    if (a == b) {
+        return 1;
+    }
+    ga = nov_govt_get(t, a);
+    gb = nov_govt_get(t, b);
+    if (ga == NULL || gb == NULL) {
+        return 0;
+    }
+    return (list_hits_class(ga->ally, gb) || list_hits_class(gb->ally, ga)) ? 1
+                                                                           : 0;
+}
+
+int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
+{
+    const nov_govt *ga;
+    const nov_govt *gb;
+    if (a < 0 || b < 0 || a == b) {
+        return 0;
+    }
+    ga = nov_govt_get(t, a);
+    gb = nov_govt_get(t, b);
+    if (ga == NULL || gb == NULL) {
+        return 0;
+    }
+    if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {
+        return 1;
+    }
+    /* Xenophobes treat every non-ally as an enemy (Bible flag 0x0001). */
+    if (((ga->flags & NOV_GOVT_XENOPHOBIC) != 0u ||
+         (gb->flags & NOV_GOVT_XENOPHOBIC) != 0u) &&
+        !nov_govt_allied(t, a, b)) {
+        return 1;
+    }
+    return 0;
+}
+
+float nov_govt_max_odds_ratio(const nov_govt *g)
+{
+    if (g == NULL || g->max_odds <= 0) {
+        return 1.0f; /* PE default: even odds */
+    }
+    return (float)g->max_odds / 100.0f;
+}
+
+int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record)
+{
+    if (g == NULL) {
+        return 0;
+    }
+    if ((g->flags & NOV_GOVT_NEVER_ATTACK) != 0u) {
+        return 0;
+    }
+    if ((g->flags & NOV_GOVT_ALWAYS_ATTACK) != 0u) {
+        return 1;
+    }
+    if ((g->flags & NOV_GOVT_XENOPHOBIC) != 0u) {
+        return 1;
+    }
+    /*
+     * Bible CrimeTol: "maximum amount of evilness the player can accumulate
+     * before warships of this govt start to beat on him" — record below
+     * −CrimeTol is criminal enough to be attacked.
+     */
+    if (g->crime_tol >= 0 && player_legal_record < -(int)g->crime_tol) {
+        return 1;
+    }
+    return 0;
+}

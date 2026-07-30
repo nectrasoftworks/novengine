@@ -1,6 +1,7 @@
 #ifndef NOV_TRAFFIC_H
 #define NOV_TRAFFIC_H
 
+#include "nov_ai.h"
 #include "nov_combat.h"
 #include "nov_phys.h"
 #include "nov_rle.h"
@@ -58,6 +59,19 @@ typedef struct nov_npc {
     float          odds;       /* PE CalcAIOdds score (ship+0xc914) */
     int            role;       /* 0 traffic, 1 escort, 2 mission */
     int            disabled;   /* 1 when armor below PE disable threshold */
+    /*
+     * PE AI layer (docs/re/ai-and-npcs.md): AiType selects the handler,
+     * ai_order is ship+0xc8c8, courage_class is ship+0xc8cc, gov is the
+     * government id used for relations / MaxOdds.
+     */
+    int            ai_type;       /* nov_ai_type; 0 = unset → warship rules */
+    int            ai_order;      /* nov_ai_order */
+    int            courage_class; /* 1 timid / 2 brave / 4 fearless */
+    nov_i16        gov;           /* government id, -1 independent */
+    int            took_damage;   /* PE grudge +0x96 */
+    int            scanned;       /* police already inspected the player */
+    nov_u16        booty;         /* dëde Booty flags (boarding loot) */
+    int            untouchable;   /* dëde flag 0x0100: no hits with player */
 } nov_npc;
 
 typedef struct nov_fx {
@@ -158,6 +172,23 @@ nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id);
 void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b);
 
 /*
+ * Friend/foe toward the player from government data (replaces the ship-id
+ * heuristic). PE: never-attack → friendly, always-attack / xenophobe /
+ * record past CrimeTol → hostile, enemies of the player's own govt →
+ * hostile, otherwise neutral. player_gov may be -1 (independent).
+ */
+int nov_traffic_fof_from_govt(const nov_govt_table *govts,
+                              nov_i16 npc_gov,
+                              nov_i16 player_gov,
+                              int player_legal_record);
+
+/* Apply nov_traffic_fof_from_govt to every live non-escort NPC. */
+void nov_traffic_refresh_fof(nov_traffic *t,
+                            const nov_govt_table *govts,
+                            nov_i16 player_gov,
+                            int player_legal_record);
+
+/*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
  */
@@ -195,6 +226,21 @@ void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
                       int focus_alive,
                       int wingman);
+
+/*
+ * PE order layer driver: builds a nov_ai_in from the NPC, runs
+ * nov_ai_decide, writes back npc.ai_order and maps the order onto the motion
+ * state (FIGHTSH → ENGAGE, DEFRET/HYPOUT → FLEE, others → CRUISE).
+ * govts may be NULL (then MaxOdds defaults to even and retreat is allowed).
+ */
+void nov_npc_ai_order_step(nov_npc *n,
+                           const nov_govt_table *govts,
+                           float target_dx,
+                           float target_dy,
+                           int has_target,
+                           int target_alive,
+                           int enemy_available,
+                           int can_hyper);
 
 /*
  * PE CalcAIOdds 004133f0 (clean-room):

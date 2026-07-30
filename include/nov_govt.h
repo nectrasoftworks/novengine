@@ -1,0 +1,96 @@
+#ifndef NOV_GOVT_H
+#define NOV_GOVT_H
+
+#include "nov_store.h"
+#include "nov_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/*
+ * gövt resource (Nova Bible "govt"). Disk layout is the Bible field order as
+ * consecutive BE i16 with no padding — verified against CE data: Federation
+ * (id 128) has MaxOdds 200 at +0x16 and Interface 100 / NewsPic -32768 at
+ * +0x30/+0x32, and the govt name string begins at +0x34.
+ *
+ * PE runtime table: DAT_005912d0, stride 0x88; flags @+0x20, Flags2 @+0x24,
+ * MaxOdds-as-ratio @+0x60, per-govt ship speed/accel multiplier @+0x64
+ * (GetMaxSpeed / GetAccel).
+ */
+typedef struct nov_govt {
+    nov_i16 id;
+    char    name[64];
+    nov_i16 voice_type;
+    nov_u16 flags;
+    nov_u16 flags2;
+    nov_i16 crime_tol;
+    nov_i16 scan_fine;
+    nov_i16 smug_penalty;
+    nov_i16 disab_penalty;
+    nov_i16 board_penalty;
+    nov_i16 kill_penalty;
+    nov_i16 shoot_penalty;
+    nov_i16 initial_rec;
+    nov_i16 max_odds; /* 100 = 1:1 (Bible) */
+    nov_i16 class_id[4];
+    nov_i16 ally[4];
+    nov_i16 enemy[4];
+    nov_i16 interface_id; /* < 128 → 128 */
+    nov_i16 news_pic;     /* < 128 → generic 9000 */
+    int     loaded;
+} nov_govt;
+
+/* Bible govt Flags */
+#define NOV_GOVT_XENOPHOBIC     0x0001u /* warships attack all but allies */
+#define NOV_GOVT_ATTACK_CRIMINAL 0x0002u /* attacks criminal player at home */
+#define NOV_GOVT_ALWAYS_ATTACK  0x0004u
+#define NOV_GOVT_SHOTS_PASS     0x0008u /* player's shots miss this govt */
+#define NOV_GOVT_RETREATS       0x0010u /* warships retreat on low shields */
+#define NOV_GOVT_IGNORE_ATTACKED 0x0020u
+#define NOV_GOVT_NEVER_ATTACK   0x0040u
+#define NOV_GOVT_FREIGHTER_JAM  0x0080u
+
+enum { NOV_GOVT_MAX = 256, NOV_GOVT_FIRST_ID = 128 };
+
+int nov_govt_parse(nov_govt *out,
+                   nov_i16 id,
+                   const char *name,
+                   const nov_u8 *data,
+                   size_t size);
+
+int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id);
+
+/* Cached table of every gövt in the store. */
+typedef struct nov_govt_table {
+    nov_govt g[NOV_GOVT_MAX];
+    int      count; /* number loaded */
+} nov_govt_table;
+
+void nov_govt_table_init(nov_govt_table *t);
+int nov_govt_table_load(nov_govt_table *t, const nov_store *store);
+const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id);
+
+/*
+ * Bible relations: two govts are allied when either one lists a class of the
+ * other in its Ally fields (same for Enemy). Identical ids are always allied;
+ * id < 0 (independent) is neither ally nor enemy.
+ */
+int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+
+/* MaxOdds as a ratio (PE stores this at govt+0x60): 200 → 2.0. */
+float nov_govt_max_odds_ratio(const nov_govt *g);
+
+/*
+ * Will ships of `g` attack the player, given the player's legal record in
+ * this govt's space? PE: always-attack flag, xenophobia, or record below
+ * CrimeTol (negative record = criminal). never-attack wins over everything.
+ */
+int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* NOV_GOVT_H */

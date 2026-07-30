@@ -4,6 +4,7 @@
 #include "nov_ditl.h"
 #include "nov_escort.h"
 #include "nov_font.h"
+#include "nov_govt.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
 #include "nov_prefs.h"
@@ -2465,6 +2466,7 @@ int main(int argc, char **argv)
     int menu_overlay = 0;
     nov_dialog menu_dlg;
     nov_prefs prefs;
+    nov_govt_table govts;
     nov_ditl prefs_ditl;
     int prefs_ditl_ok = 0;
     char newp_name[32];
@@ -2846,6 +2848,13 @@ int main(int argc, char **argv)
     prefs_ditl_ok = (nov_ditl_load(&prefs_ditl, &store, 4003) == NOV_OK &&
                      prefs_ditl.count > 0);
     apply_prefs(&prefs, win);
+    /* Governments drive FOF, MaxOdds retreats and legal records. */
+    nov_govt_table_init(&govts);
+    if (nov_govt_table_load(&govts, &store) == NOV_OK) {
+        const nov_govt *g0 = nov_govt_get(&govts, 128);
+        printf("  govts: %d loaded%s%s\n", govts.count,
+               g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "");
+    }
     printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
            prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
            prefs.brightness);
@@ -4512,18 +4521,16 @@ int main(int argc, char **argv)
          * Debug: NOV_KEYS="p" injects menu hotkeys once the main screen is
          * up, so headless captures can open a dialog (screenshot/CI only).
          */
-        if (!keys_injected && mode == MODE_MENU && menu_phase == 1) {
+        if (menu_phase == 1) {
             const char *inject = getenv("NOV_KEYS");
-            keys_injected = 1;
-            if (inject != NULL) {
-                const char *k;
-                for (k = inject; *k != '\0'; k++) {
-                    SDL_Event ke;
-                    memset(&ke, 0, sizeof(ke));
-                    ke.type = SDL_KEYDOWN;
-                    ke.key.keysym.sym = (SDL_Keycode)*k;
-                    SDL_PushEvent(&ke);
-                }
+            /* One key per frame: modals consume input the frame they open. */
+            if (inject != NULL && keys_injected < (int)strlen(inject)) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = (SDL_Keycode)inject[keys_injected];
+                SDL_PushEvent(&ke);
+                keys_injected++;
             }
         }
 
@@ -4716,6 +4723,31 @@ int main(int argc, char **argv)
 
             nov_combat_step(&combat, dt);
             nov_world_step(&world, dt);
+            /*
+             * PE AI layer: govt-derived FOF, then the per-AiType order
+             * decision (docs/re/ai-and-npcs.md) before motion/steering.
+             */
+            /* PE: the player has no govt; hostility is legal-record based. */
+            nov_traffic_refresh_fof(&traffic, &govts, (nov_i16)-1,
+                                    pilot.legal);
+            {
+                int ni;
+                for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+                    nov_npc *n = &traffic.npcs[ni];
+                    float ndx;
+                    float ndy;
+                    int hostile_near;
+                    if (!n->alive || n->role == 1) {
+                        continue; /* wingmen use the escort path */
+                    }
+                    ndx = player.body.x - n->body.x;
+                    ndy = player.body.y - n->body.y;
+                    hostile_near = n->fof == NOV_FOF_HOSTILE && vitals.alive;
+                    nov_npc_ai_order_step(n, &govts, ndx, ndy, hostile_near,
+                                          vitals.alive, hostile_near,
+                                          vitals.fuel >= NOV_FUEL_PER_JUMP);
+                }
+            }
             nov_traffic_step(&traffic, dt, world.width, world.height,
                              player.body.x, player.body.y,
                              player.body.heading_deg);

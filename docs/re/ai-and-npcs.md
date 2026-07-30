@@ -1,35 +1,230 @@
-# AI / NPC clean-room notes (S2)
+# NPC AI, governments and dudes — PE reverse
 
-**Date:** 2026-07-29  
-**PE anchors (do not paste decomp into engine):**
-- Game loop / profiling labels: `docs/re/decomp/00417600_HandleShip.c` — strings `"AI routines"` (slot 6), `"calc AI odds"` (slot 0x14) in `FUN_00417600` main loop setup.
-- Per-ship display/tick naming: `HandleShip` / `HandleShipDisplay` same file.
-- Traffic damage/hits still clean-room; PE hit path not fully named (bible open locator).
+**Date:** 2026-07-29 (pass 2 — supersedes the S2 CRUISE/ENGAGE/FLEE note)
+**Confidence:** A (decomp + name tables + DAT reads + Bible cross-check)
+**PE anchors:** `AI_Routines` `00401000` · handlers `00402860` (wimpy trader),
+`00402bd0` (brave trader), `00402e50` (warship), `004038b0` (warship, govt
+patrol variant), `00403de0` (interceptor), `004048a0` (AiType > 4),
+`00405120` (defense fleet), `00402980` (carrier fighter) ·
+`CalcAIOdds` `004133f0` · order names `FUN_0040db70` · movement-state names
+`AIStateName` `0040ddc0` · debug readout `0045f530`.
 
-Full PE AI state machine not fully exported; engine uses these anchors + Bible + observed CE traffic.
+---
 
-## States (novengine)
+## The two AI fields (pass 1 got this wrong)
 
-| State | Meaning |
-|-------|---------|
-| `CRUISE` | Patrol / travel; not engaged |
-| `ENGAGE` | Pursue + fire on hostile target |
-| `FLEE` | Turn away, thrust full, stop firing when armor low |
-| `HOLD` | Idle (escorts later) |
+PE keeps **two** values per ship, with **separate name tables**:
 
-## Friend / foe (MVP)
+| Field | Meaning | Names from |
+|-------|---------|-----------|
+| `ship+0xc8c8` | **order** — what the ship wants | `FUN_0040db70` |
+| `ship+0xc8ca` | **movement state** — how it is flying right now | `AIStateName 0040ddc0` |
 
-- `NOV_FOF_HOSTILE` — engage player when in aggro range  
-- `NOV_FOF_FRIENDLY` — ignore player (traders / same side)  
-- `NOV_FOF_NEUTRAL` — engage only if fired upon (future)
+The debug overlay (`0045f530`) prints them side by side, which is what pins
+the mapping: it calls `FUN_0040db70(ship+0xc8c8)` and
+`AIStateName(ship+0xc8ca)`. Pass 1 attributed the *movement-state* names to
+`+0xc8c8` and invented state meanings from them; every handler below actually
+writes **orders**.
 
-Spawn assigns FOF from dude/ship index heuristic until govt tables land.
+### Orders (`+0xc8c8`, name table at `0x0056b010`)
 
-## Odds / flee
+| # | Name | Meaning |
+|--:|------|---------|
+| 0 | HiJack | idle / decide |
+| 1 | GoStel | fly to a stellar |
+| 2 | HypOut | leave the system |
+| 3 | DefRet | defensive retreat |
+| 4 | FightSh | fight a ship (target at `+0x70`) |
+| 5 | GoHome | |
+| 6 | Wait | nothing to do, hold |
+| 7 | Inspect | police scan of the player |
+| 8 | JumpIn | arriving |
+| 9 | Refuel | busy — handlers return early |
+| 10 | FlyPr | fly to parent |
+| 11 | HypPr | hyper out with parent |
+| 12 | Protect | |
+| 13 | Plunder | |
+| 14 | UnPlunder | |
+| 15 | Repair | busy — handlers return early |
+| 16 | AtkAster | attack asteroid |
+| 17 | Scoop | |
+| 18 | DestSte | destroy stellar |
+| 22 | CountWait | busy — handlers return early |
 
-Flee when `armor / max_armor < courage` (default courage ~0.35). Return to ENGAGE if shields recover and threat distant (optional later).
+### Movement states (`+0xc8ca`, name table at `0x0056b0a0`)
 
-## PE backlog
+`LoJack`(0) `KillSpd`(1) `FlyStel`(2) `FlyHypD`(3) `HypJmp`(4) `RunAwy`(5)
+`T+F`(6) `Missle`(7) `Dock`(8) `Chase`(9) `Zoom`(10) `ChasSlw`(11)
+`FormFly`(12) `JmpPar`(13) `WaitTarg`(14) `Board`(15) `VeerOff`(16)
+`AfterBurn`(17) `ChaseSwarm`(18) `ChaseAst`(19) `KillAst`(20) `Scoop`(21)
+`AttkStel`(22) `EnterHG`(23)
 
-- Export full AI odds function when Ghidra free  
-- Government hostility matrix from gövt resources  
+State 17 `AfterBurn` is how NPCs use the afterburner
+([afterburner.md](afterburner.md)).
+
+---
+
+## Dispatch (`AI_Routines 00401000`)
+
+```
+if class == 0x2ff            → FX pseudo-ship: decay timer, return
+if paused (DAT_00596d3b)     → return
+mission AI override (+0xc8d2 → misn AIType 1/2)
+if disabled                  → clear orders / skip
+frame slicing: the full think runs only when
+    DAT_00597992 % DAT_00591184 == ship_index % DAT_00591184
+  (otherwise only cheap upkeep runs)
+if defensive-fleet index +0x8c != -1     → 00405120
+else if class flags2 & 3 and no parent   → 00402980   (carrier fighter)
+else switch (AiType +0x88):
+    1 → 00402860   2 → 00402bd0
+    3 → 00402e50, or 004038b0 when govt flags2 & 0x1000
+    4 → 00403de0   >4 → 004048a0
+```
+
+Every handler opens with the same two guards: **disabled → return**, and
+**order ∈ {Refuel, Repair, CountWait} → return**.
+
+## AiType behaviour (Bible descriptions confirmed against the decomp)
+
+### 1 — Wimpy trader (`00402860`)
+
+- Idle: pick a stellar (`FUN_0040c790`) → `GoStel` with dest at `+0x6c`; no
+  stellar → hyper out if able, else `Wait`.
+- Shot at (grudge `+0x96` > 0, target set): **`DefRet`**; if its parent is the
+  player (`+0x9a == 0`) it regroups with `FlyPr` instead.
+
+### 2 — Brave trader (`00402bd0`)
+
+Same idle logic, but when shot at it compares **per-axis** distance to the
+attacker against `0x4e3` (1251 px): closer → **`FightSh`**, farther →
+`DefRet` / `FlyPr`. That is the Bible's "fights back, but runs away when his
+attacker is out of range".
+
+### 3 — Warship (`00402e50`)
+
+- Police/inspection first: govt flags `& 4` and the player unscanned →
+  `FUN_00410700`, target = player, grudge = 1 (order `Inspect`); flags `& 0x40`
+  clears the target instead.
+- If the movement state is `HypJmp`, the order becomes `HypOut`.
+- Idle: look for a target (`FUN_0040e020`) → `FightSh`; else stellar / hyper.
+- Shot at → `FightSh` unless already retreating or inspecting.
+- Target invalid / disabled / boarded → back to `HiJack`, clear target.
+- Two retreat rules (below).
+
+### 4 — Interceptor (`00403de0`)
+
+Warship rules plus: it picks a **random** in-system ship to buzz
+(`Inspect`, remembering it at `+0x90` so it does not re-scan), parks at a
+stellar when it finds no enemies, and drops the inspection when the target
+stops being scannable. Person `0x3ff` ships take an early branch.
+
+### 5+ / defense fleet (`004048a0`, `00405120`)
+
+`00405120` scans all 0x40 ships twice — first only those within
+`DAT_00575060`, then any distance — for something hostile to it that is the
+player or one of the player's ships, and targets the nearest.
+
+---
+
+## Retreat rules (the earlier "PE exports no odds constants" claim was wrong)
+
+Both live in the warship/interceptor handlers:
+
+1. **Odds retreat.** Gated on govt flag `0x0010` (Bible: "warships of this
+   govt will retreat") **and** shields below half max (`DAT_00575038` = 0.5).
+   Then, if the government's **MaxOdds** (`govt+0x60`, a float — Bible: 100 =
+   1:1, 200 = 2:1) is **less than** the ship's odds (`+0xc914`), the order
+   becomes `DefRet`. A per-system defence-fleet lookup can double the
+   tolerated odds via `DAT_00575040` (2.0).
+2. **Shield retreat.** Threshold comes from the courage class `+0xc8cc`:
+   1 → 0.30 × max shields (`DAT_00575048`), 2 → 0.15 (`DAT_00575050`),
+   4 → −32767 (never). With a person attached (`+0xc8d0`), the threshold is
+   `person+8 × 0.01 × max shields` instead. Requires **no parent** and govt
+   flag `0x0010`; orders `HypOut`/`DefRet`/`HypPr` are exempt.
+
+## CalcAIOdds `004133f0`
+
+```
+denom = own class Strength + Σ Strength of same-govt live undisabled ships
+num   = Σ Strength of enemy-govt ships
+      + Σ Strength of any ship targeting me whose order is FightSh
+      + player contribution when the player is hostile:
+          playerStrength × clamp(DAT_00735444 / (playerStrength × 6400), 1.0, 2.0)
+odds  = num / max(denom, 1)          → ship+0xc914
+```
+
+The Bible mentions scaling each ship's strength to 30–100 % by current
+shields; **1.0.10 does not do that in `004133f0`** — raw class Strength is
+summed. Recorded as a deliberate divergence from the Bible text.
+
+---
+
+## gövt resource
+
+Disk layout is the Bible field order as consecutive BE i16, verified against
+CE data (Federation id 128: MaxOdds 200 at `+0x16`, Interface 100 / NewsPic
+−32768 at `+0x30`/`+0x32`, name string from `+0x34`):
+
+| Offset | Field | | Offset | Field |
+|-------:|-------|-|-------:|-------|
+| +0x00 | VoiceType | | +0x16 | MaxOdds |
+| +0x02 | Flags | | +0x18 | Class1–4 |
+| +0x04 | Flags2 | | +0x20 | Ally1–4 |
+| +0x06 | CrimeTol | | +0x28 | Enemy1–4 |
+| +0x08 | ScanFine | | +0x30 | Interface (<128 → 128) |
+| +0x0a | SmugPenalty | | +0x32 | NewsPic (<128 → 9000) |
+| +0x0c | DisabPenalty | | +0x34 | name string |
+| +0x0e | BoardPenalty | | | |
+| +0x10 | KillPenalty | | | |
+| +0x12 | ShootPenalty | | | |
+| +0x14 | InitialRec | | | |
+
+Relations (Bible): two govts are allied when either lists a class of the
+other in its Ally fields; likewise for Enemy. Xenophobes (flag `0x0001`)
+treat every non-ally as an enemy. PE runtime table `DAT_005912d0`, stride
+`0x88`; the per-govt **ship speed/accel multiplier** at `govt+0x64` is what
+`GetMaxSpeed`/`GetAccel` apply to NPCs (audit A1).
+
+## dëde resource
+
+CE-verified layout (dude 128 "Lone Federation Ship": AIType 4, Govt 128,
+InfoTypes 0x8000, 13 hulls, probabilities summing to 100):
+
+| Offset | Field |
+|-------:|-------|
+| +0x00 | AIType (0 = use each ship's inherent type) |
+| +0x02 | Govt (−1 independent) |
+| +0x04 | Booty flags |
+| +0x06 | InfoTypes |
+| +0x08 | ShipType × 16 |
+| +0x28 | Probability × 16 |
+| +0x48 | Flags (0x0100 = no hits either way with the player) |
+
+Ships inherit their dude's AI type and government — this is where NPC
+government affiliation actually comes from.
+
+---
+
+## Engine mapping
+
+| PE | Engine |
+|----|--------|
+| order enum | `nov_ai_order` (`NOV_AIO_*`, PE numbering) |
+| AiType dispatch | `nov_ai_decide` per `nov_ai_type` |
+| odds retreat | `nov_ai_retreat_on_odds` (MaxOdds ratio + 0.5 shield gate) |
+| shield retreat | `nov_ai_retreat_on_shields` (0.30 / 0.15 / never) |
+| gövt | `nov_govt` + `nov_govt_allied` / `nov_govt_enemy` / `nov_govt_max_odds_ratio` |
+| dëde | `nov_dude` + `nov_dude_pick_ship` (weighted) |
+| FOF | `nov_traffic_fof_from_govt` (replaces the ship-id parity heuristic) |
+| per-frame | `nov_npc_ai_order_step` → order, then mapped onto the motion state |
+
+Tests: `nov-test-aitype` (per-type decisions + both retreat rules),
+`nov-test-govt` (layout, relations, CrimeTol), `nov-test-dude` (layout,
+weighted picks).
+
+Residuals — documented, not invented: the movement-state layer is still the
+engine's own steering rather than PE's 24 states; frame slicing
+(`DAT_00591184`) is not mirrored; carrier fighters, defense fleets and the
+Plunder / Scoop / AtkAster / DestSte orders are unimplemented; the per-govt
+speed multiplier (`govt+0x64`) is still missing from `GetMaxSpeed` (audit A1).

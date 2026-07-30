@@ -21,9 +21,9 @@ Legend: **Match** · **Close** · **Partial** · **Missing** · **RE-first**
 | `004186b0` | FrameSimUpdate | doc | `src/main.c` space tick (`nov_body_step`, `nov_combat_step`, `nov_world_step`, `nov_traffic_*`) | **Close** | Per-frame orchestration present; PE call order / profile slots collapsed into one tick path |
 | `00433050` | HandleShip | doc | `nov_body_step` / `nov_body_thrust_write_pf` | **Match** | PE ThrustVelWriter 0043b020 + pos integrate + disabled damp |
 | `0044aa70` | UpdatePlayer | doc | `src/main.c` player input / fire / land / hyper | **Close** | Player frame distributed across main; PE-sized single function not one symbol |
-| `00401000` | AI_Routines | doc | `nov_npc_ai_think` | **Partial** | AiType 1–4 dispatch + escort/fighter handlers flattened — [audit A2](audit-pe-fidelity.md) |
+| `00401000` | AI_Routines | doc | `nov_ai_decide` + `nov_npc_ai_order_step` | **Close** | AiType dispatch, PE order enum, govt/odds+shield retreats shipped; PE 24 movement states + frame slicing residual — [ai-and-npcs.md](ai-and-npcs.md) |
 | `00435830` | HandleShot | doc | `nov_combat_step` + `apply_hits*` | **Close** | Damage core Match (R3); integrator chrome (guided/prox/trails) partial — [audit A4](audit-pe-fidelity.md) |
-| `004133f0` | CalcAIOdds | doc | `nov_ai_calc_odds` + npc.odds | **Close** | Ratio Match; pool rules + player scale missing — [audit A3](audit-pe-fidelity.md) |
+| `004133f0` | CalcAIOdds | doc | `nov_ai_calc_odds` + govt MaxOdds retreat | **Close** | Ratio Match, MaxOdds retreat wired via gövt; player rating scale residual — [ai-and-npcs.md](ai-and-npcs.md) |
 | `004642e0` | GetMaxSpeed | doc | `nov_ship_motion_params` (`src/nov_ship.c`) via `nov_body_step` | **Close** | Player Match; NPC multiplier chain missing — [audit A1](audit-pe-fidelity.md) |
 | `00457580` | TryLandOrDock | doc | `nov_world_land_target` / `nov_world_land_update` / approach helpers | **Match** | AABB, \|v\|≤0.75/frame, R=75 or ×1.75, uninhabited/hypergate/wormhole; dwell **Close** (R11) |
 | `00462410` | GetStellarSpriteSize | doc | `stellar_land_radius` in `src/nov_world.c` | **Match** | Land R from display size ×1.75 (fallback 75) |
@@ -52,7 +52,7 @@ Machine-readable twin: [pe-engine-map.tsv](pe-engine-map.tsv).
 | R3 | HandleShot hit detail | `004192d0` ApplyShotDamage **doc** | `apply_damage_ship` | **Match** | shields-gate-armor + −10% floor + flag 0x20 pierce; audit A4 |
 | R4 | Control-bit VM **address** | string `00416100`; grammar Bible | `nov_bits_eval_ctx` / `apply_ctx` | **RE-first** | PE entry address only; grammar **Match** |
 | R5 | Afterburner formula | `PlayerMovementInput` 0044c8d0 + `GetAfterburnerFuelRate` 0046e060 | `nov_body_step_boost` ×1.8 + `nov_pilot_afterburn_rate` + Tab in `main.c` | **Match** | Cap ×1.8 (DAT_00575610), drain ModVal/sec (ModType 15); [afterburner.md](afterburner.md); NPC AB (AI state 17) → T5 |
-| R6 | Full AI odds graph | CalcAIOdds `004133f0` + AI_Routines **doc** | `nov_ai_calc_odds` → npc.odds | **Close** | Ratio Match; ally/hostile pool rules + player rating scale missing — audit A3 |
+| R6 | Full AI odds graph | CalcAIOdds `004133f0` + gövt MaxOdds | `nov_ai_calc_odds` + `nov_ai_retreat_on_odds` | **Close** | Ratio + MaxOdds retreat shipped; player rating scale residual — [ai-and-npcs.md](ai-and-npcs.md) |
 | R7 | Special ship spawn | Bible ShipSyst/Dude | `nov_misn_spawn_specials` | **Match** | closed |
 | R8 | Outfit Availability/OnPurchase | CE + PE shop | shop gate + buy apply | **Match** | closed |
 | R9 | Escorts DITL 1012 | `00446150` | LAND_ESCORTS + `nov_escort_dismiss_nth` | **Close** | chrome |
