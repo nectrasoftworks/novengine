@@ -4393,6 +4393,7 @@ int main(int argc, char **argv)
                     memcpy(blob.inv, pilot.inv, sizeof(blob.inv));
                     blob.escorts = escorts;
                     nov_save_pack_pilot_meta(&blob, &pilot);
+                    nov_save_pack_legal(&blob, &legal);
                     nov_save_pack_missions(&blob, &missions);
                     pilot_save_path(path, sizeof(path), root);
                     if (nov_save_write(path, &blob) == NOV_OK) {
@@ -4426,6 +4427,8 @@ int main(int argc, char **argv)
                     saved_fuel = blob.fuel;
                     deaths = vitals.deaths;
                     nov_save_unpack_pilot_meta(&blob, &pilot);
+                    nov_legal_init(&legal, &legal_map, &govts);
+                    nov_save_unpack_legal(&blob, &legal);
                     nov_save_unpack_missions(&blob, &missions, &store);
                     if (blob.ship_id >= 128) {
                         (void)game_ship_load(&player, &store, blob.ship_id);
@@ -4618,6 +4621,9 @@ int main(int argc, char **argv)
                         apply_save_blob(&blob, &pilot, &player, &vitals,
                                         &combat, &missions, &escorts, &cal,
                                         &world, &store, &hyper);
+                        nov_legal_init(&legal, &legal_map, &govts);
+                        nov_save_unpack_legal(&blob, &legal);
+                        pilot.legal = nov_legal_get(&legal, world.syst.id);
                         menu_pilot_loaded = 1;
                         menu_sel = NOV_MENU_RESUME;
                         printf("Opened %s — %s $%d day %d. Enter Ship (E).\n",

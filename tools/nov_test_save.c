@@ -1,3 +1,4 @@
+#include "nov_legal.h"
 #include "nov_save.h"
 
 #include <stdio.h>
@@ -152,6 +153,34 @@ int main(void)
                    "unpack gender/strict");
         }
         (void)remove(path);
+    }
+
+    /* v4: per-system legal records survive a round trip. */
+    {
+        static nov_legal lg;
+        static nov_legal lg2;
+        nov_save_blob v4;
+        nov_save_blob got4;
+        const char *p4 = "/tmp/novaslop-save-v4.npil";
+
+        memset(&lg, 0, sizeof(lg));
+        nov_legal_set(&lg, 130, -450);  /* wanted in Sol */
+        nov_legal_set(&lg, 200, 75);    /* liked elsewhere */
+        memset(&v4, 0, sizeof(v4));
+        v4.ship_id = 128;
+        v4.syst_id = 130;
+        nov_save_pack_legal(&v4, &lg);
+        expect(v4.legal_count == 2, "two non-zero records packed");
+
+        expect(nov_save_write(p4, &v4) == NOV_OK, "write v4 save");
+        expect(nov_save_read(p4, &got4) == NOV_OK, "read v4 save");
+        expect(got4.legal_count == 2, "record count persists");
+        memset(&lg2, 0, sizeof(lg2));
+        nov_save_unpack_legal(&got4, &lg2);
+        expect(nov_legal_get(&lg2, 130) == -450, "Sol record restored");
+        expect(nov_legal_get(&lg2, 200) == 75, "friendly record restored");
+        expect(nov_legal_get(&lg2, 131) == 0, "untouched system stays 0");
+        (void)remove(p4);
     }
 
     /*
