@@ -41,4 +41,4 @@ R18	TrafficSpawnWire	doc-context	respawn_system_traffic; nov_traffic_spawn_syste
 R19	RadarFOF	doc-context	nov_status.c status_draw_radar	Match	RadarDraw 0045d600: colors gated on IFF ModType 14; density 13 fat blips; blink/interference residual
 R20	DescBitDualString	doc-context	nov_desc_expand {b}/{G}/{P}	Match	Bible dual-string; CE license fixture nov-test-desc
 R21	ShipyardAvailability	doc-context	nov_port_build_ships; ship Availability@+108	Match	Tech+Availability; Require mask Close
-R22	RadioHail	doc-context	(none)	RE-first	HandleShip person branch only; no hail tables exported
+R22	RadioHail	doc	nov_hail; y key in space	Close	Gate 00454910 + STR# 3000 five-variant responses shipped (docs/re/hail.md); comm dialog buttons + pers mission offer open

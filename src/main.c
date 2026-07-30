@@ -5,6 +5,7 @@
 #include "nov_escort.h"
 #include "nov_font.h"
 #include "nov_govt.h"
+#include "nov_hail.h"
 #include "nov_legal.h"
 #include "nov_menu.h"
 #include "nov_dialog.h"
@@ -4447,6 +4448,65 @@ int main(int argc, char **argv)
                             printf("Sold 1t %s for %d cr  hold %d  $%d\n",
                                    nov_trade_name(trade_sel), price,
                                    pilot.cargo[trade_sel], pilot.credits);
+                        }
+                    }
+                    break;
+                case SDLK_y:
+                    /* PE HailShip 00454910: hail the nearest ship. */
+                    if (mode == MODE_SPACE) {
+                        nov_hail_in hin;
+                        nov_hail_out hout;
+                        int ti = nov_traffic_nearest_hostile(&traffic, -1,
+                                                             NULL);
+                        memset(&hin, 0, sizeof(hin));
+                        hin.self_cloaked = 0;
+                        hin.self_disabled = !vitals.alive;
+                        hin.self_jumping = (mode == MODE_HYPER);
+                        if (ti >= 0) {
+                            const nov_npc *tn = &traffic.npcs[ti];
+                            const nov_govt *tg =
+                                tn->gov >= 128
+                                    ? nov_govt_get(&govts, tn->gov)
+                                    : NULL;
+                            hin.has_target = 1;
+                            hin.target_disabled = tn->disabled;
+                            hin.target_is_hector = tn->is_hector;
+                            hin.target_is_player_escort = (tn->role == 1);
+                            hin.target_govt_flags =
+                                tg != NULL ? tg->flags : 0u;
+                            hin.target_govt_flags2 =
+                                tg != NULL ? tg->flags2 : 0u;
+                            hin.target_hostile =
+                                tn->ai_state == NOV_AI_ENGAGE;
+                            hin.target_fof = tn->fof;
+                            hin.player_respected =
+                                pilot.combat_rating > 100 && pilot.legal >= 0;
+                        }
+                        nov_hail_try(&hin, &hout);
+                        if (hout.result == NOV_HAIL_OK) {
+                            char line[220];
+                            const nov_npc *tn = &traffic.npcs[ti];
+                            if (nov_hail_message(&store, hout.msg,
+                                                 rand() % 5, line,
+                                                 sizeof(line)) == NOV_OK &&
+                                line[0] != '\0') {
+                                printf("%s: %s\n", tn->name, line);
+                            }
+                            (void)nov_sound_play("comm");
+                        } else if (hout.result == NOV_HAIL_TARGET_JUMPING ||
+                                   hout.result == NOV_HAIL_NO_RESPONSE) {
+                            char line[220];
+                            int idx = hout.result == NOV_HAIL_TARGET_JUMPING
+                                          ? 0x36
+                                          : 0x35;
+                            if (nov_strl_get_one(&store, 2002, idx, line,
+                                                 sizeof(line)) == NOV_OK) {
+                                printf("%s\n", line);
+                            }
+                        } else if (hout.result == NOV_HAIL_ERR_NO_TARGET) {
+                            printf("Hail: no ship selected.\n");
+                        } else {
+                            printf("Hail: unable to transmit.\n");
                         }
                     }
                     break;
