@@ -4155,6 +4155,17 @@ int main(int argc, char **argv)
                             } else if (mass > pilot.free_mass) {
                                 printf("Buy: need %d tons free (have %d).\n",
                                        mass, pilot.free_mass);
+                            } else if (!nov_port_weapon_mount_fits(
+                                           &player.cls, &pilot, &store, o)) {
+                                /* Bible MaxGun / MaxTur. */
+                                int gn = 0;
+                                int tn = 0;
+                                (void)nov_pilot_count_weapon_mounts(
+                                    &pilot, &store, &gn, &tn);
+                                printf("Buy: no free mount (%d/%d guns, "
+                                       "%d/%d turrets).\n",
+                                       gn, (int)player.cls.max_gun, tn,
+                                       (int)player.cls.max_tur);
                             } else {
                                 nov_desc d;
                                 float sh = vitals.shields;

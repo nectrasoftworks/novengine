@@ -120,6 +120,21 @@ int nov_port_build_ships(nov_port_ship_list *list,
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);
 
 /*
+ * Bible MaxGun / MaxTur: a hull only mounts so many fixed guns and turrets,
+ * counted from the outfit's WeapFlag bits (NOV_OUTF_FLAG_GUN / _TURRET).
+ * Counts what the pilot already owns, so the shop can refuse a purchase.
+ * Returns 1 when one more of `item` fits.
+ */
+int nov_pilot_count_weapon_mounts(const nov_pilot *p,
+                                  const nov_store *store,
+                                  int *out_guns,
+                                  int *out_turrets);
+int nov_port_weapon_mount_fits(const nov_ship_class *cls,
+                               const nov_pilot *p,
+                               const nov_store *store,
+                               const nov_outf *item);
+
+/*
  * PE-aligned rebuild (FUN_0048ea70 purchase path clean-room):
  * reload base hull from store, re-apply all pilot inventory outfits
  * (stats + weapon mounts). Fills *out_cls; updates pilot free_mass/cargo_cap.

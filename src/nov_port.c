@@ -296,6 +296,75 @@ static int append_weapon_slot(nov_ship_class *cls, nov_i16 weap_id, int count)
     return 0;
 }
 
+int nov_pilot_count_weapon_mounts(const nov_pilot *p,
+                                  const nov_store *store,
+                                  int *out_guns,
+                                  int *out_turrets)
+{
+    int guns = 0;
+    int turrets = 0;
+    int i;
+
+    if (p != NULL && store != NULL) {
+        for (i = 0; i < p->inv_count; i++) {
+            nov_type t;
+            const nov_res_ref *ref;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_outf item;
+            int c = (int)p->inv[i].count;
+            if (c <= 0) {
+                continue;
+            }
+            (void)nov_type_parse("outf", &t);
+            ref = nov_store_find(store, &t, p->inv[i].id);
+            if (ref == NULL) {
+                continue;
+            }
+            blob = nov_store_data(store, ref, &len);
+            if (blob == NULL ||
+                nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                               (size_t)len) != NOV_OK) {
+                continue;
+            }
+            if ((item.flags & NOV_OUTF_FLAG_TURRET) != 0) {
+                turrets += c;
+            } else if ((item.flags & NOV_OUTF_FLAG_GUN) != 0) {
+                guns += c;
+            }
+        }
+    }
+    if (out_guns != NULL) {
+        *out_guns = guns;
+    }
+    if (out_turrets != NULL) {
+        *out_turrets = turrets;
+    }
+    return guns + turrets;
+}
+
+int nov_port_weapon_mount_fits(const nov_ship_class *cls,
+                               const nov_pilot *p,
+                               const nov_store *store,
+                               const nov_outf *item)
+{
+    int guns = 0;
+    int turrets = 0;
+
+    if (cls == NULL || item == NULL) {
+        return 1;
+    }
+    /* Only gun/turret outfits are limited by the hull's mounts. */
+    if ((item->flags & (NOV_OUTF_FLAG_GUN | NOV_OUTF_FLAG_TURRET)) == 0) {
+        return 1;
+    }
+    (void)nov_pilot_count_weapon_mounts(p, store, &guns, &turrets);
+    if ((item->flags & NOV_OUTF_FLAG_TURRET) != 0) {
+        return turrets < (int)cls->max_tur ? 1 : 0;
+    }
+    return guns < (int)cls->max_gun ? 1 : 0;
+}
+
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     if (cls == NULL || item == NULL) {

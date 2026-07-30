@@ -171,3 +171,36 @@ Every claim marked this session was re-reviewed against the binary:
 | R20 dësc | Bible grammar + CE fixture + tests | holds without PE decompile (data-driven) |
 | R21 shipyard Avail | CE +108 data-verified + tests | holds; Require offsets still Close |
 | R17 escort form-up | Close | unchanged; PE escort AI handler `00405120` is the next deepen target |
+
+
+---
+
+## Fourth pass — gameplay systems sweep (same session)
+
+Goal directive: treat every gameplay RE claim as suspect. Each row below was
+re-derived from the binary, not from the previous notes.
+
+| System | Previous state | Verdict | Now |
+|--------|----------------|---------|-----|
+| **AI (A2)** | "AiType dispatch flattened", state names attributed to `+0xc8c8` | **wrong mapping** — the names belong to `+0xc8ca`; `+0xc8c8` is a separate *order* enum | Full order enum + per-AiType handlers + both retreat rules ([ai-and-npcs.md](ai-and-npcs.md)) |
+| **Odds retreat (A3)** | "PE does not export odds→FLEE constants" | **wrong** — govt **MaxOdds** (`govt+0x60`) vs `+0xc914`, gated on shields < 50 % | `nov_ai_retreat_on_odds` |
+| **Governments** | no module at all | missing backbone | `nov_govt`: full gövt layout, Bible ally/enemy classes, CrimeTol, MaxOdds |
+| **Dudes** | first-ship-only helper | ignored AIType/Govt/Booty/probabilities | `nov_dude`: weighted hull pick, govt + AI type inheritance |
+| **FOF** | ship-id parity heuristic | invented | derived from government relations |
+| **Legal record** | single `pilot.legal` int | PE keeps **one record per system** that propagates | `nov_legal` + NOVP v4 ([legal-record.md](legal-record.md)) |
+| **Boarding** | "clean-room odds" 20–60 %, invented loot | invented | PE danger gamble + real loot and capture formulas ([boarding.md](boarding.md)) |
+| **Trade** | "mult ≈ 1.25" | incomplete — 1.10 for criminals, 1.50 wide-spread | `nov_trade_mult`, legal-aware pricing |
+| **Weapons** | every weapon a forward gun, no ammo model | incomplete | Bible guidance modes, turret aiming, ammo kinds |
+| **Mount limits** | MaxGun/MaxTur parsed but unused | missing | purchase refused without a free mount |
+
+### Still open (documented, not invented)
+
+- `govt+0x64` per-government speed/accel multiplier: read site known
+  (`GetMaxSpeed`/`GetAccel`), source of the value not yet found — A1 remains
+  **Close**.
+- PE's 24 movement states and AI frame slicing (`DAT_00591184`).
+- Beams, point-defence auto-fire, fighter bays (guidance 0/3/9/10/99 are
+  classified and excluded from the projectile path, not yet simulated).
+- Ammo *consumption* wiring (semantics done; inventory decrement pending).
+- NPC hyper arrivals/departures; escort formation matrix (R17).
+- Police ScanFine / smuggling checks; hailing (R22).

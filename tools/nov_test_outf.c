@@ -146,6 +146,56 @@ int main(void)
         }
     }
 
+    /* Bible MaxGun / MaxTur: hull mounts limit gun and turret purchases. */
+    {
+        nov_ship_class hull;
+        nov_pilot pl;
+        nov_outf gun;
+        nov_outf tur;
+        int g = 0;
+        int t2 = 0;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.max_gun = 2;
+        hull.max_tur = 1;
+        nov_pilot_init(&pl, &hull, 100000);
+        memset(&gun, 0, sizeof(gun));
+        gun.id = 300;
+        gun.flags = NOV_OUTF_FLAG_GUN;
+        memset(&tur, 0, sizeof(tur));
+        tur.id = 301;
+        tur.flags = NOV_OUTF_FLAG_TURRET;
+
+        /* Without a store the count is zero, so the first mount always fits. */
+        expect(nov_port_weapon_mount_fits(&hull, &pl, NULL, &gun) == 1,
+               "empty hull accepts a gun");
+        expect(nov_port_weapon_mount_fits(&hull, &pl, NULL, &tur) == 1,
+               "empty hull accepts a turret");
+        (void)nov_pilot_count_weapon_mounts(&pl, NULL, &g, &t2);
+        expect(g == 0 && t2 == 0, "no mounts used on a fresh pilot");
+
+        /* Non-weapon outfits are never mount-limited. */
+        {
+            nov_outf shieldy;
+            memset(&shieldy, 0, sizeof(shieldy));
+            shieldy.id = 302;
+            shieldy.mod_type = NOV_MOD_SHIELD;
+            expect(nov_port_weapon_mount_fits(&hull, &pl, NULL, &shieldy) == 1,
+                   "shield outfits ignore mount limits");
+        }
+        /* A hull with no mounts refuses weapons outright. */
+        {
+            nov_ship_class bare;
+            memset(&bare, 0, sizeof(bare));
+            expect(nov_port_weapon_mount_fits(&bare, &pl, NULL, &gun) == 0,
+                   "hull with MaxGun 0 refuses guns");
+            expect(nov_port_weapon_mount_fits(&bare, &pl, NULL, &tur) == 0,
+                   "hull with MaxTur 0 refuses turrets");
+        }
+        expect(nov_port_weapon_mount_fits(&hull, &pl, NULL, NULL) == 1,
+               "NULL outfit is permissive");
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;
