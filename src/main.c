@@ -4196,6 +4196,63 @@ int main(int argc, char **argv)
                     }
                     continue; /* menu keys only */
                 }
+                /*
+                 * Spaceport hot-keys. PE 0049fe10 accepts r/f Recharge,
+                 * c/t Trade Center, o Outfitter, s Shipyard, n Mission BBS,
+                 * b Bar; Leave is Return/Esc, handled below. Only keys for
+                 * buttons this stellar actually offers do anything.
+                 */
+                if (mode == MODE_LANDED && land_screen == LAND_HUB &&
+                    hub_n > 0) {
+                    int want = -1;
+
+                    switch (ev.key.keysym.sym) {
+                    case SDLK_r:
+                    case SDLK_f:
+                        want = HUB_RECHARGE;
+                        break;
+                    case SDLK_c:
+                    case SDLK_t:
+                        want = HUB_TRADE;
+                        break;
+                    case SDLK_o:
+                        want = HUB_OUTFIT;
+                        break;
+                    case SDLK_s:
+                        want = HUB_SHIPYARD;
+                        break;
+                    case SDLK_n:
+                        want = HUB_MISSIONS;
+                        break;
+                    case SDLK_b:
+                        want = HUB_BAR;
+                        break;
+                    default:
+                        break;
+                    }
+                    if (want >= 0) {
+                        int hi;
+
+                        for (hi = 0; hi < hub_n; hi++) {
+                            if (hub_ids[hi] == want) {
+                                hub_sel = hi;
+                                activate_hub_service(
+                                    want, &mode, &landed, &land_screen,
+                                    &land_tex, &store, &outfit_shop,
+                                    &ship_shop, &player, &pilot, misn_offers,
+                                    &misn_offer_count, &misn_offer_sel,
+                                    &misn_offer_loc, &missions, &world,
+                                    &escorts, &traffic, player.body.x,
+                                    player.body.y, &vitals, &cal, hub_ids,
+                                    &hub_n);
+                                break;
+                            }
+                        }
+                        if (hi < hub_n) {
+                            continue;
+                        }
+                    }
+                }
                 switch (ev.key.keysym.sym) {
                 case SDLK_ESCAPE:
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
