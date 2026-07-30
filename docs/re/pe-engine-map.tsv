@@ -5,7 +5,7 @@ address	name	census_status	engine_locus	disposition	reason
 0044aa70	UpdatePlayer	doc	src/main.c player input/fire/land/hyper	Close	Player frame distributed across main
 00401000	AI_Routines	doc	nov_npc_ai_think	Close	AiType dispatch + order layer + govt/odds retreats shipped; PE 24 movement states + frame slicing residual
 00435830	HandleShot	doc	nov_combat_step; nov_traffic_apply_hits*	Close	Integrator AABB Match; damage 004192d0 unverified; audit A4
-004133f0	CalcAIOdds	doc	nov_npc_ai_think courage flee	Close	Ratio Match + govt MaxOdds retreat wired; pool rules use FOF/govt relations, player rating scale residual
+004133f0	CalcAIOdds	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	Pools by govt relations (FOF fallback); player term Strength x clamp(rating/(base*6400),1,2); rating = sum of kill Strength; audit A3 complete
 004642e0	GetMaxSpeed	doc	nov_ship_motion_params; nov_npc.speed_mult; nov_ai_move board cap	Match	All terms shipped: Skill roll, govt SkillMult, board 0.333, player/escort 1.5, Hector 2.0 flag-gated; audit A1 complete
 00457580	TryLandOrDock	doc	nov_world_land_target/land_update	Match	Land gates Match; dwell R11 Close
 00462410	GetStellarSpriteSize	doc	stellar_land_radius (nov_world.c)	Match	R = size*1.75 or 75
@@ -25,7 +25,7 @@ R2	HypergateDestUI	doc-context	main.c hyper dest list	Close	Playable list; PE de
 R3	HandleShotHits	doc	nov_combat_step; nov_traffic_apply_hits*	Match	PE 004192d0 damage core: shields-gate-armor, -10% floor, flag 0x20 pierce; audit A4
 R4	ControlBitVMAddr	doc-context	nov_bits_eval_ctx/apply_ctx	RE-first	Grammar Match; old 'x'-hotkey lead resolved: FUN_004444f0 is the text-TAG expander (buffer DAT_00774af4; 'x' = dev expansion tester), NOT the bit VM; find the evaluator via misn Availability path
 R5	Afterburner	doc	nov_body_step_boost; nov_pilot_afterburn_rate; main.c Tab	Match	PE 1.8x cap (DAT_00575610) + ModVal/sec drain (0046e060); docs/re/afterburner.md
-R6	AIOddsGraph	doc	nov_ai_calc_odds; nov_npc_ai_think	Close	Ratio Match; ally/hostile pool rules + player rating scale missing; audit A3
+R6	AIOddsGraph	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	A3 complete: govt pools + rating-scaled player term shipped
 R7	SpecialShipSpawn	doc-context	nov_misn_spawn_specials	Match	closed
 R8	OutfitAvailOnPurchase	doc-context	nov_port_build_outfits; buy apply	Match	closed
 R9	EscortsDITL1012	doc-context	LAND_ESCORTS; nov_escort_dismiss_nth	Close	chrome

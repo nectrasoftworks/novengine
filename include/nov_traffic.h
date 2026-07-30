@@ -154,7 +154,24 @@ typedef struct nov_traffic {
     int     kill_count;
     nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
     int             crime_count;
+    /*
+     * PE CalcAIOdds context (004133f0, audit A3): ally pool = allied
+     * governments, hostile pool = enemy governments or attackers
+     * targeting self; the player joins the hostile pool at class
+     * Strength × clamp(rating / (shuttle Strength × 6400), 1, 2).
+     * rating_points mirrors DAT_00735444 (Σ Strength of kills).
+     */
+    const nov_govt_table *govts;
+    int     player_strength;   /* player class Strength */
+    int     base_strength;     /* shïp 128 Strength (rating scale base) */
+    int     rating_points;     /* Σ Strength of ships the player killed */
 } nov_traffic;
+
+/* Install the odds context (call after loading govts / changing ship). */
+void nov_traffic_set_player_info(nov_traffic *t,
+                                 const nov_govt_table *govts,
+                                 int player_strength,
+                                 int base_strength);
 
 /*
  * PE HypOut / JumpIn traffic churn (docs/re/ai-and-npcs.md): ships whose

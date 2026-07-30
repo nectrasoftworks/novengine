@@ -26,6 +26,19 @@ void nov_traffic_init(nov_traffic *t)
     memset(t, 0, sizeof(*t));
 }
 
+void nov_traffic_set_player_info(nov_traffic *t,
+                                 const nov_govt_table *govts,
+                                 int player_strength,
+                                 int base_strength)
+{
+    if (t == NULL) {
+        return;
+    }
+    t->govts = govts;
+    t->player_strength = player_strength > 0 ? player_strength : 1;
+    t->base_strength = base_strength > 0 ? base_strength : 1;
+}
+
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
 {
     nov_npc *n;
@@ -1032,24 +1045,56 @@ void nov_traffic_step_v(nov_traffic *t,
             for (j = 0; j < NOV_MAX_NPCS; j++) {
                 const nov_npc *o = &t->npcs[j];
                 float os;
-                if (j == i || !o->alive) {
+                int related = 0;
+                if (j == i || !o->alive || o->disabled) {
                     continue;
                 }
                 os = (float)(o->cls.strength > 0 ? o->cls.strength : 1);
-                /* From n's view: escorts/friendly vs hostiles. */
-                if (o->role == 1 || o->fof == NOV_FOF_FRIENDLY) {
-                    if (n->fof == NOV_FOF_HOSTILE) {
-                        host_s += os; /* escort opposes hostiles */
-                    } else {
+                /*
+                 * PE CalcAIOdds pools (004133f0): allied government →
+                 * ally; enemy government OR attacking me → hostile.
+                 */
+                if (t->govts != NULL && n->gov >= 128 && o->gov >= 128) {
+                    if (nov_govt_allied(t->govts, o->gov, n->gov)) {
                         ally_s += os;
-                    }
-                } else if (o->fof == NOV_FOF_HOSTILE) {
-                    if (n->fof == NOV_FOF_HOSTILE) {
-                        ally_s += os;
-                    } else {
+                        related = 1;
+                    } else if (nov_govt_enemy(t->govts, o->gov, n->gov)) {
                         host_s += os;
+                        related = 1;
                     }
                 }
+                if (!related) {
+                    /* FOF fallback for independents (gov −1). */
+                    if (o->role == 1 || o->fof == NOV_FOF_FRIENDLY) {
+                        if (n->fof == NOV_FOF_HOSTILE) {
+                            host_s += os;
+                        } else {
+                            ally_s += os;
+                        }
+                    } else if (o->fof == NOV_FOF_HOSTILE) {
+                        if (n->fof == NOV_FOF_HOSTILE) {
+                            ally_s += os;
+                        } else {
+                            host_s += os;
+                        }
+                    }
+                }
+            }
+            /*
+             * Player term: hostile ships count the player at class
+             * Strength × clamp(rating/(base×6400), 1, 2)
+             * (_DAT_005750d8 = 1.0, _DAT_005751a0/00575040 = 2.0).
+             */
+            if (n->fof == NOV_FOF_HOSTILE && t->player_strength > 0) {
+                float f = (float)t->rating_points /
+                          ((float)t->base_strength * 6400.0f);
+                if (f < 1.0f) {
+                    f = 1.0f;
+                }
+                if (f > 2.0f) {
+                    f = 2.0f;
+                }
+                host_s += (float)t->player_strength * f;
             }
             n->odds = nov_ai_calc_odds(self_s, ally_s, host_s);
         }
@@ -1644,6 +1689,9 @@ static int apply_player_team_pool(nov_traffic *t,
                 nov_combat_free(&n->combat);
                 if (!n->is_hector) {
                     t->kill_count++;
+                    /* PE FUN_0046f1e0: rating += victim class Strength. */
+                    t->rating_points +=
+                        n->cls.strength > 0 ? n->cls.strength : 1;
                 }
             }
             break;

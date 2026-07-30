@@ -62,24 +62,22 @@ FOF/courage/odds fields exist but AiType personalities are flattened.
 **Partial needs:** RE the four-plus handler functions; then per-AiType
 behavior in engine (T5.a work; census has the addresses above).
 
-## A3. CalcAIOdds `004133f0` — was Match, now **Close**
+## A3. CalcAIOdds `004133f0` — **Match** (sixth pass, 2026-07-30)
 
-Ratio shape confirmed: `odds = hostile_strength / max(self+allies, 1)`,
-stored at `ship+0xc914`. Engine `nov_ai_calc_odds` Matches the shape.
+Full decomp exported (`docs/re/decomp/004133f0_CalcAIOdds.c`):
+`odds = hostile / max(self + allies, 1)` at `ship+0xc914` with
 
-Divergences:
+1. **Player term:** when hostile to the player, add player class
+   Strength × clamp(`DAT_00735444` rating / (shïp-128 Strength × 6400),
+   1.0, 2.0) — `_DAT_005750d8` = 1.0, `_DAT_005751a0` = 2.0d,
+   `_DAT_00575040` = 2.0f. Rating = Σ Strength of kills (FUN_0046f1e0).
+2. **Ally pool** = allied governments (`FUN_0046bc90`), skip disabled.
+3. **Hostile pool** = enemy governments (`FUN_0046bdf0`) or any ship
+   targeting self with order FightSh.
 
-1. **Player term:** if `FUN_0040faa0(ship, player)` (hostility test), player
-   contributes class Strength × factor derived from `DAT_00735444` (player
-   rating/kills scale) clamped via `_DAT_005750d8`/`_DAT_005751a0` — not raw
-   strength.
-2. **Ally pool** = same-gov ships (`FUN_0046bc90`), skipping disabled.
-3. **Hostile pool** = enemy-gov (`FUN_0046bdf0`) **or** any ship whose target
-   `+0x70` is self while its AI state `+0xc8c8 == 4` (attacking), regardless
-   of govt.
-
-Engine callers bucket by FOF only. **Close needs:** name `FUN_0040faa0`,
-read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
+Engine: `nov_traffic` odds now pool by `nov_govt_allied/enemy` (FOF
+fallback for independents), accumulate `rating_points` per kill, and
+add the rating-scaled player term (`nov_traffic_set_player_info`).
 
 ## A4. HandleShot `00435830` — integrator **Close**; damage core **Match** (2nd pass)
 

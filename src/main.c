@@ -2675,6 +2675,7 @@ int main(int argc, char **argv)
     /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
     int hector_on = 0;
     float hector_accum = 0.0f;
+    int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
     int open_sel = 0;
     char open_names[16][64];
     int open_count = 0;
@@ -3080,6 +3081,27 @@ int main(int argc, char **argv)
         printf("  govts: %d loaded%s%s; legal map %d systems\n", govts.count,
                g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "",
                legal_map.count);
+    }
+    /*
+     * PE CalcAIOdds player term scales rating by shïp 128 Strength × 6400
+     * (DAT_005912a4 + 0xc with no index = class slot 0).
+     */
+    {
+        nov_type t_ship;
+        const nov_res_ref *sref;
+        base_ship_strength = 1;
+        (void)nov_type_parse("ship", &t_ship);
+        sref = nov_store_find(&store, &t_ship, 128);
+        if (sref != NULL) {
+            nov_u32 blen = 0;
+            const nov_u8 *bd = nov_store_data(&store, sref, &blen);
+            nov_ship_class scls;
+            if (bd != NULL &&
+                nov_ship_parse(&scls, 128, sref->name, bd, blen) == NOV_OK &&
+                scls.strength > 0) {
+                base_ship_strength = scls.strength;
+            }
+        }
     }
     printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
            prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
@@ -5164,6 +5186,10 @@ int main(int argc, char **argv)
                                           !n->has_dest);
                 }
             }
+            /* PE CalcAIOdds context: govt pools + rating-scaled player. */
+            nov_traffic_set_player_info(&traffic, &govts,
+                                        player.cls.strength,
+                                        base_ship_strength);
             nov_traffic_step_v(&traffic, dt, world.width, world.height,
                                player.body.x, player.body.y,
                                player.body.heading_deg, player.body.vx,
