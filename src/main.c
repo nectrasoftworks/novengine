@@ -652,6 +652,48 @@ static int load_glow_sprite(const nov_store *store,
     return NOV_OK;
 }
 
+/*
+ * PE SpritePtInMask (FUN_00475e20): main-screen buttons hit-test against the
+ * sprite's pixel mask, not the bounding rect — the art is rounded so corner
+ * clicks must fall through. Maps the window point back into frame-0 pixels
+ * (buttons are drawn scaled by the cover transform) and tests alpha.
+ * Sprites missing → rect test (text-fallback menu).
+ */
+static int menu_hit_mask6(int mx,
+                          int my,
+                          const nov_menu_btn_rect rects[6],
+                          const nov_sprite sprites[6])
+{
+    int i;
+    if (rects == NULL) {
+        return -1;
+    }
+    for (i = 0; i < 6; i++) {
+        const nov_sprite *sp;
+        const nov_u8 *fr;
+        int sx;
+        int sy;
+        if (rects[i].w <= 0 || rects[i].h <= 0 || mx < rects[i].x ||
+            my < rects[i].y || mx >= rects[i].x + rects[i].w ||
+            my >= rects[i].y + rects[i].h) {
+            continue;
+        }
+        sp = sprites != NULL ? &sprites[i] : NULL;
+        if (sp == NULL || sp->pixels == NULL || sp->width <= 0 ||
+            sp->height <= 0 ||
+            (fr = nov_sprite_frame(sp, 0)) == NULL) {
+            return i; /* no mask available — rect hit */
+        }
+        sx = (mx - rects[i].x) * sp->width / rects[i].w;
+        sy = (my - rects[i].y) * sp->height / rects[i].h;
+        if (sx >= 0 && sx < sp->width && sy >= 0 && sy < sp->height &&
+            fr[((size_t)sy * (size_t)sp->width + (size_t)sx) * 4u + 3u] != 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 static int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id)
 {
     nov_type t_shan;
@@ -2542,7 +2584,12 @@ int main(int argc, char **argv)
     int menu_slide_n[3];
     int menu_slide_cw[3];
     int menu_slide_ch[3];
-    /* PE spïn 607 rollover glow (frame i = button i, last = neutral). */
+    /*
+     * PE spïn 607 rollover panel: a fixed-position icon display (cölr
+     * +0xe4), frame i = full icon art for button i (DNA-person, up-arrow
+     * figure, …), last frame = neutral glyphs shown when nothing is
+     * hovered. Cross-faded by level/32 — not a per-button glow overlay.
+     */
     nov_sprite menu_roll_sp;
     SDL_Texture *menu_roll_tex[16];
     int menu_roll_n = 0;
@@ -2551,7 +2598,19 @@ int main(int argc, char **argv)
     nov_menu_hover menu_hover;
     nov_menu_xform menu_xf;
     int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */
+    int menu_press_off = 0; /* held but dragged off all buttons (snd 601) */
+    int menu_kb_nav = 0;    /* arrows drive rollover; mouse motion clears */
     char menu_pnl_lbl[7][48]; /* STR# 2002 labels 251/255/256/278/279/254/252 */
+    char menu_pnl_nopilot[128]; /* STR# 2002 idx 0x114 no-pilot notice */
+    /*
+     * PE pilot-panel ship thumbnail: target picture PICT 3000+idx
+     * (FUN_004aeda0 table DAT_00596d44), drawn additively (QuickDraw
+     * addOver) centered on art cx, top at cy+280 (004873b0).
+     */
+    SDL_Texture *menu_ship_tex = NULL;
+    int menu_ship_pict = 0;
+    int menu_ship_w = 0;
+    int menu_ship_h = 0;
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
     int map_links_only = 1;
@@ -2910,6 +2969,11 @@ int main(int argc, char **argv)
             (void)nov_strl_get_one(&store, 2002, ids[li], menu_pnl_lbl[li],
                                    sizeof(menu_pnl_lbl[li]));
         }
+        /* 0x114 "no pilot" notice, shown centered when none is loaded. */
+        if (nov_strl_get_one(&store, 2002, 0x114, menu_pnl_nopilot,
+                             sizeof(menu_pnl_nopilot)) != NOV_OK) {
+            menu_pnl_nopilot[0] = '\0';
+        }
     }
     if (pilot_save_exists(root)) {
         menu_sel = NOV_MENU_OPEN; /* highlight Open when save present */
@@ -2983,11 +3047,13 @@ int main(int argc, char **argv)
                         if (!menu_anim.slide_done) {
                             nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
                         }
-                        hit = nov_menu_hit_button6(mx, my, menu_btns);
+                        hit = menu_hit_mask6(mx, my, menu_btns, menu_btn_sp);
                         if (hit >= 0 &&
                             nov_menu_anim_btn_visible(&menu_anim, hit)) {
                             menu_pressed = hit;
+                            menu_press_off = 0;
                             menu_sel = hit;
+                            menu_kb_nav = 0;
                             (void)nov_sound_play("snd-600"); /* press, vol 10 */
                         }
                     }
@@ -3296,9 +3362,8 @@ int main(int argc, char **argv)
                        ev.button.button == SDL_BUTTON_LEFT) {
                 /* PE MainScreenClickTrack release: act only if still on it. */
                 if (mode == MODE_MENU && menu_pressed >= 0) {
-                    int hit =
-                        nov_menu_hit_button6(ev.button.x, ev.button.y,
-                                             menu_btns);
+                    int hit = menu_hit_mask6(ev.button.x, ev.button.y,
+                                             menu_btns, menu_btn_sp);
                     if (hit == menu_pressed) {
                         SDL_Event ke;
                         (void)nov_sound_play("snd-601"); /* release, vol 10 */
@@ -3309,6 +3374,11 @@ int main(int argc, char **argv)
                         SDL_PushEvent(&ke);
                     }
                     menu_pressed = -1;
+                    menu_press_off = 0;
+                }
+            } else if (ev.type == SDL_MOUSEMOTION) {
+                if (mode == MODE_MENU) {
+                    menu_kb_nav = 0; /* mouse reclaims the rollover panel */
                 }
             } else if (ev.type == SDL_KEYDOWN) {
                 /* PE main screen FUN_00486ed0 / 004872a0 via nov_menu_*. */
@@ -3399,10 +3469,12 @@ int main(int argc, char **argv)
                     switch (ev.key.keysym.sym) {
                     case SDLK_UP:
                         menu_sel = nov_menu_nav(menu_sel, -1, 6);
+                        menu_kb_nav = 1;
                         menu_confirm_new = 0;
                         break;
                     case SDLK_DOWN:
                         menu_sel = nov_menu_nav(menu_sel, 1, 6);
+                        menu_kb_nav = 1;
                         menu_confirm_new = 0;
                         break;
                     case SDLK_n:
@@ -3511,16 +3583,26 @@ int main(int argc, char **argv)
                     if (dec.start_new) {
                         /*
                          * PE FUN_00489d70 opens the new-pilot dialog
-                         * (0048a7e0) for names / gender / strict play before
-                         * building the pilot. Defaults are random STR# 128
-                         * picks in PE; engine seeds simple placeholders.
+                         * (0048a7e0) for names / gender / strict play.
+                         * Defaults re-roll on every entry: pilot name =
+                         * STR# 128 idx random(3)+1, ship name = idx
+                         * random(3)+4 (GameRandom picks from three
+                         * candidates each; never the loaded pilot's name).
                          */
-                        snprintf(newp_name, sizeof(newp_name), "%s",
-                                 pilot.name[0] != '\0' ? pilot.name
-                                                       : "Captain");
-                        snprintf(newp_ship, sizeof(newp_ship), "%s",
-                                 player.cls.name[0] != '\0' ? player.cls.name
-                                                            : "Starbird");
+                        if (nov_strl_get_one(&store, 128, rand() % 3 + 1,
+                                             newp_name,
+                                             sizeof(newp_name)) != NOV_OK) {
+                            snprintf(newp_name, sizeof(newp_name), "%s",
+                                     "Captain");
+                        }
+                        if (nov_strl_get_one(&store, 128, rand() % 3 + 4,
+                                             newp_ship,
+                                             sizeof(newp_ship)) != NOV_OK) {
+                            snprintf(newp_ship, sizeof(newp_ship), "%s",
+                                     player.cls.name[0] != '\0'
+                                         ? player.cls.name
+                                         : "Starbird");
+                        }
                         newp_gender = 1;
                         newp_strict = 0;
                         build_new_pilot_dialog(&menu_dlg, newp_name,
@@ -4690,8 +4772,19 @@ int main(int argc, char **argv)
                 menu_overlay = 0;
                 if (act == NOV_DLG_ACT_OK && confirm_kind == 1) {
                     menu_confirm_new = 1; /* next N press starts fresh */
-                    snprintf(newp_name, sizeof(newp_name), "%s", "Captain");
-                    snprintf(newp_ship, sizeof(newp_ship), "%s", "Starbird");
+                    /* PE re-rolls STR# 128 defaults on every entry. */
+                    if (nov_strl_get_one(&store, 128, rand() % 3 + 1,
+                                         newp_name,
+                                         sizeof(newp_name)) != NOV_OK) {
+                        snprintf(newp_name, sizeof(newp_name), "%s",
+                                 "Captain");
+                    }
+                    if (nov_strl_get_one(&store, 128, rand() % 3 + 4,
+                                         newp_ship,
+                                         sizeof(newp_ship)) != NOV_OK) {
+                        snprintf(newp_ship, sizeof(newp_ship), "%s",
+                                 "Starbird");
+                    }
                     newp_gender = 1;
                     newp_strict = 0;
                     build_new_pilot_dialog(&menu_dlg, newp_name,
@@ -5114,8 +5207,7 @@ int main(int argc, char **argv)
                 dst.x = (win_w - dst.w) / 2;
                 dst.y = (win_h - dst.h) / 2;
                 SDL_RenderCopy(ren, menu_splash_tex, NULL, &dst);
-                SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
-                nov_font_draw(ren, 40, win_h - 40, "Click or key to continue", 1);
+                /* PE draws nothing over the splash art. */
                 present_frame(ren, win_w, win_h, &running);
                 continue;
             }
@@ -5224,10 +5316,28 @@ int main(int argc, char **argv)
                 int mx0;
                 int my0;
                 Uint32 mstate = SDL_GetMouseState(&mx0, &my0);
-                int over = nov_menu_hit_button6(mx0, my0, menu_btns);
+                int over = menu_hit_mask6(mx0, my0, menu_btns, menu_btn_sp);
                 if (menu_pressed >= 0 &&
                     (mstate & SDL_BUTTON(SDL_BUTTON_LEFT)) == 0) {
                     menu_pressed = -1; /* release landed outside window */
+                    menu_press_off = 0;
+                } else if (menu_pressed >= 0) {
+                    /*
+                     * PE MainScreenClickTrack drag: sliding onto a different
+                     * button re-presses it (snd 600, frame 1 moves); sliding
+                     * off all buttons plays snd 601 once (cancel-feel).
+                     */
+                    if (over >= 0 &&
+                        nov_menu_anim_btn_visible(&menu_anim, over)) {
+                        if (over != menu_pressed) {
+                            menu_pressed = over;
+                            (void)nov_sound_play("snd-600");
+                        }
+                        menu_press_off = 0;
+                    } else if (!menu_press_off) {
+                        menu_press_off = 1;
+                        (void)nov_sound_play("snd-601");
+                    }
                 }
                 for (yi = 0; yi < 6; yi++) {
                     SDL_Rect r;
@@ -5260,7 +5370,14 @@ int main(int argc, char **argv)
                 if (menu_roll_n > 0 && menu_anim.slide_done &&
                     menu_overlay == 0) {
                     int neutral = menu_roll_n - 1;
-                    int target = over >= 0 ? over : menu_sel;
+                    /*
+                     * PE: no mouse hit → neutral glyph frame. Arrow-key
+                     * navigation (engine aid; PE has hotkeys only) shows the
+                     * selected button's icon until the mouse moves again.
+                     */
+                    int target = over >= 0 ? over
+                                 : menu_kb_nav ? menu_sel
+                                               : -1;
                     nov_menu_hover_tick(&menu_hover, menu_now, target,
                                         neutral);
                     if (menu_hover.level > 0 && menu_hover.cur >= 0 &&
@@ -5299,6 +5416,39 @@ int main(int argc, char **argv)
                 char valbuf[64];
                 int px;
                 int py;
+                /* Ship target pic PICT 3000+(id−128), additive over art. */
+                {
+                    int want = 3000 + (int)player.id - 128;
+                    if (menu_ship_pict != want) {
+                        if (menu_ship_tex != NULL) {
+                            SDL_DestroyTexture(menu_ship_tex);
+                            menu_ship_tex = NULL;
+                        }
+                        menu_ship_pict = want;
+                        if (load_landscape_tex(ren, &store, (nov_i16)want,
+                                               &menu_ship_tex) == NOV_OK &&
+                            menu_ship_tex != NULL) {
+                            SDL_QueryTexture(menu_ship_tex, NULL, NULL,
+                                             &menu_ship_w, &menu_ship_h);
+                        }
+                    }
+                    if (menu_ship_tex != NULL && menu_ship_w > 0) {
+                        SDL_Rect dst;
+                        int tx;
+                        int ty;
+                        nov_menu_xform_apply(&menu_xf, 512 - menu_ship_w / 2,
+                                             664, &tx, &ty);
+                        dst.x = tx;
+                        dst.y = ty;
+                        dst.w = (int)((float)menu_ship_w * menu_xf.scale +
+                                      0.5f);
+                        dst.h = (int)((float)menu_ship_h * menu_xf.scale +
+                                      0.5f);
+                        SDL_SetTextureBlendMode(menu_ship_tex,
+                                                SDL_BLENDMODE_ADD);
+                        SDL_RenderCopy(ren, menu_ship_tex, NULL, &dst);
+                    }
+                }
                 SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
 #define MENU_PNL(axc, ayc, s)                                            \
     do {                                                                 \
@@ -5324,6 +5474,20 @@ int main(int argc, char **argv)
                 snprintf(valbuf, sizeof(valbuf), "Day %d", cal.day + 1);
                 MENU_PNL(637, 730, valbuf);
 #undef MENU_PNL
+            } else if (!menu_pilot_loaded && menu_anim.slide_done &&
+                       menu_pnl_nopilot[0] != '\0' && menu_title_tex != NULL) {
+                /*
+                 * PE MainScreenCompose, no pilot: STR# 2002 idx 0x114 in a
+                 * centered box at (cx±150, cy+310) — art (512, 694).
+                 */
+                int px;
+                int py;
+                nov_menu_xform_apply(&menu_xf, 512, 694, &px, &py);
+                SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
+                nov_font_draw(ren,
+                              px - (int)strlen(menu_pnl_nopilot) *
+                                       NOV_FONT_CELL_W / 2,
+                              py, menu_pnl_nopilot, 1);
             }
             if (menu_overlay != 0) {
                 int ox;
@@ -5337,7 +5501,8 @@ int main(int argc, char **argv)
                 draw_dialog(ren, &menu_dlg, win_w, win_h, hov,
                             menu_overlay == 4 ? open_names : NULL,
                             menu_overlay == 4 ? open_count : 0);
-            } else {
+            } else if (menu_title_tex == NULL) {
+                /* Text-fallback menu only — PE draws no hint bar. */
                 SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
                 nov_font_draw(ren, 40, win_h - 36,
                               "N/O/Q/E/P/A  |  Enter  |  click buttons", 1);
@@ -5479,6 +5644,9 @@ done:
             }
             nov_sprite_free(&menu_btn_sp[bi]);
         }
+    }
+    if (menu_ship_tex != NULL) {
+        SDL_DestroyTexture(menu_ship_tex);
     }
     if (ren != NULL) {
         SDL_DestroyRenderer(ren);

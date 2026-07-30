@@ -17,7 +17,7 @@
 | PICT 131 | splash | drawn **centered, unscaled** on black (`004aaf60`) |
 | PICT 8000 | title 1024×768 | centered on window; art origin = window center − (512, 384); **resting buttons are baked into this art** |
 | spïn 606 → PICT 8010 | logo strip 654×209 × 7 | random flicker |
-| spïn 607 → rlëD 8020/8021 | **rollover** 136×98 × 7 | frame i = glow for button i; frame 6 = neutral/none |
+| spïn 607 → rlëD 8020/8021 | **rollover panel** 136×98 × 7 | fixed-position icon display: frame i = full icon art for button i (0 = DNA/new-person, 1 = person+up-arrow, 5 = question mark, …); frame 6 = neutral glyphs |
 | spïn 600–605 → rlëD 8050–8055 (+masks 8060–8065) | buttons ~120×61 × 2 | frame 0 idle, frame 1 **pressed** (mouse-down only) |
 | spïn 608–610 → PICT 8030–8032 | slide strips ~350×64 × 11/10/11 | one strip per button **row** |
 | cölr 128 | layout | see offsets below |
@@ -55,7 +55,7 @@ scales the art (small windows get ±60 px nudges in `00488380`).
 Every **5 ticks**: frame = random(frame_count), rerolled until ≠ previous
 (do-while). Random flicker, not a cycle.
 
-### Rollover glow (`0048c210` + `0048c580`)
+### Rollover panel (`0048c210` + `0048c580`)
 
 - Only active once all slides are done; evaluated at most once per tick.
 - Hit test = **pixel-mask** point-in-sprite over button sprites 0..5, first
@@ -65,6 +65,9 @@ Every **5 ticks**: frame = random(frame_count), rerolled until ≠ previous
   switch current to target. Full fade-in ≈ 8 ticks.
 - Draw: rollover sprite frame = current button index, at cölr rollover pos,
   blended by level/32 (16-bit); other depths draw unblended (`00470ee0`).
+  The frames are ~full-coverage images (93–100 % non-black), so this is a
+  small display panel cross-fading between per-button icons and the neutral
+  glyph art — **not** a glow outline over the buttons.
 - Buttons themselves are **never** highlighted on hover — hover feedback is
   exclusively this sprite. Boot-with-pilot (skip-anim) pre-sets level=32.
 
@@ -95,8 +98,13 @@ Text rows relative to art center (cx=center x, cy=center y): left column
 labels at cx−190, values cx−185; right column labels cx+120, values cx+125;
 rows y = cy+250 … cy+346 step 12. Content: pilot name, ship class name +
 subtitle, current system (0x18c fallback), combat rating (`00469030`), date
-(`00468450`). Ship thumbnail (shïp gfx index @class+0xa0c) drawn centered at
-(cx, cy+280). No pilot → STR# 2002 idx 0x114 centered box (cx±150, cy+310).
+(`00468450`). Ship thumbnail: target picture **PICT 3000+gfx** where gfx =
+shïp gfx index @class+0xa0c (`FUN_004aeda0`: own resource index n when PICT
+3000+n exists, else fallback index @+0xa08; shipyard pic id @+0xa0a =
+5000+n likewise). Drawn via the `DAT_00596d44` PicHandle table, QuickDraw
+mode 0x22 (**addOver** — additive over the art), horizontally centered on
+cx, top edge at cy+280. No pilot → STR# 2002 idx 0x114 centered box
+(cx±150, cy+310).
 Dead pilot → idx 0x115 fmt with name; literal name "Kenny" swaps in a
 hardcoded string (`DAT_0056ce68` easter egg).
 
@@ -147,11 +155,16 @@ are stored and surfaced but have no engine consumer yet.
 
 ### New Pilot — `00489d70` → dialog `0048a7e0`
 
-PE seeds a **random** pilot name and ship name from STR# **128** (three
-picks each), then the dialog collects name / ship name / gender, and
-`FUN_00497900` runs a 0x40-length name entry. Results land in
-`DAT_005997cc` (pilot), `DAT_005999cc` (ship), `DAT_00734c1c` = (`m` → 1)
-gender, and `DAT_00596d2f` = strict play. Strict play matters for physics:
+PE seeds a **random** pilot name and ship name from STR# **128**: pilot
+name = idx `random(3)+1` (CE: Shane Merrol / Cade Connelly / Goroth
+Obarskyr), ship name = idx `random(3)+4` (Hunter / Hawkeye / Maverick) —
+one pick from three candidates each, re-rolled on **every** New Pilot
+entry. The dialog then collects name / ship name / gender, and
+`FUN_00497900` runs a 0x40-length name entry for the **pilot file**, whose
+default is idx `random(3)+7` (Ring of Glory / Snowy Owl / Cardinal
+Virtue). Results land in `DAT_005997cc` (pilot), `DAT_005999cc` (ship),
+`DAT_00734c1c` = (first char lowercased == `m` → 1) gender, and
+`DAT_00596d2f` = strict play. Strict play matters for physics:
 `GetMaxSpeed` skips the ×1.5 player bonus when it is set
 ([afterburner.md](afterburner.md)). New pilot also resets outfit counts,
 per-system visited flags, shields/armor/fuel to max, and re-rolls mission
@@ -159,7 +172,9 @@ availability timers.
 
 Engine: dialog collects the same four values into `nov_pilot`
 (`name`, `ship_name`, `gender`, `strict`), persisted as **NOVP v3**.
-Random STR# 128 defaults are a residual (engine seeds fixed placeholders).
+Defaults re-roll random STR# 128 picks (idx 1–3 / 4–6) on every entry,
+as PE does. The file-name prompt (idx 7–9 default) is a residual — the
+engine saves to a fixed slot.
 
 ### Open Pilot — `004c9e90`
 
@@ -187,7 +202,18 @@ built-in fallback.
 - `nov_menu_hover`: fade state machine as above; neutral = frame 6.
 - `nov_menu_xform`: **one** uniform cover transform for art + all positions
   (fixes stretch-vs-cover misalignment); PE itself never scales (Close).
-- main.c: rollover spïn 607 loaded + drawn with alpha = level×255/32;
-  press/release tracking with frame 1 only while held; snd 600/601 cues.
-- Residuals (Close): rect hit-test instead of pixel mask; pilot status
-  panel text; splash centered-unscaled; About/Prefs DLOG chrome.
+- main.c: rollover spïn 607 loaded + drawn with alpha = level×255/32,
+  neutral frame when idle (arrow-key selection shows an icon until the
+  mouse moves — engine keyboard aid; PE has hotkeys only);
+  press/release tracking with frame 1 only while held; drag re-press
+  (snd 600) and drag-off cancel cue (snd 601); snd 600/601 cues.
+- main.c: pixel-mask hit-testing (`menu_hit_mask6`) against frame-0 alpha
+  of the button rlëDs — PE SpritePtInMask `00475e20`; rect fallback only
+  when sprites are absent (text menu).
+- main.c: pilot panel with STR# 2002 labels, PICT 3000+idx ship thumbnail
+  (additive, centered cx / top cy+280), no-pilot notice idx 0x114; splash
+  drawn bare (no engine hint text); hotkey bar only in text fallback.
+- main.c: New Pilot defaults re-roll STR# 128 idx 1–3 / 4–6 per entry.
+- Residuals (Close): pilot-file name prompt (STR# 128 idx 7–9 default;
+  engine saves to a fixed slot); dead-pilot 0x115/Kenny panel string
+  (engine has no loaded-but-dead state); About/Prefs DLOG chrome.

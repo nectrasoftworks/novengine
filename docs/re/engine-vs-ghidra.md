@@ -76,7 +76,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Control-bit PE VM entry | §17 #4; string in `00416100` | address open only | **RE-first** (R4) |
 | Afterburner | `0044c8d0` + `0046e060` (renamed in Ghidra) | Tab + `nov_body_step_boost` ×1.8 + ModVal/sec drain | **Match** (R5; [afterburner.md](afterburner.md)) |
 | Named integrator | HandleShip `00433050` + ThrustVelWriter `0043b020` | `nov_body_step` PE write | **Match** (R1) |
-| Main menu | splash 131→title 8000; `00486ed0` n/o/q/e/p/a; spïn 600–610; cölr128 | `nov_menu_*` + `MODE_MENU` + logo/slides/6 buttons + prefs/about | **Match** (R16; no main-menu deferrals) |
+| Main menu | splash 131→title 8000; `00486ed0` n/o/q/e/p/a; spïn 600–610; cölr128; pixel-mask hits `00475e20`; rollover panel `0048c210/0048c580`; STR# 128 names `00489d70`; PICT 3000+idx thumbnail `004aeda0/004873b0` | `nov_menu_*` + `MODE_MENU` + `menu_hit_mask6` + rollover neutral-idle + random name defaults + additive thumbnail | **Match** (R16; residuals: pilot-file name prompt, dead-pilot 0x115 string, DLOG chrome) |
 | Escort form-up | parent +0x9a; max 6 | `nov_escort_formup_point` | **Close** (R17) |
 | System traffic spawn | syst dudes | `respawn_system_traffic` | **Match** (R18) |
 | Radar FOF colors | fof / escort role | `status_draw_radar` | **Match** (R19) |
