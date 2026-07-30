@@ -5784,6 +5784,24 @@ int main(int argc, char **argv)
                                player.body.x, player.body.y,
                                player.body.heading_deg, player.body.vx,
                                player.body.vy, &store);
+            /* Player scoops floating cargo it flies over. */
+            {
+                float pd = 0.0f;
+                int pi = nov_traffic_nearest_pickup(&traffic, player.body.x,
+                                                    player.body.y, &pd);
+                if (pi >= 0 && pd < 40.0f) {
+                    int free_hold = nov_pilot_cargo_free(&pilot);
+                    int got = traffic.pickups[pi].tons;
+                    if (got > free_hold) {
+                        got = free_hold;
+                    }
+                    if (got > 0) {
+                        (void)nov_traffic_take_pickup(&traffic, pi);
+                        pilot.cargo[0] += got;
+                        printf("Scooped %d tons of cargo.\n", got);
+                    }
+                }
+            }
             /*
              * PE assistance arrival: a ship dispatched with Refuel or
              * Repair tops the player up once it reaches them, prints

@@ -37,6 +37,8 @@ typedef enum nov_ai_mstate {
     NOV_MS_VEEROFF = 16,
     NOV_MS_AFTERBURN = 17,
     NOV_MS_CHASESWARM = 18,
+    NOV_MS_SCOOP = 21,
+    NOV_MS_ATTKSTEL = 22,
     NOV_MS_ENTERHG = 23
 } nov_ai_mstate;
 
@@ -177,6 +179,39 @@ void nov_ai_move_chase_swarm(nov_ai_move *m,
                              float lx,
                              float ly,
                              float dt);
+
+/*
+ * Scoop (state 21): fly to a floating pickup. PE picks the NEAREST
+ * live entry in the pickup table, steers at it with the attack slack
+ * (turn + 15°) and burns when aligned; when it is not aligned it
+ * BRAKES component-wise by accel × 1.75 per frame, bleeding each
+ * velocity axis toward zero so it can line up.
+ */
+void nov_ai_move_scoop(nov_ai_move *m,
+                       nov_body *b,
+                       const nov_ship_class *cls,
+                       float px,
+                       float py,
+                       float dt);
+
+/*
+ * AttkStel (state 22): steer at the target stellar and fire once the
+ * nose is within turn + 15°. Returns 1 on the frames PE would shoot.
+ */
+int nov_ai_move_attack_stellar(nov_ai_move *m,
+                               nov_body *b,
+                               const nov_ship_class *cls,
+                               float sx,
+                               float sy,
+                               float dt);
+
+/*
+ * EnterHG (state 23): the mapper sets this when a ship reaches a
+ * hypergate stellar; the transit itself is the dock path. Steering is
+ * the same arrival as FlyStel, so `nov_ai_move_goto` drives it and
+ * this predicate reports arrival at the gate.
+ */
+int nov_ai_move_at_hypergate(const nov_ai_move *m);
 
 /*
  * Board (state 15, orders Plunder/Repair — 00408150 lines 875+):

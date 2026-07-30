@@ -612,6 +612,69 @@ int nov_traffic_spawn_special(nov_traffic *t,
     return -1;
 }
 
+int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
+                             float life)
+{
+    int i;
+    if (t == NULL || tons <= 0) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+        if (!t->pickups[i].alive) {
+            t->pickups[i].alive = 1;
+            t->pickups[i].x = x;
+            t->pickups[i].y = y;
+            t->pickups[i].tons = tons;
+            t->pickups[i].life = life > 0.0f ? life : 60.0f;
+            return i;
+        }
+    }
+    return -1;
+}
+
+int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,
+                               float *out_dist)
+{
+    int i;
+    int best = -1;
+    float best_d = 1.0e12f;
+    if (t == NULL) {
+        return -1;
+    }
+    /* PE scans the whole table and keeps the nearest live entry. */
+    for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+        float dx;
+        float dy;
+        float d;
+        if (!t->pickups[i].alive || t->pickups[i].life <= 0.0f) {
+            continue;
+        }
+        dx = t->pickups[i].x - x;
+        dy = t->pickups[i].y - y;
+        d = sqrtf(dx * dx + dy * dy);
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    if (best >= 0 && out_dist != NULL) {
+        *out_dist = best_d;
+    }
+    return best;
+}
+
+int nov_traffic_take_pickup(nov_traffic *t, int idx)
+{
+    int tons;
+    if (t == NULL || idx < 0 || idx >= NOV_MAX_PICKUPS ||
+        !t->pickups[idx].alive) {
+        return 0;
+    }
+    tons = t->pickups[idx].tons;
+    t->pickups[idx].alive = 0;
+    return tons;
+}
+
 int nov_traffic_swap_mission_ship(nov_traffic *t,
                                   const nov_store *store,
                                   int victim,
@@ -1616,6 +1679,28 @@ void nov_traffic_step_v(nov_traffic *t,
                 continue;
             }
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+        } else if (n->ai_state == NOV_AI_CRUISE && n->booty != 0u &&
+                   !n->has_dest &&
+                   nov_traffic_nearest_pickup(t, n->body.x, n->body.y,
+                                              NULL) >= 0) {
+            /*
+             * PE Scoop (state 21): fly to the nearest floating pickup
+             * and collect it on contact.
+             */
+            int pi = nov_traffic_nearest_pickup(t, n->body.x, n->body.y,
+                                                NULL);
+            float pdx = t->pickups[pi].x - n->body.x;
+            float pdy = t->pickups[pi].y - n->body.y;
+            if (pdx * pdx + pdy * pdy < 40.0f * 40.0f) {
+                int got = nov_traffic_take_pickup(t, pi);
+                if (got > 0) {
+                    printf("%s scooped %d tons of cargo.\n", n->name, got);
+                }
+            } else {
+                nov_ai_move_scoop(&n->mov, &n->body, &n->cls,
+                                  t->pickups[pi].x, t->pickups[pi].y, dt);
+                n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+            }
         } else if (n->assist_target) {
             /*
              * PE Refuel (9) / Repair (0xF) run their approach as
@@ -1675,6 +1760,17 @@ void nov_traffic_step_v(nov_traffic *t,
         n->mov.speed_mult = 1.0f;
         nov_body_wrap(&n->body, world_w, world_h);
         nov_combat_step(&n->combat, dt);
+    }
+
+    /* PE ages the pickup table's lifetime field each frame. */
+    for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+        if (!t->pickups[i].alive) {
+            continue;
+        }
+        t->pickups[i].life -= dt;
+        if (t->pickups[i].life <= 0.0f) {
+            t->pickups[i].alive = 0;
+        }
     }
 
     for (i = 0; i < NOV_MAX_FX; i++) {
@@ -1959,6 +2055,18 @@ static int apply_player_team_pool(nov_traffic *t,
                            t->kill_count + 1);
                 }
                 (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+                /*
+                 * A destroyed ship carrying booty spills part of its
+                 * hold as a floating pickup for the Scoop state.
+                 */
+                if (n->booty != 0u) {
+                    int tons = (int)(n->cls.cargo > 0 ? n->cls.cargo : 0) / 4;
+                    if (tons > 0) {
+                        (void)nov_traffic_spawn_pickup(t, n->body.x,
+                                                       n->body.y, tons,
+                                                       60.0f);
+                    }
+                }
                 n->alive = 0;
                 nov_sprite_free(&n->sprite);
                 nov_sprite_free(&n->alt);

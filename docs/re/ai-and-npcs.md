@@ -175,7 +175,9 @@ PE constants:
 | 18 ChaseSwarm | steer at the swarm leader (`ship+0xc906`), thrust within turn + 20° | `nov_ai_move_chase_swarm` — fighters hold station on their carrier inside 200 px |
 | 12 FormFly | station-keeping on the parent | goto steering beyond swarm range, ChaseSwarm inside it |
 | 7 Missle, 15 Board, 16 VeerOff, 17 AfterBurn | shipped (see above) | — |
-| 21 Scoop, 22 AttkStel, 23 EnterHG | exported in `00408150_AIStateSteer.c`; need asteroid mining, stellar bombardment and hypergate transit, none of which the engine simulates yet | open |
+| 21 Scoop | scan the pickup table (`DAT_005914a8`, 0x40 slots of 0x28: +0x04 position, +0x14 lifetime, +0x24 live), take the **nearest** live entry, steer at it with the attack slack; when *not* aligned, brake component-wise by accel × 1.75 per frame, clamping each axis at zero | `nov_ai_move_scoop` + a real pickup table: destroyed booty ships spill cargo, pirates fly to it, the player scoops it too |
+| 22 AttkStel | steer at the target stellar, fire (`0040d910`) once inside turn + 15° | `nov_ai_move_attack_stellar` (returns the frames PE would shoot) |
+| 23 EnterHG | set by the mapper when a ship reaches a hypergate stellar; the transit itself is the dock path, and the steering is the FlyStel arrival | `nov_ai_move_at_hypergate` over the shared goto steering |
 
 `nov_body_step_boost2` carries the per-state thrust multiplier into the
 physics step. Remaining A2: parent/fighter linkage (JmpPar, FormFly,

@@ -151,6 +151,22 @@ typedef struct nov_npc {
 /* IsCloaked (PE 0046c7a0) over the engine cloak level/direction. */
 int nov_npc_cloaked(const nov_npc *n);
 
+/*
+ * Floating pickups (PE table DAT_005914a8, stride 0x28, 0x40 slots:
+ * +0x04 position, +0x14 lifetime, +0x24 live flag). A destroyed ship
+ * spills part of its hold; ships in the Scoop state fly to the
+ * nearest live one.
+ */
+enum { NOV_MAX_PICKUPS = 64 };
+
+typedef struct nov_pickup {
+    int   alive;
+    float x;
+    float y;
+    float life;  /* seconds remaining (PE +0x14) */
+    int   tons;  /* cargo carried */
+} nov_pickup;
+
 typedef struct nov_fx {
     int        alive;
     float      x;
@@ -192,6 +208,7 @@ typedef struct nov_crime_event {
 typedef struct nov_traffic {
     nov_npc npcs[NOV_MAX_NPCS];
     nov_fx  fx[NOV_MAX_FX];
+    nov_pickup pickups[NOV_MAX_PICKUPS];
     int     kill_count;
     nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
     int             crime_count;
@@ -207,6 +224,15 @@ typedef struct nov_traffic {
     int     base_strength;     /* shïp 128 Strength (rating scale base) */
     int     rating_points;     /* Σ Strength of ships the player killed */
 } nov_traffic;
+
+/* Spawn a floating cargo pickup; returns the slot or −1. */
+int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
+                             float life);
+/* Nearest live pickup to (x,y), or −1. */
+int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,
+                               float *out_dist);
+/* Collect a pickup (returns its tons and frees the slot). */
+int nov_traffic_take_pickup(nov_traffic *t, int idx);
 
 /* Install the odds context (call after loading govts / changing ship). */
 void nov_traffic_set_player_info(nov_traffic *t,

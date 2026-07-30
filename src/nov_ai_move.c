@@ -459,3 +459,77 @@ void nov_ai_move_chase_swarm(nov_ai_move *m,
         m->thrust_mult = 1.0f;
     }
 }
+
+void nov_ai_move_scoop(nov_ai_move *m,
+                       nov_body *b,
+                       const nov_ship_class *cls,
+                       float px,
+                       float py,
+                       float dt)
+{
+    float turn_dps;
+    float want;
+    if (m == NULL || b == NULL) {
+        return;
+    }
+    motion_params(cls, &turn_dps);
+    m->state = NOV_MS_SCOOP;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    want = nov_ai_angle_to(b->x, b->y, px, py);
+    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK)) {
+        m->thrust_mult = 1.0f;
+        return;
+    }
+    /*
+     * PE brakes while it turns: each velocity axis is pulled toward
+     * zero by accel × 1.75 (_DAT_00575118) per frame, clamping at 0
+     * rather than overshooting into reverse.
+     */
+    {
+        float accel = 0.0f;
+        float step;
+        nov_ship_motion_params(cls, NULL, &accel, NULL);
+        step = accel * 1.75f * dt;
+        if (b->vx > step) {
+            b->vx -= step;
+        } else if (b->vx > -step) {
+            b->vx = 0.0f;
+        } else {
+            b->vx += step;
+        }
+        if (b->vy > step) {
+            b->vy -= step;
+        } else if (b->vy > -step) {
+            b->vy = 0.0f;
+        } else {
+            b->vy += step;
+        }
+    }
+}
+
+int nov_ai_move_attack_stellar(nov_ai_move *m,
+                               nov_body *b,
+                               const nov_ship_class *cls,
+                               float sx,
+                               float sy,
+                               float dt)
+{
+    float turn_dps;
+    float want;
+    if (m == NULL || b == NULL) {
+        return 0;
+    }
+    motion_params(cls, &turn_dps);
+    m->state = NOV_MS_ATTKSTEL;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    want = nov_ai_angle_to(b->x, b->y, sx, sy);
+    /* PE fires (FUN_0040d910) once inside turn + 15°. */
+    return nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK) ? 1 : 0;
+}
+
+int nov_ai_move_at_hypergate(const nov_ai_move *m)
+{
+    return m != NULL && m->state == NOV_MS_ENTERHG;
+}

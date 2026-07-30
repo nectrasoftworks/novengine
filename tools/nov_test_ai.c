@@ -347,6 +347,65 @@ int main(void)
                "a swarm member facing away turns before burning");
     }
 
+    /* Scoop (21), AttkStel (22) and EnterHG (23). */
+    {
+        nov_ai_move mv;
+        nov_body b;
+        nov_ship_class cls;
+        memset(&cls, 0, sizeof(cls));
+        cls.speed = 300;
+        cls.accel = 300;
+        cls.turn = 60;
+
+        /* Aligned scoop burns toward the pickup. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        nov_ai_move_scoop(&mv, &b, &cls, 0.0f, -500.0f, 1.0f / 30.0f);
+        expect(mv.state == NOV_MS_SCOOP, "scoop sets the Scoop state");
+        expect(mv.thrust_mult == 1.0f, "aligned scoop burns in");
+
+        /* Misaligned scoop brakes instead of burning (PE's component
+         * wise bleed toward zero). */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 180.0f);
+        b.vx = 400.0f;
+        b.vy = 400.0f;
+        nov_ai_move_scoop(&mv, &b, &cls, 0.0f, -500.0f, 1.0f / 30.0f);
+        expect(mv.thrust_mult == 0.0f, "misaligned scoop does not burn");
+        expect(b.vx < 400.0f && b.vy < 400.0f,
+               "misaligned scoop bleeds both velocity axes");
+
+        /* The brake clamps at zero rather than reversing. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 180.0f);
+        b.vx = 0.5f;
+        b.vy = -0.5f;
+        nov_ai_move_scoop(&mv, &b, &cls, 0.0f, -500.0f, 1.0f / 30.0f);
+        expect(b.vx == 0.0f && b.vy == 0.0f,
+               "scoop braking clamps at zero, never reversing");
+
+        /* AttkStel fires only when lined up on the stellar. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        expect(nov_ai_move_attack_stellar(&mv, &b, &cls, 0.0f, -900.0f,
+                                          1.0f / 30.0f) == 1,
+               "aligned bombardment fires");
+        expect(mv.state == NOV_MS_ATTKSTEL, "AttkStel state is set");
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 180.0f);
+        expect(nov_ai_move_attack_stellar(&mv, &b, &cls, 0.0f, -900.0f,
+                                          1.0f / 30.0f) == 0,
+               "facing away it turns instead of firing");
+
+        /* EnterHG predicate. */
+        nov_ai_move_init(&mv);
+        expect(nov_ai_move_at_hypergate(&mv) == 0,
+               "a ship not at a gate reports false");
+        mv.state = NOV_MS_ENTERHG;
+        expect(nov_ai_move_at_hypergate(&mv) == 1,
+               "EnterHG state reports arrival at the gate");
+    }
+
     if (fails == 0) {
         printf("nov_test_ai: ALL PASS\n");
         return 0;
