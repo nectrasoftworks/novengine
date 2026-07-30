@@ -3,6 +3,7 @@
  * AmmoType, PE HandleShot dispatch). Drives shipped nov_weap.
  */
 #include "nov_combat.h"
+#include "nov_store.h"
 #include "nov_weap.h"
 
 #include <math.h>
@@ -192,6 +193,60 @@ int main(void)
         expect(nov_combat_get_ammo(&c, 0) == -1,
                "fuel weapons keep unlimited rounds");
         nov_combat_free(&c);
+    }
+
+    /* Bible ExitType (disk +0x58 → PE weap mem+0x6c, spawner 0041fd30). */
+    {
+        static nov_store st;
+        nov_type tw;
+        size_t i;
+        int range_ok = 1;
+        int seen_turret = 0;
+        int classes[5];
+        int distinct = 0;
+        int k;
+        memset(classes, 0, sizeof(classes));
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type_parse("weap", &tw);
+            for (i = 0; i < st.ref_count; i++) {
+                const nov_res_ref *r = &st.refs[i];
+                nov_u32 len = 0;
+                const nov_u8 *d;
+                nov_weap w;
+                if (memcmp(r->type.bytes, tw.bytes, 4) != 0) {
+                    continue;
+                }
+                d = nov_store_data(&st, r, &len);
+                if (d == NULL ||
+                    nov_weap_parse(&w, r->id, r->name, d, len) != NOV_OK) {
+                    continue;
+                }
+                if (w.exit_type < -1 || w.exit_type > 3) {
+                    range_ok = 0;
+                } else {
+                    classes[w.exit_type + 1]++;
+                }
+                if (strstr(w.name, "Turret") != NULL) {
+                    seen_turret++;
+                }
+            }
+            for (k = 0; k < 5; k++) {
+                if (classes[k] > 0) {
+                    distinct++;
+                }
+            }
+            expect(seen_turret > 0, "CE has turret weapons to check");
+            expect(range_ok, "every CE ExitType is within -1..3");
+            /*
+             * Bible: the Gun/Turret/Guided/Beam names "are for
+             * convenience only" — CE really does spread weapons across
+             * all five values, so assert the spread, not a mapping.
+             */
+            expect(distinct == 5,
+                   "CE uses all five ExitType values (-1..3)");
+            nov_store_free(&st);
+        }
     }
 
     printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");

@@ -356,12 +356,14 @@ int nov_combat_fire_aimed(nov_combat *c,
 
         /*
          * Bible: the exit point is chosen by the weapon's ExitType
-         * (0 Gun / 1 Turret / 2 Guided / 3 Beam), not by shot index.
-         * The wëap disk offset for ExitType is not yet verified, so
-         * every weapon fires from the Gun exit (class 0) — correct for
-         * the common case and never mis-indexes another class.
+         * (−1 ship centre, 0 Gun, 1 Turret, 2 Guided, 3 Beam) — the
+         * shot spawner 0041fd30 range-checks it the same way. The
+         * class names are conventional: CE turrets use 0, 1, 2 and 3.
          */
-        nov_shan_gun_world_offset(shan, 0, heading_deg, &ox, &oy);
+        if (wr->def.exit_type >= 0) {
+            nov_shan_gun_world_offset(shan, wr->def.exit_type, heading_deg,
+                                      &ox, &oy);
+        }
 
         /*
          * Inaccuracy: up to ±N degrees as the shot leaves the ship

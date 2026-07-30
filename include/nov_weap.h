@@ -36,6 +36,13 @@ typedef struct nov_weap {
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
     /*
+     * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
+     * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
+     * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,
+     * 2 Guided, 3 Beam.
+     */
+    nov_i16 exit_type;
+    /*
      * Beam fields (Bible BeamLength / BeamWidth / Falloff / BeamColor /
      * CoronaColor). Disk offsets verified across all 16 CE beam weapons:
      * lengths 100–400, widths 1–3, falloff 0 (lightning) or 2–16, and colours

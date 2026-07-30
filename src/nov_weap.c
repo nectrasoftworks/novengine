@@ -37,12 +37,18 @@ int nov_weap_parse(nov_weap *out,
     out->graphics = nov_read_be16s(data + 14);
     out->inaccuracy = nov_read_be16s(data + 16);
     out->sound = nov_read_be16s(data + 18);
+    out->exit_type = -1; /* Bible: −1 = fire from the ship centre */
     out->impact = nov_read_be16s(data + 20);
     out->explode_type = nov_read_be16s(data + 22);
     if (size >= 30u) {
         out->prox_radius = nov_read_be16s(data + 24);
         out->blast_radius = nov_read_be16s(data + 26);
         out->flags = nov_read_be16(data + 28);
+    }
+    /* ExitType: disk +0x58 → PE weap mem+0x6c (spawner 0041fd30). */
+    if (size >= 0x5au) {
+        nov_i16 et = nov_read_be16s(data + 0x58);
+        out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;
     }
     if (size >= 0x3eu) {
         out->beam_length = nov_read_be16s(data + 0x30);
