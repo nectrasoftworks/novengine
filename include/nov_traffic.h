@@ -120,6 +120,27 @@ typedef struct nov_traffic {
     int             crime_count;
 } nov_traffic;
 
+/*
+ * PE HypOut / JumpIn traffic churn (docs/re/ai-and-npcs.md): ships whose
+ * order is HypOut leave once they are far enough out, and new arrivals fade
+ * in over time so a system is never static.
+ *
+ * `dt` seconds; `secs_per_arrival` paces new ships (0 disables arrivals);
+ * `max_ships` caps the population. Returns arrivals spawned this call.
+ */
+int nov_traffic_hyper_churn(nov_traffic *t,
+                            const nov_store *store,
+                            nov_i16 syst_id,
+                            float cx,
+                            float cy,
+                            float dt,
+                            float secs_per_arrival,
+                            int max_ships,
+                            float *accum);
+
+/* Live non-escort NPC count (population for the churn cap). */
+int nov_traffic_live_count(const nov_traffic *t);
+
 /* Queue a crime (no-op when the queue is full). */
 void nov_traffic_push_crime(nov_traffic *t, nov_i16 victim_govt, int crime);
 /* Clear the queue after the caller has applied it. */

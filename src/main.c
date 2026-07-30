@@ -2533,6 +2533,7 @@ int main(int argc, char **argv)
     int afterburning = 0;
     float ab_drain = 0.0f;
     int fuel_tenths = 0;
+    float traffic_arrival_accum = 0.0f;
     const Uint8 *keys;
     Uint32 prev_ticks;
     char title[240];
@@ -4829,6 +4830,10 @@ int main(int argc, char **argv)
             nov_traffic_step(&traffic, dt, world.width, world.height,
                              player.body.x, player.body.y,
                              player.body.heading_deg);
+            /* PE HypOut/JumpIn churn: ships leave and new ones arrive. */
+            (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
+                                          player.body.x, player.body.y, dt,
+                                          18.0f, 8, &traffic_arrival_accum);
             (void)nov_traffic_apply_hits(&traffic, &combat, &store);
             /*
              * PE ApplyShotDamage → FUN_00466fc0: kills and disables the

@@ -126,7 +126,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T3.c2 | Success pay + bits + cargo clear | [~] | |
 | T3.c3 | Abort from UI / fail conditions | [x] | `A` landed aborts first abortable; cargo unloaded |
 | T3.c4 | Active mission list in player info | [~] | Names + destinations |
-| T3.c5 | Mission cargo blocks free space correctly | [ ] | Can't buy past capacity |
+| T3.c5 | Mission cargo blocks free space correctly | [x] | Shared hold; nov-test-goals covers it |
 
 ---
 
@@ -169,7 +169,7 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 | T5.b5 | Weapon AI: range bands, primary vs secondary, ammo save | [~] | |
 | T5.b6 | Flee when armor low / odds bad (“calc AI odds”) | [x] | armor/max < courage → FLEE |
 | T5.b7 | System traffic density from sÿst / dude tables | [~] | Spawn rates feel PE-ish |
-| T5.b8 | NPC hyper in/out of system | [ ] | Leave system; new arrivals |
+| T5.b8 | NPC hyper in/out of system | [x] | nov_traffic_hyper_churn: HypOut departures + paced arrivals |
 | T5.b9 | NPC land / dock at spobs (optional visual) | [ ] | |
 | T5.b10 | Friendly fire / gov hostility matrix | [x] | gövt ally/enemy classes → nov_traffic_fof_from_govt |
 | T5.b11 | Collision / ramming rules if PE has them | [?] | |

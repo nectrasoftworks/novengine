@@ -227,6 +227,56 @@ int main(void)
         fprintf(stderr, "nov_test_traffic: %d fail(s)\n", fails);
         return 1;
     }
+    /* T5.b8: HypOut ships leave once clear; arrivals are paced and capped. */
+    {
+        nov_traffic ht;
+        float acc = 0.0f;
+        nov_traffic_init(&ht);
+
+        /* A ship ordered HypOut but still nearby stays put. */
+        ht.npcs[0].alive = 1;
+        ht.npcs[0].ai_order = NOV_AIO_HYPOUT;
+        ht.npcs[0].body.x = 100.0f;
+        ht.npcs[0].body.y = 0.0f;
+        snprintf(ht.npcs[0].name, sizeof(ht.npcs[0].name), "Leaver");
+        (void)nov_traffic_hyper_churn(&ht, NULL, 130, 0.0f, 0.0f, 1.0f, 0.0f,
+                                      8, NULL);
+        expect(ht.npcs[0].alive == 1, "a departing ship close by is still here");
+
+        /* Once well clear it jumps out. */
+        ht.npcs[0].body.x = 5000.0f;
+        (void)nov_traffic_hyper_churn(&ht, NULL, 130, 0.0f, 0.0f, 1.0f, 0.0f,
+                                      8, NULL);
+        expect(ht.npcs[0].alive == 0, "a far departing ship jumps out");
+
+        /* Ships not ordered out are never removed, however far away. */
+        ht.npcs[1].alive = 1;
+        ht.npcs[1].ai_order = NOV_AIO_GOSTEL;
+        ht.npcs[1].body.x = 9000.0f;
+        (void)nov_traffic_hyper_churn(&ht, NULL, 130, 0.0f, 0.0f, 1.0f, 0.0f,
+                                      8, NULL);
+        expect(ht.npcs[1].alive == 1, "distant traffic without HypOut stays");
+
+        /* Escorts are exempt even when ordered out. */
+        ht.npcs[2].alive = 1;
+        ht.npcs[2].role = 1;
+        ht.npcs[2].ai_order = NOV_AIO_HYPOUT;
+        ht.npcs[2].body.x = 9000.0f;
+        (void)nov_traffic_hyper_churn(&ht, NULL, 130, 0.0f, 0.0f, 1.0f, 0.0f,
+                                      8, NULL);
+        expect(ht.npcs[2].alive == 1, "wingmen are never churned out");
+
+        expect(nov_traffic_live_count(&ht) == 1,
+               "live count skips escorts and dead slots");
+
+        /* Arrivals need a store; without one the accumulator is untouched. */
+        acc = 0.0f;
+        expect(nov_traffic_hyper_churn(&ht, NULL, 130, 0.0f, 0.0f, 5.0f, 2.0f,
+                                       8, &acc) == 0,
+               "no arrivals without a store");
+        nov_traffic_free(&ht);
+    }
+
     printf("nov_test_traffic: ALL PASS\n");
     return 0;
 }

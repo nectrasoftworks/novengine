@@ -23,6 +23,74 @@ void nov_traffic_init(nov_traffic *t)
     memset(t, 0, sizeof(*t));
 }
 
+int nov_traffic_live_count(const nov_traffic *t)
+{
+    int i;
+    int n = 0;
+    if (t == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (t->npcs[i].alive && t->npcs[i].role != 1) {
+            n++;
+        }
+    }
+    return n;
+}
+
+int nov_traffic_hyper_churn(nov_traffic *t,
+                            const nov_store *store,
+                            nov_i16 syst_id,
+                            float cx,
+                            float cy,
+                            float dt,
+                            float secs_per_arrival,
+                            int max_ships,
+                            float *accum)
+{
+    int i;
+    int spawned = 0;
+
+    if (t == NULL || dt <= 0.0f) {
+        return 0;
+    }
+    /* Departures: a ship ordered HypOut leaves once it is well clear. */
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        nov_npc *n = &t->npcs[i];
+        float dx;
+        float dy;
+        if (!n->alive || n->role == 1) {
+            continue;
+        }
+        if (n->ai_order != NOV_AIO_HYPOUT) {
+            continue;
+        }
+        dx = n->body.x - cx;
+        dy = n->body.y - cy;
+        if (dx * dx + dy * dy > 2200.0f * 2200.0f) {
+            printf("%s jumped out of the system.\n", n->name);
+            nov_traffic_despawn(t, i);
+        }
+    }
+
+    /* Arrivals: paced by secs_per_arrival, capped by max_ships. */
+    if (store == NULL || secs_per_arrival <= 0.0f || accum == NULL) {
+        return 0;
+    }
+    *accum += dt;
+    while (*accum >= secs_per_arrival) {
+        *accum -= secs_per_arrival;
+        if (nov_traffic_live_count(t) >= max_ships) {
+            continue;
+        }
+        /* Arrive on the system edge, heading inward (PE JumpIn). */
+        if (nov_traffic_spawn_system(t, store, syst_id, cx, cy, 1) == NOV_OK) {
+            spawned++;
+        }
+    }
+    return spawned;
+}
+
 void nov_traffic_push_crime(nov_traffic *t, nov_i16 victim_govt, int crime)
 {
     if (t == NULL || t->crime_count >= NOV_TRAFFIC_MAX_CRIMES) {

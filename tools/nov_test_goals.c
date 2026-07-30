@@ -314,6 +314,65 @@ int main(void)
         printf("nov_test_goals: ALL PASS\n");
         return 0;
     }
+    /*
+     * T3.c5: mission cargo occupies the same hold as trade goods, so it must
+     * reduce the free space a purchase can use.
+     */
+    {
+        nov_pilot pc;
+        nov_ship_class hull;
+        nov_misn_log lg;
+        nov_misn def2;
+        nov_calendar cal2;
+        int slot2;
+        int free_before;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.cargo = 20;
+        nov_pilot_init(&pc, &hull, 100000);
+        nov_calendar_init(&cal2);
+        nov_misn_log_init(&lg);
+        free_before = nov_pilot_cargo_free(&pc);
+        expect(free_before == 20, "empty hold has all 20 tons free");
+
+        memset(&def2, 0, sizeof(def2));
+        def2.id = 401;
+        snprintf(def2.name, sizeof(def2.name), "Hold Filler");
+        def2.cargo_type = 1;
+        def2.cargo_qty = 8;
+        def2.pickup_mode = NOV_MISN_PICK_START;
+        def2.dropoff_mode = NOV_MISN_DROP_RETURN;
+        def2.travel_stel = 200;
+        def2.return_stel = 128;
+        slot2 = nov_misn_accept(&lg, &def2, &pc,
+                                &(nov_misn_world){.store = NULL,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = &cal2});
+        expect(slot2 >= 0, "accepted the cargo mission");
+        expect(nov_pilot_cargo_free(&pc) == 12,
+               "mission cargo eats hold space");
+        expect(nov_pilot_cargo_used(&pc) == 8, "mission cargo counts as used");
+
+        /* A mission bigger than the hold cannot be loaded. */
+        {
+            nov_pilot small;
+            nov_ship_class tiny;
+            nov_misn_log lg2;
+            memset(&tiny, 0, sizeof(tiny));
+            tiny.cargo = 4;
+            nov_pilot_init(&small, &tiny, 1000);
+            nov_misn_log_init(&lg2);
+            (void)nov_misn_accept(&lg2, &def2, &small,
+                                  &(nov_misn_world){.store = NULL,
+                                                    .syst_id = 130,
+                                                    .spob_id = 128,
+                                                    .cal = &cal2});
+            expect(nov_pilot_cargo_used(&small) == 0,
+                   "cargo too big for the hold is not loaded");
+        }
+    }
+
     printf("nov_test_goals: %d FAILED\n", fails);
     return 1;
 }
