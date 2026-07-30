@@ -37,6 +37,13 @@ typedef struct nov_prefs {
     /* sliders */
     int volume;         /* 0..8 — STR# 136 idx+1 (DAT_005914e2) */
     int brightness;     /* 0..6 — STR# 139 idx+1 (DAT_005914e4) */
+    /*
+     * Engine extension: enable Captain Hector, PE's shareware enforcer
+     * (FUN_0046ac50; përs slot 0x3ff). PE spawns him only for
+     * unregistered copies; the engine has no such state, so he is off
+     * unless this flag (or NOV_HECTOR in the env) turns him on.
+     */
+    int hector;
 } nov_prefs;
 
 enum { NOV_PREFS_VOLUME_MAX = 8, NOV_PREFS_BRIGHT_MAX = 6 };

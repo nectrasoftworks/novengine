@@ -439,6 +439,55 @@ int main(void)
         }
     }
 
-    printf("nov_test_traffic: ALL PASS\n");
-    return 0;
+    /* Captain Hector (flag-gated; PE FUN_0046ac50 semantics). */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st3;
+        memset(&st3, 0, sizeof(st3));
+        if (nov_store_load_game_dir(&st3, "EV Nova") == NOV_OK) {
+            static nov_traffic ht;
+            int hidx;
+            nov_traffic_init(&ht);
+            hidx = nov_traffic_spawn_hector(&ht, &st3, 128, 500.0f, 500.0f,
+                                            3);
+            expect(hidx >= 0, "Hector spawns");
+            if (hidx >= 0) {
+                nov_npc *h2 = &ht.npcs[hidx];
+                expect(h2->is_hector == 1, "Hector flagged");
+                expect(h2->hector_mult == 3, "Hector damage tier stored");
+                expect(h2->gov == -1, "Hector has no government (PE +0x98)");
+                expect(h2->ai_type == NOV_AITYPE_INTERCEPTOR,
+                       "Hector is AiType 4 (PE +0x88)");
+                expect(h2->fof == NOV_FOF_HOSTILE, "Hector is hostile");
+                expect(strcmp(h2->name, "Captain Hector") == 0,
+                       "Hector named");
+                /* Kill him: no kill credit, no crime (PE 0x3ff gate). */
+                h2->armor = 0.5f;
+                h2->shields = 0.0f;
+                {
+                    static nov_combat pc2;
+                    nov_combat_init(&pc2);
+                    pc2.shots[0].alive = 1;
+                    pc2.shots[0].team = NOV_TEAM_PLAYER;
+                    pc2.shots[0].x = h2->body.x;
+                    pc2.shots[0].y = h2->body.y;
+                    pc2.shots[0].mass_damage = 50;
+                    pc2.shots[0].energy_damage = 50;
+                    pc2.shots[0].explode_type = -1;
+                    (void)nov_traffic_apply_hits(&ht, &pc2, NULL);
+                    expect(ht.kill_count == 0,
+                           "killing Hector earns no kill credit");
+                    expect(ht.crime_count == 0,
+                           "killing Hector is no crime");
+                    nov_combat_free(&pc2);
+                }
+            }
+            nov_traffic_free(&ht);
+            nov_store_free(&st3);
+        }
+    }
+
+    if (fails == 0) {
+        printf("nov_test_traffic: ALL PASS\n");
+    }
+    return fails ? 1 : 0;
 }

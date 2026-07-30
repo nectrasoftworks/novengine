@@ -81,6 +81,7 @@ static const struct {
     {"hyper_fx", offsetof(nov_prefs, hyper_fx)},
     {"volume", offsetof(nov_prefs, volume)},
     {"brightness", offsetof(nov_prefs, brightness)},
+    {"hector", offsetof(nov_prefs, hector)},
 };
 
 int nov_prefs_load(nov_prefs *p, const char *game_root)

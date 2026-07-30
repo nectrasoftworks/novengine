@@ -80,6 +80,13 @@ typedef struct nov_npc {
     float          dest_y;
     int            has_dest;
     int            untouchable;   /* dëde flag 0x0100: no hits with player */
+    /*
+     * Captain Hector (PE përs slot 0x3ff, FUN_0046ac50): flag-gated
+     * shareware enforcer. hector_mult scales his shot damage ×2/3/5 by
+     * nag tier (ApplyShotDamage 004192d0); kills of him earn no credit.
+     */
+    int            is_hector;
+    int            hector_mult;
 } nov_npc;
 
 typedef struct nov_fx {
@@ -229,6 +236,19 @@ int nov_traffic_spawn_special(nov_traffic *t,
                               float heading,
                               int fof,
                               int role);
+
+/*
+ * Spawn Captain Hector (PE FUN_0046ac50, flag-gated engine feature):
+ * hostile, AiType 4 (interceptor), no government, top speed ×2
+ * (GetMaxSpeed `_DAT_005757a8`), damage ×dmg_mult (1/2/3/5 by nag tier).
+ * Returns slot index or -1. Callers must ensure only one is alive.
+ */
+int nov_traffic_spawn_hector(nov_traffic *t,
+                             const nov_store *store,
+                             nov_i16 ship_id,
+                             float x,
+                             float y,
+                             int dmg_mult);
 
 /* First ship type id from dëde resource, or -1. */
 nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id);

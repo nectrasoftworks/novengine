@@ -6,6 +6,7 @@
 #include "nov_endian.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
+#include "nov_strl.h"
 #include "nov_syst.h"
 
 #include <math.h>
@@ -492,6 +493,31 @@ int nov_traffic_spawn_special(nov_traffic *t,
         }
     }
     return -1;
+}
+
+int nov_traffic_spawn_hector(nov_traffic *t,
+                             const nov_store *store,
+                             nov_i16 ship_id,
+                             float x,
+                             float y,
+                             int dmg_mult)
+{
+    int idx = nov_traffic_spawn_special(t, store, ship_id, x, y, 0.0f,
+                                        NOV_FOF_HOSTILE, 0);
+    nov_npc *n;
+    if (idx < 0) {
+        return -1;
+    }
+    n = &t->npcs[idx];
+    n->is_hector = 1;
+    n->hector_mult = dmg_mult >= 1 ? dmg_mult : 1;
+    n->ai_type = NOV_AITYPE_INTERCEPTOR; /* PE sets +0x88 = 4 */
+    n->gov = -1;                         /* PE sets +0x98 = -1 */
+    n->courage = 0.0f;                   /* never flees */
+    /* PE GetMaxSpeed ×2 for person 0x3ff (_DAT_005757a8). */
+    n->cls.speed = (nov_i16)(n->cls.speed * 2);
+    snprintf(n->name, sizeof(n->name), "%s", "Captain Hector");
+    return idx;
 }
 
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty)
@@ -1444,17 +1470,25 @@ static int apply_player_team_pool(nov_traffic *t,
             hits++;
 
             if (n->armor <= 0.0f) {
-                /* PE ApplyShotDamage: a kill by the player is a crime. */
-                nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
-                printf("Destroyed %s  (kills=%d)\n", n->name,
-                       t->kill_count + 1);
+                if (n->is_hector) {
+                    /* PE: person 0x3ff earns no kill credit or crime. */
+                    printf("Captain Hector has been driven off... "
+                           "for now.\n");
+                } else {
+                    /* PE ApplyShotDamage: a kill by the player is a crime. */
+                    nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+                    printf("Destroyed %s  (kills=%d)\n", n->name,
+                           t->kill_count + 1);
+                }
                 (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
                 n->alive = 0;
                 nov_sprite_free(&n->sprite);
                 nov_sprite_free(&n->glow);
                 n->has_glow = 0;
                 nov_combat_free(&n->combat);
-                t->kill_count++;
+                if (!n->is_hector) {
+                    t->kill_count++;
+                }
             }
             break;
         }
@@ -1526,9 +1560,16 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                 continue;
             }
 
-            apply_damage_ship(&player->shields, &player->armor,
-                              player->max_shields, s->energy_damage,
-                              s->mass_damage, s->shield_pierce);
+            {
+                /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
+                int hm = n->is_hector && n->hector_mult > 1 ? n->hector_mult
+                                                            : 1;
+                apply_damage_ship(&player->shields, &player->armor,
+                                  player->max_shields,
+                                  (nov_i16)(s->energy_damage * hm),
+                                  (nov_i16)(s->mass_damage * hm),
+                                  s->shield_pierce);
+            }
 
             /*
              * PE ApplyShotDamage knockback: Δv = Impact/Mass shot→ship,
@@ -1573,6 +1614,14 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             s->alive = 0;
 
             if (player->armor <= 0.0f) {
+                if (n->is_hector && store != NULL) {
+                    /* PE 004192d0: kill taunt STR# 30000 idx 8+rand(6). */
+                    char taunt[200];
+                    if (nov_strl_get_one(store, 30000, 8 + rand() % 6, taunt,
+                                         sizeof(taunt)) == NOV_OK) {
+                        printf("%s\n", taunt);
+                    }
+                }
                 printf("*** You were destroyed by %s ***\n", n->name);
                 (void)spawn_boom_id(t, store, player_x, player_y, 133);
                 player->alive = 0;

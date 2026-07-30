@@ -573,6 +573,33 @@ static void present_frame(SDL_Renderer *ren, int win_w, int win_h,
     SDL_RenderPresent(ren);
 }
 
+/*
+ * Captain Hector's hull: PE reads përs slot 0x3ff ShipType (+0xa). The
+ * registered CE data ships without that përs (max id 643), so fall back
+ * to NOV_HECTOR_SHIP, then to an evil twin of the player's own class.
+ */
+static nov_i16 hector_ship_id(const nov_store *store, nov_i16 player_ship)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const char *env = getenv("NOV_HECTOR_SHIP");
+    if (nov_type_parse("pers", &t) == NOV_OK &&
+        (ref = nov_store_find(store, &t, (nov_i16)1151)) != NULL) {
+        nov_u32 len = 0;
+        const nov_u8 *d = nov_store_data(store, ref, &len);
+        if (d != NULL && len >= 12) {
+            nov_i16 ship = (nov_i16)((d[10] << 8) | d[11]);
+            if (ship >= 128) {
+                return ship;
+            }
+        }
+    }
+    if (env != NULL && atoi(env) >= 128) {
+        return (nov_i16)atoi(env);
+    }
+    return player_ship;
+}
+
 /* PE saves pilots under the game dir; create Pilots/ on demand. */
 static void ensure_pilots_dir(const char *root)
 {
@@ -2630,6 +2657,9 @@ int main(int argc, char **argv)
     int newp_strict = 0;
     /* Active pilot file (Pilots/<name>); F5/F9 stick to it (PE behavior). */
     char pilot_file[80];
+    /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
+    int hector_on = 0;
+    float hector_accum = 0.0f;
     int open_sel = 0;
     char open_names[16][64];
     int open_count = 0;
@@ -3038,6 +3068,10 @@ int main(int argc, char **argv)
     printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
            prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
            prefs.brightness);
+    hector_on = prefs.hector != 0 || getenv("NOV_HECTOR") != NULL;
+    if (hector_on) {
+        printf("  Captain Hector is on patrol. Pay your shareware fee!\n");
+    }
     /* PE MainScreenCompose pilot-panel labels (STR# 2002, 1-based). */
     {
         static const int ids[7] = {251, 255, 256, 278, 279, 254, 252};
@@ -5086,6 +5120,65 @@ int main(int argc, char **argv)
             (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
                                           player.body.x, player.body.y, dt,
                                           18.0f, 8, &traffic_arrival_accum);
+            /*
+             * Captain Hector (PE FUN_0046ac50; flag-gated engine feature).
+             * PE rolls once per 30 Hz frame: odds 1/25000 (<15 days),
+             * 1/10000 (<30), 1/4000 (<60), 1/500 after; only one alive.
+             * Damage tier ×2/3/5 past 40/60/90 days. Spawn taunt STR#
+             * 30000 idx 5+rand(3) from day 30.
+             */
+            if (hector_on) {
+                hector_accum += dt;
+                while (hector_accum >= 1.0f / 30.0f) {
+                    int odds;
+                    int hi;
+                    int have = 0;
+                    hector_accum -= 1.0f / 30.0f;
+                    for (hi = 0; hi < NOV_MAX_NPCS; hi++) {
+                        if (traffic.npcs[hi].alive &&
+                            traffic.npcs[hi].is_hector) {
+                            have = 1;
+                            break;
+                        }
+                    }
+                    if (have) {
+                        continue;
+                    }
+                    odds = cal.day < 15   ? 25000
+                           : cal.day < 30 ? 10000
+                           : cal.day < 60 ? 4000
+                                          : 500;
+                    if (rand() % odds != 0) {
+                        continue;
+                    }
+                    {
+                        int mult = cal.day > 90   ? 5
+                                   : cal.day > 60 ? 3
+                                   : cal.day > 40 ? 2
+                                                  : 1;
+                        float ang = (float)(rand() % 360) *
+                                    (float)(M_PI / 180.0);
+                        float dist = 500.0f + (float)(rand() % 300);
+                        nov_i16 hship = hector_ship_id(&store, player.id);
+                        if (nov_traffic_spawn_hector(
+                                &traffic, &store, hship,
+                                player.body.x + sinf(ang) * dist,
+                                player.body.y - cosf(ang) * dist,
+                                mult) >= 0) {
+                            if (cal.day >= 30) {
+                                char taunt[200];
+                                if (nov_strl_get_one(&store, 30000,
+                                                     5 + rand() % 3, taunt,
+                                                     sizeof(taunt)) ==
+                                    NOV_OK) {
+                                    printf("%s\n", taunt);
+                                }
+                            }
+                            printf("Captain Hector has arrived!\n");
+                        }
+                    }
+                }
+            }
             (void)nov_traffic_apply_hits(&traffic, &combat, &store);
             /*
              * PE ApplyShotDamage → FUN_00466fc0: kills and disables the
