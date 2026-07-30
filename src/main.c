@@ -6710,8 +6710,15 @@ int main(int argc, char **argv)
                  * effect in game, and the PE flight path draws only
                  * BkgndColor plus the star sprites.
                  */
-                draw_stars(ren, &starfield, view_w, win_h, cam_x, cam_y,
-                           world.syst.murk);
+                /*
+                 * The PE's "camera" for stars is the player position
+                 * itself (ship +0x18/+0x1c), not the view's top-left —
+                 * nov_starfield_screen_pos re-adds the viewport centre.
+                 * Passing cam_x here would offset the draw from the wrap
+                 * band by half a screen and stars would blink out mid-view.
+                 */
+                draw_stars(ren, &starfield, view_w, win_h, player.body.x,
+                           player.body.y, world.syst.murk);
                 draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
                               land_near ? land_near : nearest, land_tgt);
 

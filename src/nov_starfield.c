@@ -215,8 +215,16 @@ void nov_starfield_wrap(nov_starfield *sf,
         cx += w / 2;
         cy += h / 2;
 
-        /* Crossing one axis re-randomises the other, so stars never
-         * re-enter on the row or column they left. */
+        /*
+         * Crossing one axis re-randomises the other, so stars never
+         * re-enter on the row or column they left.
+         *
+         * cx/cy are deliberately computed once, before both blocks, as the
+         * PE does. When both fire, the x-block's fresh y is then shifted
+         * again by the y-block, leaving the star out of band for a single
+         * frame; the next wrap pulls it back. That is the original's
+         * behaviour, not a porting slip.
+         */
         if (cx < -2 * w) {
             s->x += (float)(2 * w + view_w);
             s->y = (float)rnd(view_h) + cam_y - (float)view_h / 2.0f;

@@ -191,6 +191,64 @@ int main(void)
         expect(sf.stars[1].x != 55.0f, "wrapping in y re-randomises x");
     }
 
+    /*
+     * With the camera panning, a star must not stay outside the drawn band.
+     * It may sit outside for a single frame: the PE computes cx/cy once and
+     * then runs both wrap blocks, so when an x-wrap re-rolls y the stale cy
+     * can still shift that fresh y by another (viewH + 2h). We reproduce
+     * that, but it must self-correct on the very next wrap.
+     */
+    {
+        nov_starfield sf;
+        float cam_x = 0.0f;
+        float cam_y = 0.0f;
+        int step;
+        int stuck = 0;
+        int excursions = 0;
+        int was_out[NOV_STARFIELD_MAX];
+
+        memset(was_out, 0, sizeof(was_out));
+        nov_starfield_init(&sf);
+        g_tick = 0;
+        nov_starfield_seed(&sf, 800, 600, cam_x, cam_y, 0, 1, seq_rnd);
+        for (step = 0; step < 400; step++) {
+            float nx = cam_x + 37.0f;
+            float ny = cam_y + 11.0f;
+            int i;
+
+            nov_starfield_scroll(&sf, cam_x - nx, cam_y - ny);
+            cam_x = nx;
+            cam_y = ny;
+            nov_starfield_wrap(&sf, 800, 600, cam_x, cam_y, seq_rnd);
+            for (i = 0; i < NOV_STARFIELD_MAX; i++) {
+                int sx;
+                int sy;
+                int out;
+
+                if (!sf.stars[i].active) {
+                    continue;
+                }
+                nov_starfield_screen_pos(&sf, i, 800, 600, cam_x, cam_y, &sx,
+                                         &sy);
+                sx += sf.sprite_w / 2;
+                sy += sf.sprite_h / 2;
+                out = (sx < -2 * sf.sprite_w || sx > 2 * sf.sprite_w + 800 ||
+                       sy < -2 * sf.sprite_h || sy > 2 * sf.sprite_h + 600);
+                if (out) {
+                    excursions++;
+                    if (was_out[i]) {
+                        stuck++;
+                    }
+                }
+                was_out[i] = out;
+            }
+        }
+        expect(stuck == 0,
+               "no star stays outside the drawn band for two frames running");
+        expect(excursions * 100 < 400 * NOV_STARFIELD_MAX,
+               "single-frame excursions stay under 1% of star-frames");
+    }
+
     /* Murk -> brightness out of 32. */
     {
         expect(nov_starfield_brightness(0) == 32, "murk 0 is full brightness");
