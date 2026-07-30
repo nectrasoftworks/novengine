@@ -108,6 +108,12 @@ typedef struct nov_npc {
     int            board_victim;
     int            plundered;
     int            being_boarded;
+    /*
+     * PE fighter bays (0040d9a0/0041e640): fighters carry their
+     * carrier's slot at ship+0x9a (−1 = none). Launched class = the
+     * bay weapon's AmmoType (as a shïp id), AiType 5, carrier's govt.
+     */
+    int            parent;
 } nov_npc;
 
 typedef struct nov_fx {
@@ -343,7 +349,8 @@ void nov_traffic_step_v(nov_traffic *t,
                         float player_y,
                         float player_heading_deg,
                         float player_vx,
-                        float player_vy);
+                        float player_vy,
+                        const nov_store *store);
 
 /*
  * Escort form-up world point for wingman slot (0..n). Clean-room diamond trail

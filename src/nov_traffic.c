@@ -463,6 +463,8 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
     n->courage = 0.35f;
     n->role = 0;
+    n->parent = -1;
+    n->board_victim = -1;
     /*
      * PE FUN_004254b0: ship+0x40 = FUN_0046b870(class) — per-ship speed
      * factor uniform in [1−V/100, 1+V/100], V = shïp Skill (1..50).
@@ -984,7 +986,7 @@ void nov_traffic_step(nov_traffic *t,
                       float player_heading_deg)
 {
     nov_traffic_step_v(t, dt, world_w, world_h, player_x, player_y,
-                       player_heading_deg, 0.0f, 0.0f);
+                       player_heading_deg, 0.0f, 0.0f, NULL);
 }
 
 void nov_traffic_step_v(nov_traffic *t,
@@ -995,7 +997,8 @@ void nov_traffic_step_v(nov_traffic *t,
                         float player_y,
                         float player_heading_deg,
                         float player_vx,
-                        float player_vy)
+                        float player_vy,
+                        const nov_store *store)
 {
     int i;
     int escort_seq = 0;
@@ -1292,6 +1295,44 @@ void nov_traffic_step_v(nov_traffic *t,
                         &n->combat, &n->cls, &n->shan, n->combat.primary,
                         n->body.x, n->body.y, n->body.heading_deg, n->body.vx,
                         n->body.vy, fire_team, bearing, 1);
+                }
+            }
+            /*
+             * PE fighter bays (0040d9a0 → 0041e640): a fighting carrier
+             * launches from any type-99 bay off cooldown. Fighter class
+             * = the bay's AmmoType shïp id; it inherits position,
+             * velocity, heading, government, AiType 5, parent = carrier.
+             */
+            if (store != NULL) {
+                int bi;
+                for (bi = 0; bi < NOV_SHIP_MAX_WEAPONS; bi++) {
+                    nov_weapon_runtime *wr = &n->combat.weapons[bi];
+                    int fidx;
+                    if (!wr->loaded || wr->def.guidance != 99 ||
+                        wr->ammo == 0 || wr->cooldown > 0.0f ||
+                        wr->def.ammo_type < 128) {
+                        continue;
+                    }
+                    fidx = nov_traffic_spawn_special(
+                        t, store, wr->def.ammo_type, n->body.x, n->body.y,
+                        n->body.heading_deg, n->fof, 0);
+                    if (fidx >= 0) {
+                        nov_npc *f = &t->npcs[fidx];
+                        f->body.vx = n->body.vx;
+                        f->body.vy = n->body.vy;
+                        f->gov = n->gov;
+                        f->ai_type = NOV_AITYPE_ESCORT;
+                        f->parent = i;
+                        f->ai_state = NOV_AI_ENGAGE;
+                        printf("%s launches a %s.\n", n->name, f->name);
+                    }
+                    wr->cooldown =
+                        (float)(wr->def.reload > 0 ? wr->def.reload : 30) /
+                        (float)NOV_TICK_HZ;
+                    if (wr->ammo > 0) {
+                        wr->ammo--;
+                    }
+                    break; /* one launch per frame */
                 }
             }
         } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
