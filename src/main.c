@@ -4589,10 +4589,24 @@ int main(int argc, char **argv)
                                     printf("%s: %s\n", tn->name, line);
                                 }
                                 if (amsg == NOV_HAIL_MSG_ON_MY_WAY) {
-                                    /* The ship breaks off to assist. */
-                                    traffic.npcs[ti].ai_state =
-                                        NOV_AI_CRUISE;
-                                    traffic.npcs[ti].fof = NOV_FOF_FRIENDLY;
+                                    /*
+                                     * PE 00410c30 / 00410c70: clear the
+                                     * grudge, target the player, and
+                                     * take Refuel (9) — or Repair (0xF)
+                                     * when the player is disabled.
+                                     */
+                                    nov_npc *an = &traffic.npcs[ti];
+                                    nov_hail_dispatch dsp =
+                                        nov_hail_dispatch_for(!vitals.alive);
+                                    an->took_damage = 0;
+                                    an->ai_state = NOV_AI_CRUISE;
+                                    an->fof = NOV_FOF_FRIENDLY;
+                                    an->has_dest = 0;
+                                    an->ai_order =
+                                        dsp == NOV_HAIL_DISPATCH_REPAIR
+                                            ? NOV_AIO_REPAIR
+                                            : NOV_AIO_REFUEL;
+                                    an->assist_target = 1;
                                 }
                             }
                             (void)nov_sound_play("comm");
@@ -5561,6 +5575,51 @@ int main(int argc, char **argv)
                                player.body.x, player.body.y,
                                player.body.heading_deg, player.body.vx,
                                player.body.vy, &store);
+            /*
+             * PE assistance arrival: a ship dispatched with Refuel or
+             * Repair tops the player up once it reaches them, prints
+             * STR# 2002 idx 0x180 "Repairs complete", then leaves.
+             */
+            {
+                int ai2;
+                for (ai2 = 0; ai2 < NOV_MAX_NPCS; ai2++) {
+                    nov_npc *an = &traffic.npcs[ai2];
+                    float adx;
+                    float ady;
+                    if (!an->alive || !an->assist_target) {
+                        continue;
+                    }
+                    adx = an->body.x - player.body.x;
+                    ady = an->body.y - player.body.y;
+                    if (adx * adx + ady * ady > 160.0f * 160.0f) {
+                        continue;
+                    }
+                    if (an->ai_order == NOV_AIO_REPAIR) {
+                        /* PE tops armour up until not disabled. */
+                        float need = vitals.max_armor *
+                                     nov_ship_disable_armor_frac(&player.cls);
+                        char msg[120];
+                        if (vitals.armor < need) {
+                            vitals.armor = need + 1.0f;
+                        }
+                        vitals.alive = 1;
+                        if (nov_strl_get_one(&store, 2002, 0x180, msg,
+                                             sizeof(msg)) == NOV_OK) {
+                            printf("%s: %s\n", an->name, msg);
+                        }
+                    } else {
+                        int add = vitals.max_fuel - vitals.fuel;
+                        if (add > 0) {
+                            vitals.fuel = vitals.max_fuel;
+                            printf("%s transferred %d fuel.\n", an->name,
+                                   add);
+                        }
+                    }
+                    /* PE: the helper leaves afterwards (order 0xE). */
+                    an->assist_target = 0;
+                    an->ai_order = NOV_AIO_HYPOUT;
+                }
+            }
             /* PE HypOut/JumpIn churn: ships leave and new ones arrive. */
             (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
                                           player.body.x, player.body.y, dt,

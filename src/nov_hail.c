@@ -226,3 +226,10 @@ int nov_hail_bribe_msg(nov_hail_bribe_result r)
     }
     return NOV_HAIL_MSG_DREAMS;
 }
+
+nov_hail_dispatch nov_hail_dispatch_for(int player_disabled)
+{
+    /* PE: IsDisabled(player) picks Repair, otherwise Refuel. */
+    return player_disabled ? NOV_HAIL_DISPATCH_REPAIR
+                           : NOV_HAIL_DISPATCH_REFUEL;
+}

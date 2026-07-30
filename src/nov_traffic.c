@@ -1568,6 +1568,15 @@ void nov_traffic_step_v(nov_traffic *t,
                 continue;
             }
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+        } else if (n->assist_target) {
+            /*
+             * PE Refuel (9) / Repair (0xF): the ship flies to the
+             * player and delivers on arrival — the caller applies the
+             * effect and clears assist_target.
+             */
+            (void)nov_ai_move_goto(&n->mov, &n->body, &n->cls, player_x,
+                                   player_y, dt);
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
                    t->npcs[n->parent].alive) {
             /*

@@ -126,8 +126,34 @@ Engine: `nov_hail_bribable` / `nov_hail_bribe_demand` / `nov_hail_bribe`
 port this; **Ctrl+Y** on a hostile pays it off, deducts the credits and
 applies both PE effects.
 
-**Open (documented, not guessed):** the beg-for-mercy and demand-
-surrender buttons (predicates `0040fca0` / `0040fce0`, which gate the
-"Okay, I'm on my way." vs "I'm busy." / "Sorry sir, I can't help you."
-split), and the përs mission-offer path (`00441b40` → `00442510`, with
-përs flags 0x100 disable-after, 0x800 hyper-out, 0x40 ship-swap).
+## Assistance dispatch — the repair ship
+
+When a ship agrees to help, PE dispatches it (`00410c30` refuel /
+`00410c70` repair — identical except for the order):
+
+```
+grudge +0x96 = 0        hyper countdown +0x50 = 0
+target +0x70 = 0 (player)
+order  +0xc8c8 = 9 Refuel   or   0xF Repair
+movement state = 0      timer +0x4c = -1
+```
+
+PE picks **Repair when the player is disabled**, otherwise Refuel.
+The two predicates recognise a helper already en route — `0040fca0`
+is "targeting the player with order 9", `0040fce0` the same with
+order 0xF — and that is what makes the dialog answer "Okay, I'm on my
+way." instead of "I'm busy." / "Sorry sir, I can't help you."
+
+On arrival the repair branch of the Board state (`00408150`) tops the
+player's armour up **until they are no longer disabled**, prints
+STR# 2002 idx **0x180** "Repairs complete", and the helper departs
+with order 0xE.
+
+Engine: `nov_hail_dispatch_for` picks the order, `nov_npc.assist_target`
+flies the helper to the player with the PE goto steering, and arrival
+restores armour above the disable threshold (or fills the fuel tank)
+before sending the ship on its way.
+
+**Open (documented, not guessed):** the përs mission-offer path
+(`00441b40` → `00442510`, with përs flags 0x100 disable-after, 0x800
+hyper-out, 0x40 ship-swap).

@@ -124,6 +124,23 @@ nov_hail_bribe_result nov_hail_bribe(int bribable,
 /* STR# 3000 class for a bribe result. */
 int nov_hail_bribe_msg(nov_hail_bribe_result r);
 
+/*
+ * Assistance dispatch (PE 00410c30 / 00410c70): a ship that agrees to
+ * help clears its grudge and hyper countdown, targets the player, and
+ * takes the Refuel order (9) — or Repair (0xF) when the player is
+ * disabled. On arrival PE tops the player's armour up until they are
+ * no longer disabled and prints STR# 2002 idx 0x180 "Repairs
+ * complete"; the ship then leaves (order 0xE).
+ * Predicates 0040fca0 / 0040fce0 recognise a ship already en route.
+ */
+typedef enum nov_hail_dispatch {
+    NOV_HAIL_DISPATCH_NONE = 0,
+    NOV_HAIL_DISPATCH_REFUEL = 9,
+    NOV_HAIL_DISPATCH_REPAIR = 15
+} nov_hail_dispatch;
+
+nov_hail_dispatch nov_hail_dispatch_for(int player_disabled);
+
 /* Outcome of trying to hail. */
 typedef enum nov_hail_result {
     NOV_HAIL_OK = 0,          /* channel opens; use `msg` */

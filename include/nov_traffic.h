@@ -129,6 +129,12 @@ typedef struct nov_npc {
      * cloak level runs 0..32 (IsCloaked 0046c7a0: >24 engaging, >8
      * fading, >=16 otherwise); cloak_dir +1 cloaking / −1 fading.
      */
+    /*
+     * PE assistance dispatch (00410c30 / 00410c70): this ship is
+     * flying to the player under the Refuel or Repair order and will
+     * top up fuel / armour when it arrives.
+     */
+    int            assist_target;
     int            has_afterburner;
     int            has_cloak;
     int            cloak_fuel_drain;

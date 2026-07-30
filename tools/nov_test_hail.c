@@ -244,6 +244,17 @@ int main(void)
                "an unbribable ship says 'In your dreams'");
     }
 
+    /* Assistance dispatch (PE 00410c30 / 00410c70). */
+    {
+        expect(nov_hail_dispatch_for(0) == NOV_HAIL_DISPATCH_REFUEL,
+               "a healthy player gets a refuel run (order 9)");
+        expect(nov_hail_dispatch_for(1) == NOV_HAIL_DISPATCH_REPAIR,
+               "a disabled player gets a repair run (order 0xF)");
+        expect((int)NOV_HAIL_DISPATCH_REFUEL == NOV_AIO_REFUEL &&
+                   (int)NOV_HAIL_DISPATCH_REPAIR == NOV_AIO_REPAIR,
+               "dispatch orders match the PE AI order enum");
+    }
+
     /* Real STR# 3000 text (msg * 5 + variant + 1). */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;
