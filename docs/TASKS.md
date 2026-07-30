@@ -34,12 +34,12 @@ Full table: [pe-engine-map.md](re/pe-engine-map.md).
 | Flight physics (PE units) | Done |
 | Land / lift, uninhabited / hypergate / wormhole | Done |
 | Stock weapons, hits, boom FX | Done |
-| System traffic + AI states | Partial (CRUISE/ENGAGE/FLEE + FOF) |
+| System traffic + AI | Done (PE order layer, AiTypes, gövt FOF, dëde spawns) |
 | Hyper + full galaxy map | Done |
 | Port chrome (spaceport, trade, outfit, shipyard, missions, bar) | Partial (chrome good; depth thin) |
 | Bar 2×2 Hire/Gamble/Holovid/Done (PICT 8503) | Done (correct layout) |
-| Delivery-style missions | Partial (accept + pay on land) |
-| Control bits, escorts, boarding, saves, sound | S5–S9 MVP done |
+| Missions (cargo/goto/kill/escort/board) | Partial (goals work; scan/observe open) |
+| Bits, escorts, boarding, saves, sound | Boarding/legal/trade PE-verified; audio still a cue counter |
 
 ---
 
@@ -85,10 +85,10 @@ Without this, shops and missions will always be wrong for the real scenario.
 | T2.2 | Pilot runtime blob: cash, bits, cargo, outfits, ship, fuel, legal, kills | Player @ `DAT_005912a0` layouts in bible | [~] | Single `nov_pilot` (or rename) owns all |
 | T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [x] | pilot.legal/combat_rating; offer gates; docs/re/avail-record-rating.md |
 | T2.4 | RE pilot save format (Pilots/) | CE pilot files | [?] | Field map doc |
-| T2.5 | Load pilot | — | [ ] | Resume ship, cash, location, bits |
-| T2.6 | Save pilot | — | [ ] | Round-trip smoke |
-| T2.7 | New pilot / death / restart flow | Main screen init chain | [ ] | Not only auto-respawn in Sol |
-| T2.8 | Main menu stub (Continue / New / Quit) | `FUN_00416100` “main screen” | [ ] | Optional before full splash |
+| T2.5 | Load pilot | — | [x] | F9 + Open Pilot picker; NOVP v4 |
+| T2.6 | Save pilot | — | [x] | F5; nov-test-save round trips v2/v3/v4 |
+| T2.7 | New pilot / death / restart flow | Main screen init chain | [~] | New Pilot dialog (name/ship/gender/strict); death still respawns |
+| T2.8 | Main menu | MainScreen family | [x] | PE chrome + rollover + dialogs (main-menu.md) |
 
 ---
 
@@ -136,7 +136,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 |----|------|--------|------------|
 | T4.1 | Buying outfit modifies **flight** stats (accel, shields, fuel, radar, …) | [x] | `nov_port_rebuild_ship` |
 | T4.2 | Stock weapons from ship class **and** weapon outfits in inventory | [x] | ModType weapon appends slots + combat reload |
-| T4.3 | Ammo / missile counts from outfits | [ ] | Fire until empty; restock at port if PE does |
+| T4.3 | Ammo / missile counts from outfits | [x] | AmmoType kinds; rounds from inventory; fuel-per-shot |
 | T4.4 | Max guns/turrets/fighters limits from shïp | [ ] | Reject invalid purchases |
 | T4.5 | Sell outfit restores mass/stats | [~] | |
 | T4.6 | Afterburner: PE formula + key | [x] | ×1.8 cap + ModVal/sec drain, Tab; docs/re/afterburner.md |
@@ -171,7 +171,7 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 | T5.b7 | System traffic density from sÿst / dude tables | [~] | Spawn rates feel PE-ish |
 | T5.b8 | NPC hyper in/out of system | [ ] | Leave system; new arrivals |
 | T5.b9 | NPC land / dock at spobs (optional visual) | [ ] | |
-| T5.b10 | Friendly fire / gov hostility matrix | [~] | FOF_FRIENDLY never engages player (MVP) |
+| T5.b10 | Friendly fire / gov hostility matrix | [x] | gövt ally/enemy classes → nov_traffic_fof_from_govt |
 | T5.b11 | Collision / ramming rules if PE has them | [?] | |
 | T5.b12 | Disable threshold (shields/armor) for boarding | [ ] | Ships go grey / disabled |
 
@@ -222,7 +222,7 @@ PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort di
 |----|------|--------|------------|
 | T8.1 | Name PE projectile step + hit functions (locator) | [?] | Docs only |
 | T8.2 | Weapon point exits / dual guns already partial | [~] | Match PE exit points for more hulls |
-| T8.3 | Turrets / rear guns if ship has them | [ ] | |
+| T8.3 | Turrets / rear guns if ship has them | [x] | Bible guidance 3/4/7/8/9/10; nov_weap_aim_deg |
 | T8.4 | Blast radius / FAE already partial | [~] | |
 | T8.5 | Death spoils / salvage crates | [ ] | Optional |
 | T8.6 | Player death: insurance / restart rules | [ ] | Not only free respawn |
