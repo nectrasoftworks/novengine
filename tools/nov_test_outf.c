@@ -196,6 +196,66 @@ int main(void)
                "NULL outfit is permissive");
     }
 
+    /* Ammo consumption round-trips through the pilot inventory (PE). */
+    {
+        static nov_store st;
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type tw;
+            nov_type to;
+            size_t i;
+            int done = 0;
+            nov_type_parse("weap", &tw);
+            nov_type_parse("outf", &to);
+            for (i = 0; i < st.ref_count && !done; i++) {
+                nov_u32 len = 0;
+                const nov_u8 *d;
+                nov_weap w;
+                size_t j;
+                if (memcmp(st.refs[i].type.bytes, tw.bytes, 4) != 0) {
+                    continue;
+                }
+                d = nov_store_data(&st, &st.refs[i], &len);
+                if (d == NULL ||
+                    nov_weap_parse(&w, st.refs[i].id, st.refs[i].name, d,
+                                   len) != NOV_OK ||
+                    nov_weap_ammo_kind_of(&w) != NOV_AMMO_FROM_WEAPON) {
+                    continue;
+                }
+                for (j = 0; j < st.ref_count && !done; j++) {
+                    nov_outf o;
+                    nov_u32 ol = 0;
+                    const nov_u8 *od;
+                    if (memcmp(st.refs[j].type.bytes, to.bytes, 4) != 0) {
+                        continue;
+                    }
+                    od = nov_store_data(&st, &st.refs[j], &ol);
+                    if (od == NULL ||
+                        nov_outf_parse(&o, st.refs[j].id, st.refs[j].name,
+                                       od, ol) != NOV_OK) {
+                        continue;
+                    }
+                    if ((o.mod_type == NOV_MOD_WEAPON ||
+                         o.mod_type == NOV_MOD_AMMO) &&
+                        o.mod_val == nov_weap_ammo_source(&w)) {
+                        nov_pilot ap;
+                        memset(&ap, 0, sizeof(ap));
+                        (void)nov_pilot_add_outf(&ap, o.id, 3, 0);
+                        expect(nov_pilot_ammo_for_weapon(&ap, &st, &w) == 3,
+                               "ammo stock reads from inventory");
+                        expect(nov_pilot_consume_ammo(&ap, &st, &w, 2) == 2,
+                               "consume_ammo spends 2 rounds");
+                        expect(nov_pilot_ammo_for_weapon(&ap, &st, &w) == 1,
+                               "inventory reflects the spent rounds");
+                        done = 1;
+                    }
+                }
+            }
+            expect(done == 1, "found a CE weapon+ammo pair to test");
+            nov_store_free(&st);
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;

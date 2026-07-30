@@ -155,6 +155,15 @@ int nov_pilot_ammo_for_weapon(const nov_pilot *p,
                               const struct nov_weap *w);
 
 /*
+ * Spend rounds from the pilot's ammo stack for weapon w (PE decrements
+ * the owned ammo outfit as shots fire). Returns rounds actually spent.
+ */
+int nov_pilot_consume_ammo(nov_pilot *p,
+                           const nov_store *store,
+                           const struct nov_weap *w,
+                           int rounds);
+
+/*
  * PE-aligned rebuild (FUN_0048ea70 purchase path clean-room):
  * reload base hull from store, re-apply all pilot inventory outfits
  * (stats + weapon mounts). Fills *out_cls; updates pilot free_mass/cargo_cap.

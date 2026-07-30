@@ -456,6 +456,57 @@ int nov_pilot_ammo_for_weapon(const nov_pilot *p,
     return 0;
 }
 
+int nov_pilot_consume_ammo(nov_pilot *p,
+                           const nov_store *store,
+                           const struct nov_weap *w,
+                           int rounds)
+{
+    nov_i16 src;
+    int i;
+    int spent = 0;
+
+    if (p == NULL || w == NULL || rounds <= 0 ||
+        nov_weap_ammo_kind_of(w) != NOV_AMMO_FROM_WEAPON) {
+        return 0;
+    }
+    src = nov_weap_ammo_source(w);
+    if (src < 0 || store == NULL) {
+        return 0;
+    }
+    for (i = 0; i < p->inv_count && spent < rounds; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        if (p->inv[i].count <= 0) {
+            continue;
+        }
+        (void)nov_type_parse("outf", &t);
+        ref = nov_store_find(store, &t, p->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((item.mod_type == NOV_MOD_WEAPON ||
+             item.mod_type == NOV_MOD_AMMO) &&
+            item.mod_val == src) {
+            int take = rounds - spent;
+            if (take > p->inv[i].count) {
+                take = p->inv[i].count;
+            }
+            p->inv[i].count = (nov_i16)(p->inv[i].count - take);
+            spent += take;
+        }
+    }
+    return spent;
+}
+
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     if (cls == NULL || item == NULL) {

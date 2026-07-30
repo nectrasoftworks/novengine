@@ -5074,27 +5074,46 @@ int main(int argc, char **argv)
                     }
                 }
                 if (fire_primary && combat.primary >= 0) {
+                    int pre = nov_combat_get_ammo(&combat, combat.primary);
                     if (nov_combat_fire_aimed(
                             &combat, &player.cls, &player.shan, combat.primary,
                             player.body.x, player.body.y,
                             player.body.heading_deg, player.body.vx,
                             player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
                             aim_have) > 0) {
+                        int post =
+                            nov_combat_get_ammo(&combat, combat.primary);
                         (void)nov_sound_play("weap");
                         fuel_tenths += nov_combat_fuel_cost_tenths(
                             &combat, combat.primary);
+                        /* PE spends rounds from the owned ammo outfit. */
+                        if (pre > 0 && post >= 0 && post < pre) {
+                            (void)nov_pilot_consume_ammo(
+                                &pilot, &store,
+                                &combat.weapons[combat.primary].def,
+                                pre - post);
+                        }
                     }
                 }
                 if (fire_secondary && combat.secondary >= 0) {
+                    int pre = nov_combat_get_ammo(&combat, combat.secondary);
                     if (nov_combat_fire_aimed(
                             &combat, &player.cls, &player.shan,
                             combat.secondary, player.body.x, player.body.y,
                             player.body.heading_deg, player.body.vx,
                             player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
                             aim_have) > 0) {
+                        int post =
+                            nov_combat_get_ammo(&combat, combat.secondary);
                         (void)nov_sound_play("weap");
                         fuel_tenths += nov_combat_fuel_cost_tenths(
                             &combat, combat.secondary);
+                        if (pre > 0 && post >= 0 && post < pre) {
+                            (void)nov_pilot_consume_ammo(
+                                &pilot, &store,
+                                &combat.weapons[combat.secondary].def,
+                                pre - post);
+                        }
                     }
                 }
                 /*
