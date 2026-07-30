@@ -44,6 +44,11 @@ typedef struct nov_npc {
     nov_shan       shan;
     nov_sprite     sprite;
     nov_sprite     glow; /* engine glow; optional */
+    /* Bible running lights (shän LightImageID + BlinkMode). */
+    nov_sprite     lights;
+    int            has_lights;
+    int            lights_w;
+    int            lights_h;
     int            has_glow;
     int            glow_w;
     int            glow_h;

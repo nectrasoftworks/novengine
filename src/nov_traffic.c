@@ -206,6 +206,7 @@ void nov_traffic_free(nov_traffic *t)
     }
     for (i = 0; i < NOV_MAX_NPCS; i++) {
         nov_sprite_free(&t->npcs[i].sprite);
+        nov_sprite_free(&t->npcs[i].lights);
         nov_sprite_free(&t->npcs[i].glow);
         nov_combat_free(&t->npcs[i].combat);
     }
@@ -508,6 +509,19 @@ int nov_traffic_spawn_ship(nov_traffic *t,
                                                 : n->glow.width;
             n->glow_h = n->shan.glow_y_size > 0 ? n->shan.glow_y_size
                                                 : n->glow.height;
+        }
+    }
+    n->has_lights = 0;
+    n->lights_w = 0;
+    n->lights_h = 0;
+    if (n->shan.light_image_id >= 128) {
+        if (load_glow_sprite(store, n->shan.light_image_id, &n->lights) ==
+            NOV_OK) {
+            n->has_lights = 1;
+            n->lights_w = n->shan.light_x_size > 0 ? n->shan.light_x_size
+                                                   : n->lights.width;
+            n->lights_h = n->shan.light_y_size > 0 ? n->shan.light_y_size
+                                                   : n->lights.height;
         }
     }
     (void)nov_combat_load_ship(&n->combat, store, &n->cls);
@@ -1872,6 +1886,7 @@ static int apply_player_team_pool(nov_traffic *t,
                 (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
                 n->alive = 0;
                 nov_sprite_free(&n->sprite);
+                nov_sprite_free(&n->lights);
                 nov_sprite_free(&n->glow);
                 n->has_glow = 0;
                 nov_combat_free(&n->combat);
@@ -2177,7 +2192,9 @@ void nov_traffic_despawn(nov_traffic *t, int index)
     }
     n->alive = 0;
     nov_sprite_free(&n->sprite);
+    nov_sprite_free(&n->lights);
     nov_sprite_free(&n->glow);
+    n->has_lights = 0;
     n->has_glow = 0;
     nov_combat_free(&n->combat);
 }

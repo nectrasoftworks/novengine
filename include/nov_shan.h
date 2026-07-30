@@ -25,6 +25,23 @@ typedef struct nov_shan {
     nov_i16 glow_mask_id;
     nov_i16 glow_x_size;
     nov_i16 glow_y_size;
+    /* Running lights (Bible LightImageID..LightYSize, shorts 15–18). */
+    nov_i16 light_image_id;
+    nov_i16 light_mask_id;
+    nov_i16 light_x_size;
+    nov_i16 light_y_size;
+    /*
+     * Bible BlinkMode + BlinkValA..D (shorts 27–31):
+     *   0/−1 ignored, 1 square wave (A on-time, B gap, C blinks per
+     *   group, D gap between groups), 2 triangle pulse (A min, B rise
+     *   ×100/frame, C max, D fall ×100/frame), 3 random pulse (A min,
+     *   B max). Intensities are 1–32.
+     */
+    nov_i16 blink_mode;
+    nov_i16 blink_a;
+    nov_i16 blink_b;
+    nov_i16 blink_c;
+    nov_i16 blink_d;
     nov_i16 frames_per;     /* frames per full rotation, usually 36 */
     /* Bible: delay between animation frames, in 30ths of a second. */
     nov_i16 anim_delay;
@@ -65,6 +82,23 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
 #define NOV_SHAN_SKEW_FIX     0x0100u
 
 /*
+ * Implementation status (all Bible-verified):
+ *   0x0001 banking sets ......... shipped (nov_shan_bank_row)
+ *   0x0002 fold animation ....... shipped as the glow-on-turn pairing;
+ *          the landing/takeoff/hyperspace cycle needs those transitions
+ *          to drive a sprite state, which the engine does not animate
+ *   0x0004 KeyCarried set ....... shipped (nov_shan_state_set)
+ *   0x0008 sequenced animation .. shipped (nov_shan_seq_set)
+ *   0x0010 stop while disabled .. shipped (NPC draw)
+ *   0x0020 hide alt while disabled — the engine does not draw alt
+ *          sprites at all, so there is nothing to hide yet
+ *   0x0040 hide lights while disabled .. shipped (NPC draw)
+ *   0x0080 unfold while firing .. shipped (nov_shan_state_set)
+ *   0x0100 skew correction ...... needs UpCompressY/DnCompressY; the
+ *          Bible itself calls it a curiosity that causes jerky rotation
+ */
+
+/*
  * Banking frame set (Bible flag 0x0001): 0 level, 1 = bank left,
  * 2 = bank right, given the body's bank accumulator (±8 full scale;
  * the set engages at half deflection). 0 when the art has no banks.
@@ -84,6 +118,21 @@ int nov_shan_seq_set(const nov_shan *shan, float t_sec);
  * the glow while turning, thrusting or not.
  */
 int nov_shan_glow_on_turn(const nov_shan *shan);
+
+/*
+ * Running-light intensity 0..1 at time t (seconds), per Bible
+ * BlinkMode. Mode 0/−1 → steady on (1.0). `seed` varies the random
+ * mode per ship. Frame-based values are 30ths of a second.
+ */
+float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed);
+
+/*
+ * Extra-set selection for the remaining Bible flags:
+ *   0x0004 → set 1 while NOT carrying a KeyCarried ship (carrying = 0)
+ *   0x0080 → set 1 while firing
+ * Returns the set index (0 when neither applies).
+ */
+int nov_shan_state_set(const nov_shan *shan, int carrying, int firing);
 
 /*
  * World offset of gun exit mount (0–3) at ship heading.

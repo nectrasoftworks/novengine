@@ -143,6 +143,70 @@ int main(void)
         expect("plain banking does not force the glow", nov_shan_glow_on_turn(&sh) == 0);
     }
 
+        /* Bible BlinkMode table (running lights). */
+        {
+            nov_shan bl;
+            memset(&bl, 0, sizeof(bl));
+            bl.blink_mode = 0;
+            expect("BlinkMode 0 is ignored (lights steady on)",
+                   nov_shan_light_level(&bl, 3.0f, 1) == 1.0f);
+            bl.blink_mode = -1;
+            expect("BlinkMode -1 is ignored too",
+                   nov_shan_light_level(&bl, 3.0f, 1) == 1.0f);
+            /* Square: 3 frames on, 3 off, 2 per group, 30 between groups. */
+            bl.blink_mode = 1;
+            bl.blink_a = 3; bl.blink_b = 3; bl.blink_c = 2; bl.blink_d = 30;
+            expect("square wave on at t=0",
+                   nov_shan_light_level(&bl, 0.0f, 1) == 1.0f);
+            expect("square wave off during the gap",
+                   nov_shan_light_level(&bl, 4.0f / 30.0f, 1) == 0.0f);
+            expect("square wave on for the second blink",
+                   nov_shan_light_level(&bl, 7.0f / 30.0f, 1) == 1.0f);
+            expect("square wave dark between groups",
+                   nov_shan_light_level(&bl, 20.0f / 30.0f, 1) == 0.0f);
+            /* Triangle: min 8, max 32, +100/frame up, -100/frame down. */
+            bl.blink_mode = 2;
+            bl.blink_a = 8; bl.blink_b = 100; bl.blink_c = 32;
+            bl.blink_d = 100;
+            expect("triangle starts at the minimum intensity",
+                   nov_shan_light_level(&bl, 0.0f, 1) > 0.24f &&
+                       nov_shan_light_level(&bl, 0.0f, 1) < 0.26f);
+            expect("triangle peaks at the maximum intensity",
+                   nov_shan_light_level(&bl, 24.0f / 30.0f, 1) > 0.99f);
+            /* Random: bounded by min/max. */
+            bl.blink_mode = 3;
+            bl.blink_a = 10; bl.blink_b = 20;
+            {
+                int k;
+                int ok = 1;
+                for (k = 0; k < 200; k++) {
+                    float v = nov_shan_light_level(&bl, (float)k / 30.0f, 7);
+                    if (v < 10.0f / 32.0f - 0.001f ||
+                        v > 20.0f / 32.0f + 0.001f) {
+                        ok = 0;
+                    }
+                }
+                expect("random pulse stays within min..max", ok);
+            }
+        }
+
+        /* Bible 0x0004 / 0x0080 extra-set selection. */
+        {
+            nov_shan st;
+            memset(&st, 0, sizeof(st));
+            st.base_set_count = 2;
+            st.flags = NOV_SHAN_CARRY_ALT;
+            expect("0x0004: second set when carrying nothing",
+                   nov_shan_state_set(&st, 0, 0) == 1);
+            expect("0x0004: first set while carrying",
+                   nov_shan_state_set(&st, 1, 0) == 0);
+            st.flags = NOV_SHAN_FOLD_FIRING;
+            expect("0x0080: unfolds while firing",
+                   nov_shan_state_set(&st, 0, 1) == 1);
+            expect("0x0080: folds when not firing",
+                   nov_shan_state_set(&st, 0, 0) == 0);
+        }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

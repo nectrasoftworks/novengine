@@ -45,8 +45,22 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
     out->glow_x_size = nov_read_be16s(data + 26);
     out->glow_y_size = nov_read_be16s(data + 28);
 
+    /* Running lights: shorts 15–18 → bytes 30–37. */
+    out->light_image_id = nov_read_be16s(data + 30);
+    out->light_mask_id = nov_read_be16s(data + 32);
+    out->light_x_size = nov_read_be16s(data + 34);
+    out->light_y_size = nov_read_be16s(data + 36);
+
     out->flags = nov_read_be16(data + 46);
     out->anim_delay = nov_read_be16s(data + 48);
+    /* Blink: shorts 27–31 → bytes 54–63. */
+    if (size >= 64u) {
+        out->blink_mode = nov_read_be16s(data + 54);
+        out->blink_a = nov_read_be16s(data + 56);
+        out->blink_b = nov_read_be16s(data + 58);
+        out->blink_c = nov_read_be16s(data + 60);
+        out->blink_d = nov_read_be16s(data + 62);
+    }
     out->frames_per = nov_read_be16s(data + 52);
     if (out->frames_per <= 0) {
         out->frames_per = 36;
@@ -142,4 +156,82 @@ int nov_shan_glow_on_turn(const nov_shan *shan)
     /* Bible: 0x0001|0x0002 together = glow whenever turning. */
     return (shan->flags & (NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM)) ==
            (NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM);
+}
+
+float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed)
+{
+    float f;
+    if (shan == NULL) {
+        return 0.0f;
+    }
+    /* Bible: mode 0 or −1 is ignored → the lights are simply on. */
+    if (shan->blink_mode <= 0) {
+        return 1.0f;
+    }
+    f = t_sec * 30.0f; /* Bible values are in frames (30ths of a second) */
+    if (shan->blink_mode == 1) {
+        /* Square wave: A on, B off, C blinks per group, D between groups. */
+        float on = (float)(shan->blink_a > 0 ? shan->blink_a : 1);
+        float gap = (float)(shan->blink_b > 0 ? shan->blink_b : 1);
+        int per = shan->blink_c > 0 ? shan->blink_c : 1;
+        float grp = (float)(shan->blink_d > 0 ? shan->blink_d : 0);
+        float cycle = on + gap;
+        float group_len = cycle * (float)per + grp;
+        float x = fmodf(f, group_len);
+        if (x >= cycle * (float)per) {
+            return 0.0f; /* between groups */
+        }
+        return fmodf(x, cycle) < on ? 1.0f : 0.0f;
+    }
+    if (shan->blink_mode == 2) {
+        /* Triangle: A min, B rise ×100/frame, C max, D fall ×100/frame. */
+        float lo = (float)(shan->blink_a > 0 ? shan->blink_a : 1);
+        float hi = (float)(shan->blink_c > 0 ? shan->blink_c : 32);
+        float rise = (float)(shan->blink_b > 0 ? shan->blink_b : 100) / 100.0f;
+        float fall = (float)(shan->blink_d > 0 ? shan->blink_d : 100) / 100.0f;
+        float up;
+        float down;
+        float x;
+        float v;
+        if (hi < lo) {
+            hi = lo;
+        }
+        up = (hi - lo) / (rise > 0.0f ? rise : 1.0f);
+        down = (hi - lo) / (fall > 0.0f ? fall : 1.0f);
+        x = fmodf(f, up + down);
+        v = (x < up) ? lo + x * rise : hi - (x - up) * fall;
+        return v / 32.0f;
+    }
+    if (shan->blink_mode == 3) {
+        /* Random pulse between A and B, re-rolled each frame. */
+        float lo = (float)(shan->blink_a > 0 ? shan->blink_a : 1);
+        float hi = (float)(shan->blink_b > 0 ? shan->blink_b : 32);
+        unsigned h = (unsigned)(int)f * 2654435761u + seed * 2246822519u;
+        float u;
+        if (hi < lo) {
+            hi = lo;
+        }
+        h ^= h >> 15;
+        u = (float)(h % 1000u) / 1000.0f;
+        return (lo + (hi - lo) * u) / 32.0f;
+    }
+    return 1.0f;
+}
+
+int nov_shan_state_set(const nov_shan *shan, int carrying, int firing)
+{
+    if (shan == NULL) {
+        return 0;
+    }
+    /* Bible 0x0004: second set while NOT carrying a KeyCarried ship. */
+    if ((shan->flags & NOV_SHAN_CARRY_ALT) != 0u && !carrying &&
+        shan->base_set_count >= 2) {
+        return 1;
+    }
+    /* Bible 0x0080: unfolds while firing, folds back when not. */
+    if ((shan->flags & NOV_SHAN_FOLD_FIRING) != 0u && firing &&
+        shan->base_set_count >= 2) {
+        return 1;
+    }
+    return 0;
 }

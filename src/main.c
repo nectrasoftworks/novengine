@@ -1434,6 +1434,29 @@ static void draw_npcs(SDL_Renderer *ren,
                 set = nov_shan_seq_set(&n->shan,
                                        (float)SDL_GetTicks() / 1000.0f);
             }
+            if (set == 0) {
+                /*
+                 * Bible 0x0004 (no KeyCarried ship aboard) / 0x0080
+                 * (unfold while firing). Carrying = any bay with
+                 * fighters left; firing = a weapon just fired.
+                 */
+                int carrying = 0;
+                int firing = 0;
+                int wi;
+                for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
+                    const nov_weapon_runtime *wr = &n->combat.weapons[wi];
+                    if (!wr->loaded) {
+                        continue;
+                    }
+                    if (wr->def.guidance == 99 && wr->ammo != 0) {
+                        carrying = 1;
+                    }
+                    if (wr->cooldown > 0.0f) {
+                        firing = 1;
+                    }
+                }
+                set = nov_shan_state_set(&n->shan, carrying, firing);
+            }
             if (set > 0 &&
                 n->sprite.frame_count >= (set + 1) * frames_per) {
                 frame += set * frames_per;
@@ -1451,6 +1474,32 @@ static void draw_npcs(SDL_Renderer *ren,
              (n->body.turn != 0 && nov_shan_glow_on_turn(&n->shan)))) {
             draw_engine_glow(ren, &n->glow, n->glow_w, n->glow_h, frame, sx, sy,
                              scale);
+        }
+
+        /*
+         * Bible running lights: blink per BlinkMode; flag 0x0040 hides
+         * them while the ship is disabled.
+         */
+        if (n->has_lights && !(n->disabled &&
+                               (n->shan.flags & NOV_SHAN_HIDE_LIGHTS_DIS) !=
+                                   0u)) {
+            float lv = nov_shan_light_level(
+                &n->shan, (float)SDL_GetTicks() / 1000.0f,
+                (unsigned)(n - traffic->npcs + 1));
+            if (lv > 0.01f) {
+                SDL_Texture *ltex = frame_texture(ren, &n->lights, frame);
+                if (ltex != NULL) {
+                    SDL_Rect ldst;
+                    ldst.w = n->lights.width * scale;
+                    ldst.h = n->lights.height * scale;
+                    ldst.x = (int)sx - ldst.w / 2;
+                    ldst.y = (int)sy - ldst.h / 2;
+                    SDL_SetTextureBlendMode(ltex, SDL_BLENDMODE_ADD);
+                    SDL_SetTextureAlphaMod(ltex, (Uint8)(lv * 255.0f));
+                    SDL_RenderCopy(ren, ltex, NULL, &ldst);
+                    SDL_DestroyTexture(ltex);
+                }
+            }
         }
 
         tex = frame_texture(ren, &n->sprite, frame);
