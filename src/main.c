@@ -32,6 +32,9 @@
 
 #include <SDL.h>
 
+#include <sys/stat.h>
+#include <sys/types.h>
+
 #include <dirent.h>
 #include <math.h>
 #include <stdint.h>
@@ -222,10 +225,12 @@ static void build_new_pilot_dialog(nov_dialog *d,
                                    size_t name_sz,
                                    char *ship,
                                    size_t ship_sz,
+                                   char *file,
+                                   size_t file_sz,
                                    int *gender,
                                    int *strict)
 {
-    nov_dialog_init(d, "New Pilot", 340, 216);
+    nov_dialog_init(d, "New Pilot", 340, 246);
     (void)nov_dialog_add_label(d, 16, 34, "Pilot name:");
     (void)nov_dialog_add_edit(d, 120, 30, 200, 18, "Pilot name:", name,
                               name_sz);
@@ -237,8 +242,12 @@ static void build_new_pilot_dialog(nov_dialog *d,
     (void)nov_dialog_add_radio(d, 210, 90, 90, 16, "Female", gender, 0, 0);
     /* PE DAT_00596d2f: strict play disables the player speed/accel bonus. */
     (void)nov_dialog_add_check(d, 120, 118, 200, 16, "Strict play", strict);
-    (void)nov_dialog_add_button(d, 250, 180, 70, 20, "OK", NOV_DLG_ACT_OK);
-    (void)nov_dialog_add_button(d, 170, 180, 70, 20, "Cancel",
+    /* PE FUN_00497900 pilot-file name entry (default STR# 128 idx 7–9). */
+    (void)nov_dialog_add_label(d, 16, 148, "Pilot file:");
+    (void)nov_dialog_add_edit(d, 120, 144, 200, 18, "Pilot file:", file,
+                              file_sz);
+    (void)nov_dialog_add_button(d, 250, 210, 70, 20, "OK", NOV_DLG_ACT_OK);
+    (void)nov_dialog_add_button(d, 170, 210, 70, 20, "Cancel",
                                 NOV_DLG_ACT_CANCEL);
 }
 
@@ -564,14 +573,49 @@ static void present_frame(SDL_Renderer *ren, int win_w, int win_h,
     SDL_RenderPresent(ren);
 }
 
-static void pilot_save_path(char *out, size_t out_sz, const char *root)
+/* PE saves pilots under the game dir; create Pilots/ on demand. */
+static void ensure_pilots_dir(const char *root)
 {
-    nov_menu_save_path(out, out_sz, root);
+    char path[520];
+    snprintf(path, sizeof(path), "%s/Pilots",
+             (root != NULL && root[0] != '\0') ? root : "EV Nova");
+    (void)mkdir(path, 0755);
+}
+
+/*
+ * Sanitize a pilot-file display name into "<name>.npil". PE lets the
+ * name-entry dialog (FUN_00497900) pass anything the OS allows; the
+ * engine strips path separators only.
+ */
+static void pilot_file_path(char *out,
+                            size_t out_sz,
+                            const char *root,
+                            const char *fname)
+{
+    char clean[64];
+    size_t i;
+    size_t n = 0;
+    for (i = 0; fname != NULL && fname[i] != '\0' && n + 1 < sizeof(clean);
+         i++) {
+        char c = fname[i];
+        if (c == '/' || c == '\\') {
+            c = '-';
+        }
+        clean[n++] = c;
+    }
+    clean[n] = '\0';
+    if (clean[0] == '\0') {
+        snprintf(clean, sizeof(clean), "pilot");
+    }
+    snprintf(out, out_sz, "%s/Pilots/%s.npil",
+             (root != NULL && root[0] != '\0') ? root : "EV Nova", clean);
 }
 
 static int pilot_save_exists(const char *root)
 {
-    return nov_menu_save_exists(root);
+    char names[1][64];
+    /* Any Pilots/*.npil counts (PE: file dialog opens unconditionally). */
+    return scan_pilot_files(root, names, 1) > 0;
 }
 
 #include "nov_port_ui.h"
@@ -611,6 +655,36 @@ static void game_ship_clear(game_ship *gs)
     nov_sprite_free(&gs->sprite);
     nov_sprite_free(&gs->glow);
     memset(gs, 0, sizeof(*gs));
+}
+
+/* One blob for both F5 quick-save and the New Pilot initial save. */
+static void build_save_blob(nov_save_blob *blob,
+                            const nov_pilot *pilot,
+                            const game_ship *player,
+                            const nov_player_vitals *vitals,
+                            const nov_calendar *cal,
+                            nov_i16 syst_id,
+                            const nov_escort_fleet *escorts,
+                            const nov_legal *legal,
+                            const nov_misn_log *missions)
+{
+    int i;
+    memset(blob, 0, sizeof(*blob));
+    blob->credits = pilot->credits;
+    blob->ship_id = player->id;
+    blob->syst_id = syst_id;
+    blob->fuel = vitals->fuel;
+    blob->day = cal->day;
+    for (i = 0; i < 6; i++) {
+        blob->cargo[i] = pilot->cargo[i];
+    }
+    blob->bits = pilot->bits;
+    blob->inv_count = pilot->inv_count;
+    memcpy(blob->inv, pilot->inv, sizeof(blob->inv));
+    blob->escorts = *escorts;
+    nov_save_pack_pilot_meta(blob, pilot);
+    nov_save_pack_legal(blob, legal);
+    nov_save_pack_missions(blob, missions);
 }
 
 static int load_glow_sprite(const nov_store *store,
@@ -2551,8 +2625,11 @@ int main(int argc, char **argv)
     int prefs_ditl_ok = 0;
     char newp_name[32];
     char newp_ship[32];
+    char newp_file[48]; /* PE FUN_00497900 file-name entry */
     int newp_gender = 1;
     int newp_strict = 0;
+    /* Active pilot file (Pilots/<name>); F5/F9 stick to it (PE behavior). */
+    char pilot_file[80];
     int open_sel = 0;
     char open_names[16][64];
     int open_count = 0;
@@ -2975,13 +3052,18 @@ int main(int argc, char **argv)
             menu_pnl_nopilot[0] = '\0';
         }
     }
-    if (pilot_save_exists(root)) {
-        menu_sel = NOV_MENU_OPEN; /* highlight Open when save present */
-        printf("  Save found: Pilots/%s — Open/Continue available.\n",
-               NOV_MENU_SAVE_SLOT);
-    } else {
-        menu_sel = NOV_MENU_NEW;
-        printf("  No save yet — choose New Pilot.\n");
+    snprintf(pilot_file, sizeof(pilot_file), "%s", NOV_MENU_SAVE_SLOT);
+    {
+        char boot_names[16][64];
+        int boot_saves = scan_pilot_files(root, boot_names, 16);
+        if (boot_saves > 0) {
+            menu_sel = NOV_MENU_OPEN; /* highlight Open when saves exist */
+            printf("  %d pilot file(s) in Pilots/ — Open available.\n",
+                   boot_saves);
+        } else {
+            menu_sel = NOV_MENU_NEW;
+            printf("  No save yet — choose New Pilot.\n");
+        }
     }
     menu_pilot_loaded = 0;
     menu_confirm_new = 0;
@@ -3603,12 +3685,20 @@ int main(int argc, char **argv)
                                          ? player.cls.name
                                          : "Starbird");
                         }
+                        /* Pilot-file default: STR# 128 idx random(3)+7. */
+                        if (nov_strl_get_one(&store, 128, rand() % 3 + 7,
+                                             newp_file,
+                                             sizeof(newp_file)) != NOV_OK) {
+                            snprintf(newp_file, sizeof(newp_file), "%s",
+                                     "New Pilot");
+                        }
                         newp_gender = 1;
                         newp_strict = 0;
                         build_new_pilot_dialog(&menu_dlg, newp_name,
                                                sizeof(newp_name), newp_ship,
-                                               sizeof(newp_ship), &newp_gender,
-                                               &newp_strict);
+                                               sizeof(newp_ship), newp_file,
+                                               sizeof(newp_file),
+                                               &newp_gender, &newp_strict);
                         menu_overlay = 3;
                         menu_dlg_action = NOV_DLG_ACT_NONE;
                         SDL_StartTextInput();
@@ -4509,24 +4599,14 @@ int main(int argc, char **argv)
                     /* S8 pilot save — NOVP v2 (docs/re/pilot-save.md). */
                     nov_save_blob blob;
                     char path[512];
-                    int i;
-                    memset(&blob, 0, sizeof(blob));
-                    blob.credits = pilot.credits;
-                    blob.ship_id = player.id;
-                    blob.syst_id = world.syst.id;
-                    blob.fuel = vitals.fuel;
-                    blob.day = cal.day;
-                    for (i = 0; i < 6; i++) {
-                        blob.cargo[i] = pilot.cargo[i];
-                    }
-                    blob.bits = pilot.bits;
-                    blob.inv_count = pilot.inv_count;
-                    memcpy(blob.inv, pilot.inv, sizeof(blob.inv));
-                    blob.escorts = escorts;
-                    nov_save_pack_pilot_meta(&blob, &pilot);
-                    nov_save_pack_legal(&blob, &legal);
-                    nov_save_pack_missions(&blob, &missions);
-                    pilot_save_path(path, sizeof(path), root);
+                    build_save_blob(&blob, &pilot, &player, &vitals, &cal,
+                                    world.syst.id, &escorts, &legal,
+                                    &missions);
+                    ensure_pilots_dir(root);
+                    snprintf(path, sizeof(path), "%s/Pilots/%s",
+                             root != NULL && root[0] != '\0' ? root
+                                                             : "EV Nova",
+                             pilot_file);
                     if (nov_save_write(path, &blob) == NOV_OK) {
                         printf("Saved pilot → %s  (missions %d)\n", path,
                                blob.mission_count);
@@ -4541,7 +4621,10 @@ int main(int argc, char **argv)
                     int i;
                     int saved_fuel;
                     int deaths;
-                    pilot_save_path(path, sizeof(path), root);
+                    snprintf(path, sizeof(path), "%s/Pilots/%s",
+                             root != NULL && root[0] != '\0' ? root
+                                                             : "EV Nova",
+                             pilot_file);
                     if (nov_save_read(path, &blob) != NOV_OK) {
                         printf("Load failed: %s\n", path);
                         break;
@@ -4728,8 +4811,31 @@ int main(int argc, char **argv)
                     nov_escort_init(&escorts);
                     nov_calendar_init(&cal);
                     place_at_first_stellar(&player, &world);
+                    nov_legal_init(&legal, &legal_map, &govts);
                     menu_pilot_loaded = 1;
                     menu_sel = NOV_MENU_RESUME;
+                    /*
+                     * PE NewPilot writes the pilot file right away (name
+                     * from FUN_00497900); F5/F9 then stick to it.
+                     */
+                    {
+                        nov_save_blob blob;
+                        char path[600];
+                        const char *base;
+                        ensure_pilots_dir(root);
+                        pilot_file_path(path, sizeof(path), root, newp_file);
+                        base = strrchr(path, '/');
+                        snprintf(pilot_file, sizeof(pilot_file), "%s",
+                                 base != NULL ? base + 1 : path);
+                        build_save_blob(&blob, &pilot, &player, &vitals,
+                                        &cal, world.syst.id, &escorts,
+                                        &legal, &missions);
+                        if (nov_save_write(path, &blob) == NOV_OK) {
+                            printf("Pilot file created: %s\n", path);
+                        } else {
+                            printf("Pilot file save FAILED: %s\n", path);
+                        }
+                    }
                     printf("New pilot %s aboard %s (%s%s) — $%d in %s. "
                            "Enter Ship (E) to fly.\n",
                            pilot.name, pilot.ship_name,
@@ -4757,6 +4863,9 @@ int main(int argc, char **argv)
                         pilot.legal = nov_legal_get(&legal, world.syst.id);
                         menu_pilot_loaded = 1;
                         menu_sel = NOV_MENU_RESUME;
+                        /* F5/F9 keep saving to the opened file (PE). */
+                        snprintf(pilot_file, sizeof(pilot_file), "%s",
+                                 open_names[open_sel]);
                         printf("Opened %s — %s $%d day %d. Enter Ship (E).\n",
                                open_names[open_sel],
                                pilot.name[0] ? pilot.name : "(unnamed)",
@@ -4785,11 +4894,18 @@ int main(int argc, char **argv)
                         snprintf(newp_ship, sizeof(newp_ship), "%s",
                                  "Starbird");
                     }
+                    if (nov_strl_get_one(&store, 128, rand() % 3 + 7,
+                                         newp_file,
+                                         sizeof(newp_file)) != NOV_OK) {
+                        snprintf(newp_file, sizeof(newp_file), "%s",
+                                 "New Pilot");
+                    }
                     newp_gender = 1;
                     newp_strict = 0;
                     build_new_pilot_dialog(&menu_dlg, newp_name,
                                            sizeof(newp_name), newp_ship,
-                                           sizeof(newp_ship), &newp_gender,
+                                           sizeof(newp_ship), newp_file,
+                                           sizeof(newp_file), &newp_gender,
                                            &newp_strict);
                     menu_overlay = 3;
                     SDL_StartTextInput();

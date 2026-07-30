@@ -173,8 +173,10 @@ availability timers.
 Engine: dialog collects the same four values into `nov_pilot`
 (`name`, `ship_name`, `gender`, `strict`), persisted as **NOVP v3**.
 Defaults re-roll random STR# 128 picks (idx 1–3 / 4–6) on every entry,
-as PE does. The file-name prompt (idx 7–9 default) is a residual — the
-engine saves to a fixed slot.
+as PE does. The pilot-**file** name is a fifth dialog field (default idx
+7–9, re-rolled too); OK writes `Pilots/<file>.npil` immediately —
+creating `Pilots/` on demand — and F5/F9 stick to the active file, as
+does Open. No fixed slot remains.
 
 ### Open Pilot — `004c9e90`
 
