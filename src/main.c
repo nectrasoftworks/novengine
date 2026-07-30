@@ -25,6 +25,7 @@
 #include "nov_phys.h"
 #include "nov_pers.h"
 #include "nov_pict.h"
+#include "nov_pilotlog.h"
 #include "nov_port.h"
 #include "nov_rle.h"
 #include "nov_rmap.h"
@@ -5124,6 +5125,24 @@ int main(int argc, char **argv)
                         } else {
                             printf("No hyperlinks from %s.\n",
                                    world.syst.name);
+                        }
+                    }
+                    break;
+                case SDLK_F12:
+                    /*
+                     * PE FUN_004ca2c0 dumps the current pilot to
+                     * pilotlog.txt beside the game data.
+                     */
+                    {
+                        char lp[600];
+
+                        snprintf(lp, sizeof(lp), "%s/pilotlog.txt", root);
+                        if (nov_pilotlog_write(lp, &pilot, &vitals,
+                                               &player.cls, &world.syst, &cal,
+                                               &missions, &store) == NOV_OK) {
+                            printf("Pilot log written: %s\n", lp);
+                        } else {
+                            printf("Pilot log FAILED: %s\n", lp);
                         }
                     }
                     break;

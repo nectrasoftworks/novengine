@@ -18,7 +18,7 @@ address	name	census_status	engine_locus	disposition	reason
 0046fe80	ProfileEnd	doc	(none)	Close	PE profiler chrome; non-goal
 0048ea70	OutfitShopDialog	doc	nov_port_ui outfit; nov_port_build_outfits	Close	List+buy+Availability; DITL chrome deferred
 004bd3c0	ShipEconomyLoad	doc	nov_ship parse; nov_port trade-in/price	Close	Motion/economy load Match; PE warning strings not ported
-004ca2c0	DebugDumpFuel	doc	(none)	Close	PE pilotlog debug; non-goal
+004ca2c0	PilotLogDump	doc	nov_pilotlog_write (nov_pilotlog.c)	Match	pilotlog.txt; F12; field order/labels from PE format strings
 00428340	HandleShipDisplay	doc	src/main.c ship/NPC draw	Close	SDL draw vs PE display path
 R1	ThrustWriter	doc	nov_body_thrust_write_pf; nov_body_step	Match	PE FUN_0043b020 + DAT_005754ac=4.0 + disabled damp 0.995
 R2	HypergateDestUI	doc-context	nov_map gate mode; spöb hyper_links	Match	Map gate mode; HyperLink1-8 at disk +38
