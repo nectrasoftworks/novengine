@@ -2158,6 +2158,36 @@ static void respawn_escorts(nov_escort_fleet *fleet,
  * System NPC traffic (syst dudes). Always free+init first so leave/hyper/menu
  * never stack NPCs on an existing table.
  */
+/*
+ * PE GoStel: hand every idle NPC a stellar to visit so traffic actually goes
+ * somewhere. Called after spawns and as ships finish their business.
+ */
+static void assign_traffic_destinations(nov_traffic *traffic,
+                                       const nov_world *world)
+{
+    int i;
+    int n_stel;
+    if (traffic == NULL || world == NULL) {
+        return;
+    }
+    n_stel = world->stellar_count;
+    if (n_stel <= 0) {
+        return;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        const nov_stellar *st;
+        if (!nov_traffic_wants_dest(traffic, i)) {
+            continue;
+        }
+        st = &world->stellars[(i * 7 + 3) % n_stel];
+        if (nov_traffic_set_dest(traffic, i, st->wx, st->wy) &&
+            getenv("NOV_AIDEBUG") != NULL) {
+            printf("  [ai] %s → %s (%.0f,%.0f)\n", traffic->npcs[i].name,
+                   st->spob.name, (double)st->wx, (double)st->wy);
+        }
+    }
+}
+
 static void respawn_system_traffic(nov_traffic *traffic,
                                    const nov_store *store,
                                    nov_i16 syst_id,
@@ -4810,6 +4840,11 @@ int main(int argc, char **argv)
              * PE AI layer: govt-derived FOF, then the per-AiType order
              * decision (docs/re/ai-and-npcs.md) before motion/steering.
              */
+            /*
+             * Destinations first: an idle ship must see "a stellar is
+             * available" so it picks GoStel instead of leaving the system.
+             */
+            assign_traffic_destinations(&traffic, &world);
             /* PE: the player has no govt; hostility is legal-record based. */
             nov_traffic_refresh_fof(&traffic, &govts, (nov_i16)-1,
                                     pilot.legal);
@@ -4826,9 +4861,13 @@ int main(int argc, char **argv)
                     ndx = player.body.x - n->body.x;
                     ndy = player.body.y - n->body.y;
                     hostile_near = n->fof == NOV_FOF_HOSTILE && vitals.alive;
+                    /*
+                     * PE: hyper out only as the fallback when no stellar is
+                     * available — not gated on the player's fuel.
+                     */
                     nov_npc_ai_order_step(n, &govts, ndx, ndy, hostile_near,
                                           vitals.alive, hostile_near,
-                                          vitals.fuel >= NOV_FUEL_PER_JUMP);
+                                          !n->has_dest);
                 }
             }
             nov_traffic_step(&traffic, dt, world.width, world.height,

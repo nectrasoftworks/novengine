@@ -10,6 +10,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static int fails;
 
@@ -340,6 +341,102 @@ int main(void)
         memset(&sy, 0, sizeof(sy));
         expect(nov_syst_pick_dude(&sy, 1) == -1,
                "a system with no dudes picks nothing");
+    }
+
+    /* PE GoStel: idle traffic takes a destination and docks on arrival. */
+    {
+        nov_traffic dt2;
+        nov_traffic_init(&dt2);
+        dt2.npcs[0].alive = 1;
+        snprintf(dt2.npcs[0].name, sizeof(dt2.npcs[0].name), "Trader");
+        dt2.npcs[0].max_armor = 100.0f;
+        dt2.npcs[0].armor = 100.0f;
+
+        expect(nov_traffic_wants_dest(&dt2, 0) == 1,
+               "an idle ship wants somewhere to go");
+        expect(nov_traffic_set_dest(&dt2, 0, 500.0f, 0.0f) == 1,
+               "destination accepted");
+        expect(dt2.npcs[0].has_dest == 1, "destination recorded");
+        expect(dt2.npcs[0].ai_order == NOV_AIO_GOSTEL,
+               "taking a destination sets the GoStel order");
+        expect(nov_traffic_wants_dest(&dt2, 0) == 0,
+               "a ship with a destination is not asked again");
+
+        /* Ships with real business are never redirected. */
+        dt2.npcs[1].alive = 1;
+        dt2.npcs[1].ai_order = NOV_AIO_FIGHTSH;
+        expect(nov_traffic_wants_dest(&dt2, 1) == 0,
+               "a fighting ship keeps fighting");
+        dt2.npcs[2].alive = 1;
+        dt2.npcs[2].ai_order = NOV_AIO_HYPOUT;
+        expect(nov_traffic_wants_dest(&dt2, 2) == 0,
+               "a departing ship is not redirected");
+        dt2.npcs[3].alive = 1;
+        dt2.npcs[3].role = 1;
+        expect(nov_traffic_wants_dest(&dt2, 3) == 0,
+               "wingmen follow the player, not stellars");
+        dt2.npcs[4].alive = 1;
+        dt2.npcs[4].disabled = 1;
+        expect(nov_traffic_wants_dest(&dt2, 4) == 0,
+               "disabled hulks go nowhere");
+        expect(nov_traffic_set_dest(&dt2, 9, 0.0f, 0.0f) == 0,
+               "dead slots reject destinations");
+
+        /* Flying in: the ship closes on its destination and docks. */
+        dt2.npcs[0].body.x = 0.0f;
+        dt2.npcs[0].body.y = 0.0f;
+        dt2.npcs[0].body.heading_deg = 90.0f; /* facing +X */
+        dt2.npcs[0].cls.speed = 300;
+        dt2.npcs[0].cls.accel = 300;
+        dt2.npcs[0].cls.turn = 30;
+        dt2.npcs[0].max_armor = 100.0f;
+        dt2.npcs[0].armor = 100.0f;
+        {
+            int step;
+            int docked = 0;
+            for (step = 0; step < 600; step++) {
+                nov_traffic_step(&dt2, 1.0f / 30.0f, 100000.0f, 100000.0f,
+                                 40000.0f, 40000.0f, 0.0f);
+                if (!dt2.npcs[0].alive) {
+                    docked = 1;
+                    break;
+                }
+            }
+            expect(docked == 1, "a ship with a destination reaches it");
+        }
+        nov_traffic_free(&dt2);
+    }
+
+    /* Traffic never materialises next to the player (CE data). */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st2;
+        memset(&st2, 0, sizeof(st2));
+        if (nov_store_load_game_dir(&st2, "EV Nova") == NOV_OK) {
+            static nov_traffic st;
+            nov_traffic_init(&st);
+            if (nov_traffic_spawn_system(&st, &st2, 130, 12000.0f, 12000.0f,
+                                         4) == NOV_OK) {
+                int k;
+                int close_calls = 0;
+                for (k = 0; k < NOV_MAX_NPCS; k++) {
+                    float dx2;
+                    float dy2;
+                    if (!st.npcs[k].alive) {
+                        continue;
+                    }
+                    dx2 = st.npcs[k].body.x - 12000.0f;
+                    dy2 = st.npcs[k].body.y - 12000.0f;
+                    if (dx2 * dx2 + dy2 * dy2 <
+                        NOV_TRAFFIC_SPAWN_MIN * NOV_TRAFFIC_SPAWN_MIN) {
+                        close_calls++;
+                    }
+                }
+                expect(close_calls == 0,
+                       "no ship spawns inside the exclusion radius");
+            }
+            nov_traffic_free(&st);
+            nov_store_free(&st2);
+        }
     }
 
     printf("nov_test_traffic: ALL PASS\n");

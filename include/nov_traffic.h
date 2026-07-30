@@ -71,6 +71,14 @@ typedef struct nov_npc {
     int            took_damage;   /* PE grudge +0x96 */
     int            scanned;       /* police already inspected the player */
     nov_u16        booty;         /* dëde Booty flags (boarding loot) */
+    /*
+     * PE GoStel: idle traffic flies to a stellar and docks there rather than
+     * milling about. Destination is supplied by the caller (which owns the
+     * world); reaching it ends the ship's visit.
+     */
+    float          dest_x;
+    float          dest_y;
+    int            has_dest;
     int            untouchable;   /* dëde flag 0x0100: no hits with player */
 } nov_npc;
 
@@ -137,6 +145,27 @@ int nov_traffic_hyper_churn(nov_traffic *t,
                             float secs_per_arrival,
                             int max_ships,
                             float *accum);
+
+/*
+ * Give an NPC a stellar to fly to (PE order GoStel). Clears on arrival.
+ * Returns 1 when the destination was accepted.
+ */
+int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y);
+
+/*
+ * 1 when this NPC has no destination and would otherwise mill about, so the
+ * caller can hand it a stellar. Escorts and disabled ships are excluded.
+ */
+int nov_traffic_wants_dest(const nov_traffic *t, int index);
+
+/* Distance at which a ship counts as having arrived (docked). */
+#define NOV_TRAFFIC_DOCK_DIST 140.0f
+
+/*
+ * Closest a spawn may appear to the reference point. Traffic belongs to the
+ * system, so ships never materialise beside the player.
+ */
+#define NOV_TRAFFIC_SPAWN_MIN 1800.0f
 
 /* Live non-escort NPC count (population for the churn cap). */
 int nov_traffic_live_count(const nov_traffic *t);

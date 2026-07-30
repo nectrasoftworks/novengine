@@ -10,6 +10,7 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #ifndef M_PI
@@ -22,6 +23,44 @@ void nov_traffic_init(nov_traffic *t)
         return;
     }
     memset(t, 0, sizeof(*t));
+}
+
+int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
+{
+    nov_npc *n;
+    if (t == NULL || index < 0 || index >= NOV_MAX_NPCS) {
+        return 0;
+    }
+    n = &t->npcs[index];
+    if (!n->alive) {
+        return 0;
+    }
+    n->dest_x = x;
+    n->dest_y = y;
+    n->has_dest = 1;
+    /* PE pairs the destination with the GoStel order. */
+    if (n->ai_order == NOV_AIO_HIJACK || n->ai_order == NOV_AIO_WAIT) {
+        n->ai_order = NOV_AIO_GOSTEL;
+    }
+    return 1;
+}
+
+int nov_traffic_wants_dest(const nov_traffic *t, int index)
+{
+    const nov_npc *n;
+    if (t == NULL || index < 0 || index >= NOV_MAX_NPCS) {
+        return 0;
+    }
+    n = &t->npcs[index];
+    if (!n->alive || n->role == 1 || n->disabled || n->has_dest) {
+        return 0;
+    }
+    /* Ships already fighting or leaving have somewhere to be. */
+    if (n->ai_order == NOV_AIO_FIGHTSH || n->ai_order == NOV_AIO_HYPOUT ||
+        n->ai_order == NOV_AIO_DEFRET || n->ai_order == NOV_AIO_INSPECT) {
+        return 0;
+    }
+    return 1;
 }
 
 int nov_traffic_live_count(const nov_traffic *t)
@@ -618,8 +657,8 @@ void nov_npc_ai_order_step(nov_npc *n,
     in.odds = n->odds;
     in.enemy_available = enemy_available;
     in.can_hyper = can_hyper;
-    /* No stellar routing in the sim yet: idle traders hold station. */
-    in.stellar_target = 0;
+    /* A handed-out destination is PE's "a stellar is available" case. */
+    in.stellar_target = n->has_dest;
 
     g = nov_govt_get(govts, n->gov);
     in.govt_max_odds = g != NULL ? nov_govt_max_odds_ratio(g) : 1.0f;
@@ -753,11 +792,21 @@ int nov_traffic_spawn_system(nov_traffic *t,
 
     for (i = 0; i < count && spawned < count; i++) {
         nov_i16 ship_id = -1;
-        float ang = (float)i * (float)(2.0 * M_PI / (double)count);
-        float dist = 220.0f + (float)(i % 3) * 70.0f;
+        /*
+         * Traffic belongs to the system, not to the player: scatter it well
+         * away from the camera (the original never materialises ships next to
+         * you) and let each one fly to its stellar. Deterministic per system
+         * and slot so a re-entry looks stable.
+         */
+        unsigned hash = (unsigned)syst_id * 2654435761u +
+                        (unsigned)(i + 1) * 40503u;
+        float ang = (float)(hash % 3600u) * (float)(M_PI / 1800.0);
+        float dist = NOV_TRAFFIC_SPAWN_MIN +
+                     (float)((hash >> 8) % 3400u);
         float x = cx + cosf(ang) * dist;
         float y = cy + sinf(ang) * dist;
-        float h = ang * (float)(180.0 / M_PI) + 90.0f;
+        /* Face roughly inward so arrivals look like they are flying in. */
+        float h = ang * (float)(180.0 / M_PI) + 180.0f;
 
         nov_dude dude;
         int have_dude = 0;
@@ -1092,11 +1141,50 @@ void nov_traffic_step(nov_traffic *t,
                     n->body.vy *= 0.90f;
                 }
             }
+        } else if (n->has_dest) {
+            /*
+             * PE GoStel / FlyStel: head for the assigned stellar, then dock
+             * (the visit ends and the slot frees up for new arrivals).
+             */
+            float ddx = n->dest_x - n->body.x;
+            float ddy = n->dest_y - n->body.y;
+            float ddist = sqrtf(ddx * ddx + ddy * ddy);
+            float v_perp;
+            if (ddist <= NOV_TRAFFIC_DOCK_DIST) {
+                printf("%s docked.\n", n->name);
+                nov_traffic_despawn(t, i);
+                continue;
+            }
+            /*
+             * PE runs KillSpd before FlyStel: without cancelling sideways
+             * drift a ship just circles its destination at constant range.
+             * |v x d| / |d| is that drift; brake (the reverse path turns to
+             * face anti-velocity) until it is small, then fly in.
+             */
+            v_perp = 0.0f;
+            if (ddist > 1.0f) {
+                v_perp = fabsf(n->body.vx * ddy - n->body.vy * ddx) / ddist;
+            }
+            err = nov_npc_heading_err(n, n->dest_x, n->dest_y);
+            if (v_perp > 30.0f) {
+                n->body.thrust = -1; /* KillSpd */
+                n->body.turn = 0;
+            } else {
+                if (err > 8.0f) {
+                    n->body.turn = 1;
+                } else if (err < -8.0f) {
+                    n->body.turn = -1;
+                }
+                if (fabsf(err) < 30.0f) {
+                    n->body.thrust = 1;
+                }
+            }
         } else {
-            /* CRUISE patrol */
-            n->body.thrust = 1;
-            if ((i * 17 + (int)(n->body.x)) % 90 < 15) {
-                n->body.turn = (i & 1) ? 1 : -1;
+            /* No destination yet: hold station instead of milling about. */
+            float spd = sqrtf(n->body.vx * n->body.vx +
+                              n->body.vy * n->body.vy);
+            if (spd > 20.0f) {
+                n->body.thrust = -1;
             }
         }
 
