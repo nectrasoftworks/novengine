@@ -2,6 +2,7 @@
 #include "nov_asteroid.h"
 #include "nov_combat.h"
 #include "nov_desc.h"
+#include "nov_display.h"
 #include "nov_desc_expand.h"
 #include "nov_ditl.h"
 #include "nov_escort.h"
@@ -1611,71 +1612,93 @@ static void draw_engine_glow(SDL_Renderer *ren,
     SDL_DestroyTexture(tex);
 }
 
+/*
+ * Animation frame for one NPC (PE ship display updater 0042d890): heading
+ * to frame, plus the shän banking / sequence / state row. Factored out so
+ * the display pass can compute it inside the frame and the blit can just
+ * read the result.
+ */
+static int npc_display_frame(const nov_npc *n)
+{
+    int frame;
+    int frames_per;
+
+        frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
+    /* shän 0x0100 remaps heading→frame for off-axis art. */
+    frame = (n->shan.flags & NOV_SHAN_SKEW_FIX) != 0u
+                ? nov_shan_skew_frame(&n->shan, n->body.heading_deg)
+                : nov_body_frame(&n->body, frames_per);
+    /*
+     * Bible shän Flags: 0x0001 banking sets (level/left/right),
+     * 0x0008 sequenced animation paced by AnimDelay. Disabled
+     * ships stop animating when 0x0010 is set.
+     */
+    {
+        int set = nov_shan_bank_row(&n->shan, n->body.bank);
+        if (set == 0 &&
+            !(n->disabled &&
+              (n->shan.flags & NOV_SHAN_STOP_DISAB) != 0u)) {
+            set = nov_shan_seq_set(&n->shan,
+                                   (float)SDL_GetTicks() / 1000.0f);
+        }
+        if (set == 0) {
+            /*
+             * Bible 0x0004 (no KeyCarried ship aboard) / 0x0080
+             * (unfold while firing). Carrying = any bay with
+             * fighters left; firing = a weapon just fired.
+             */
+            int carrying = 0;
+            int firing = 0;
+            int wi;
+            for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
+                const nov_weapon_runtime *wr = &n->combat.weapons[wi];
+                if (!wr->loaded) {
+                    continue;
+                }
+                if (wr->def.guidance == 99 && wr->ammo != 0) {
+                    carrying = 1;
+                }
+                if (wr->cooldown > 0.0f) {
+                    firing = 1;
+                }
+            }
+            set = nov_shan_state_set(&n->shan, carrying, firing);
+        }
+        if (set > 0 &&
+            n->sprite.frame_count >= (set + 1) * frames_per) {
+            frame += set * frames_per;
+        }
+    }
+
+    return frame;
+}
+
+/*
+ * Blit only: visibility, position and frame were computed by the display
+ * pass (PE 0042d890) inside the frame. The remaining per-ship art —
+ * engine glow, running lights, weapon mounts — hangs off that position,
+ * which is the same grouping PE's updater uses.
+ */
 static void draw_npcs(SDL_Renderer *ren,
                       const nov_traffic *traffic,
                       float cam_x,
                       float cam_y,
-                      int scale)
+                      int scale,
+                      const nov_disp *disp)
 {
     int i;
     for (i = 0; i < NOV_MAX_NPCS; i++) {
         const nov_npc *n = &traffic->npcs[i];
         int frame;
-        int frames_per;
         SDL_Texture *tex;
         SDL_Rect dst;
         float sx;
         float sy;
 
-        if (!n->alive) {
+        if (!n->alive || (disp != NULL && !disp[i].visible)) {
             continue;
         }
-        frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
-        /* shän 0x0100 remaps heading→frame for off-axis art. */
-        frame = (n->shan.flags & NOV_SHAN_SKEW_FIX) != 0u
-                    ? nov_shan_skew_frame(&n->shan, n->body.heading_deg)
-                    : nov_body_frame(&n->body, frames_per);
-        /*
-         * Bible shän Flags: 0x0001 banking sets (level/left/right),
-         * 0x0008 sequenced animation paced by AnimDelay. Disabled
-         * ships stop animating when 0x0010 is set.
-         */
-        {
-            int set = nov_shan_bank_row(&n->shan, n->body.bank);
-            if (set == 0 &&
-                !(n->disabled &&
-                  (n->shan.flags & NOV_SHAN_STOP_DISAB) != 0u)) {
-                set = nov_shan_seq_set(&n->shan,
-                                       (float)SDL_GetTicks() / 1000.0f);
-            }
-            if (set == 0) {
-                /*
-                 * Bible 0x0004 (no KeyCarried ship aboard) / 0x0080
-                 * (unfold while firing). Carrying = any bay with
-                 * fighters left; firing = a weapon just fired.
-                 */
-                int carrying = 0;
-                int firing = 0;
-                int wi;
-                for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
-                    const nov_weapon_runtime *wr = &n->combat.weapons[wi];
-                    if (!wr->loaded) {
-                        continue;
-                    }
-                    if (wr->def.guidance == 99 && wr->ammo != 0) {
-                        carrying = 1;
-                    }
-                    if (wr->cooldown > 0.0f) {
-                        firing = 1;
-                    }
-                }
-                set = nov_shan_state_set(&n->shan, carrying, firing);
-            }
-            if (set > 0 &&
-                n->sprite.frame_count >= (set + 1) * frames_per) {
-                frame += set * frames_per;
-            }
-        }
+        frame = (disp != NULL) ? disp[i].frame : npc_display_frame(n);
         if (n->sprite.frame_count > 0) {
             frame %= n->sprite.frame_count;
         }
@@ -1733,6 +1756,8 @@ static void draw_npcs(SDL_Renderer *ren,
               (n->shan.flags & NOV_SHAN_HIDE_ALT_DIS) != 0u)) {
             int aset = nov_shan_alt_set(&n->shan,
                                         (float)SDL_GetTicks() / 1000.0f);
+            int frames_per = n->shan.frames_per > 0 ? n->shan.frames_per : 36;
+
             if (aset >= 0) {
                 int aframe = frame % frames_per + aset * frames_per;
                 if (aframe < n->alt.frame_count) {
@@ -1901,45 +1926,42 @@ static void draw_shots(SDL_Renderer *ren,
  */
 static void draw_stars(SDL_Renderer *ren,
                        const nov_starfield *sf,
-                       int view_w,
-                       int view_h,
-                       float cam_x,
-                       float cam_y,
-                       int murk)
+                       const nov_disp *disp)
 {
-    int level = nov_starfield_brightness(murk);
     int i;
 
-    if (sf == NULL || !sf->has_sprite) {
+    if (sf == NULL || !sf->has_sprite || disp == NULL) {
         return;
     }
+    /*
+     * Blit only. Visibility, position, frame and the murk shade were all
+     * computed by the display pass inside the frame, exactly as PE's
+     * 0042e590 fills the sprite before the blit walks it.
+     */
     for (i = 0; i < NOV_STARFIELD_MAX; i++) {
         SDL_Texture *tex;
         SDL_Rect dst;
-        int sx = 0;
-        int sy = 0;
-        int fr = sf->stars[i].frame;
+        int fr;
 
-        if (!sf->stars[i].active) {
+        if (!disp[i].visible) {
             continue;
         }
+        fr = disp[i].frame;
         if (fr < 0 || fr >= sf->sprite.frame_count) {
             fr = 0;
         }
-        nov_starfield_screen_pos(sf, i, view_w, view_h, cam_x, cam_y, &sx,
-                                 &sy);
         tex = frame_texture(ren, (nov_sprite *)&sf->sprite, fr);
         if (tex == NULL) {
             continue;
         }
-        /* PE scales R, G and B alike by level/32. */
-        SDL_SetTextureColorMod(tex, (Uint8)(level * 255 / 32),
-                               (Uint8)(level * 255 / 32),
-                               (Uint8)(level * 255 / 32));
+        SDL_SetTextureColorMod(tex,
+                               (Uint8)(disp[i].r * 255 / NOV_DISP_FULL),
+                               (Uint8)(disp[i].g * 255 / NOV_DISP_FULL),
+                               (Uint8)(disp[i].b * 255 / NOV_DISP_FULL));
         dst.w = sf->sprite.width;
         dst.h = sf->sprite.height;
-        dst.x = sx;
-        dst.y = sy;
+        dst.x = disp[i].x;
+        dst.y = disp[i].y;
         SDL_RenderCopy(ren, tex, NULL, &dst);
         SDL_DestroyTexture(tex);
     }
@@ -2015,7 +2037,8 @@ static void draw_stellars(SDL_Renderer *ren,
                           int win_w,
                           int win_h,
                           const nov_stellar *highlight,
-                          const nov_stellar *landable)
+                          const nov_stellar *landable,
+                          const nov_disp *disp)
 {
     int i;
     for (i = 0; i < world->stellar_count; i++) {
@@ -2030,8 +2053,14 @@ static void draw_stellars(SDL_Renderer *ren,
         if (!st->valid) {
             continue;
         }
-        sx = (int)(st->wx - cam_x);
-        sy = (int)(st->wy - cam_y);
+        /* Position and frame came from the display pass (PE 0042cd10). */
+        if (disp != NULL && !disp[i].visible) {
+            continue;
+        }
+        sx = (disp != NULL) ? disp[i].x + (st->disp_w > 0 ? st->disp_w : 32) / 2
+                            : (int)(st->wx - cam_x);
+        sy = (disp != NULL) ? disp[i].y + (st->disp_h > 0 ? st->disp_h : 32) / 2
+                            : (int)(st->wy - cam_y);
         rad = (int)(st->radius);
         if (rad < 6) {
             rad = 6;
@@ -2045,7 +2074,7 @@ static void draw_stellars(SDL_Renderer *ren,
         }
 
         if (st->has_sprite && st->sprite.pixels != NULL) {
-            int fr = st->frame;
+            int fr = (disp != NULL) ? disp[i].frame : st->frame;
             SDL_Texture *tex;
             if (fr < 0 || fr >= st->sprite.frame_count) {
                 fr = 0;
@@ -3574,6 +3603,15 @@ int main(int argc, char **argv)
     nov_hyper hyper_state;
     nov_map_state map;
     static nov_asteroid_field roids;
+    /*
+     * PE's display state, filled by the updater pass inside the frame and
+     * consumed by the blit. One array per object kind, matching the
+     * per-kind updaters at slots 3 and 16-22.
+     */
+    static nov_disp disp_stellar[NOV_WORLD_MAX_STELLARS];
+    static nov_disp disp_roid[NOV_ROID_MAX];
+    static nov_disp disp_star[NOV_STARFIELD_MAX];
+    static nov_disp disp_ship[NOV_MAX_NPCS];
     nov_i16 roid_syst = -1;
     nov_dialog map_find_dlg;
     int map_find_open = 0;
@@ -7209,6 +7247,100 @@ int main(int argc, char **argv)
                     }
                 }
             }
+            /*
+             * Display pass (PE FrameSimUpdate slots 16, 20 and 22): compute
+             * each object's visibility, screen position and frame here,
+             * inside the simulation tick. The blit later only reads this.
+             */
+            nov_profile_begin(4); /* Display */
+            {
+                int di;
+                int vw = nov_status_view_w(&sbar, win_w);
+                int level = nov_starfield_brightness(world.syst.murk);
+
+                nov_disp_clear(disp_stellar, NOV_WORLD_MAX_STELLARS);
+                nov_disp_clear(disp_roid, NOV_ROID_MAX);
+                nov_disp_clear(disp_star, NOV_STARFIELD_MAX);
+                nov_disp_clear(disp_ship, NOV_MAX_NPCS);
+
+                /* Slot 17: ships. */
+                for (di = 0; di < NOV_MAX_NPCS; di++) {
+                    const nov_npc *n = &traffic.npcs[di];
+                    int sw;
+                    int sh;
+
+                    if (!n->alive) {
+                        continue;
+                    }
+                    sw = n->sprite.width > 0 ? n->sprite.width : 32;
+                    sh = n->sprite.height > 0 ? n->sprite.height : 32;
+                    nov_disp_place(&disp_ship[di], n->body.x, n->body.y,
+                                   cam_x, cam_y, sw, sh,
+                                   npc_display_frame(n));
+                    /* A cloaked ship fades rather than vanishing. */
+                    if (nov_npc_cloaked(n)) {
+                        disp_ship[di].alpha = NOV_DISP_FULL / 4;
+                    }
+                }
+                nov_disp_cull(disp_ship, NOV_MAX_NPCS, vw, win_h, 96);
+
+                /* Slot 16: stellars. */
+                for (di = 0; di < world.stellar_count; di++) {
+                    const nov_stellar *ws = &world.stellars[di];
+                    int sw;
+                    int sh;
+
+                    if (!ws->valid) {
+                        continue;
+                    }
+                    sw = ws->disp_w > 0 ? ws->disp_w : 32;
+                    sh = ws->disp_h > 0 ? ws->disp_h : 32;
+                    nov_disp_place(&disp_stellar[di], ws->wx, ws->wy, cam_x,
+                                   cam_y, sw, sh, ws->frame);
+                }
+                nov_disp_cull(disp_stellar, world.stellar_count, vw, win_h,
+                              80);
+
+                /* Slot 22 shares its updater with the mini-asteroids. */
+                for (di = 0; di < NOV_ROID_MAX; di++) {
+                    const nov_asteroid *a = &roids.rock[di];
+                    int fr = 0;
+
+                    if (!a->active || !roids.have_sprite[a->type]) {
+                        continue;
+                    }
+                    if (roids.sprite[a->type].frame_count > 0) {
+                        fr = (int)a->frame % roids.sprite[a->type].frame_count;
+                        if (fr < 0) {
+                            fr += roids.sprite[a->type].frame_count;
+                        }
+                    }
+                    nov_disp_place(&disp_roid[di], a->x, a->y, cam_x, cam_y,
+                                   roids.sprite[a->type].width,
+                                   roids.sprite[a->type].height, fr);
+                }
+                nov_disp_cull(disp_roid, NOV_ROID_MAX, vw, win_h, 64);
+
+                /* Slot 20: the starfield, already wrapped above. */
+                for (di = 0; di < NOV_STARFIELD_MAX; di++) {
+                    int sx;
+                    int sy;
+
+                    if (!starfield.stars[di].active || !starfield.has_sprite) {
+                        continue;
+                    }
+                    nov_starfield_screen_pos(&starfield, di, vw, win_h,
+                                             player.body.x, player.body.y,
+                                             &sx, &sy);
+                    disp_star[di].visible = 1;
+                    disp_star[di].x = sx;
+                    disp_star[di].y = sy;
+                    disp_star[di].frame = starfield.stars[di].frame;
+                    nov_disp_shade(&disp_star[di], level);
+                }
+            }
+            nov_profile_end(4);
+
             nov_profile_begin(3); /* Traffic */
             nov_traffic_set_player_info(&traffic, &govts,
                                         player.cls.strength,
@@ -8024,8 +8156,7 @@ int main(int argc, char **argv)
                  * Passing cam_x here would offset the draw from the wrap
                  * band by half a screen and stars would blink out mid-view.
                  */
-                draw_stars(ren, &starfield, view_w, win_h, player.body.x,
-                           player.body.y, world.syst.murk);
+                draw_stars(ren, &starfield, disp_star);
                 /* Asteroids sit between the stars and the stellars. */
                 {
                     int ai;
@@ -8034,41 +8165,33 @@ int main(int argc, char **argv)
                         const nov_asteroid *a = &roids.rock[ai];
                         SDL_Texture *at;
                         SDL_Rect ad;
-                        int fr;
 
-                        if (!a->active || !roids.have_sprite[a->type]) {
+                        if (!disp_roid[ai].visible) {
                             continue;
-                        }
-                        fr = (int)a->frame;
-                        if (roids.sprite[a->type].frame_count > 0) {
-                            fr %= roids.sprite[a->type].frame_count;
-                            if (fr < 0) {
-                                fr += roids.sprite[a->type].frame_count;
-                            }
-                        } else {
-                            fr = 0;
                         }
                         at = frame_texture(ren,
                                            (nov_sprite *)&roids.sprite[a->type],
-                                           fr);
+                                           disp_roid[ai].frame);
                         if (at == NULL) {
                             continue;
                         }
                         ad.w = roids.sprite[a->type].width;
                         ad.h = roids.sprite[a->type].height;
-                        ad.x = (int)(a->x - cam_x) - ad.w / 2;
-                        ad.y = (int)(a->y - cam_y) - ad.h / 2;
+                        ad.x = disp_roid[ai].x;
+                        ad.y = disp_roid[ai].y;
                         SDL_SetTextureBlendMode(at, SDL_BLENDMODE_BLEND);
                         SDL_RenderCopy(ren, at, NULL, &ad);
                         SDL_DestroyTexture(at);
                     }
                 }
                 draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
-                              land_near ? land_near : nearest, land_tgt);
+                              land_near ? land_near : nearest, land_tgt,
+                              disp_stellar);
 
                 if (mode == MODE_SPACE || mode == MODE_HYPER) {
                     int ni;
-                    draw_npcs(ren, &traffic, cam_x, cam_y, scale);
+                    draw_npcs(ren, &traffic, cam_x, cam_y, scale,
+                              disp_ship);
                     if (mode == MODE_SPACE) {
                         draw_shots(ren, &combat, cam_x, cam_y);
                         for (ni = 0; ni < NOV_MAX_NPCS; ni++) {

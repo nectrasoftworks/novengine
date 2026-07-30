@@ -12,7 +12,7 @@ things in the same order?*
 |--:|---------|------------|------------|
 | 1 | `0046fe20` | ProfileBegin | `nov_profile_begin` — ported |
 | 2 | `00469c90` | clears the one-byte flag `DAT_007354ab` | no counterpart needed |
-| 3 | `00428340` | HandleShipDisplay — per-ship display state | `draw_npcs` / player draw, but as *drawing*, not a display-state pass |
+| 3 | `00428340` | HandleShipDisplay — per-ship display state | display pass fills `disp_ship`; `draw_npcs` only blits |
 | 4 | `0046fe80` | ProfileEnd | `nov_profile_end` — ported |
 | 5 | `004772d0` | tiny; Ghidra's decompiler dies on it, listing is a few instructions | no counterpart needed |
 | 6 | `00437e20` | stellar tick; owns the string `"destroying stellar"` | `nov_world_damage_stellar` + `nov_world_regen_step` — ported |
@@ -25,13 +25,13 @@ things in the same order?*
 | 13 | `00422210` | player + wëap table + `DAT_005914b0` | weapon runtime, in `nov_combat` |
 | 14 | `0041d6e0` | mission ship spawn tick — walks the mïsn runtime (`DAT_005914b4`/`b8`), calls MisnShipSpawn `0041cf40` and Hector `0046ac50` | `respawn_mission_specials` + `nov_traffic_spawn_hector` |
 | 15 | `00421830` | asteroid spawn | `nov_asteroid_spawn` — ported |
-| 16 | `0042cd10` | **stellar** display updater (spöb table + `DAT_00596300` sprites) | inline in `draw_stellars` |
-| 17 | `0042d890` | **ship** display updater (AddPolar/Dist2, weapon mounts) | inline in `draw_npcs` + `nov_shan_gun_world_offset` |
+| 16 | `0042cd10` | **stellar** display updater (spöb table + `DAT_00596300` sprites) | display pass fills `disp_stellar` |
+| 17 | `0042d890` | **ship** display updater (AddPolar/Dist2, weapon mounts) | `npc_display_frame` + `disp_ship` |
 | 18 | `0042cbb0` | small display updater, honours the double-motion flag | inline |
 | 19 | `0042e160` | explosion updater | `draw_fx` |
-| 20 | `0042e590` | starfield wrap + draw | `nov_starfield_wrap` + `draw_stars` — ported |
+| 20 | `0042e590` | starfield wrap + draw | `nov_starfield_wrap` + `disp_star` (murk shade included) |
 | 21 | `0042c660` | **shot** display updater (`DAT_005912bc` shot pool) | inline in `draw_shots` |
-| 22 | `0042c1b0` | **pickup / mini-asteroid** display updater (`DAT_00596ca4` = spïn 501-504) | inline in the pickup draw |
+| 22 | `0042c1b0` | **pickup / mini-asteroid** display updater (`DAT_00596ca4` = spïn 501-504) | display pass fills `disp_roid` |
 | 23 | `00436910` | asteroid update (`DAT_005912d8`) | `nov_asteroid_step` — ported |
 
 The starfield *scroll* (`0046ee50`) is called from GameLoop at `0x00417ae8`,
@@ -59,13 +59,15 @@ frame, so the relative order is the same.
    this is the part that is genuinely a re-architecture rather than a
    difference in behaviour.
 
-Points 1-3 are done. **Point 4 is the only thing left**, and it is not a
-missing feature: PE computes every object's screen rect and frame in a
-dedicated pass (slots 3, 16-18, 21-22, one function per object kind) and
-then blits; we compute the same values inline at draw time. The per-frame
-result is identical — same positions, same frames, same order relative to
-everything else — but the work is not split across the same functions.
+All four points are now addressed. The renderer was restructured to match
+PE's decomposition: `nov_display` holds a `nov_disp` record per object
+(visible, screen top-left, frame, and the 0..32 alpha and per-channel
+colour scale PE stores on the sprite at `+0xa2`/`+0xa4`..`+0xa8`), the
+frame fills those records in a display pass at the PE slot positions, and
+the blit only reads them.
 
-Closing that row would mean restructuring our renderer to match PE's
-decomposition for no behavioural gain. It is recorded here as a deliberate
-architectural difference rather than an outstanding defect.
+Stellars, ships, asteroids and the starfield all run that way now.  Shots
+and explosions still compute their position at blit time; they carry no
+per-object display state beyond position and frame, so the split buys
+nothing there, and PE's own updaters for them (`0042c660`, `0042e160`) do
+only that same arithmetic.
