@@ -1,6 +1,6 @@
 address	name	census_status	engine_locus	disposition	reason
-00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	SDL main loop; profiler slots mirrored; event pump differs
-004186b0	FrameSimUpdate	doc	src/main.c space tick (body/combat/world/traffic)	Close	Per-frame orchestration collapsed; PE order/slots not 1:1
+00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	Profiler + star scroll ordered as PE; SDL event pump vs PE WaitNextEvent
+004186b0	FrameSimUpdate	doc	src/main.c space tick; docs/re/frame-order.md	Close	23-slot order recovered; asteroids+stellar destruction absent, 9 slots unread
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
 0044aa70	UpdatePlayer	doc	src/main.c + nov_hyper.c	Close	Hyper departure ported; rest of player frame distributed
 00401000	AI_Routines	doc	nov_npc_ai_think; nov_ai_move	Match	AiType dispatch + order layer + retreats + all 24 movement states (00408150) shipped; frame slicing resolved N/A (adaptive divisor is 1 at full rate)
@@ -19,7 +19,7 @@ address	name	census_status	engine_locus	disposition	reason
 0048ea70	OutfitShopDialog	doc	nov_port_ui outfit; nov_port_build_outfits	Match	DLOG 1002 + PICT 8502, items at DITL rects, rank-adjusted prices
 004bd3c0	ShipEconomyLoad	doc	nov_ship parse; nov_validate_run	Match	Motion/economy load + loader validation warnings ported
 004ca2c0	PilotLogDump	doc	nov_pilotlog_write (nov_pilotlog.c)	Match	pilotlog.txt; F12; field order/labels from PE format strings
-00428340	HandleShipDisplay	doc	src/main.c ship/NPC draw	Close	SDL draw vs PE display path
+00428340	HandleShipDisplay	doc	src/main.c ship/NPC draw	Close	PE computes display state in a separate pass; we compute inline while drawing
 R1	ThrustWriter	doc	nov_body_thrust_write_pf; nov_body_step	Match	PE FUN_0043b020 + DAT_005754ac=4.0 + disabled damp 0.995
 R2	HypergateDestUI	doc-context	nov_map gate mode; spöb hyper_links	Match	Map gate mode; HyperLink1-8 at disk +38
 R3	HandleShotHits	doc	nov_combat_step; nov_traffic_apply_hits*	Match	PE 004192d0 damage core: shields-gate-armor, -10% floor, flag 0x20 pierce; audit A4
