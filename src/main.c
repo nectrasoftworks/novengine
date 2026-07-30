@@ -57,6 +57,12 @@
 enum {
     MODE_SPACE = 0,
     MODE_LANDED = 1,
+    /*
+     * Legacy value. The PE has no separate hyperspace screen — the map is
+     * the destination picker — so nothing enters this mode any more. The
+     * branches still guarded on it are unreachable; kept for now so the
+     * enum values do not shift under the save format.
+     */
     MODE_HYPER = 2,
     MODE_MAP = 3,
     MODE_MENU = 4 /* PE main screen: New / Open / Quit (FUN_00486ed0) */
@@ -4976,7 +4982,7 @@ int main(int argc, char **argv)
                         memset(&hin, 0, sizeof(hin));
                         hin.self_cloaked = 0;
                         hin.self_disabled = !vitals.alive;
-                        hin.self_jumping = (mode == MODE_HYPER);
+                        hin.self_jumping = hyper_state.active;
                         if (ti >= 0) {
                             const nov_npc *tn = &traffic.npcs[ti];
                             const nov_govt *tg =
