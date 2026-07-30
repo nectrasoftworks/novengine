@@ -232,41 +232,90 @@ int main(void)
             nov_shan ex;
             float dx = 0.0f, dy = 0.0f;
             memset(&ex, 0, sizeof(ex));
-            ex.exit_x[0] = 0;  ex.exit_y[0] = -10; /* Gun: 10 px forward */
-            ex.exit_x[1] = 6;  ex.exit_y[1] = 0;   /* Turret: 6 px right */
-            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            ex.up_compress_x = 1.0f; ex.up_compress_y = 1.0f;
+            ex.dn_compress_x = 1.0f; ex.dn_compress_y = 1.0f;
+            ex.exit_x[0][0] = 0;  ex.exit_y[0][0] = -10; /* Gun point 0 */
+            ex.exit_x[0][1] = 4;  ex.exit_y[0][1] = -10; /* Gun point 1 */
+            ex.exit_x[1][0] = 6;  ex.exit_y[1][0] = 0;   /* Turret */
+            nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
             expect("gun exit forward at heading 0",
                    dx > -0.01f && dx < 0.01f && dy > -10.01f && dy < -9.99f);
-            nov_shan_gun_world_offset(&ex, 1, 0.0f, &dx, &dy);
+            nov_shan_gun_world_offset(&ex, 1, 0, 0.0f, &dx, &dy);
             expect("turret exit uses its own class point",
                    dx > 5.99f && dx < 6.01f);
-            nov_shan_gun_world_offset(&ex, 0, 90.0f, &dx, &dy);
+            nov_shan_gun_world_offset(&ex, 0, 1, 0.0f, &dx, &dy);
+            expect("successive shots cycle the class's four points",
+                   dx > 3.99f && dx < 4.01f);
+            nov_shan_gun_world_offset(&ex, 0, 0, 90.0f, &dx, &dy);
             expect("exit rotates with the hull",
                    dx > 9.99f && dx < 10.01f);
             /* UpCompressY 50 halves the rotated y while pointing up. */
-            ex.up_compress_y = 50;
-            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
-            expect("UpCompressY 50 halves the exit offset",
+            ex.up_compress_y = 0.5f;
+            nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
+            expect("UpCompressY 0.5 halves the exit offset",
                    dy > -5.01f && dy < -4.99f);
-            /* Bible: 0 is read as 100 (no change). */
-            ex.up_compress_y = 0;
-            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
-            expect("compress 0 means no compression",
+            ex.up_compress_y = 1.0f;
+            nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
+            expect("compress 1.0 means no compression",
                    dy > -10.01f && dy < -9.99f);
             /* Down heading uses DnCompress instead. */
-            ex.dn_compress_y = 50;
-            nov_shan_gun_world_offset(&ex, 0, 180.0f, &dx, &dy);
+            ex.dn_compress_y = 0.5f;
+            nov_shan_gun_world_offset(&ex, 0, 0, 180.0f, &dx, &dy);
             expect("DnCompress applies past 90 degrees",
                    dy > 4.99f && dy < 5.01f);
             /* PosZ is added unscaled, after compression. */
-            ex.dn_compress_y = 0;
+            ex.dn_compress_y = 1.0f;
             ex.pos_z[0] = 3;
-            nov_shan_gun_world_offset(&ex, 0, 0.0f, &dx, &dy);
+            nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
             expect("PosZ adds unscaled after compression",
                    dy > -7.01f && dy < -6.99f);
             expect("out-of-range exit class is refused",
-                   (nov_shan_gun_world_offset(&ex, 4, 0.0f, &dx, &dy),
+                   (nov_shan_gun_world_offset(&ex, 4, 0, 0.0f, &dx, &dy),
                     dx == 0.0f && dy == 0.0f));
+        }
+
+        /* Verified CE shän flag usage (scan of every shän resource). */
+        {
+            static nov_store fs;
+            nov_type ft;
+            size_t i;
+            int shans = 0;
+            int banking = 0;
+            int skew = 0;
+            memset(&fs, 0, sizeof(fs));
+            if (nov_store_load_game_dir(&fs, "EV Nova") == NOV_OK) {
+                nov_type_parse("shan", &ft);
+                for (i = 0; i < fs.ref_count; i++) {
+                    const nov_res_ref *r = &fs.refs[i];
+                    nov_u32 len = 0;
+                    const nov_u8 *d;
+                    nov_shan sh2;
+                    if (memcmp(r->type.bytes, ft.bytes, 4) != 0) {
+                        continue;
+                    }
+                    d = nov_store_data(&fs, r, &len);
+                    if (d == NULL || nov_shan_parse(&sh2, d, len) != NOV_OK) {
+                        continue;
+                    }
+                    shans++;
+                    if ((sh2.flags & NOV_SHAN_BANKING) != 0u) {
+                        banking++;
+                    }
+                    if ((sh2.flags & NOV_SHAN_SKEW_FIX) != 0u) {
+                        skew++;
+                    }
+                }
+                expect("CE shän resources load", shans > 200);
+                expect("banking art is widespread in CE", banking > 100);
+                /*
+                 * PE only takes the skew path when a threshold table
+                 * exists; no CE ship sets the flag, so the plain frame
+                 * calculation is 1:1 for all stock data.
+                 */
+                expect("no CE ship uses skew correction (flag 0x0100)",
+                       skew == 0);
+                nov_store_free(&fs);
+            }
         }
 
     nov_store_free(&store);

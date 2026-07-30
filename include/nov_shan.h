@@ -47,26 +47,31 @@ typedef struct nov_shan {
     nov_i16 anim_delay;
     nov_u16 flags;
     /*
-     * Weapon exit points, pixels from ship center with the nose up
-     * (Bible +y is screen-down). One (x, y) per weapon CLASS, selected
-     * by the weapon's ExitType: 0 Gun, 1 Turret, 2 Guided, 3 Beam
-     * (ExitType −1 fires from the ship's center). Bible field order is
-     * GunPosX, GunPosY, TurretPosX, TurretPosY, … so x/y interleave.
+     * Weapon exit points, pixels from ship centre with the nose up
+     * (Bible +y is screen-down). FOUR points per weapon CLASS; the
+     * class is the weapon's ExitType (0 Gun, 1 Turret, 2 Guided,
+     * 3 Beam; −1 = fire from the centre) and successive shots cycle
+     * through that class's four points.
+     * Verified layout (PE shän→class 004b4ee0): class c occupies
+     * disk 0x48 + c*0x10, with x[0..3] at +0..+6 and y[0..3] at
+     * +8..+14.
      */
-    nov_i16 exit_x[4];
-    nov_i16 exit_y[4];
+    nov_i16 exit_x[4][4];
+    nov_i16 exit_y[4][4];
     /*
      * Bible UpCompressX/Y (heading 0–90 or 270–359) and DnCompressX/Y
-     * (91–269): perspective correction for exit points. Divided by 100
-     * and multiplied into the rotated x/y; 0 is read as 100 (no-op).
+     * (91–269): perspective correction. PE stores them as floats =
+     * short × 0.01 (disk 0x88/0x8a/0x8c/0x8e) and replaces any value
+     * ≤ 0 with 1.0 — the Bible's "0 means 100" rule.
      */
-    nov_i16 up_compress_x;
-    nov_i16 up_compress_y;
-    nov_i16 dn_compress_x;
-    nov_i16 dn_compress_y;
+    float up_compress_x;
+    float up_compress_y;
+    float dn_compress_x;
+    float dn_compress_y;
     /*
-     * Bible GunPosZ / TurretPosZ / GuidedPosZ / BeamPosZ: added to the
-     * exit point after rotation and compression, unscaled.
+     * Bible GunPosZ / TurretPosZ / GuidedPosZ / BeamPosZ (disk 0x90,
+     * 0x92, 0x94, 0x96): added after rotation and compression,
+     * unscaled.
      */
     nov_i16 pos_z[4];
 } nov_shan;
@@ -113,8 +118,16 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
  *   0x0020 hide alt while disabled .. shipped (alt sprites now drawn)
  *   0x0040 hide lights while disabled .. shipped (NPC draw)
  *   0x0080 unfold while firing .. shipped (nov_shan_state_set)
- *   0x0100 skew correction ...... needs UpCompressY/DnCompressY; the
- *          Bible itself calls it a curiosity that causes jerky rotation
+ *   0x0100 skew correction ...... PE (ship display 00428340) picks the
+ *          frame by reverse-searching a precomputed heading-threshold
+ *          table at class+0xab4; when that pointer is null it falls
+ *          back to the plain frame calculation, which is what the
+ *          engine does. Verified unreachable with stock data: zero of
+ *          288 CE shäns set the flag (banking 158, hide-lights 111,
+ *          sequenced 23, stop-when-disabled 22, hide-alt 11, fold 11,
+ *          unfold-while-firing 1, KeyCarried 0). The table BUILDER has
+ *          not been located in the binary, so the skewed path is not
+ *          reimplemented rather than guessed.
  */
 
 /*
@@ -164,11 +177,14 @@ int nov_shan_alt_set(const nov_shan *shan, float t_sec);
  * World offset of a weapon exit point at the ship's heading.
  * `exit_class` is the Bible ExitType: 0 Gun, 1 Turret, 2 Guided,
  * 3 Beam (ExitType −1 means "fire from the ship centre" — callers
- * should skip this call entirely). heading 0 = nose up (−Y),
- * clockwise positive. Applies Up/DnCompress and the class PosZ.
+ * should skip this call entirely); `point` selects one of the four
+ * exit points in that class (successive shots cycle through them).
+ * heading 0 = nose up (−Y), clockwise positive. Applies Up/DnCompress
+ * and the class PosZ.
  */
 void nov_shan_gun_world_offset(const nov_shan *shan,
                                int exit_class,
+                               int point,
                                float heading_deg,
                                float *out_dx,
                                float *out_dy);

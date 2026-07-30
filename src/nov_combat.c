@@ -361,8 +361,9 @@ int nov_combat_fire_aimed(nov_combat *c,
          * class names are conventional: CE turrets use 0, 1, 2 and 3.
          */
         if (wr->def.exit_type >= 0) {
-            nov_shan_gun_world_offset(shan, wr->def.exit_type, heading_deg,
-                                      &ox, &oy);
+            /* Successive shots cycle the class's four exit points. */
+            nov_shan_gun_world_offset(shan, wr->def.exit_type, m & 3,
+                                      heading_deg, &ox, &oy);
         }
 
         /*

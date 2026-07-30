@@ -67,27 +67,49 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
     }
 
     /*
-     * Exit points: Bible order GunPosX, GunPosY, TurretPosX, TurretPosY,
-     * GuidedPosX, GuidedPosY, BeamPosX, BeamPosY — x/y interleaved, one
-     * pair per class (shorts 36–43 → bytes 72–87).
+     * Exit points (PE shän→class 004b4ee0): four points per weapon
+     * class, class c at disk 0x48 + c*0x10 — x[0..3] then y[0..3].
      */
-    if (size >= 88u) {
-        for (i = 0; i < 4; i++) {
-            out->exit_x[i] = nov_read_be16s(data + 72 + (size_t)i * 4u);
-            out->exit_y[i] = nov_read_be16s(data + 74 + (size_t)i * 4u);
+    if (size >= 0x88u) {
+        int cls;
+        for (cls = 0; cls < 4; cls++) {
+            size_t base = 0x48u + (size_t)cls * 0x10u;
+            for (i = 0; i < 4; i++) {
+                out->exit_x[cls][i] =
+                    nov_read_be16s(data + base + (size_t)i * 2u);
+                out->exit_y[cls][i] =
+                    nov_read_be16s(data + base + 8u + (size_t)i * 2u);
+            }
         }
     }
-    /* UpCompressX/Y, DnCompressX/Y (shorts 44–47 → bytes 88–95). */
-    if (size >= 96u) {
-        out->up_compress_x = nov_read_be16s(data + 88);
-        out->up_compress_y = nov_read_be16s(data + 90);
-        out->dn_compress_x = nov_read_be16s(data + 92);
-        out->dn_compress_y = nov_read_be16s(data + 94);
-    }
-    /* GunPosZ, TurretPosZ, GuidedPosZ, BeamPosZ (bytes 96–103). */
-    if (size >= 104u) {
+    /*
+     * Compression: PE stores short × 0.01 as a float and replaces any
+     * value ≤ 0 with 1.0 (the Bible's "0 is read as 100").
+     */
+    out->up_compress_x = 1.0f;
+    out->up_compress_y = 1.0f;
+    out->dn_compress_x = 1.0f;
+    out->dn_compress_y = 1.0f;
+    if (size >= 0x90u) {
+        float v[4];
+        v[0] = (float)nov_read_be16s(data + 0x88) * 0.01f;
+        v[1] = (float)nov_read_be16s(data + 0x8a) * 0.01f;
+        v[2] = (float)nov_read_be16s(data + 0x8c) * 0.01f;
+        v[3] = (float)nov_read_be16s(data + 0x8e) * 0.01f;
         for (i = 0; i < 4; i++) {
-            out->pos_z[i] = nov_read_be16s(data + 96 + (size_t)i * 2u);
+            if (v[i] <= 0.0f) {
+                v[i] = 1.0f;
+            }
+        }
+        out->up_compress_x = v[0];
+        out->up_compress_y = v[1];
+        out->dn_compress_x = v[2];
+        out->dn_compress_y = v[3];
+    }
+    /* PosZ per class (disk 0x90, 0x92, 0x94, 0x96). */
+    if (size >= 0x98u) {
+        for (i = 0; i < 4; i++) {
+            out->pos_z[i] = nov_read_be16s(data + 0x90 + (size_t)i * 2u);
         }
     }
     return NOV_OK;
@@ -95,6 +117,7 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
 
 void nov_shan_gun_world_offset(const nov_shan *shan,
                                int exit_class,
+                               int point,
                                float heading_deg,
                                float *out_dx,
                                float *out_dy)
@@ -108,15 +131,16 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
     if (out_dx == NULL || out_dy == NULL) {
         return;
     }
-    if (shan == NULL || exit_class < 0 || exit_class > 3) {
+    if (shan == NULL || exit_class < 0 || exit_class > 3 || point < 0 ||
+        point > 3) {
         *out_dx = 0.0f;
         *out_dy = 0.0f;
         return;
     }
 
     /* Bible: +x right, +y down when nose-up. Our +forward is −Y. */
-    lx = (float)shan->exit_x[exit_class];
-    ly = -(float)shan->exit_y[exit_class];
+    lx = (float)shan->exit_x[exit_class][point];
+    ly = -(float)shan->exit_y[exit_class][point];
     rad = heading_deg * (float)(M_PI / 180.0);
     c = cosf(rad);
     s = sinf(rad);
@@ -131,8 +155,8 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
     {
         float h = heading_deg;
         int up;
-        nov_i16 cx;
-        nov_i16 cy;
+        float cx;
+        float cy;
         while (h < 0.0f) {
             h += 360.0f;
         }
@@ -142,11 +166,11 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
         up = (h <= 90.0f || h >= 270.0f);
         cx = up ? shan->up_compress_x : shan->dn_compress_x;
         cy = up ? shan->up_compress_y : shan->dn_compress_y;
-        if (cx > 0 && cx != 100) {
-            *out_dx *= (float)cx / 100.0f;
+        if (cx > 0.0f) {
+            *out_dx *= cx;
         }
-        if (cy > 0 && cy != 100) {
-            *out_dy *= (float)cy / 100.0f;
+        if (cy > 0.0f) {
+            *out_dy *= cy;
         }
     }
     /* Bible PosZ: added after rotation + compression, unscaled. */
