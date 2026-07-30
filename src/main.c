@@ -2287,7 +2287,8 @@ static void enter_landed(const nov_stellar *st,
                          nov_misn_offer *misn_offers,
                          int *misn_offer_count,
                          int *misn_offer_sel,
-                         int *misn_offer_loc)
+                         int *misn_offer_loc,
+                         float *ambient)
 {
     nov_desc d;
 
@@ -2325,6 +2326,23 @@ static void enter_landed(const nov_stellar *st,
             printf("  Auto-refueller: %d units for %d cr\n", bought, bought);
         }
     }
+    /*
+     * Ambient sound (PE 0048e970): CustSndID >= 128 only, and only with the
+     * sound preference on. Flags2 0x0010 loops it; otherwise the PE waits
+     * 480 + random(480) ticks at 60 Hz, i.e. 8-16 s, between replays.
+     */
+    if (st->spob.cust_snd_id >= 128 && ambient != NULL) {
+        char tag[32];
+
+        snprintf(tag, sizeof(tag), "snd-%d", (int)st->spob.cust_snd_id);
+        (void)nov_sound_play(tag);
+        *ambient = (st->spob.flags2 & NOV_SPOB2_LOOP_SOUND) != 0u
+                       ? 0.0f
+                       : (float)(480 + rand() % 480) / 60.0f;
+    } else if (ambient != NULL) {
+        *ambient = -1.0f; /* nothing to play here */
+    }
+
     /* PE 00466cb0: landing advances the game date by one day. */
     nov_calendar_add_days(cal, 1);
     /*
@@ -3509,6 +3527,8 @@ int main(int argc, char **argv)
     int menu_ship_h = 0;
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
+    /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
+    float ambient_timer = 0.0f;
     int map_links_only = 1;
     int hub_ids[HUB_MAX];
     int hub_n = 0;
@@ -5248,7 +5268,8 @@ int main(int argc, char **argv)
                                          &hub_sel, &vitals, &missions, &pilot,
                                          &cal, escorts.count, world.syst.id,
                                          misn_offers, &misn_offer_count,
-                                         &misn_offer_sel, &misn_offer_loc);
+                                         &misn_offer_sel, &misn_offer_loc,
+                                         &ambient_timer);
                             nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                         } else if (near == NULL) {
                             printf("Land: no stellar nearby.\n");
@@ -6060,8 +6081,8 @@ int main(int argc, char **argv)
                                              &pilot, &cal, escorts.count,
                                              world.syst.id, misn_offers,
                                              &misn_offer_count,
-                                             &misn_offer_sel,
-                                             &misn_offer_loc);
+                                             &misn_offer_sel, &misn_offer_loc,
+                                             &ambient_timer);
                                 nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                             }
                         }
@@ -6497,6 +6518,35 @@ int main(int argc, char **argv)
         }
         if (dt < 0.0f) {
             dt = 0.0f;
+        }
+
+        /*
+         * Ambient spaceport sound upkeep. A looped sound (timer 0) is
+         * restarted whenever it has stopped; a timed one replays every
+         * 8-16 s. A negative timer means this stellar has no ambient.
+         */
+        if (mode == MODE_LANDED && landed != NULL &&
+            landed->spob.cust_snd_id >= 128 && ambient_timer >= 0.0f) {
+            char tag[32];
+
+            snprintf(tag, sizeof(tag), "snd-%d",
+                     (int)landed->spob.cust_snd_id);
+            if (ambient_timer == 0.0f) {
+                /*
+                 * Looped (spöb Flags2 0x0010). The PE restarts the sound
+                 * whenever FUN_004d6770 reports it has stopped; our sound
+                 * layer is a cue counter with no playback state, so the
+                 * sound is started once on landing and left alone. Real
+                 * looping needs a mixer that can be queried.
+                 */
+                (void)tag;
+            } else {
+                ambient_timer -= dt;
+                if (ambient_timer <= 0.0f) {
+                    (void)nov_sound_play(tag);
+                    ambient_timer = (float)(480 + rand() % 480) / 60.0f;
+                }
+            }
         }
 
         if (mode == MODE_SPACE) {

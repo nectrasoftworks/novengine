@@ -16,6 +16,9 @@ extern "C" {
 #define NOV_SPOB_UNINHABITED   0x00000020u
 #define NOV_SPOB_BAR           0x00000040u
 
+/* spöb Flags2: loop the ambient sound rather than replaying it on a timer. */
+#define NOV_SPOB2_LOOP_SOUND   0x0010u
+
 /* flags2 (Bible / PE TryLandOrDock): */
 #define NOV_SPOB2_HYPERGATE    0x1000u
 #define NOV_SPOB2_WORMHOLE     0x2000u
@@ -44,6 +47,13 @@ typedef struct nov_spob {
     nov_i16  government;
     nov_i16  min_status;
     nov_i16  cust_pic_id; /* landscape PICT, or <128 for none */
+    /*
+     * Ambient spaceport sound (Bible CustSndID). Below 128 means none.
+     * Flags2 0x0010 loops it; otherwise the PE replays it on a timer of
+     * 480 + random(480) ticks, i.e. 8-16 s at 60 Hz, and immediately when
+     * the landscape is clicked.
+     */
+    nov_i16  cust_snd_id;
     /*
      * Landing/docking fee (disk +0x234 → PE mem +0x38): charged once,
      * on landing, and skipped for stellars you have already visited

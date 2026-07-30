@@ -116,6 +116,45 @@ int main(void)
         expect(strcmp(buf, "YMar. 2nd, 1177") == 0, "prefix leads the date");
     }
 
+    /* CustSndID is a real spöb field we were documenting but not parsing. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st2;
+        nov_type t2;
+        size_t i2;
+        int with_snd = 0;
+        int bad_snd = 0;
+
+        memset(&st2, 0, sizeof(st2));
+        if (nov_store_load_game_dir(&st2, "EV Nova") == NOV_OK) {
+            nov_type_parse("spob", &t2);
+            for (i2 = 0; i2 < st2.ref_count; i2++) {
+                const nov_res_ref *r = &st2.refs[i2];
+                nov_u32 len = 0;
+                const nov_u8 *d;
+                nov_spob sp;
+
+                if (memcmp(r->type.bytes, t2.bytes, 4) != 0) {
+                    continue;
+                }
+                d = nov_store_data(&st2, r, &len);
+                if (d == NULL ||
+                    nov_spob_parse(&sp, r->id, r->name, d, len) != NOV_OK) {
+                    continue;
+                }
+                if (sp.cust_snd_id >= 128) {
+                    with_snd++;
+                    /* CE snd ids run 128..10034; anything else is a misread. */
+                    if (sp.cust_snd_id > 10034) {
+                        bad_snd++;
+                    }
+                }
+            }
+            expect(with_snd > 0, "CE stellars carry ambient sounds");
+            expect(bad_snd == 0,
+                   "every CustSndID is inside CE's snd id range");
+        }
+    }
+
     /* Real CE data: the flags that gate each spaceport button. */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store st;
