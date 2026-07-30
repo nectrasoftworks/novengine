@@ -156,3 +156,32 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links)
     }
     return links[m->nav_index];
 }
+
+void nov_map_route_clear(nov_map_state *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    m->route_len = 0;
+}
+
+int nov_map_route_add(nov_map_state *m, nov_i16 syst_id)
+{
+    if (m == NULL || syst_id < 0 || m->route_len >= NOV_MAP_ROUTE_MAX) {
+        return 0;
+    }
+    if (m->route_len > 0 && m->route[m->route_len - 1] == syst_id) {
+        return 0;
+    }
+    m->route[m->route_len++] = syst_id;
+    return 1;
+}
+
+void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
+{
+    if (m == NULL || m->route_len <= 0) {
+        return;
+    }
+    /* PE FUN_004a8080: the first hop becomes the hyperspace destination. */
+    nov_map_select(m, m->route[0], links);
+}

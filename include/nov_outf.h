@@ -49,6 +49,12 @@ enum {
      * tops the tank up at 1 cr per unit (capped by the player's credits).
      * The binary wins.
      */
+    /*
+     * Hyperspace distance mod: widens or narrows the no-jump zone whose
+     * standard radius is 1000 px (Bible line 3805; PE JumpRadiusSq
+     * 00465610 sums ModVal * count over every owned outfit of this type).
+     */
+    NOV_MOD_JUMP_DIST = 23,
     NOV_MOD_AUTOREFUEL = 19,
     /*
      * Fast jumping: skips the brake-and-align phase of a hyperspace

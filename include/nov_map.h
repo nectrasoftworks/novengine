@@ -42,6 +42,29 @@ enum {
     NOV_NAV_HYPERGATE = 4  /* +0x6c is a system index */
 };
 
+/*
+ * DITL 2000 item numbers (1-based), from the shipped resource. The dialog
+ * is 601x513 with PICT 8509 as its chrome; every item is a userItem the PE
+ * draws itself.
+ */
+enum {
+    NOV_MAP_ITEM_DONE = 1,
+    NOV_MAP_ITEM_INFOBAR = 2,
+    NOV_MAP_ITEM_CANVAS = 3,
+    NOV_MAP_ITEM_ZOOM_OUT = 4,
+    NOV_MAP_ITEM_ZOOM_IN = 5,
+    NOV_MAP_ITEM_PANEL = 6,
+    NOV_MAP_ITEM_CLEAR_ROUTE = 8,
+    NOV_MAP_ITEM_BORDERS = 9,
+    NOV_MAP_ITEM_FIND = 10
+};
+
+#define NOV_MAP_DLOG 2000
+#define NOV_MAP_PICT 8509
+
+/* Route planning: shift-click appends, up to this many hops. */
+#define NOV_MAP_ROUTE_MAX 32
+
 typedef struct nov_map_state {
     float   scale;
     nov_i16 pan_x; /* galaxy point pinned to the canvas centre */
@@ -51,6 +74,12 @@ typedef struct nov_map_state {
     /* Destination selection, mirroring ship +0x6a / +0x6c. */
     int     nav_mode;
     int     nav_index;
+    /*
+     * Plotted route. PE keeps up to 32 hops (DAT_00735404); on closing the
+     * map, hop 1 becomes the jump destination.
+     */
+    nov_i16 route[NOV_MAP_ROUTE_MAX];
+    int     route_len;
 } nov_map_state;
 
 void nov_map_init(nov_map_state *m);
@@ -110,6 +139,16 @@ void nov_map_select(nov_map_state *m,
 
 /* The destination system id, or -1. */
 nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links);
+
+/*
+ * Route planning. Appending a hop that is already the last one is a no-op;
+ * the route is capped at NOV_MAP_ROUTE_MAX. nov_map_route_commit turns the
+ * first hop into the jump destination, which is what the PE does when the
+ * map closes.
+ */
+void nov_map_route_clear(nov_map_state *m);
+int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);
+void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
 
 #ifdef __cplusplus
 }

@@ -114,6 +114,13 @@ int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
 int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store);
 
 /*
+ * Summed outfit ModType 23 contribution to the no-jump radius, which the
+ * PE adds to the standard 1000 px (JumpRadiusSq 00465610). May be negative;
+ * the caller floors the total radius at zero.
+ */
+int nov_pilot_jump_radius_bonus(const nov_pilot *p, const nov_store *store);
+
+/*
  * Fuel regen in units/sec (PE GetFuelRegen 00463b30, ×30 Hz):
  * class FuelRegen counts when flags 0x0008 (fuel scoop) is set —
  * 30/FuelRegen — plus 30/ModVal per owned ModType-18 ramscoop.

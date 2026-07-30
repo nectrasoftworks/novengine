@@ -66,6 +66,29 @@ int main(void)
     }
 
     /*
+     * The no-jump zone is measured to the SYSTEM CENTRE, not to the
+     * individual planets, even though the PE walks the stellar list to
+     * decide whether the rule applies at all.
+     */
+    {
+        /* 1000 px is the standard radius, so 1000 exactly is still inside. */
+        expect(nov_hyper_clear_of_center(1000.0f, 0.0f, 0.0f, 1) == 0,
+               "exactly at the radius is not yet clear");
+        expect(nov_hyper_clear_of_center(1001.0f, 0.0f, 0.0f, 1) == 1,
+               "one pixel past it is");
+        /* Diagonal distance counts, not per-axis. */
+        expect(nov_hyper_clear_of_center(800.0f, 800.0f, 0.0f, 1) == 1,
+               "the zone is a circle, not a box");
+        expect(nov_hyper_clear_of_center(700.0f, 700.0f, 0.0f, 1) == 0,
+               "and 990 px diagonal is still inside it");
+        /* A ModType 23 outfit can shrink the zone as well as widen it. */
+        expect(nov_hyper_clear_of_center(600.0f, 0.0f, -500.0f, 1) == 1,
+               "a negative ModType 23 shrinks the no-jump zone");
+        expect(nov_hyper_clear_of_center(10.0f, 0.0f, -5000.0f, 1) == 1,
+               "a radius driven below zero is floored, not wrapped");
+    }
+
+    /*
      * The stretch ramp: zero until the onset, then linear, saturating at
      * 50 px/frame. Default ship + snd 128 starts near tick 75 and saturates
      * near tick 215.

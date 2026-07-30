@@ -2835,7 +2835,9 @@ static void apply_save_blob(const nov_save_blob *blob,
  */
 static int hyper_jump_ready(const game_ship *player,
                             const nov_player_vitals *vitals,
-                            const nov_world *world)
+                            const nov_world *world,
+                            const nov_pilot *pilot,
+                            const nov_store *store)
 {
     int has_normal = 0;
     int i;
@@ -2853,9 +2855,9 @@ static int hyper_jump_ready(const game_ship *player,
             break;
         }
     }
-    return nov_hyper_clear_of_center(player->body.x - world->origin_x,
-                                    player->body.y - world->origin_y, 0.0f,
-                                    has_normal);
+    return nov_hyper_clear_of_center(
+        player->body.x - world->origin_x, player->body.y - world->origin_y,
+        (float)nov_pilot_jump_radius_bonus(pilot, store), has_normal);
 }
 
 static int begin_hyper_jump(nov_hyper *h,
@@ -2863,6 +2865,7 @@ static int begin_hyper_jump(nov_hyper *h,
                             const nov_player_vitals *vitals,
                             const nov_world *world,
                             const nov_pilot *pilot,
+                            const nov_store *store,
                             nov_i16 dest_id)
 {
     int has_normal = 0;
@@ -2889,9 +2892,10 @@ static int begin_hyper_jump(nov_hyper *h,
             break;
         }
     }
-    if (!nov_hyper_clear_of_center(player->body.x - world->origin_x,
-                                   player->body.y - world->origin_y, 0.0f,
-                                   has_normal)) {
+    if (!nov_hyper_clear_of_center(
+            player->body.x - world->origin_x,
+            player->body.y - world->origin_y,
+            (float)nov_pilot_jump_radius_bonus(pilot, store), has_normal)) {
         printf("Can't initiate hyperspace jump - not yet far enough away "
                "from system center.\n");
         return NOV_ERR_ARG;
@@ -4663,14 +4667,14 @@ int main(int argc, char **argv)
                                    "view only).\n",
                                    galaxy.sys[galaxy.selected].name);
                         } else if (begin_hyper_jump(&hyper_state, &player, &vitals,
-                                                     &world, &pilot, dest) == NOV_OK) {
+                                                     &world, &pilot, &store, dest) == NOV_OK) {
                             /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
                         }
                     } else if (mode == MODE_HYPER && hyper.count > 0) {
                         nov_i16 dest = hyper.id[hyper.selected];
                         if (begin_hyper_jump(&hyper_state, &player, &vitals,
-                                                     &world, &pilot, dest) == NOV_OK) {
+                                                     &world, &pilot, &store, dest) == NOV_OK) {
                             /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
                         }
@@ -5348,7 +5352,7 @@ int main(int argc, char **argv)
                         ev.key.keysym.sym == SDLK_RETURN) {
                         nov_i16 dest = hyper.id[hyper.selected];
                         if (begin_hyper_jump(&hyper_state, &player, &vitals,
-                                                     &world, &pilot, dest) == NOV_OK) {
+                                                     &world, &pilot, &store, dest) == NOV_OK) {
                             /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
                         }
@@ -7061,7 +7065,7 @@ int main(int argc, char **argv)
                             map_syst_name(&galaxy,
                                           nov_map_dest_syst(
                                               &map, world.syst.hyperlinks)),
-                            hyper_jump_ready(&player, &vitals, &world));
+                            hyper_jump_ready(&player, &vitals, &world, &pilot, &store));
             present_frame(ren, win_w, win_h, &running);
             continue;
         }
@@ -7167,7 +7171,7 @@ int main(int argc, char **argv)
                             map_syst_name(&galaxy,
                                           nov_map_dest_syst(
                                               &map, world.syst.hyperlinks)),
-                            hyper_jump_ready(&player, &vitals, &world));
+                            hyper_jump_ready(&player, &vitals, &world, &pilot, &store));
         }
 
         present_frame(ren, win_w, win_h, &running);
