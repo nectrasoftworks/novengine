@@ -1416,7 +1416,22 @@ void nov_traffic_step_v(nov_traffic *t,
                 continue;
             }
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+        } else if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
+                   t->npcs[n->parent].alive) {
+            /*
+             * PE FormFly (state 12): an idle fighter closes on its
+             * carrier and loiters there (full formation matrix and the
+             * JmpPar re-dock are follow-ups; parent loss reverts it to
+             * a plain ship like PE's give-up rule).
+             */
+            (void)nov_ai_move_goto(&n->mov, &n->body, &n->cls,
+                                   t->npcs[n->parent].body.x,
+                                   t->npcs[n->parent].body.y, dt);
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else {
+            if (n->parent >= 0) {
+                n->parent = -1; /* carrier gone → fight on alone */
+            }
             /* No destination yet: hold station instead of milling about. */
             float spd = sqrtf(n->body.vx * n->body.vx +
                               n->body.vy * n->body.vy);
