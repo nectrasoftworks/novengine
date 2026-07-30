@@ -1,8 +1,8 @@
 address	name	census_status	engine_locus	disposition	reason
-00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	Profiler + star scroll ordered as PE; SDL event pump vs PE WaitNextEvent
+00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	Order matches; SDL_PollEvent replaces Mac WaitNextEvent (platform boundary)
 004186b0	FrameSimUpdate	doc	src/main.c space tick; docs/re/frame-order.md	Match	All 23 slots read, mapped and ordered; display pass separated as PE does
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
-0044aa70	UpdatePlayer	doc	src/main.c + nov_hyper.c	Close	Hyper departure ported; rest of player frame distributed
+0044aa70	UpdatePlayer	doc	update_player (src/main.c) + nov_hyper.c	Match	One function, profiler slot 2, PE's order
 00401000	AI_Routines	doc	nov_npc_ai_think; nov_ai_move	Match	AiType dispatch + order layer + retreats + all 24 movement states (00408150) shipped; frame slicing resolved N/A (adaptive divisor is 1 at full rate)
 00435830	HandleShot	doc	nov_combat_step; nov_damage_apply	Match	AABB + 004192d0 damage verified line by line, tested
 004133f0	CalcAIOdds	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	Pools by govt relations (FOF fallback); player term Strength x clamp(rating/(base*6400),1,2); rating = sum of kill Strength; audit A3 complete

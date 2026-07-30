@@ -1924,6 +1924,48 @@ static void draw_shots(SDL_Renderer *ren,
  * tinted by the system's Murk. Positions come from nov_starfield, which
  * ports the seed/scroll/wrap arithmetic verbatim.
  */
+/*
+ * The player's frame (PE UpdatePlayer 0044aa70). PE keeps this as one
+ * function bracketed by profiler slot 2; ours was spread through the main
+ * loop. Same operations in the same order: input, afterburner, physics,
+ * the hyperspace departure, vitals recharge and fuel regeneration.
+ */
+typedef struct player_frame {
+    const Uint8        *keys;
+    game_ship          *player;
+    nov_player_vitals  *vitals;
+    nov_pilot          *pilot;
+    nov_combat         *combat;
+    nov_world          *world;
+    nov_traffic        *traffic;
+    const nov_store    *store;
+    float               dt;
+    nov_calendar       *cal;
+    nov_misn_log       *missions;
+    nov_escort_fleet   *escorts;
+    nov_legal          *legal;
+    nov_hyper          *hyper_state;
+    hyper_dests        *hyper;
+    nov_galaxy         *galaxy;
+    const nov_nebu_set *nebulae;
+    const nov_nebu    **active_nebu;
+    SDL_Renderer       *ren;
+    SDL_Texture       **nebu_tex;
+    int                *nebu_w;
+    int                *nebu_h;
+    int                *fire_primary;
+    int                *fire_secondary;
+    int                *afterburning;
+    float              *ab_drain;
+    float              *fuel_regen_accum;
+    int                *fuel_tenths;
+    float              *land_dwell;
+    SDL_Texture       **tex;
+    int                *last_frame;
+} player_frame;
+
+static void update_player(player_frame *pf);
+
 static void draw_stars(SDL_Renderer *ren,
                        const nov_starfield *sf,
                        const nov_disp *disp)
@@ -3585,6 +3627,271 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+static void update_player(player_frame *pf)
+{
+    const Uint8 *keys = pf->keys;
+    game_ship *player = pf->player;
+    nov_player_vitals *vitals = pf->vitals;
+    nov_pilot *pilot = pf->pilot;
+    nov_combat *combat = pf->combat;
+    nov_world *world = pf->world;
+    nov_traffic *traffic = pf->traffic;
+    const nov_store *store = pf->store;
+    float dt = pf->dt;
+    nov_calendar *cal = pf->cal;
+    nov_misn_log *missions = pf->missions;
+    nov_escort_fleet *escorts = pf->escorts;
+    nov_legal *legal = pf->legal;
+    nov_hyper *hyper_state = pf->hyper_state;
+    hyper_dests *hyper = pf->hyper;
+    nov_galaxy *galaxy = pf->galaxy;
+    const nov_nebu_set *nebulae = pf->nebulae;
+    const nov_nebu **active_nebu = pf->active_nebu;
+    SDL_Renderer *ren = pf->ren;
+    SDL_Texture **nebu_tex = pf->nebu_tex;
+    int *nebu_w = pf->nebu_w;
+    int *nebu_h = pf->nebu_h;
+    int *fire_primary = pf->fire_primary;
+    int *fire_secondary = pf->fire_secondary;
+    int *afterburning = pf->afterburning;
+    float *ab_drain = pf->ab_drain;
+    float *fuel_regen_accum = pf->fuel_regen_accum;
+    int *fuel_tenths = pf->fuel_tenths;
+    float *land_dwell = pf->land_dwell;
+    SDL_Texture **tex = pf->tex;
+    int *last_frame = pf->last_frame;
+
+            keys = SDL_GetKeyboardState(NULL);
+            player->body.turn = 0;
+            player->body.thrust = 0;
+            if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) {
+                player->body.turn -= 1;
+            }
+            if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) {
+                player->body.turn += 1;
+            }
+            if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) {
+                player->body.thrust += 1;
+            }
+            if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) {
+                player->body.thrust -= 1;
+            }
+            /* Hold-to-fire for primary/secondary. */
+            if (keys[SDL_SCANCODE_SPACE]) {
+                (*fire_primary) = 1;
+            }
+            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ||
+                keys[SDL_SCANCODE_X]) {
+                (*fire_secondary) = 1;
+            }
+            /*
+             * PE 0044c92e: with a jump running, the turn keys are not read
+             * at all — the steer override owns the heading for the whole
+             * departure. Thrust likewise: phase 1 does its own retro-burn.
+             */
+            if (hyper_state->active) {
+                player->body.turn = 0;
+                player->body.thrust = 0;
+            }
+
+            /*
+             * Afterburner (docs/re/afterburner.md): Tab held + burner outfit
+             * + fuel ≥ one tick of drain → thrust target ×1.8, drain
+             * ModVal units/sec. PE gates on hyper spin-up / control loss;
+             * engine equivalent is MODE_SPACE-only input.
+             */
+            (*afterburning) = 0;
+            if (keys[SDL_SCANCODE_TAB] && player->body.thrust > 0) {
+                int ab_rate = nov_pilot_afterburn_rate(pilot, store);
+                if (ab_rate > 0 && (float)vitals->fuel >= ab_rate * dt) {
+                    (*afterburning) = 1;
+                    (*ab_drain) += (float)ab_rate * dt;
+                    while ((*ab_drain) >= 1.0f && vitals->fuel > 0) {
+                        vitals->fuel -= 1;
+                        (*ab_drain) -= 1.0f;
+                    }
+                }
+            }
+            /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top. */
+            nov_body_step_boost(&player->body, &player->cls, dt,
+                                NOV_PLAYER_SPEED_BONUS *
+                                    ((*afterburning) ? NOV_AFTERBURN_SPEED_MULT
+                                                  : 1.0f));
+            nov_body_wrap(&player->body, world->width, world->height);
+            /*
+             * Hyperspace departure. PE FUN_0044aa70 runs this alongside the
+             * normal physics: braking and alignment first, then a stretch
+             * that advances the POSITION by up to 50 px/frame until the
+             * warp-up sound ends. Being disabled kills a running jump.
+             */
+            if (hyper_state->active) {
+                if (!vitals->alive) {
+                    nov_hyper_cancel(hyper_state);
+                    printf("Hyperspace jump aborted.\n");
+                } else {
+                    float ms = 0.0f;
+                    float ac = 0.0f;
+                    float tr = 0.0f;
+                    float dest_head;
+                    nov_hyper_status hs;
+                    nov_i16 dst = hyper_state->dest_id;
+                    float gx = 0.0f;
+                    float gy = 0.0f;
+
+                    nov_ship_motion_params(&player->cls, &ms, &ac, &tr);
+                    ms *= NOV_PLAYER_SPEED_BONUS;
+                    {
+                        int gi = nov_galaxy_find(galaxy, dst);
+                        if (gi >= 0) {
+                            gx = (float)galaxy->sys[gi].gx;
+                            gy = (float)galaxy->sys[gi].gy;
+                        }
+                    }
+                    dest_head = nov_hyper_map_heading(
+                        (float)world->syst.galaxy_x,
+                        (float)world->syst.galaxy_y, gx, gy);
+                    hs = nov_hyper_step(hyper_state, &player->body, dt,
+                                        dest_head,
+                                        nov_hyper_jump_speed(player->cls.flags),
+                                        ms, ac, tr,
+                                        nov_hyper_has_fast_jump(
+                                            player->cls.flags2,
+                                            pilot->has_fastjump));
+                    if (hs == NOV_HYPER_ARRIVED) {
+                        nov_hyper_cancel(hyper_state);
+                        if (do_hyper_jump(player, world, combat, traffic,
+                                          vitals, store, nebulae,
+                                          active_nebu, ren, nebu_tex,
+                                          nebu_w, nebu_h, dst) == NOV_OK) {
+                            after_hyper_calendar(missions, cal, pilot,
+                                                 store, world->syst.id);
+                            pilot->legal =
+                                nov_legal_get(legal, world->syst.id);
+                            respawn_system_traffic(traffic, store,
+                                                   world->syst.id,
+                                                   player->body.x,
+                                                   player->body.y);
+                            respawn_escorts(escorts, traffic, store,
+                                            player->body.x, player->body.y,
+                                            pilot->strict);
+                            respawn_mission_specials(missions, traffic,
+                                                     store, world->syst.id,
+                                                     player->body.x,
+                                                     player->body.y);
+                            nov_galaxy_visit(galaxy, world->syst.id);
+                            hyper_dests_build(hyper, store, &world->syst);
+                            (*land_dwell) = 0.0f;
+                            if (tex != NULL) {
+                                SDL_DestroyTexture(tex);
+                                tex = NULL;
+                            }
+                            (*last_frame) = -1;
+                        }
+                    }
+                }
+            }
+            nov_player_vitals_recharge(vitals, &player->cls, dt);
+            /* PE GetFuelRegen 00463b30: scoop hull / ramscoop outfits. */
+            {
+                float fr =
+                    nov_pilot_fuel_regen_rate(pilot, store, &player->cls);
+                if (fr > 0.0f && vitals->fuel < vitals->max_fuel) {
+                    (*fuel_regen_accum) += fr * dt;
+                    while ((*fuel_regen_accum) >= 1.0f &&
+                           vitals->fuel < vitals->max_fuel) {
+                        vitals->fuel += 1;
+                        (*fuel_regen_accum) -= 1.0f;
+                    }
+                }
+            }
+            (void)nov_world_land_update(world, player->body.x, player->body.y,
+                                        player->body.vx, player->body.vy, dt,
+                                        land_dwell);
+
+            /*
+             * Player turrets aim at the nearest hostile (Bible Guidance
+             * 3/4/7/8/9/10); fixed guns keep firing along the nose.
+             */
+            {
+                float aim_bearing = 0.0f;
+                int aim_have = 0;
+                int ti = nov_traffic_nearest_hostile(traffic, -1, NULL);
+                if (ti >= 0) {
+                    float adx = traffic->npcs[ti].body.x - player->body.x;
+                    float ady = traffic->npcs[ti].body.y - player->body.y;
+                    aim_bearing = atan2f(adx, -ady) * (float)(180.0 / M_PI);
+                    aim_have = 1;
+                }
+                /* Bible AmmoType: stores come from the pilot's inventory. */
+                {
+                    int wi;
+                    for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
+                        if (!combat->weapons[wi].loaded) {
+                            continue;
+                        }
+                        nov_combat_set_ammo(
+                            combat, wi,
+                            nov_pilot_ammo_for_weapon(
+                                pilot, store, &combat->weapons[wi].def));
+                    }
+                }
+                if ((*fire_primary) && combat->primary >= 0) {
+                    int pre = nov_combat_get_ammo(combat, combat->primary);
+                    if (nov_combat_fire_aimed(
+                            combat, &player->cls, &player->shan, combat->primary,
+                            player->body.x, player->body.y,
+                            player->body.heading_deg, player->body.vx,
+                            player->body.vy, NOV_TEAM_PLAYER, aim_bearing,
+                            aim_have) > 0) {
+                        int post =
+                            nov_combat_get_ammo(combat, combat->primary);
+                        (void)nov_sound_play("weap");
+                        (*fuel_tenths) += nov_combat_fuel_cost_tenths(
+                            combat, combat->primary);
+                        /* PE spends rounds from the owned ammo outfit. */
+                        if (pre > 0 && post >= 0 && post < pre) {
+                            (void)nov_pilot_consume_ammo(
+                                pilot, store,
+                                &combat->weapons[combat->primary].def,
+                                pre - post);
+                        }
+                    }
+                }
+                if ((*fire_secondary) && combat->secondary >= 0) {
+                    int pre = nov_combat_get_ammo(combat, combat->secondary);
+                    if (nov_combat_fire_aimed(
+                            combat, &player->cls, &player->shan,
+                            combat->secondary, player->body.x, player->body.y,
+                            player->body.heading_deg, player->body.vx,
+                            player->body.vy, NOV_TEAM_PLAYER, aim_bearing,
+                            aim_have) > 0) {
+                        int post =
+                            nov_combat_get_ammo(combat, combat->secondary);
+                        (void)nov_sound_play("weap");
+                        (*fuel_tenths) += nov_combat_fuel_cost_tenths(
+                            combat, combat->secondary);
+                        if (pre > 0 && post >= 0 && post < pre) {
+                            (void)nov_pilot_consume_ammo(
+                                pilot, store,
+                                &combat->weapons[combat->secondary].def,
+                                pre - post);
+                        }
+                    }
+                }
+                /*
+                 * AmmoType <= -1000 burns fuel per shot
+                 * (abs(AmmoType+1000)/10 units).
+                 */
+                while ((*fuel_tenths) >= 10 && vitals->fuel > 0) {
+                    vitals->fuel--;
+                    (*fuel_tenths) -= 10;
+                }
+            }
+            (*fire_primary) = 0;
+            (*fire_secondary) = 0;
+
 }
 
 int main(int argc, char **argv)
@@ -6874,234 +7181,26 @@ int main(int argc, char **argv)
         }
 
         if (mode == MODE_SPACE) {
-            keys = SDL_GetKeyboardState(NULL);
-            player.body.turn = 0;
-            player.body.thrust = 0;
-            if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) {
-                player.body.turn -= 1;
-            }
-            if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) {
-                player.body.turn += 1;
-            }
-            if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) {
-                player.body.thrust += 1;
-            }
-            if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) {
-                player.body.thrust -= 1;
-            }
-            /* Hold-to-fire for primary/secondary. */
-            if (keys[SDL_SCANCODE_SPACE]) {
-                fire_primary = 1;
-            }
-            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ||
-                keys[SDL_SCANCODE_X]) {
-                fire_secondary = 1;
-            }
-            /*
-             * PE 0044c92e: with a jump running, the turn keys are not read
-             * at all — the steer override owns the heading for the whole
-             * departure. Thrust likewise: phase 1 does its own retro-burn.
-             */
-            if (hyper_state.active) {
-                player.body.turn = 0;
-                player.body.thrust = 0;
-            }
+            player_frame pf;
 
-            /*
-             * Afterburner (docs/re/afterburner.md): Tab held + burner outfit
-             * + fuel ≥ one tick of drain → thrust target ×1.8, drain
-             * ModVal units/sec. PE gates on hyper spin-up / control loss;
-             * engine equivalent is MODE_SPACE-only input.
-             */
-            afterburning = 0;
-            if (keys[SDL_SCANCODE_TAB] && player.body.thrust > 0) {
-                int ab_rate = nov_pilot_afterburn_rate(&pilot, &store);
-                if (ab_rate > 0 && (float)vitals.fuel >= ab_rate * dt) {
-                    afterburning = 1;
-                    ab_drain += (float)ab_rate * dt;
-                    while (ab_drain >= 1.0f && vitals.fuel > 0) {
-                        vitals.fuel -= 1;
-                        ab_drain -= 1.0f;
-                    }
-                }
-            }
-            /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top. */
-            nov_body_step_boost(&player.body, &player.cls, dt,
-                                NOV_PLAYER_SPEED_BONUS *
-                                    (afterburning ? NOV_AFTERBURN_SPEED_MULT
-                                                  : 1.0f));
-            nov_body_wrap(&player.body, world.width, world.height);
-            /*
-             * Hyperspace departure. PE FUN_0044aa70 runs this alongside the
-             * normal physics: braking and alignment first, then a stretch
-             * that advances the POSITION by up to 50 px/frame until the
-             * warp-up sound ends. Being disabled kills a running jump.
-             */
-            if (hyper_state.active) {
-                if (!vitals.alive) {
-                    nov_hyper_cancel(&hyper_state);
-                    printf("Hyperspace jump aborted.\n");
-                } else {
-                    float ms = 0.0f;
-                    float ac = 0.0f;
-                    float tr = 0.0f;
-                    float dest_head;
-                    nov_hyper_status hs;
-                    nov_i16 dst = hyper_state.dest_id;
-                    float gx = 0.0f;
-                    float gy = 0.0f;
-
-                    nov_ship_motion_params(&player.cls, &ms, &ac, &tr);
-                    ms *= NOV_PLAYER_SPEED_BONUS;
-                    {
-                        int gi = nov_galaxy_find(&galaxy, dst);
-                        if (gi >= 0) {
-                            gx = (float)galaxy.sys[gi].gx;
-                            gy = (float)galaxy.sys[gi].gy;
-                        }
-                    }
-                    dest_head = nov_hyper_map_heading(
-                        (float)world.syst.galaxy_x,
-                        (float)world.syst.galaxy_y, gx, gy);
-                    hs = nov_hyper_step(&hyper_state, &player.body, dt,
-                                        dest_head,
-                                        nov_hyper_jump_speed(player.cls.flags),
-                                        ms, ac, tr,
-                                        nov_hyper_has_fast_jump(
-                                            player.cls.flags2,
-                                            pilot.has_fastjump));
-                    if (hs == NOV_HYPER_ARRIVED) {
-                        nov_hyper_cancel(&hyper_state);
-                        if (do_hyper_jump(&player, &world, &combat, &traffic,
-                                          &vitals, &store, &nebulae,
-                                          &active_nebu, ren, &nebu_tex,
-                                          &nebu_w, &nebu_h, dst) == NOV_OK) {
-                            after_hyper_calendar(&missions, &cal, &pilot,
-                                                 &store, world.syst.id);
-                            pilot.legal =
-                                nov_legal_get(&legal, world.syst.id);
-                            respawn_system_traffic(&traffic, &store,
-                                                   world.syst.id,
-                                                   player.body.x,
-                                                   player.body.y);
-                            respawn_escorts(&escorts, &traffic, &store,
-                                            player.body.x, player.body.y,
-                                            pilot.strict);
-                            respawn_mission_specials(&missions, &traffic,
-                                                     &store, world.syst.id,
-                                                     player.body.x,
-                                                     player.body.y);
-                            nov_galaxy_visit(&galaxy, world.syst.id);
-                            hyper_dests_build(&hyper, &store, &world.syst);
-                            land_dwell = 0.0f;
-                            if (tex != NULL) {
-                                SDL_DestroyTexture(tex);
-                                tex = NULL;
-                            }
-                            last_frame = -1;
-                        }
-                    }
-                }
-            }
-            nov_player_vitals_recharge(&vitals, &player.cls, dt);
-            /* PE GetFuelRegen 00463b30: scoop hull / ramscoop outfits. */
-            {
-                float fr =
-                    nov_pilot_fuel_regen_rate(&pilot, &store, &player.cls);
-                if (fr > 0.0f && vitals.fuel < vitals.max_fuel) {
-                    fuel_regen_accum += fr * dt;
-                    while (fuel_regen_accum >= 1.0f &&
-                           vitals.fuel < vitals.max_fuel) {
-                        vitals.fuel += 1;
-                        fuel_regen_accum -= 1.0f;
-                    }
-                }
-            }
-            (void)nov_world_land_update(&world, player.body.x, player.body.y,
-                                        player.body.vx, player.body.vy, dt,
-                                        &land_dwell);
-
-            /*
-             * Player turrets aim at the nearest hostile (Bible Guidance
-             * 3/4/7/8/9/10); fixed guns keep firing along the nose.
-             */
-            {
-                float aim_bearing = 0.0f;
-                int aim_have = 0;
-                int ti = nov_traffic_nearest_hostile(&traffic, -1, NULL);
-                if (ti >= 0) {
-                    float adx = traffic.npcs[ti].body.x - player.body.x;
-                    float ady = traffic.npcs[ti].body.y - player.body.y;
-                    aim_bearing = atan2f(adx, -ady) * (float)(180.0 / M_PI);
-                    aim_have = 1;
-                }
-                /* Bible AmmoType: stores come from the pilot's inventory. */
-                {
-                    int wi;
-                    for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
-                        if (!combat.weapons[wi].loaded) {
-                            continue;
-                        }
-                        nov_combat_set_ammo(
-                            &combat, wi,
-                            nov_pilot_ammo_for_weapon(
-                                &pilot, &store, &combat.weapons[wi].def));
-                    }
-                }
-                if (fire_primary && combat.primary >= 0) {
-                    int pre = nov_combat_get_ammo(&combat, combat.primary);
-                    if (nov_combat_fire_aimed(
-                            &combat, &player.cls, &player.shan, combat.primary,
-                            player.body.x, player.body.y,
-                            player.body.heading_deg, player.body.vx,
-                            player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
-                            aim_have) > 0) {
-                        int post =
-                            nov_combat_get_ammo(&combat, combat.primary);
-                        (void)nov_sound_play("weap");
-                        fuel_tenths += nov_combat_fuel_cost_tenths(
-                            &combat, combat.primary);
-                        /* PE spends rounds from the owned ammo outfit. */
-                        if (pre > 0 && post >= 0 && post < pre) {
-                            (void)nov_pilot_consume_ammo(
-                                &pilot, &store,
-                                &combat.weapons[combat.primary].def,
-                                pre - post);
-                        }
-                    }
-                }
-                if (fire_secondary && combat.secondary >= 0) {
-                    int pre = nov_combat_get_ammo(&combat, combat.secondary);
-                    if (nov_combat_fire_aimed(
-                            &combat, &player.cls, &player.shan,
-                            combat.secondary, player.body.x, player.body.y,
-                            player.body.heading_deg, player.body.vx,
-                            player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
-                            aim_have) > 0) {
-                        int post =
-                            nov_combat_get_ammo(&combat, combat.secondary);
-                        (void)nov_sound_play("weap");
-                        fuel_tenths += nov_combat_fuel_cost_tenths(
-                            &combat, combat.secondary);
-                        if (pre > 0 && post >= 0 && post < pre) {
-                            (void)nov_pilot_consume_ammo(
-                                &pilot, &store,
-                                &combat.weapons[combat.secondary].def,
-                                pre - post);
-                        }
-                    }
-                }
-                /*
-                 * AmmoType <= -1000 burns fuel per shot
-                 * (abs(AmmoType+1000)/10 units).
-                 */
-                while (fuel_tenths >= 10 && vitals.fuel > 0) {
-                    vitals.fuel--;
-                    fuel_tenths -= 10;
-                }
-            }
-            fire_primary = 0;
-            fire_secondary = 0;
+            nov_profile_begin(2); /* UpdatePlayer */
+            pf.keys = SDL_GetKeyboardState(NULL);
+            pf.player = &player; pf.vitals = &vitals; pf.pilot = &pilot;
+            pf.combat = &combat; pf.world = &world; pf.traffic = &traffic;
+            pf.store = &store; pf.dt = dt; pf.cal = &cal;
+            pf.missions = &missions; pf.escorts = &escorts; pf.legal = &legal;
+            pf.hyper_state = &hyper_state; pf.hyper = &hyper;
+            pf.galaxy = &galaxy; pf.nebulae = &nebulae;
+            pf.active_nebu = &active_nebu; pf.ren = ren;
+            pf.nebu_tex = &nebu_tex; pf.nebu_w = &nebu_w; pf.nebu_h = &nebu_h;
+            pf.fire_primary = &fire_primary;
+            pf.fire_secondary = &fire_secondary;
+            pf.afterburning = &afterburning; pf.ab_drain = &ab_drain;
+            pf.fuel_regen_accum = &fuel_regen_accum;
+            pf.fuel_tenths = &fuel_tenths; pf.land_dwell = &land_dwell;
+            pf.tex = &tex; pf.last_frame = &last_frame;
+            update_player(&pf);
+            nov_profile_end(2);
 
             nov_combat_step(&combat, dt);
             nov_world_step(&world, dt);
