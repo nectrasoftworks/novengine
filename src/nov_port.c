@@ -93,6 +93,50 @@ int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
     return 0;
 }
 
+float nov_pilot_fuel_regen_rate(const nov_pilot *p,
+                                const nov_store *store,
+                                const nov_ship_class *cls)
+{
+    float rate = 0.0f;
+    int i;
+    /*
+     * PE GetFuelRegen 00463b30: class FuelRegen (frames/unit) counts for
+     * the player only with flags 0x0008 (fuel scoop); each ModType-18
+     * ramscoop adds owned × 1/ModVal per frame. ×30 Hz → units/sec.
+     */
+    if (cls != NULL && (cls->flags & 0x0008u) != 0u && cls->fuel_regen > 0) {
+        rate += 30.0f / (float)cls->fuel_regen;
+    }
+    if (p == NULL || store == NULL) {
+        return rate;
+    }
+    for (i = 0; i < p->inv_count; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        if (p->inv[i].count <= 0) {
+            continue;
+        }
+        (void)nov_type_parse("outf", &t);
+        ref = nov_store_find(store, &t, p->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (item.mod_type == NOV_MOD_RAMSCOOP && item.mod_val > 0) {
+            rate += (float)p->inv[i].count * 30.0f / (float)item.mod_val;
+        }
+    }
+    return rate;
+}
+
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 {
     int i;
@@ -428,6 +472,10 @@ int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
         return 1;
     case NOV_MOD_SHIELD_RECH:
         cls->shield_rech = (nov_i16)(cls->shield_rech + item->mod_val);
+        return 1;
+    case NOV_MOD_ARMOR_RECH:
+        /* PE 004638e0: ModType 29 adds ModVal×0.001/frame, same units. */
+        cls->armor_rech = (nov_i16)(cls->armor_rech + item->mod_val);
         return 1;
     case NOV_MOD_ARMOR:
         cls->armor = (nov_i16)(cls->armor + item->mod_val);

@@ -88,6 +88,16 @@ int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
  * rate on disk is units/sec, PE stores ModVal/30 per tick). 0 = no burner.
  */
 int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store);
+
+/*
+ * Fuel regen in units/sec (PE GetFuelRegen 00463b30, ×30 Hz):
+ * class FuelRegen counts when flags 0x0008 (fuel scoop) is set —
+ * 30/FuelRegen — plus 30/ModVal per owned ModType-18 ramscoop.
+ * 0 = no regeneration.
+ */
+float nov_pilot_fuel_regen_rate(const nov_pilot *p,
+                                const nov_store *store,
+                                const nov_ship_class *cls);
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price);
 /* Remove up to n; returns number removed. Fills *out_price with unit_price. */
 int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price);

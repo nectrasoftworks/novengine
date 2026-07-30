@@ -39,6 +39,12 @@ enum {
     NOV_MOD_FUEL = 12,
     NOV_MOD_DENSITY_SCAN = 13, /* fat radar blips for Mass>=100 (0045d600) */
     NOV_MOD_IFF = 14,          /* colorized radar (PlayerHasIFF 004654b0) */
+    /* ModVal nibble-packed cloak params (GetCloakFuelDrain 00464db0). */
+    NOV_MOD_CLOAK = 17,
+    /* Ramscoop: adds 1/ModVal fuel units per 30 Hz frame (00463b30). */
+    NOV_MOD_RAMSCOOP = 18,
+    /* Armor recharge booster: ModVal/1000 per frame (004638e0). */
+    NOV_MOD_ARMOR_RECH = 29,
     /* ModVal marines added to the boarding crew (PE FUN_00484230 uses 0x19). */
     NOV_MOD_MARINES = 25,
     /* ModVal = fuel units/sec while burning (Bible; PE GetAfterburnerFuelRate

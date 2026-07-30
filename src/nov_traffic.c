@@ -1067,6 +1067,37 @@ void nov_traffic_step(nov_traffic *t,
         n->body.thrust = 0;
         n->body.turn = 0;
 
+        /*
+         * PE HandleShip recharges every ship each frame when not
+         * disabled: shield rate = class ShieldRech×0.001/frame
+         * (00463680; escorts — AiType 5 — recharge shields ×1.333
+         * `_DAT_00575760`), armor = ArmorRech×0.001/frame (004638e0,
+         * zero while disabled).
+         */
+        if (!n->disabled) {
+            if (n->cls.shield_rech > 0 && n->max_shields > 0.0f &&
+                n->shields < n->max_shields) {
+                float sr = ((float)n->cls.shield_rech / 1000.0f) *
+                           (float)NOV_TICK_HZ;
+                if (n->role == 1) {
+                    sr *= 1.333f;
+                }
+                n->shields += sr * dt;
+                if (n->shields > n->max_shields) {
+                    n->shields = n->max_shields;
+                }
+            }
+            if (n->cls.armor_rech > 0 && n->max_armor > 0.0f &&
+                n->armor < n->max_armor) {
+                float ar = ((float)n->cls.armor_rech / 1000.0f) *
+                           (float)NOV_TICK_HZ;
+                n->armor += ar * dt;
+                if (n->armor > n->max_armor) {
+                    n->armor = n->max_armor;
+                }
+            }
+        }
+
         /* PE disable: armor below Bible 33%/10% threshold → no thrust/fire. */
         {
             float thr = nov_ship_disable_armor_frac(&n->cls);

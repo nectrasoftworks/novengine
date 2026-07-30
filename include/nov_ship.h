@@ -29,7 +29,13 @@ typedef struct nov_ship_class {
     nov_i16 free_mass;
     nov_i16 armor;
     nov_i16 shield_rech;
-    nov_i16 armor_rech; /* optional; 0 if not on disk slice */
+    nov_i16 armor_rech; /* Bible ArmorRech @disk +0x36 (PE mem +0x54) */
+    /*
+     * Bible FuelRegen @disk +0x5e (PE mem +0x34): frames per fuel unit.
+     * Regen runs for classes with flags 0x0008 (fuel scoop) — and for
+     * every NPC regardless (GetFuelRegen 00463b30).
+     */
+    nov_i16 fuel_regen;
     nov_i16 mass;       /* ship Mass @ +0x3e — outfit price/mass scale (PE +0x9ee) */
     nov_i16 max_gun;
     nov_i16 max_tur;

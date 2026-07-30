@@ -2747,6 +2747,7 @@ int main(int argc, char **argv)
     int fire_secondary = 0;
     int afterburning = 0;
     float ab_drain = 0.0f;
+    float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
     int fuel_tenths = 0;
     float traffic_arrival_accum = 0.0f;
     const Uint8 *keys;
@@ -5028,6 +5029,19 @@ int main(int argc, char **argv)
                                                   : 1.0f));
             nov_body_wrap(&player.body, world.width, world.height);
             nov_player_vitals_recharge(&vitals, &player.cls, dt);
+            /* PE GetFuelRegen 00463b30: scoop hull / ramscoop outfits. */
+            {
+                float fr =
+                    nov_pilot_fuel_regen_rate(&pilot, &store, &player.cls);
+                if (fr > 0.0f && vitals.fuel < vitals.max_fuel) {
+                    fuel_regen_accum += fr * dt;
+                    while (fuel_regen_accum >= 1.0f &&
+                           vitals.fuel < vitals.max_fuel) {
+                        vitals.fuel += 1;
+                        fuel_regen_accum -= 1.0f;
+                    }
+                }
+            }
             (void)nov_world_land_update(&world, player.body.x, player.body.y,
                                         player.body.vx, player.body.vy, dt,
                                         &land_dwell);

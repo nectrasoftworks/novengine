@@ -37,6 +37,25 @@ int nov_ship_parse(nov_ship_class *out,
     out->free_mass = nov_read_be16s(data + 12);
     out->armor = nov_read_be16s(data + 14);
     out->shield_rech = nov_read_be16s(data + 16);
+    /*
+     * PE loader (004bd3c0): mem +0x54 ← disk +0x36 ArmorRech and
+     * mem +0x34 ← disk +0x5e FuelRegen (frames per unit; regen rate =
+     * 1/FuelRegen units per 30 Hz frame — GetFuelRegen 00463b30).
+     */
+    out->armor_rech = 0;
+    out->fuel_regen = 0;
+    if (size >= 0x38u) {
+        out->armor_rech = nov_read_be16s(data + 0x36);
+        if (out->armor_rech < 0) {
+            out->armor_rech = 0;
+        }
+    }
+    if (size >= 0x60u) {
+        out->fuel_regen = nov_read_be16s(data + 0x5e);
+        if (out->fuel_regen < 0) {
+            out->fuel_regen = 0;
+        }
+    }
 
     /*
      * Stock weapons (first four) immediately after shield_rech:

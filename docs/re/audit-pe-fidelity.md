@@ -132,18 +132,33 @@ integrate `pos += v*dt` when not paused, damp `_DAT_00575448` on disable.
 Gaps:
 
 1. **Damp also hits spin** `+0x48` (turn rate), not just vx/vy. Engine
-   `nov_body_damp_disabled` only damps velocity.
+   bodies have no persistent spin state (turn is a per-frame command,
+   zeroed while disabled) — equivalent behavior, N/A.
 2. **Banking:** class flag `+0xa24 & 1` → bank accumulator `+0xc8e4`
    (±frame_time toward `_DAT_005754b4`/`_DAT_005754a8` bounds) drives
    `+0xc8f8` bank state (sprite row select) and flag `&2` adds +2/frame to
    sprite frame counter `+0xc8d4`. Engine: none (affects banking hulls'
-   rendering only).
-3. **Fuel model:** fuel `+0x38` drains by active-outfit count
-   (`FUN_00464db0`) × `_DAT_00575470` × dt; regen via `FUN_00463b30`
-   (ramscoop path); clamp to `FUN_00463a20` (max fuel). Shield `+0x54` /
-   armor `+0x58` recharge via `FUN_00463680`/`FUN_004638e0` rates every
-   frame when not disabled. Engine has coarser equivalents; rates not
-   PE-verified.
+   rendering only). Open (visual).
+3. **Fuel/recharge — verified fifth pass (2026-07-30):**
+   - Ship loader: mem+0x50 ← disk +0x10 ShieldRech × 0.001
+     (`_DAT_00575e78`), mem+0x54 ← disk +0x36 **ArmorRech** × 0.001,
+     mem+0x34 ← disk +0x5e **FuelRegen** (frames per unit). Engine's
+     rech/1000 per 30 Hz frame formula confirmed exact; **armor_rech was
+     never parsed** (always 0) — fixed, plus `fuel_regen` field.
+   - `00463680` GetShieldRech: player adds ModType 5 × ModVal × 0.001
+     (cached); NPC **AiType 5 escorts ×1.333** (`_DAT_00575760`).
+     Engine: NPCs now recharge each frame when not disabled; wingmen
+     get the 1.333.
+   - `004638e0` GetArmorRech: 0 while disabled; player adds ModType
+     **29** boosters — engine parses + applies ModType 29.
+   - `GetFuelRegen 00463b30`: rate = 1/FuelRegen per frame when class
+     flags2 & 8 (fuel scoop) or ship is any NPC; player ramscoops =
+     ModType **18**, each 1/ModVal per frame. Engine:
+     `nov_pilot_fuel_regen_rate` + space-tick accumulator (player).
+     NPC fuel is untracked in the engine (their jumps don't spend it).
+   - `GetCloakFuelDrain 00464db0`: ModType **17** cloak, ModVal
+     nibble-packed ((val>>4)&0xf = fuel drain). Cloaking devices are
+     not simulated yet — enum documented, open.
 
 ## A6. Shot damage / disable — audit queue (Ghidra live)
 
