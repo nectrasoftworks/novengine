@@ -44,6 +44,9 @@ typedef struct nov_npc {
     nov_shan       shan;
     nov_sprite     sprite;
     nov_sprite     glow; /* engine glow; optional */
+    /* Bible alternating sprites (shän AltImageID), drawn over the hull. */
+    nov_sprite     alt;
+    int            has_alt;
     /* Bible running lights (shän LightImageID + BlinkMode). */
     nov_sprite     lights;
     int            has_lights;

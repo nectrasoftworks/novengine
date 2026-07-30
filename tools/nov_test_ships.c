@@ -207,6 +207,26 @@ int main(void)
                    nov_shan_state_set(&st, 0, 0) == 0);
         }
 
+        /* Bible alt sprites: cycle sets at AnimDelay, −1 when unused. */
+        {
+            nov_shan al;
+            memset(&al, 0, sizeof(al));
+            al.anim_delay = 15; /* 0.5 s per set */
+            al.alt_image_id = 0;
+            expect("no alt image → alt set −1",
+                   nov_shan_alt_set(&al, 1.0f) == -1);
+            al.alt_image_id = 1000;
+            al.alt_set_count = 1;
+            expect("single alt set never cycles",
+                   nov_shan_alt_set(&al, 5.0f) == 0);
+            al.alt_set_count = 4;
+            expect("alt set 0 at t=0", nov_shan_alt_set(&al, 0.0f) == 0);
+            expect("alt advances one set per AnimDelay",
+                   nov_shan_alt_set(&al, 0.6f) == 1);
+            expect("alt wraps by AltSetCount",
+                   nov_shan_alt_set(&al, 2.1f) == 0);
+        }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

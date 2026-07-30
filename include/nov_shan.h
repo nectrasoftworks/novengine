@@ -90,8 +90,7 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
  *   0x0004 KeyCarried set ....... shipped (nov_shan_state_set)
  *   0x0008 sequenced animation .. shipped (nov_shan_seq_set)
  *   0x0010 stop while disabled .. shipped (NPC draw)
- *   0x0020 hide alt while disabled — the engine does not draw alt
- *          sprites at all, so there is nothing to hide yet
+ *   0x0020 hide alt while disabled .. shipped (alt sprites now drawn)
  *   0x0040 hide lights while disabled .. shipped (NPC draw)
  *   0x0080 unfold while firing .. shipped (nov_shan_state_set)
  *   0x0100 skew correction ...... needs UpCompressY/DnCompressY; the
@@ -133,6 +132,13 @@ float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed);
  * Returns the set index (0 when neither applies).
  */
 int nov_shan_state_set(const nov_shan *shan, int carrying, int firing);
+
+/*
+ * Alternating-sprite set at time t (Bible AltImageID): the alt sets
+ * are drawn on top of the hull, cycling through each available set at
+ * the AnimDelay rate. Returns the set index, or −1 when unused.
+ */
+int nov_shan_alt_set(const nov_shan *shan, float t_sec);
 
 /*
  * World offset of gun exit mount (0–3) at ship heading.

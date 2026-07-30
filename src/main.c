@@ -1510,6 +1510,32 @@ static void draw_npcs(SDL_Renderer *ren,
         dst.h = n->sprite.height * scale;
         dst.x = (int)sx - dst.w / 2;
         dst.y = (int)sy - dst.h / 2;
+        /*
+         * Bible alt sprites: drawn on top of the hull, cycling sets at
+         * AnimDelay; flag 0x0020 hides them while disabled.
+         */
+        if (n->has_alt &&
+            !(n->disabled &&
+              (n->shan.flags & NOV_SHAN_HIDE_ALT_DIS) != 0u)) {
+            int aset = nov_shan_alt_set(&n->shan,
+                                        (float)SDL_GetTicks() / 1000.0f);
+            if (aset >= 0) {
+                int aframe = frame % frames_per + aset * frames_per;
+                if (aframe < n->alt.frame_count) {
+                    SDL_Texture *atex = frame_texture(ren, &n->alt, aframe);
+                    if (atex != NULL) {
+                        SDL_Rect adst;
+                        adst.w = n->alt.width * scale;
+                        adst.h = n->alt.height * scale;
+                        adst.x = (int)sx - adst.w / 2;
+                        adst.y = (int)sy - adst.h / 2;
+                        SDL_SetTextureBlendMode(atex, SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopy(ren, atex, NULL, &adst);
+                        SDL_DestroyTexture(atex);
+                    }
+                }
+            }
+        }
         /* PE cloak: hull fades with the level (0..32 → invisible). */
         if (n->has_cloak && n->cloak > 0.0f) {
             float a = 1.0f - n->cloak / 32.0f;

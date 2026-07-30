@@ -235,3 +235,24 @@ int nov_shan_state_set(const nov_shan *shan, int carrying, int firing)
     }
     return 0;
 }
+
+int nov_shan_alt_set(const nov_shan *shan, float t_sec)
+{
+    float delay;
+    int sets;
+    int step;
+    if (shan == NULL || shan->alt_image_id < 128) {
+        return -1;
+    }
+    sets = shan->alt_set_count > 0 ? shan->alt_set_count : 1;
+    /* Bible: alt sets cycle at the AnimDelay rate (30ths of a second). */
+    delay = (float)(shan->anim_delay > 0 ? shan->anim_delay : 1) / 30.0f;
+    if (sets <= 1 || delay <= 0.0f) {
+        return 0;
+    }
+    step = (int)(t_sec / delay);
+    if (step < 0) {
+        step = -step;
+    }
+    return step % sets;
+}
