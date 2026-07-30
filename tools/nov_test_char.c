@@ -38,6 +38,31 @@ static int seq_rnd4(void)
     return v;
 }
 
+
+/*
+ * A government table fixture. Real gövt records use -1 for unused class,
+ * ally and enemy slots; a zeroed table would make every government "allied"
+ * with every other, since class 0 would match ally 0.
+ */
+static void fixture_govt(nov_govt_table *gt, nov_i16 a, nov_i16 b)
+{
+    int i;
+    int k;
+
+    memset(gt, 0, sizeof(*gt));
+    for (i = 0; i < NOV_GOVT_MAX; i++) {
+        for (k = 0; k < 4; k++) {
+            gt->g[i].class_id[k] = -1;
+            gt->g[i].ally[k] = -1;
+            gt->g[i].enemy[k] = -1;
+        }
+    }
+    gt->g[a].loaded = 1;
+    gt->g[a].class_id[0] = a;
+    gt->g[b].loaded = 1;
+    gt->g[b].class_id[0] = b;
+}
+
 int main(void)
 {
     /* Synthetic record at the verified disk offsets. */
@@ -196,6 +221,50 @@ int main(void)
                 expect(valid == 4, "CE offers four starting systems");
             }
         }
+    }
+
+    /*
+     * EFFECT test, not a parse test. The parse tests above were green while
+     * this seeding silently did nothing, because chär govt ids and the
+     * legal map's govt ids used different conventions. Anything that
+     * regresses that will fail here.
+     */
+    {
+        nov_u8 blob[NOV_CHAR_SIZE];
+        nov_char c;
+        static nov_legal lg;
+        static nov_legal_map map;
+        static nov_govt_table gt;
+        int n;
+
+        memset(blob, 0, sizeof(blob));
+        put16(blob, 0x0e, 133);    /* Govt1 = raw government id 133 */
+        put16(blob, 0x16, 55);     /* Status1 = +55 */
+        expect(nov_char_parse(&c, 128, "T", blob, sizeof(blob)) == NOV_OK,
+               "template with a government parses");
+
+        memset(&lg, 0, sizeof(lg));
+        memset(&map, 0, sizeof(map));
+        fixture_govt(&gt, 133, 200);
+        /* Three systems: one owned by 133, one by 200, one absent. */
+        map.syst[300].govt = 133;
+        map.syst[301].govt = 200;
+        map.syst[302].govt = -2;
+
+        n = nov_char_apply_legal(&c, &lg, &map, &gt);
+        expect(n > 0, "the template actually seeds a legal record");
+        expect(nov_legal_get(&lg, 300) == 55,
+               "a system owned by the template's government gets +Status");
+        expect(nov_legal_get(&lg, 301) == 0,
+               "an unrelated government is left alone");
+
+        /* A template with no government seeds nothing at all. */
+        memset(blob, 0, sizeof(blob));
+        put16(blob, 0x0e, 0);
+        (void)nov_char_parse(&c, 128, "T", blob, sizeof(blob));
+        memset(&lg, 0, sizeof(lg));
+        expect(nov_char_apply_legal(&c, &lg, &map, &gt) == 0,
+               "no Govt entries means no seeding");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

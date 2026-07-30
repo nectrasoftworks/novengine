@@ -66,6 +66,31 @@ static void add_rank(nov_rank_table *t,
     t->count++;
 }
 
+
+/*
+ * A government table fixture. Real gövt records use -1 for unused class,
+ * ally and enemy slots; a zeroed table would make every government "allied"
+ * with every other, since class 0 would match ally 0.
+ */
+static void fixture_govt(nov_govt_table *gt, nov_i16 a, nov_i16 b)
+{
+    int i;
+    int k;
+
+    memset(gt, 0, sizeof(*gt));
+    for (i = 0; i < NOV_GOVT_MAX; i++) {
+        for (k = 0; k < 4; k++) {
+            gt->g[i].class_id[k] = -1;
+            gt->g[i].ally[k] = -1;
+            gt->g[i].enemy[k] = -1;
+        }
+    }
+    gt->g[a].loaded = 1;
+    gt->g[a].class_id[0] = a;
+    gt->g[b].loaded = 1;
+    gt->g[b].class_id[0] = b;
+}
+
 int main(void)
 {
     /* Record layout — the PE's order, not the Bible's. */
@@ -314,6 +339,42 @@ int main(void)
                    "every CE ränk decodes to sane PriceMod and Salary");
             expect(with_price > 0, "some CE ranks really do change prices");
         }
+    }
+
+    /*
+     * EFFECT test through the real parser. The layout tests above used
+     * add_rank, which sidestepped nov_rank_parse — so they stayed green
+     * while the parser rebased AffilGovt and every PriceMod silently did
+     * nothing. Going through the parser is the point of this block.
+     */
+    {
+        nov_u8 b[NOV_RANK_SIZE];
+        static nov_rank_table t;
+        static nov_govt_table gt;
+        float m;
+
+        memset(b, 0, sizeof(b));
+        put16(b, 0x02, 133);  /* AffilGovt, raw */
+        put16(b, 0x04, 50);   /* PriceMod 50% */
+        put16(b, 0x16, 0);
+
+        nov_rank_table_init(&t);
+        fixture_govt(&gt, 133, 200);
+
+        expect(nov_rank_parse(&t.rank[0], 128, "R", b, sizeof(b)) == NOV_OK,
+               "rank parses through the real parser");
+        t.loaded[0] = 1;
+        nov_rank_activate(&t, 128);
+
+        m = nov_rank_price_mult(&t, &gt, 133);
+        expect(m > 0.49f && m < 0.51f,
+               "a parsed rank really does halve prices at its government");
+        m = nov_rank_price_mult(&t, &gt, 200);
+        expect(m == 1.0f, "and leaves an unrelated government alone");
+
+        expect(nov_rank_adjust_price(1000, nov_rank_price_mult(&t, &gt, 133),
+                                     0, 0) == 500,
+               "and the shelf price actually changes");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

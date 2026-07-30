@@ -1140,25 +1140,7 @@ static void apply_char_start(const nov_char *c,
      * keeps the InitialRec that nov_legal_init already applied.
      */
     nov_legal_init(legal, legal_map, govts);
-    for (i = 0; i < 4; i++) {
-        int s;
-
-        if (c->govts[i] < 0) {
-            continue;
-        }
-        for (s = 0; s < NOV_LEGAL_MAX_SYST; s++) {
-            nov_i16 sg = legal_map->syst[s].govt;
-
-            if (sg < -1) {
-                continue; /* no such system */
-            }
-            if (nov_govt_allied(govts, sg, c->govts[i])) {
-                nov_legal_set(legal, (nov_i16)s, c->status[i]);
-            } else if (nov_govt_enemy(govts, sg, c->govts[i])) {
-                nov_legal_set(legal, (nov_i16)s, -c->status[i]);
-            }
-        }
-    }
+    (void)nov_char_apply_legal(c, legal, legal_map, govts);
 
     nov_calendar_set_start(cal, c->start_day, c->start_month, c->start_year,
                            c->date_prefix, c->date_suffix);

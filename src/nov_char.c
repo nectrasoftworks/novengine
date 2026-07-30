@@ -255,3 +255,38 @@ nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void))
     }
     return 0;
 }
+
+int nov_char_apply_legal(const nov_char *c,
+                         nov_legal *legal,
+                         const nov_legal_map *map,
+                         const nov_govt_table *govts)
+{
+    int changed = 0;
+    int i;
+
+    if (c == NULL || legal == NULL || map == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        int s;
+
+        if (c->govts[i] < 0) {
+            continue;
+        }
+        for (s = 0; s < NOV_LEGAL_MAX_SYST; s++) {
+            nov_i16 sg = map->syst[s].govt;
+
+            if (sg < -1) {
+                continue; /* no such system */
+            }
+            if (nov_govt_allied(govts, sg, c->govts[i])) {
+                nov_legal_set(legal, (nov_i16)s, c->status[i]);
+                changed++;
+            } else if (nov_govt_enemy(govts, sg, c->govts[i])) {
+                nov_legal_set(legal, (nov_i16)s, -c->status[i]);
+                changed++;
+            }
+        }
+    }
+    return changed;
+}

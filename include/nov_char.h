@@ -1,6 +1,8 @@
 #ifndef NOV_CHAR_H
 #define NOV_CHAR_H
 
+#include "nov_govt.h"
+#include "nov_legal.h"
 #include "nov_store.h"
 #include "nov_types.h"
 
@@ -111,6 +113,24 @@ void nov_char_fallback(nov_char *out);
  * `rnd4` must return a value in [0,4) — pass the engine's game RNG.
  */
 nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void));
+
+/*
+ * Seed the legal record from the template's Govt/Status pairs (PE
+ * FUN_004cd4b0): every system owned by a government allied with Govt[i]
+ * gets +Status[i], every system owned by an enemy gets -Status[i], and
+ * anything unrelated keeps whatever nov_legal_init gave it.
+ *
+ * Split out of the caller so the EFFECT is testable, not just the parse.
+ * The two are independent: a parser that reads Govt correctly can still
+ * seed nothing if the id conventions on the two sides disagree, which is
+ * exactly the bug this function's test exists to catch.
+ *
+ * Returns the number of systems whose record was set.
+ */
+int nov_char_apply_legal(const nov_char *c,
+                         nov_legal *legal,
+                         const nov_legal_map *map,
+                         const nov_govt_table *govts);
 
 #ifdef __cplusplus
 }

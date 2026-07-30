@@ -54,3 +54,31 @@ back toward the PE.
 
 That is the argument for sweeping rather than trusting the scorecard: the
 scorecard rows were green while two shipped features did nothing.
+
+
+## The bug class, and the test shape that catches it
+
+Both dead features shared one shape: **the parse was right and the effect
+was dead**, because two sides of a comparison used different id
+conventions. Parse-level tests cannot see that — they check what a record
+decodes to, never whether anything downstream matches it.
+
+Two changes so it cannot recur quietly:
+
+1. **`nov_char_apply_legal` is now a function**, not inline in the caller,
+   so the seeding can be tested end to end: build a legal map, apply a
+   template, assert a record actually changed. Same for ranks — the price
+   test now goes through `nov_rank_parse` rather than constructing the
+   record by hand, which is precisely what let the old test stay green.
+2. **Id conventions are audited.** Every `>= 128` in `src/` is a validity
+   check ("below 128 means unset"), which is correct. The only rebases left
+   are `chär` ShipType and System1-4, which become indices and are turned
+   back into resource ids with `128 + idx` at the point of use. Government
+   ids are raw 128-based everywhere: sÿst `+102`, spöb `+20`, ränk `+0x02`,
+   chär `+0x0e`, mïsn CompGovt `+0x2e`, and `nov_govt_get` indexes by them.
+
+A fixture note worth keeping: a zeroed `nov_govt_table` makes every
+government allied with every other, because class 0 matches ally 0. Real
+gövt records use -1 for unused class/ally/enemy slots. Both effect tests
+build the table with `fixture_govt` for that reason — a zeroed one hides
+exactly the mismatch the test is there to find.
