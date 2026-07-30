@@ -37,6 +37,10 @@ int nov_govt_parse(nov_govt *out,
     out->shoot_penalty = nov_read_be16s(data + 0x12);
     out->initial_rec = nov_read_be16s(data + 0x14);
     out->max_odds = nov_read_be16s(data + 0x16);
+    if (size >= 0x38u) {
+        out->color = nov_read_be32(data + 0x30) & 0x00ffffffu;
+        out->ship_color = nov_read_be32(data + 0x34) & 0x00ffffffu;
+    }
     for (i = 0; i < 4; i++) {
         out->class_id[i] = nov_read_be16s(data + 0x18 + i * 2);
         out->ally[i] = nov_read_be16s(data + 0x20 + i * 2);

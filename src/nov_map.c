@@ -1,4 +1,5 @@
 #include "nov_map.h"
+#include "nov_govt.h"
 
 #include <math.h>
 #include <string.h>
@@ -155,6 +156,20 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links)
         return -1;
     }
     return links[m->nav_index];
+}
+
+float nov_map_border_radius(float scale, nov_u16 govt_flags2)
+{
+    float s = (scale > 0.0f) ? scale : 1.0f;
+
+    /*
+     * PE: 11.0 / SCALE + 9 for a "minor" government, else 22.0 / SCALE + 12
+     * (_DAT_00575a38 and _DAT_00575a40, both verified doubles).
+     */
+    if ((govt_flags2 & NOV_GOVT2_MINOR_BORDER) != 0u) {
+        return 11.0f / s + 9.0f;
+    }
+    return 22.0f / s + 12.0f;
 }
 
 static char lower_ascii(char c)

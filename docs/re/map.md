@@ -672,3 +672,82 @@ Read-only observations (no code was changed).
   "record present" and "ActiveOn true" is inferred, not proven.
 * The status-bar nav-box rect source (`DAT_007355fc`… — presumably a cölr
   resource, same family as cölr 128).
+
+
+---
+
+## 14. Follow-up findings (implementation pass)
+
+These were resolved while porting; §12's "unverified" list shrinks accordingly.
+
+### 14.1 The border raster kernel
+
+`0x872410` and `0x872520` are CE **trampolines**, not the kernel:
+
+* `FUN_00872410` clamps the canvas half-extents into `DAT_0088c014/018`, then
+  tail-calls **`FUN_004a9d50`** (clear + coarse-to-fine refine driver).
+* `FUN_00872520` gates on `DAT_007dcf90 < 0x801` and tail-calls
+  **`FUN_004a75c0`** (the progressive pass over all 0x800 systems).
+
+The real per-system splat is **`FUN_004aa070`**:
+
+```c
+if (!syst.+0x1eb /*active*/ || !syst.+0x1ec /*known*/ || syst.+0x90 < 1) skip;
+if (syst.govt == -1) skip;
+if (govt.Flags2 & 0x0004) skip;              /* "doesn't affect boundaries" */
+if (!HasLandableStellar(sys) /*00468af0*/) skip;
+project(syst.x, syst.y) -> (cx, cy);
+r = (govt.Flags2 & 0x0002)                   /* "minor" government          */
+      ? 11.0 / SCALE + 9                     /* _DAT_00575a38 = 11.0        */
+      : 22.0 / SCALE + 12;                   /* _DAT_00575a40 = 22.0        */
+if (cellSize > 1) { cx -= cx % cellSize; cy -= cy % cellSize; r -= r % cellSize; }
+splat a DISC of radius r (r*r is passed on) into the accumulation buffers
+    DAT_00890160 / DAT_00a3e160, stepping by cellSize
+```
+
+Both radius constants read out of `.data` as doubles and are **verified**.
+The Bible's gövt Flags2 table matches exactly: `0x0002` "considered *minor*
+for the purposes of drawing the political boundaries", `0x0004` "this govt's
+systems don't affect the political boundaries on the map".
+
+**Still not recovered:** the per-cell weighting inside the disc. The inner
+loop runs through two more CE trampolines (`FUN_008724c0` -> `FUN_004aa25e`
+-> `FUN_008724e0`) whose register-passed state Ghidra cannot reconstruct, so
+the exact falloff and how the two buffers combine are **unknown**. Our
+implementation uses linear falloff `1 - d/r` with the strongest government
+taking each cell, which reproduces the documented behaviour (per-govt
+territory tinted in the government's theme colour) without claiming to be
+the original's arithmetic.
+
+### 14.2 gövt theme colour
+
+Bible: "Color — the government's theme color, encoded the same as HTML
+colors (00RRGGBB)", followed by ShipColor. Disk offsets found by scanning
+all 68 CE governments: **Color at +0x30**, **ShipColor at +0x34** (both
+always `<= 0x00ffffff`; Color is non-zero on 66 of the 68).
+
+### 14.3 The duplicate-group chain
+
+`FUN_0046b920` = `SystResolve(index)`:
+
+```c
+head = syst[i].+0xba;
+if (head == -1) return syst[i].+0x1eb ? i : -1;
+for (s = head; s != -1; s = syst[s].+0xb8)
+    if (syst[s].+0x1eb) return s;
+return -1;
+```
+
+So `+0xba` is the group head and `+0xb8` the next link. **The loader only
+ever initialises both to -1** (`004bdcdd`); the chain is built at runtime
+from some later pass that has not been located. Until it is, our galaxy
+de-duplicates by keeping the lowest id per name, which gives the same result
+on the shipping data but is **not** the original's mechanism.
+
+### 14.4 spöb MinStatus on the map
+
+The blue "you may not land here" ring uses spöb `MinStatus` (disk +22,
+already parsed): Bible -32767 means "ignored", otherwise it is the record
+you need in that system. We take the most permissive MinStatus across a
+system's landable stellars, since being able to land anywhere in the system
+is what the ring is really saying.

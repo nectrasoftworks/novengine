@@ -3024,7 +3024,8 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                              const nov_syst *here,
                              nov_port_ui *pui,
                              const nov_legal *legal,
-                             int (*dominated_here)(nov_i16 syst_id))
+                             int (*dominated_here)(nov_i16 syst_id),
+                             const nov_govt_table *govts)
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -3085,8 +3086,134 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             r.y = y0 < y1 ? y0 : y1;
             r.w = x1 > x0 ? x1 - x0 : x0 - x1;
             r.h = y1 > y0 ? y1 - y0 : y0 - y1;
+            if (r.w < 2 || r.h < 2) {
+                continue;
+            }
+            /*
+             * Bible: nëbu XPos/YPos/XSize/YSize are map coordinates, and
+             * the PE stretches the picture into that rect under the same
+             * transform. The set already carries the best size variant.
+             */
+            if (n->has_image) {
+                SDL_Texture *nt = image_texture(ren, &n->image);
+
+                if (nt != NULL) {
+                    SDL_SetTextureBlendMode(nt, SDL_BLENDMODE_BLEND);
+                    SDL_SetTextureAlphaMod(nt, 150);
+                    SDL_RenderCopy(ren, nt, NULL, &r);
+                    SDL_DestroyTexture(nt);
+                    continue;
+                }
+            }
             SDL_SetRenderDrawColor(ren, 40, 20, 70, 90);
             SDL_RenderFillRect(ren, &r);
+        }
+    }
+
+    /*
+     * Political boundaries (PE FUN_004aa070 via the Show Borders toggle).
+     * Every known, explored, landable system whose government contributes
+     * splats a disc of nov_map_border_radius; each raster cell takes the
+     * colour of whichever government has the most influence over it.
+     */
+    if (map->show_borders && govts != NULL) {
+        int cells_w = (canvas.w + NOV_MAP_BORDER_CELL - 1) /
+                      NOV_MAP_BORDER_CELL;
+        int cells_h = (canvas.h + NOV_MAP_BORDER_CELL - 1) /
+                      NOV_MAP_BORDER_CELL;
+        static short owner[512 * 512];
+        static float weight[512 * 512];
+
+        if (cells_w > 512) {
+            cells_w = 512;
+        }
+        if (cells_h > 512) {
+            cells_h = 512;
+        }
+        memset(owner, 0xff, (size_t)cells_w * (size_t)cells_h * sizeof(short));
+        memset(weight, 0, (size_t)cells_w * (size_t)cells_h * sizeof(float));
+
+        for (i = 0; i < gal->count; i++) {
+            const nov_govt *g;
+            float r;
+            int sx;
+            int sy;
+            int c0;
+            int c1;
+            int r0;
+            int r1;
+            int ccx;
+            int ccy;
+
+            /* PE skips unknown, unexplored and unlandable systems. */
+            if (!gal->sys[i].visited || !gal->sys[i].landable ||
+                gal->sys[i].govt < 0) {
+                continue;
+            }
+            g = nov_govt_get(govts, gal->sys[i].govt);
+            if (g == NULL || (g->flags2 & NOV_GOVT2_NO_BORDER) != 0u) {
+                continue;
+            }
+            r = nov_map_border_radius(map->scale, g->flags2);
+            nov_map_project(map, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &sx,
+                            &sy);
+            c0 = (sx - (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
+            c1 = (sx + (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
+            r0 = (sy - (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
+            r1 = (sy + (int)r - canvas.y) / NOV_MAP_BORDER_CELL;
+            if (c0 < 0) {
+                c0 = 0;
+            }
+            if (r0 < 0) {
+                r0 = 0;
+            }
+            if (c1 >= cells_w) {
+                c1 = cells_w - 1;
+            }
+            if (r1 >= cells_h) {
+                r1 = cells_h - 1;
+            }
+            for (ccy = r0; ccy <= r1; ccy++) {
+                for (ccx = c0; ccx <= c1; ccx++) {
+                    float dx = (float)(canvas.x +
+                                       ccx * NOV_MAP_BORDER_CELL - sx);
+                    float dy = (float)(canvas.y +
+                                       ccy * NOV_MAP_BORDER_CELL - sy);
+                    float d = sqrtf(dx * dx + dy * dy);
+                    float w;
+                    int k;
+
+                    if (d > r) {
+                        continue; /* the splat is a disc, not its box */
+                    }
+                    w = 1.0f - d / r;
+                    k = ccy * cells_w + ccx;
+                    if (w > weight[k]) {
+                        weight[k] = w;
+                        owner[k] = gal->sys[i].govt;
+                    }
+                }
+            }
+        }
+        for (j = 0; j < cells_w * cells_h; j++) {
+            const nov_govt *g;
+            SDL_Rect cell;
+
+            if (owner[j] < 0) {
+                continue;
+            }
+            g = nov_govt_get(govts, owner[j]);
+            if (g == NULL) {
+                continue;
+            }
+            cell.x = canvas.x + (j % cells_w) * NOV_MAP_BORDER_CELL;
+            cell.y = canvas.y + (j / cells_w) * NOV_MAP_BORDER_CELL;
+            cell.w = NOV_MAP_BORDER_CELL;
+            cell.h = NOV_MAP_BORDER_CELL;
+            SDL_SetRenderDrawColor(ren, (Uint8)((g->color >> 16) & 0xffu),
+                                   (Uint8)((g->color >> 8) & 0xffu),
+                                   (Uint8)(g->color & 0xffu), 70);
+            SDL_RenderFillRect(ren, &cell);
         }
     }
 
@@ -3149,6 +3276,10 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             SDL_SetRenderDrawColor(ren, 192, 192, 192, 255);
         } else if (dominated_here != NULL && dominated_here(s->id)) {
             SDL_SetRenderDrawColor(ren, 0, 255, 0, 255);
+        } else if (legal != NULL && s->min_status != -32767 &&
+                   nov_legal_get(legal, s->id) < s->min_status) {
+            /* Every landable stellar here would refuse you clearance. */
+            SDL_SetRenderDrawColor(ren, 0, 0, 255, 255);
         } else if (legal != NULL && nov_legal_get(legal, s->id) < 0) {
             SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
         } else {
@@ -7370,7 +7501,7 @@ int main(int argc, char **argv)
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                              world.syst.id, &map, &world.syst, &pui, &legal,
-                             map_dominated_syst);
+                             map_dominated_syst, &govts);
             if (map_find_open) {
                 draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
             }

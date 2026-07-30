@@ -30,6 +30,12 @@ typedef struct nov_galaxy_sys {
      */
     int     landable;
     nov_i16 govt;
+    /*
+     * Strictest MinStatus over the system's landable stellars — the record
+     * you need to be allowed down anywhere here. Bible: -32767 is
+     * "ignored", so a system with any always-open stellar keeps that.
+     */
+    nov_i16 min_status;
 } nov_galaxy_sys;
 
 typedef struct nov_galaxy {

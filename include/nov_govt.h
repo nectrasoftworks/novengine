@@ -24,6 +24,14 @@ typedef struct nov_govt {
     nov_i16 voice_type;
     nov_u16 flags;
     nov_u16 flags2;
+    /*
+     * Bible: "The government's theme color, encoded the same as HTML
+     * colors (00RRGGBB)", then ShipColor. Disk offsets confirmed across
+     * all 68 CE governments: both are <= 0x00ffffff and Color is set on
+     * 66 of them.
+     */
+    nov_u32 color;
+    nov_u32 ship_color;
     nov_i16 crime_tol;
     nov_i16 scan_fine;
     nov_i16 smug_penalty;
@@ -47,6 +55,13 @@ typedef struct nov_govt {
 } nov_govt;
 
 /* Bible govt Flags */
+/*
+ * Flags2 bits used by the star map's political boundaries (Bible gövt
+ * Flags2, and PE FUN_004aa070 reads them at runtime +0x22).
+ */
+#define NOV_GOVT2_MINOR_BORDER  0x0002u /* smaller boundary radius */
+#define NOV_GOVT2_NO_BORDER     0x0004u /* contributes no boundary at all */
+
 #define NOV_GOVT_XENOPHOBIC     0x0001u /* warships attack all but allies */
 #define NOV_GOVT_ATTACK_CRIMINAL 0x0002u /* attacks criminal player at home */
 #define NOV_GOVT_ALWAYS_ATTACK  0x0004u

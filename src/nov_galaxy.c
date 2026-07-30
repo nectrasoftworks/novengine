@@ -147,8 +147,10 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
                 }
                 if ((sp.flags1 & NOV_SPOB_CAN_LAND) != 0u &&
                     (sp.flags1 & NOV_SPOB_UNINHABITED) == 0u) {
+                    if (!gs->landable || sp.min_status < gs->min_status) {
+                        gs->min_status = sp.min_status;
+                    }
                     gs->landable = 1;
-                    break;
                 }
             }
         }

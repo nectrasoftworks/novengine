@@ -147,6 +147,20 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links);
  * map closes.
  */
 /*
+ * Political-boundary splat radius for one system, in canvas pixels
+ * (PE FUN_004aa070). A government marked "minor" in Flags2 projects a
+ * smaller boundary; one flagged as contributing none is skipped by the
+ * caller. The radius grows as you zoom in because it is divided by SCALE.
+ */
+float nov_map_border_radius(float scale, nov_u16 govt_flags2);
+
+/*
+ * Cell size of the boundary raster. PE refines progressively from coarse
+ * to 1; we rasterise at the final 2x2 in one pass.
+ */
+#define NOV_MAP_BORDER_CELL 2
+
+/*
  * System Finder match (DLOG 3005): case-insensitive prefix. An empty
  * prefix matches nothing, so pressing Find on an empty field is a no-op.
  */
