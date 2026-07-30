@@ -124,7 +124,8 @@ int main(void)
         pc.shots[0].explode_type = -1;
         expect(nov_traffic_apply_hits(&t, &pc, NULL) == 1, "play: hit");
         expect(t.npcs[0].shields == 10.0f, "play: energy→shields");
-        expect(t.npcs[0].armor == 45.0f, "play: mass→armor");
+        /* PE: mass held off until shields down. */
+        expect(t.npcs[0].armor == 50.0f, "play: mass gated by shields");
         nov_combat_free(&pc);
     }
 

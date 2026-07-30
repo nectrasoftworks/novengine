@@ -3956,7 +3956,9 @@ int main(int argc, char **argv)
             (void)nov_traffic_apply_hits(&traffic, &combat, &store);
             if (nov_traffic_apply_hits_player(&traffic, &vitals, player.body.x,
                                               player.body.y, &player.body.vx,
-                                              &player.body.vy, &store)) {
+                                              &player.body.vy,
+                                              (float)player.cls.mass,
+                                              &store)) {
                 /* Respawn near first stellar after a beat. */
                 place_at_first_stellar(&player, &world);
                 nov_player_vitals_refill(&vitals);

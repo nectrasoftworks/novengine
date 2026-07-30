@@ -32,7 +32,14 @@ typedef struct nov_weap {
     nov_i16 sound;
     nov_i16 impact;
     nov_i16 explode_type; /* -1 none; 0–63 boom index; 1000–1063 = type + random 0 */
+    nov_i16 prox_radius;
+    nov_i16 blast_radius;
+    nov_u16 flags; /* Bible wëap Flags @+28 */
 } nov_weap;
+
+/* Bible wëap Flags 0x0020: weapon passes through shields (PE ApplyShotDamage
+ * 004192d0 param_11 — mass damage straight to armor, energy skipped). */
+#define NOV_WEAP_FLAG_PASS_SHIELDS 0x0020u
 
 int nov_weap_parse(nov_weap *out,
                    nov_i16 id,

@@ -59,13 +59,15 @@ int main(void)
     hits = nov_traffic_apply_hits(&t, &pc, NULL);
     expect(hits == 1, "AABB corner (15,15) vs R=20 hits");
     expect(t.npcs[0].shields == 40.0f, "energy damages shields first");
-    expect(t.npcs[0].armor == 95.0f, "mass damages armor");
+    /* PE 004192d0: mass damage blocked until shields <= 0. */
+    expect(t.npcs[0].armor == 100.0f, "mass blocked while shields up");
 
     /* Reset and place shot outside AABB but inside circle: (19,19) max=19<=20 hit both.
      * (21,0): max=21 > 20 miss AABB; circle dist=21 > 20 miss.
      * (18,18): max=18 hit AABB; circle 25.5 > 20 miss circle — PE AABB hits, circle wouldn't.
      */
-    t.npcs[0].shields = 50.0f;
+    t.npcs[0].shields = 0.0f; /* down: mass reaches armor (PE) */
+    t.npcs[0].max_shields = 50.0f;
     t.npcs[0].armor = 100.0f;
     t.npcs[0].alive = 1;
     pc.shots[0].alive = 1;
@@ -75,7 +77,37 @@ int main(void)
     pc.shots[0].mass_damage = 1.0f;
     hits = nov_traffic_apply_hits(&t, &pc, NULL);
     expect(hits == 1, "PE AABB hits at (18,18) R=20 (circle would miss)");
-    expect(t.npcs[0].armor == 99.0f, "mass-only hit applied");
+    expect(t.npcs[0].armor == 99.0f, "mass hits armor once shields down");
+
+    /* PE shield floor: -max_shields * 0.1; and pass-through flag 0x20. */
+    t.npcs[0].shields = 3.0f;
+    t.npcs[0].armor = 99.0f;
+    t.npcs[0].alive = 1;
+    pc.shots[0].alive = 1;
+    pc.shots[0].x = 0.0f;
+    pc.shots[0].y = 0.0f;
+    pc.shots[0].energy_damage = 40.0f;
+    pc.shots[0].mass_damage = 0.0f;
+    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    expect(hits == 1, "overkill energy hit lands");
+    expect(t.npcs[0].shields == -5.0f,
+           "shields floor at -max*0.1 (PE _DAT_00575208)");
+    expect(t.npcs[0].armor == 99.0f, "energy never damages armor (PE)");
+
+    t.npcs[0].shields = 50.0f;
+    t.npcs[0].armor = 99.0f;
+    t.npcs[0].alive = 1;
+    pc.shots[0].alive = 1;
+    pc.shots[0].x = 0.0f;
+    pc.shots[0].y = 0.0f;
+    pc.shots[0].energy_damage = 10.0f;
+    pc.shots[0].mass_damage = 4.0f;
+    pc.shots[0].shield_pierce = 1; /* weap flag 0x20 */
+    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    expect(hits == 1, "pierce hit lands");
+    expect(t.npcs[0].armor == 95.0f, "flag 0x20 mass passes through shields");
+    expect(t.npcs[0].shields == 50.0f, "flag 0x20 skips shields entirely");
+    pc.shots[0].shield_pierce = 0;
 
     /* Miss: (25,0) */
     t.npcs[0].armor = 100.0f;
@@ -104,9 +136,11 @@ int main(void)
     t.npcs[1].combat.shots[0].explode_type = -1;
     snprintf(t.npcs[1].name, sizeof t.npcs[1].name, "foe");
 
-    (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, NULL, NULL, NULL);
+    (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, NULL, NULL, 20.0f,
+                                        NULL);
+    /* PE 004192d0: energy only hits shields; mass needs shields <= 0. */
     expect(vit.shields == 25.0f, "player energy→shields");
-    expect(vit.armor == 78.0f, "player mass→armor");
+    expect(vit.armor == 80.0f, "mass blocked while shields up (PE)");
 
     nov_combat_free(&pc);
     nov_combat_free(&t.npcs[1].combat);

@@ -311,6 +311,8 @@ int nov_combat_fire(nov_combat *c,
         s->energy_damage = wr->def.energy_damage;
         s->explode_type = wr->def.explode_type;
         s->impact = (float)(wr->def.impact > 0 ? wr->def.impact : 0);
+        s->shield_pierce =
+            (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
         s->frame = 0;
         n++;
     }

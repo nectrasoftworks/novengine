@@ -39,6 +39,11 @@ int nov_weap_parse(nov_weap *out,
     out->sound = nov_read_be16s(data + 18);
     out->impact = nov_read_be16s(data + 20);
     out->explode_type = nov_read_be16s(data + 22);
+    if (size >= 30u) {
+        out->prox_radius = nov_read_be16s(data + 24);
+        out->blast_radius = nov_read_be16s(data + 26);
+        out->flags = nov_read_be16(data + 28);
+    }
 
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);

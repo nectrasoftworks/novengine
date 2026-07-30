@@ -237,6 +237,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   float player_y,
                                   float *player_vx,
                                   float *player_vy,
+                                  float player_mass_tons,
                                   const nov_store *store);
 
 /*

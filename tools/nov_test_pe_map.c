@@ -215,6 +215,7 @@ static const struct {
     {"0046e950", "nov_outf_mass_tons"},
     {"00433050", "nov_body_thrust_write_pf"},
     {"R1", "nov_body_thrust_write_pf"},
+    {"R3", "nov_traffic_apply_hits"},
     {"R5", "nov_body_step_boost"},
 };
 
@@ -229,7 +230,6 @@ static const struct {
     {"004642e0", "nov_ship_motion_params"},
     {"004133f0", "nov_ai_calc_odds"},
     {"00435830", "nov_combat_step"},
-    {"R3", "nov_traffic_apply_hits"},
     {"R6", "nov_ai_calc_odds"},
 };
 

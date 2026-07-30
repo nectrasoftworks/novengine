@@ -79,12 +79,22 @@ Divergences:
 Engine callers bucket by FOF only. **Close needs:** name `FUN_0040faa0`,
 read the three DATs, mirror pool rules in `nov_traffic` odds refresh.
 
-## A4. HandleShot `00435830` — was Match, now **Close** (pending damage verify)
+## A4. HandleShot `00435830` — integrator **Close**; damage core **Match** (2nd pass)
 
-`00435830` is the shot **integrator**; damage application is
-`FUN_004192d0(ship, pos, energy@+2? mass@+4?, …)` — **not yet exported**.
-The engine's "energy→shields mass→armor order Match" claim rides on
-`apply_hits`, which has not been compared against `FUN_004192d0`.
+`FUN_004192d0` (ApplyShotDamage) decompiled and compared; engine
+`apply_damage_ship` rewritten to PE semantics (commit tracked in R3):
+
+| PE rule (004192d0) | Engine |
+|--------------------|--------|
+| energy damage only ever hits shields | Match |
+| shields go negative, floored at −MaxShield × 0.1 (`_DAT_00575208`) | Match |
+| mass damage hits armor only once shields ≤ 0 | Match |
+| weap flag 0x0020 pass-through: mass straight to armor, energy skipped | Match (`NOV_WEAP_FLAG_PASS_SHIELDS`, parsed @+28) |
+| knockback Δv = Impact / ship Mass, shot→ship, then \|v\| ≤ GetMaxSpeed | Match (NPC path; player clamp via body step) |
+| tractor: Impact < 0 pulls, dead zone 50 px (`DAT_0057522c`) | Missing (no negative-Impact weapons in play yet) |
+| capture-intent guard: attacker boarding → armor floors at 1.0 | Missing (T5 AI) |
+| player hit consequences: per-system legal record `FUN_00466fc0(syst, gov, 1/3, misn)`, grudge +0x96, damage accumulator +0xc910 ×1.75 | Partial (engine pilot.legal MVP) |
+| attacker person==0x3ff damage ×2/×3/×5 by `DAT_0059799e` tier | **RE lead** — identify 0x3ff marker + tier variable |
 
 Confirmed in integrator (keep):
 - Blast on expiry: square AABB `|dx|<=R && |dy|<=R`, R = weap `+0x18`;

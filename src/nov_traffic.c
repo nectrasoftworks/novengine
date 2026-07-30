@@ -968,31 +968,45 @@ static int spawn_boom_id(nov_traffic *t,
 /*
  * Bible: energy → shields first (overflow to armor); mass → armor.
  */
+/*
+ * PE ApplyShotDamage 004192d0 (clean-room):
+ *  - energy damage only ever hits shields; shields go negative down to
+ *    −max_shields × 0.1 (_DAT_00575208);
+ *  - mass damage hits armor only once shields ≤ 0;
+ *  - weap flag 0x20 (pass-through): mass straight to armor, energy skipped.
+ * Armor may go ≤ 0 (caller destroys); PE does not clamp at 0 here.
+ */
+#define NOV_SHIELD_UNDER_FRAC 0.1f /* PE _DAT_00575208 */
+
 static void apply_damage_ship(float *shields,
                               float *armor,
+                              float max_shields,
                               nov_i16 energy,
-                              nov_i16 mass)
+                              nov_i16 mass,
+                              int shield_pierce)
 {
-    float e = (float)(energy > 0 ? energy : 0);
-    float m = (float)(mass > 0 ? mass : 0);
-
-    if (e > 0.0f && *shields > 0.0f) {
-        if (e <= *shields) {
-            *shields -= e;
-            e = 0.0f;
-        } else {
-            e -= *shields;
-            *shields = 0.0f;
+    if (shield_pierce) {
+        if (mass > 0) {
+            *armor -= (float)mass;
+        }
+        return;
+    }
+    if (energy > 0) {
+        *shields -= (float)energy;
+    }
+    if (*shields <= 0.0f) {
+        float floor_s;
+        if (mass > 0) {
+            *armor -= (float)mass;
+        }
+        floor_s = -(max_shields > 0.0f ? max_shields : 0.0f) *
+                  NOV_SHIELD_UNDER_FRAC;
+        if (*shields < floor_s) {
+            *shields = floor_s;
         }
     }
-    if (e > 0.0f) {
-        *armor -= e;
-    }
-    if (m > 0.0f) {
-        *armor -= m;
-    }
     if (*armor < 0.0f) {
-        *armor = 0.0f;
+        *armor = 0.0f; /* engine: destroyed-check uses <= 0 right after */
     }
 }
 
@@ -1044,17 +1058,38 @@ static int apply_player_team_pool(nov_traffic *t,
                 continue;
             }
 
-            apply_damage_ship(&n->shields, &n->armor, s->energy_damage,
-                              s->mass_damage);
+            apply_damage_ship(&n->shields, &n->armor, n->max_shields,
+                              s->energy_damage, s->mass_damage,
+                              s->shield_pierce);
 
+            /*
+             * PE ApplyShotDamage knockback: Δv = Impact / ship Mass toward
+             * (shot → ship), then |v| clamped to GetMaxSpeed (0043b6a0).
+             * Continuous units: ×NOV_TICK_HZ (PE step is px/frame).
+             */
             if (s->impact > 0.0f) {
-                spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
-                if (spd > 0.1f) {
-                    float mass = (float)(n->cls.free_mass > 0 ? n->cls.free_mass
-                                                              : 20);
-                    float k = (s->impact / mass) * 8.0f;
-                    n->body.vx += (s->vx / spd) * k;
-                    n->body.vy += (s->vy / spd) * k;
+                float kx = n->body.x - s->x;
+                float ky = n->body.y - s->y;
+                float kd = sqrtf(kx * kx + ky * ky);
+                float mass = (float)(n->cls.mass > 0 ? n->cls.mass : 20);
+                float k = s->impact / mass * (float)NOV_TICK_HZ;
+                float max_cs;
+                if (kd < 0.1f) {
+                    /* Shot at ship center: fall back to shot heading. */
+                    kd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                    kx = s->vx;
+                    ky = s->vy;
+                }
+                if (kd > 0.1f) {
+                    n->body.vx += (kx / kd) * k;
+                    n->body.vy += (ky / kd) * k;
+                }
+                nov_ship_motion_params(&n->cls, &max_cs, NULL, NULL);
+                spd = sqrtf(n->body.vx * n->body.vx +
+                            n->body.vy * n->body.vy);
+                if (spd > max_cs && spd > 0.0f) {
+                    n->body.vx *= max_cs / spd;
+                    n->body.vy *= max_cs / spd;
                 }
             }
 
@@ -1116,6 +1151,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   float player_y,
                                   float *player_vx,
                                   float *player_vy,
+                                  float player_mass_tons,
                                   const nov_store *store)
 {
     int ni;
@@ -1148,15 +1184,26 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                 continue;
             }
 
-            apply_damage_ship(&player->shields, &player->armor, s->energy_damage,
-                              s->mass_damage);
+            apply_damage_ship(&player->shields, &player->armor,
+                              player->max_shields, s->energy_damage,
+                              s->mass_damage, s->shield_pierce);
 
+            /* PE knockback: Δv = Impact/Mass shot→ship (player mass via
+             * player_mass_tons; |v| clamp left to nov_body_step). */
             if (s->impact > 0.0f && player_vx != NULL && player_vy != NULL) {
-                spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
-                if (spd > 0.1f) {
-                    float k = (s->impact / 40.0f) * 10.0f;
-                    *player_vx += (s->vx / spd) * k;
-                    *player_vy += (s->vy / spd) * k;
+                float kx = player_x - s->x;
+                float ky = player_y - s->y;
+                float kd = sqrtf(kx * kx + ky * ky);
+                float mass = player_mass_tons > 0.0f ? player_mass_tons : 20.0f;
+                float k = s->impact / mass * (float)NOV_TICK_HZ;
+                if (kd < 0.1f) {
+                    kd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                    kx = s->vx;
+                    ky = s->vy;
+                }
+                if (kd > 0.1f) {
+                    *player_vx += (kx / kd) * k;
+                    *player_vy += (ky / kd) * k;
                 }
             }
 

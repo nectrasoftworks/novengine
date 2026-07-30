@@ -31,6 +31,7 @@ typedef struct nov_shot {
     nov_i16   energy_damage;
     nov_i16   explode_type; /* for hit FX */
     float     impact;       /* knockback magnitude (Bible Impact) */
+    int       shield_pierce; /* weap flag 0x20: mass damage bypasses shields */
     int       frame; /* sprite frame */
 } nov_shot;
 
