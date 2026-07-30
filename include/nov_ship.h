@@ -36,6 +36,20 @@ typedef struct nov_ship_class {
      * every NPC regardless (GetFuelRegen 00463b30).
      */
     nov_i16 fuel_regen;
+    /*
+     * Second flag word (PE mem +0x9ea ← disk +0x62): 0x40 inertialess;
+     * NPC auto-cloak policy bits 0x100 (while reloading), 0x200
+     * (retreating), 0x400 (hyper phases), 0x800 (traveling), 0x1000
+     * (attacking beyond 165 px), 0x2000 (idle) — FUN_00411d00.
+     */
+    nov_u16 flags2;
+    /*
+     * Default outfits (PE mem +0x14 ids / +0x24 counts, 8 slots ←
+     * disk +0x4e/+0x370 ids, +0x56/+0x378 counts): NPCs derive their
+     * afterburner (+0xbd) and cloak (GetCloakFuelDrain) from these.
+     */
+    nov_i16 default_outf_id[8];
+    nov_i16 default_outf_count[8];
     nov_i16 mass;       /* ship Mass @ +0x3e — outfit price/mass scale (PE +0x9ee) */
     nov_i16 max_gun;
     nov_i16 max_tur;

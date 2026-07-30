@@ -114,7 +114,23 @@ typedef struct nov_npc {
      * bay weapon's AmmoType (as a shïp id), AiType 5, carrier's govt.
      */
     int            parent;
+    /*
+     * From class default outfits (PE mem +0x14/+0x24, FUN_00467e80):
+     * has_afterburner mirrors ship+0xbd; the cloak nibbles come from
+     * the ModType-17 ModVal ((v>>4)&0xf fuel, (v>>8)&0xf shields).
+     * cloak level runs 0..32 (IsCloaked 0046c7a0: >24 engaging, >8
+     * fading, >=16 otherwise); cloak_dir +1 cloaking / −1 fading.
+     */
+    int            has_afterburner;
+    int            has_cloak;
+    int            cloak_fuel_drain;
+    int            cloak_shield_drain;
+    float          cloak;
+    int            cloak_dir;
 } nov_npc;
+
+/* IsCloaked (PE 0046c7a0) over the engine cloak level/direction. */
+int nov_npc_cloaked(const nov_npc *n);
 
 typedef struct nov_fx {
     int        alive;

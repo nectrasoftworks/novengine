@@ -1438,6 +1438,15 @@ static void draw_npcs(SDL_Renderer *ren,
         dst.h = n->sprite.height * scale;
         dst.x = (int)sx - dst.w / 2;
         dst.y = (int)sy - dst.h / 2;
+        /* PE cloak: hull fades with the level (0..32 → invisible). */
+        if (n->has_cloak && n->cloak > 0.0f) {
+            float a = 1.0f - n->cloak / 32.0f;
+            if (a < 0.0f) {
+                a = 0.0f;
+            }
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(tex, (Uint8)(a * 255.0f));
+        }
         SDL_RenderCopy(ren, tex, NULL, &dst);
         SDL_DestroyTexture(tex);
 

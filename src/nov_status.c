@@ -292,6 +292,9 @@ static void status_draw_radar(SDL_Renderer *ren,
             if (!n->alive) {
                 continue;
             }
+            if (nov_npc_cloaked(n)) {
+                continue; /* PE: cloaked ships leave the radar */
+            }
             dx = n->body.x - px;
             dy = n->body.y - py;
             if (dx < -half || dx > half || dy < -half || dy > half) {

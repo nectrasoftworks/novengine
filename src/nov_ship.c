@@ -56,6 +56,36 @@ int nov_ship_parse(nov_ship_class *out,
             out->fuel_regen = 0;
         }
     }
+    /* PE loader: flags2 mem +0x9ea ← disk +0x62. */
+    out->flags2 = 0;
+    if (size >= 0x64u) {
+        out->flags2 = (nov_u16)nov_read_be16(data + 0x62);
+    }
+    /* Default outfits: ids 1–4 @+0x4e, counts @+0x56; 5–8 @+0x370/+0x378. */
+    {
+        int i;
+        for (i = 0; i < 8; i++) {
+            out->default_outf_id[i] = -1;
+            out->default_outf_count[i] = 0;
+        }
+        for (i = 0; i < 4; i++) {
+            if (size >= (size_t)(0x4e + i * 2 + 2)) {
+                out->default_outf_id[i] = nov_read_be16s(data + 0x4e + i * 2);
+            }
+            if (size >= (size_t)(0x56 + i * 2 + 2)) {
+                out->default_outf_count[i] =
+                    nov_read_be16s(data + 0x56 + i * 2);
+            }
+            if (size >= (size_t)(0x370 + i * 2 + 2)) {
+                out->default_outf_id[4 + i] =
+                    nov_read_be16s(data + 0x370 + i * 2);
+            }
+            if (size >= (size_t)(0x378 + i * 2 + 2)) {
+                out->default_outf_count[4 + i] =
+                    nov_read_be16s(data + 0x378 + i * 2);
+            }
+        }
+    }
 
     /*
      * Stock weapons (first four) immediately after shield_rech:

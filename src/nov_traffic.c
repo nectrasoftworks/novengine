@@ -1,6 +1,7 @@
 #include "nov_traffic.h"
 
 #include "nov_dude.h"
+#include "nov_outf.h"
 #include "nov_board.h"
 #include "nov_legal.h"
 #include "nov_endian.h"
@@ -403,6 +404,62 @@ static float angle_delta(float from_deg, float to_deg)
     return d;
 }
 
+int nov_npc_cloaked(const nov_npc *n)
+{
+    if (n == NULL || !n->has_cloak) {
+        return 0;
+    }
+    /* PE 0046c7a0: >24 while engaging, >8 while fading out, >=16 else. */
+    if (n->cloak > 24.0f && n->cloak_dir >= 0) {
+        return 1;
+    }
+    if (n->cloak > 8.0f && n->cloak_dir < 0) {
+        return 1;
+    }
+    return n->cloak >= 16.0f;
+}
+
+/*
+ * PE NPCs derive afterburner (+0xbd, FUN_0046b260) and cloak
+ * (FUN_00467e80 NPC branch) from the class default outfits.
+ */
+static void resolve_default_outfits(nov_npc *n, const nov_store *store)
+{
+    int i;
+    nov_type t_outf;
+    if (n == NULL || store == NULL) {
+        return;
+    }
+    (void)nov_type_parse("outf", &t_outf);
+    for (i = 0; i < 8; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        if (n->cls.default_outf_count[i] <= 0 ||
+            n->cls.default_outf_id[i] < 128) {
+            continue;
+        }
+        ref = nov_store_find(store, &t_outf, n->cls.default_outf_id[i]);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, n->cls.default_outf_id[i], ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (item.mod_type == NOV_MOD_AFTERBURNER) {
+            n->has_afterburner = 1;
+        } else if (item.mod_type == NOV_MOD_CLOAK) {
+            n->has_cloak = 1;
+            n->cloak_fuel_drain = (item.mod_val >> 4) & 0xf;
+            n->cloak_shield_drain = (item.mod_val >> 8) & 0xf;
+        }
+    }
+}
+
 int nov_traffic_spawn_ship(nov_traffic *t,
                            const nov_store *store,
                            nov_i16 ship_id,
@@ -465,6 +522,8 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->role = 0;
     n->parent = -1;
     n->board_victim = -1;
+    n->cloak_dir = -1;
+    resolve_default_outfits(n, store);
     /*
      * PE FUN_004254b0: ship+0x40 = FUN_0046b870(class) — per-ship speed
      * factor uniform in [1−V/100, 1+V/100], V = shïp Skill (1..50).
@@ -585,6 +644,9 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
         }
         if (o->fof != NOV_FOF_HOSTILE) {
             continue;
+        }
+        if (nov_npc_cloaked(o)) {
+            continue; /* PE: cloaked ships cannot be targeted */
         }
         dx = o->body.x - self->body.x;
         dy = o->body.y - self->body.y;
@@ -1211,6 +1273,57 @@ void nov_traffic_step_v(nov_traffic *t,
             }
         }
 
+        /*
+         * PE NPC auto-cloak (FUN_00411d00): class flags2 picks when to
+         * cloak — 0x800 traveling, 0x2000 idle, 0x200 retreating,
+         * 0x1000 attacking beyond 165 px per axis; fighters mirror the
+         * carrier. Level fades over 0..32 (IsCloaked hysteresis
+         * 24/16/8); shield-drain cloaks bleed nibble/sec and drop when
+         * shields run dry (CanStayCloaked 00467e80).
+         */
+        if (n->has_cloak && !n->disabled) {
+            int want = 0;
+            nov_u16 f2 = n->cls.flags2;
+            if ((f2 & 0x0800u) != 0u && n->ai_state == NOV_AI_CRUISE &&
+                n->has_dest) {
+                want = 1;
+            }
+            if ((f2 & 0x2000u) != 0u && n->ai_state == NOV_AI_CRUISE &&
+                !n->has_dest) {
+                want = 1;
+            }
+            if ((f2 & 0x0200u) != 0u && n->ai_state == NOV_AI_FLEE) {
+                want = 1;
+            }
+            if ((f2 & 0x1000u) != 0u && n->ai_state == NOV_AI_ENGAGE &&
+                (fabsf(player_x - n->body.x) > 165.0f ||
+                 fabsf(player_y - n->body.y) > 165.0f)) {
+                want = 1;
+            }
+            if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
+                t->npcs[n->parent].alive &&
+                nov_npc_cloaked(&t->npcs[n->parent])) {
+                want = 1;
+            }
+            if (want && n->cloak_shield_drain > 0 && n->shields <= 0.0f) {
+                want = 0; /* CanStayCloaked: shield cloak needs shields */
+            }
+            n->cloak_dir = want ? 1 : -1;
+            n->cloak += (want ? 1.0f : -1.0f) * dt * 30.0f;
+            if (n->cloak > 32.0f) {
+                n->cloak = 32.0f;
+            }
+            if (n->cloak < 0.0f) {
+                n->cloak = 0.0f;
+            }
+            if (nov_npc_cloaked(n) && n->cloak_shield_drain > 0) {
+                n->shields -= (float)n->cloak_shield_drain * dt;
+                if (n->shields < 0.0f) {
+                    n->shields = 0.0f;
+                }
+            }
+        }
+
         /* PE disable: armor below Bible 33%/10% threshold → no thrust/fire. */
         {
             float thr = nov_ship_disable_armor_frac(&n->cls);
@@ -1279,7 +1392,8 @@ void nov_traffic_step_v(nov_traffic *t,
                     100.0f * (float)NOV_TICK_HZ;
             }
             nov_ai_move_attack(&n->mov, &n->body, &n->cls, tx, ty, tvx, tvy,
-                               t_head, shot_speed, 0, i, dt);
+                               t_head, shot_speed, n->has_afterburner, i,
+                               dt);
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
             /*
              * Turrets fire while merely in range (they aim themselves);
@@ -1337,7 +1451,8 @@ void nov_traffic_step_v(nov_traffic *t,
             }
         } else if (n->ai_state == NOV_AI_FLEE && dist > 1.0f) {
             /* PE RunAwy (state 5): away-bearing, slack 20°. */
-            nov_ai_move_flee(&n->mov, &n->body, &n->cls, tx, ty, 0, dt);
+            nov_ai_move_flee(&n->mov, &n->body, &n->cls, tx, ty,
+                             n->has_afterburner, dt);
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (wingman) {
             /*
