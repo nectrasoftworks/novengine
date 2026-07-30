@@ -276,6 +276,31 @@ int main(void)
                "a non-escort AiType does not get the menu");
     }
 
+    /* The comm dialog has exactly three buttons (0047e470 + DITL 1007). */
+    {
+        /*
+         * Button 2 covers BOTH "request assistance / beg for mercy"
+         * (the Bible names it in the singular) and, against an
+         * attacker, the bribe. Assert both reach real outcomes so the
+         * "missing mercy/surrender buttons" reading cannot creep back.
+         */
+        nov_hail_assist_in a;
+        memset(&a, 0, sizeof(a));
+        a.player_in_trouble = 1;
+        a.accepts = 1;
+        a.mood = 1.0f;
+        a.player_credits = 5000000;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_ON_MY_WAY,
+               "button 2 as 'request assistance' resolves");
+        a.target_hostile = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_DREAMS,
+               "button 2 as 'beg for mercy' resolves against a hostile");
+        expect(nov_hail_bribe(1, 1000, 1000, 5000) == NOV_HAIL_BRIBE_PAID,
+               "button 2's bribe path resolves");
+        expect(nov_hail_info(0, 0, 0, 1) == NOV_HAIL_MSG_GREETING,
+               "button 3 resolves");
+    }
+
     /* Real STR# 3000 text (msg * 5 + variant + 1). */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;

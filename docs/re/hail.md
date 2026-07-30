@@ -53,9 +53,32 @@ classes from CE data:
 | 4 | "What can I do for you?" |
 | 5 | "What can I do for you, sir?" |
 
-The dialog itself is DLOG **1007** / DITL 1007: 11 user items plus the
-"Ship Identifier" static text — the buttons are drawn by the game, not
-labelled in the resource.
+### The button map — settled
+
+The dialog is DLOG/DITL **1007**: 11 user items plus the "Ship
+Identifier" static text; the buttons are drawn by the game, not
+labelled in the resource. Three sources agree there are exactly
+**three** buttons, and earlier notes here (mine) wrongly implied more:
+
+1. `0047e470` tests its item variable against only **1, 2 and 3** —
+   there is no fourth branch anywhere in its 594 lines.
+2. DITL 1007's items 1–3 are a stack of three equal 166×26 rects at
+   the top left (y 125–151, 153–179, 181–207); the rest are display
+   areas.
+3. The Bible names button 2 in the singular — *"the request
+   assistance / **beg for mercy** button is disabled"* (gövt Flags2
+   0x0001). "Request assistance" and "beg for mercy" are the same
+   button, worded for context.
+
+| # | Button | Engine |
+|---|--------|--------|
+| 1 | Close the channel | ends the exchange |
+| 2 | Request assistance / beg for mercy — **and the bribe path** when the target is attacking you | Shift+Y (assist) and Ctrl+Y (bribe) |
+| 3 | Ask for information; the escort command menu for your own escort | Alt+Y, with D to dismiss |
+
+So "beg-for-mercy" and "demand-surrender" are not missing buttons —
+they are button 2's behaviour against a hostile, which is the bribe
+exchange, already implemented.
 
 ## Engine mapping
 
