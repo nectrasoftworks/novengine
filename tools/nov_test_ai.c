@@ -260,6 +260,43 @@ int main(void)
                "stopped inside arrival radius docks");
     }
 
+    /* PE Board (state 15): match velocity, creep on top, sit, done. */
+    {
+        nov_ai_move mv;
+        nov_body b;
+        nov_body victim;
+        nov_ship_class cls;
+        int done = 0;
+        int step;
+        memset(&cls, 0, sizeof(cls));
+        cls.speed = 300;
+        cls.accel = 600;
+        cls.turn = 60;
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        b.vx = 60.0f; /* drifting */
+        nov_body_init(&victim, 120.0f, 40.0f, 45.0f);
+        victim.vx = 5.0f;
+        victim.vy = -3.0f;
+        for (step = 0; step < 3000 && !done; step++) {
+            done = nov_ai_move_board(&mv, &b, &cls, &victim, 1.0f / 30.0f);
+            if (mv.thrust_mult > 0.0f) {
+                b.thrust = 1;
+            }
+            nov_body_step_boost2(&b, &cls, 1.0f / 30.0f, 1.0f,
+                                 mv.thrust_mult > 1.0f ? mv.thrust_mult
+                                                       : 1.0f);
+            b.thrust = 0;
+            victim.x += victim.vx / 30.0f;
+            victim.y += victim.vy / 30.0f;
+        }
+        expect(done == 1, "boarding completes (velocity match + hold)");
+        expect(fabsf(b.x - victim.x) < 8.0f && fabsf(b.y - victim.y) < 8.0f,
+               "boarder ends on top of the victim");
+        expect(fabsf(b.heading_deg - victim.heading_deg) < 0.01f,
+               "boarder copies the victim heading while latched");
+    }
+
     if (fails == 0) {
         printf("nov_test_ai: ALL PASS\n");
         return 0;

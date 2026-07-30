@@ -159,6 +159,29 @@ int main(void)
         expect(pvx < 0.0f, "impulse points shot→ship");
     }
 
+    /* PE param_9: a boarding-intent shooter never kills — armor floors
+     * at 1.0 (ApplyShotDamage capture clamp). */
+    {
+        vit.alive = 1;
+        vit.shields = 0.0f;
+        vit.armor = 5.0f;
+        t.npcs[1].booty = 0x0001u; /* pirate: shoots to disable */
+        t.npcs[1].combat.shots[0].alive = 1;
+        t.npcs[1].combat.shots[0].x = 10.0f;
+        t.npcs[1].combat.shots[0].y = 10.0f;
+        t.npcs[1].combat.shots[0].impact = 0;
+        t.npcs[1].combat.shots[0].energy_damage = 0;
+        t.npcs[1].combat.shots[0].mass_damage = 50;
+        (void)nov_traffic_apply_hits_player(&t, &vit, 0, 0, NULL, NULL,
+                                            20.0f, 0.0f, NULL);
+        expect(vit.armor == 1.0f,
+               "boarder's killing blow floors armor at 1.0 (PE param_9)");
+        expect(vit.alive == 1, "player survives the capture attempt");
+        t.npcs[1].booty = 0u;
+        vit.armor = 80.0f;
+        vit.shields = 30.0f;
+    }
+
     /* Tractor (Impact < 0, CE weap 171): pulls; dead inside 50 px/axis. */
     {
         float pvx = 0.0f;

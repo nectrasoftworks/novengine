@@ -24,7 +24,9 @@ enum {
     NOV_AI_CRUISE = 0,
     NOV_AI_ENGAGE = 1,
     NOV_AI_FLEE = 2,
-    NOV_AI_HOLD = 3
+    NOV_AI_HOLD = 3,
+    /* PE movement state 15: approach + plunder a disabled ship. */
+    NOV_AI_BOARD = 4
 };
 
 /* Friend/foe toward the player (MVP). */
@@ -97,6 +99,15 @@ typedef struct nov_npc {
     float          speed_mult;
     /* PE movement-state steering (FUN_00408150; nov_ai_move). */
     nov_ai_move    mov;
+    /*
+     * PE boarding (state 15 / order Plunder): pirates (dëde Booty set)
+     * board disabled ships. board_victim = slot being boarded;
+     * plundered mirrors PE's been-plundered flag so a hulk is only
+     * robbed once; being_boarded is the victim-side +0xb9 flag.
+     */
+    int            board_victim;
+    int            plundered;
+    int            being_boarded;
 } nov_npc;
 
 typedef struct nov_fx {

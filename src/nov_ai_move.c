@@ -15,6 +15,7 @@ void nov_ai_move_init(nov_ai_move *m)
     m->state = NOV_MS_LOJACK;
     m->veer_heading = 0.0f;
     m->ab_roll = 0.0f;
+    m->board_timer = -1.0f;
     m->thrust_mult = 0.0f;
     m->speed_mult = 1.0f;
 }
@@ -235,6 +236,78 @@ void nov_ai_move_flee(nov_ai_move *m,
         m->thrust_mult = NOV_AIM_AB_THRUST;
         m->speed_mult = NOV_AIM_AB_SPEED;
     }
+}
+
+int nov_ai_move_board(nov_ai_move *m,
+                      nov_body *b,
+                      const nov_ship_class *cls,
+                      const nov_body *victim,
+                      float dt)
+{
+    float turn_dps;
+    float rvx;
+    float rvy;
+    float adx;
+    float ady;
+    if (m == NULL || b == NULL || victim == NULL) {
+        return 0;
+    }
+    motion_params(cls, &turn_dps);
+    m->state = NOV_MS_BOARD;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    rvx = b->vx - victim->vx;
+    rvy = b->vy - victim->vy;
+
+    if (fabsf(rvx) >= NOV_AIM_MATCH_V || fabsf(rvy) >= NOV_AIM_MATCH_V) {
+        /* Phase 1: retro-burn against the relative velocity. */
+        float retro = nov_ai_angle_to(0.0f, 0.0f, -rvx, -rvy);
+        if (nov_ai_face(b, retro, turn_dps, dt, NOV_AIM_SLACK_KILLSPD)) {
+            m->thrust_mult = 1.0f;
+        }
+        if (fabsf(rvx) <= NOV_AIM_RETRO_FULL_V &&
+            fabsf(rvy) <= NOV_AIM_RETRO_FULL_V) {
+            float d = damp_dt(NOV_AIM_STOP_DAMP, dt);
+            b->vx = victim->vx + rvx * d;
+            b->vy = victim->vy + rvy * d;
+        }
+        return 0;
+    }
+
+    /* Phase 2: velocity matched — copy heading/velocity, creep on top. */
+    b->heading_deg = victim->heading_deg;
+    b->vx = victim->vx;
+    b->vy = victim->vy;
+    b->turn = 0;
+    adx = fabsf(b->x - victim->x);
+    ady = fabsf(b->y - victim->y);
+    if (adx > NOV_AIM_BOARD_SNAP || ady > NOV_AIM_BOARD_SNAP) {
+        /* PE nudges the position onto the victim (3 px per frame). */
+        float dist = sqrtf((victim->x - b->x) * (victim->x - b->x) +
+                           (victim->y - b->y) * (victim->y - b->y));
+        float step = NOV_AIM_BOARD_SNAP * dt * 30.0f;
+        if (step > dist) {
+            step = dist;
+        }
+        if (dist > 0.01f) {
+            b->x += (victim->x - b->x) / dist * step;
+            b->y += (victim->y - b->y) / dist * step;
+        }
+        return 0;
+    }
+
+    /* Phase 3: hold random(80)+100 frames (PE FUN_004683b0(0x50)+100). */
+    if (m->board_timer < 0.0f) {
+        m->board_timer = (float)(rand() % 80 + 100) / 30.0f;
+        return 0;
+    }
+    m->board_timer -= dt;
+    if (m->board_timer > 0.0f) {
+        return 0;
+    }
+    m->board_timer = -1.0f;
+    m->state = NOV_MS_LOJACK;
+    return 1;
 }
 
 int nov_ai_move_goto(nov_ai_move *m,

@@ -1074,8 +1074,59 @@ void nov_traffic_step_v(nov_traffic *t,
             dx = player_x - n->body.x;
             dy = player_y - n->body.y;
             dist = sqrtf(dx * dx + dy * dy);
-            nov_npc_ai_think(n, dist, 1, 0);
+            if (n->ai_state != NOV_AI_BOARD) {
+                nov_npc_ai_think(n, dist, 1, 0);
+            }
             fire_team = NOV_TEAM_ENEMY;
+            /*
+             * PE order Plunder (13) → state 15: a pirate (dëde Booty)
+             * that is not fighting heads for the nearest disabled,
+             * unplundered hulk and boards it.
+             */
+            if (n->ai_state != NOV_AI_ENGAGE &&
+                n->ai_state != NOV_AI_FLEE && n->booty != 0u) {
+                if (n->ai_state != NOV_AI_BOARD) {
+                    int j;
+                    int best = -1;
+                    float best_d = 1.0e9f;
+                    for (j = 0; j < NOV_MAX_NPCS; j++) {
+                        const nov_npc *o = &t->npcs[j];
+                        float odx;
+                        float ody;
+                        float d2;
+                        if (j == i || !o->alive || !o->disabled ||
+                            o->plundered || o->being_boarded) {
+                            continue;
+                        }
+                        odx = o->body.x - n->body.x;
+                        ody = o->body.y - n->body.y;
+                        d2 = odx * odx + ody * ody;
+                        if (d2 < best_d) {
+                            best_d = d2;
+                            best = j;
+                        }
+                    }
+                    if (best >= 0 && best_d < 1600.0f * 1600.0f) {
+                        n->ai_state = NOV_AI_BOARD;
+                        n->board_victim = best;
+                        n->mov.board_timer = -1.0f;
+                        t->npcs[best].being_boarded = 1;
+                    }
+                } else {
+                    nov_npc *v = (n->board_victim >= 0 &&
+                                  n->board_victim < NOV_MAX_NPCS)
+                                     ? &t->npcs[n->board_victim]
+                                     : NULL;
+                    if (v == NULL || !v->alive || !v->disabled ||
+                        v->plundered) {
+                        if (v != NULL) {
+                            v->being_boarded = 0;
+                        }
+                        n->ai_state = NOV_AI_CRUISE;
+                        n->board_victim = -1;
+                    }
+                }
+            }
         }
 
         n->body.thrust = 0;
@@ -1140,7 +1191,20 @@ void nov_traffic_step_v(nov_traffic *t,
             continue;
         }
 
-        if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
+        if (n->ai_state == NOV_AI_BOARD && n->board_victim >= 0 &&
+            n->board_victim < NOV_MAX_NPCS) {
+            /* PE state 15: match velocity, creep on top, sit, plunder. */
+            nov_npc *v = &t->npcs[n->board_victim];
+            if (nov_ai_move_board(&n->mov, &n->body, &n->cls, &v->body,
+                                  dt)) {
+                v->plundered = 1;
+                v->being_boarded = 0;
+                printf("%s plundered the disabled %s.\n", n->name, v->name);
+                n->ai_state = NOV_AI_CRUISE;
+                n->board_victim = -1;
+            }
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+        } else if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
             /*
              * PE T+F / VeerOff / AfterBurn (00408150 states 6/16/17):
              * lead-aim toward the target, veer off head-on passes at
@@ -1415,16 +1479,25 @@ static int spawn_boom_id(nov_traffic *t,
  */
 #define NOV_SHIELD_UNDER_FRAC 0.1f /* PE _DAT_00575208 */
 
+/*
+ * no_kill mirrors PE param_9 (ApplyShotDamage 004192d0): a shooter that
+ * intends to board never destroys — armor floors at 1.0 instead.
+ */
 static void apply_damage_ship(float *shields,
                               float *armor,
                               float max_shields,
                               nov_i16 energy,
                               nov_i16 mass,
-                              int shield_pierce)
+                              int shield_pierce,
+                              int no_kill)
 {
     if (shield_pierce) {
         if (mass > 0) {
-            *armor -= (float)mass;
+            if (no_kill && *armor > 0.0f && *armor - (float)mass <= 0.0f) {
+                *armor = 1.0f;
+            } else {
+                *armor -= (float)mass;
+            }
         }
         return;
     }
@@ -1434,7 +1507,11 @@ static void apply_damage_ship(float *shields,
     if (*shields <= 0.0f) {
         float floor_s;
         if (mass > 0) {
-            *armor -= (float)mass;
+            if (no_kill && *armor > 0.0f && *armor - (float)mass <= 0.0f) {
+                *armor = 1.0f;
+            } else {
+                *armor -= (float)mass;
+            }
         }
         floor_s = -(max_shields > 0.0f ? max_shields : 0.0f) *
                   NOV_SHIELD_UNDER_FRAC;
@@ -1497,7 +1574,7 @@ static int apply_player_team_pool(nov_traffic *t,
 
             apply_damage_ship(&n->shields, &n->armor, n->max_shields,
                               s->energy_damage, s->mass_damage,
-                              s->shield_pierce);
+                              s->shield_pierce, 0);
 
             /*
              * PE ApplyShotDamage knockback: Δv = Impact / ship Mass toward
@@ -1647,7 +1724,10 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   player->max_shields,
                                   (nov_i16)(s->energy_damage * hm),
                                   (nov_i16)(s->mass_damage * hm),
-                                  s->shield_pierce);
+                                  s->shield_pierce,
+                                  /* PE param_9: boarders shoot to
+                                   * disable, never to kill. */
+                                  n->booty != 0u && !n->is_hector);
             }
 
             /*

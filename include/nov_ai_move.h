@@ -68,10 +68,16 @@ typedef enum nov_ai_mstate {
 #define NOV_AIM_SLOW_ZONE 500.0f     /* _DAT_00575104 — FlyStel approach */
 #define NOV_AIM_SLOW_SPEED 0.25f     /* _DAT_00575108 */
 
+/* Board approach: relative-velocity match threshold (px/s). */
+#define NOV_AIM_MATCH_V (0.525f * 30.0f) /* _DAT_00575158 */
+/* On-top position tolerance for boarding (px). */
+#define NOV_AIM_BOARD_SNAP 3.0f /* _DAT_00575120 */
+
 typedef struct nov_ai_move {
     int   state;        /* nov_ai_mstate (ship+0xc8ca) */
     float veer_heading; /* ship+0x8e */
     float ab_roll;      /* frame accumulator for the 1 % AB drop roll */
+    float board_timer;  /* ship+0x4c while boarding (seconds) */
     /* Per-frame outputs for nov_body_step_boost2. */
     float thrust_mult;  /* accel scale; 0 = coast */
     float speed_mult;   /* thrust speed-target scale */
@@ -136,6 +142,21 @@ int nov_ai_move_goto(nov_ai_move *m,
                      float sx,
                      float sy,
                      float dt);
+
+/*
+ * Board (state 15, orders Plunder/Repair — 00408150 lines 875+):
+ * 1. match the victim's velocity (retro-burn on the relative velocity,
+ *    slack turn+1°; soften ×0.95/frame under 1.75 px/frame);
+ * 2. creep onto its position (≤ 3 px per axis), copying its heading
+ *    and velocity;
+ * 3. sit for random(80)+100 frames, then the deed happens.
+ * Returns 0 while approaching/holding, 1 when boarding completes.
+ */
+int nov_ai_move_board(nov_ai_move *m,
+                      nov_body *b,
+                      const nov_ship_class *cls,
+                      const nov_body *victim,
+                      float dt);
 
 #ifdef __cplusplus
 }
