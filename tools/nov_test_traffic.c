@@ -495,6 +495,52 @@ int main(void)
         }
     }
 
+    /* PE mission ship-swap (0041cf40): inherit motion, drop the old hull. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store sw;
+        memset(&sw, 0, sizeof(sw));
+        if (nov_store_load_game_dir(&sw, "EV Nova") == NOV_OK) {
+            static nov_traffic st4;
+            int victim;
+            nov_traffic_init(&st4);
+            victim = nov_traffic_spawn_special(&st4, &sw, 128, 700.0f,
+                                               -400.0f, 45.0f,
+                                               NOV_FOF_NEUTRAL, 0);
+            if (victim >= 0) {
+                nov_i16 dude_id = -1;
+                nov_type dt;
+                size_t di;
+                st4.npcs[victim].body.vx = 33.0f;
+                st4.npcs[victim].body.vy = -12.0f;
+                nov_type_parse("dude", &dt);
+                for (di = 0; di < sw.ref_count && dude_id < 128; di++) {
+                    if (memcmp(sw.refs[di].type.bytes, dt.bytes, 4) == 0) {
+                        dude_id = sw.refs[di].id;
+                    }
+                }
+                if (dude_id >= 128) {
+                    int ns = nov_traffic_swap_mission_ship(
+                        &st4, &sw, victim, dude_id, NOV_FOF_HOSTILE);
+                    expect(ns >= 0, "mission ship-swap spawns a hull");
+                    if (ns >= 0) {
+                        expect(!st4.npcs[victim].alive || ns == victim,
+                               "the original hull is removed");
+                        expect(st4.npcs[ns].body.vx > 32.9f &&
+                                   st4.npcs[ns].body.vx < 33.1f,
+                               "the new ship inherits velocity");
+                        expect(st4.npcs[ns].body.heading_deg > 44.9f &&
+                                   st4.npcs[ns].body.heading_deg < 45.1f,
+                               "the new ship inherits heading");
+                        expect(st4.npcs[ns].fof == NOV_FOF_HOSTILE,
+                               "the new ship takes the requested FOF");
+                    }
+                }
+            }
+            nov_traffic_free(&st4);
+            nov_store_free(&sw);
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_traffic: ALL PASS\n");
     }

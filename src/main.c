@@ -4661,6 +4661,32 @@ int main(int argc, char **argv)
                                             0u) {
                                             traffic.npcs[ti].pers_id = -1;
                                         }
+                                        /*
+                                         * PE 0041cf40: with përs flag
+                                         * 0x0040 and a one-ship
+                                         * mission, the person's hull
+                                         * is replaced by the mission's
+                                         * dëde ship, inheriting motion.
+                                         */
+                                        if ((pr.flags &
+                                             NOV_PERS_FLAG_SHIP_SWAP) !=
+                                                0u &&
+                                            def.ship_count == 1 &&
+                                            def.ship_dude >= 128) {
+                                            int ns =
+                                                nov_traffic_swap_mission_ship(
+                                                    &traffic, &store, ti,
+                                                    def.ship_dude,
+                                                    def.ship_behav == 0
+                                                        ? NOV_FOF_HOSTILE
+                                                        : NOV_FOF_FRIENDLY);
+                                            if (ns >= 0) {
+                                                printf("%s's ship is "
+                                                       "replaced by the "
+                                                       "mission ship.\n",
+                                                       pr.name);
+                                            }
+                                        }
                                     }
                                 }
                             }

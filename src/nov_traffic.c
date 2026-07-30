@@ -612,6 +612,53 @@ int nov_traffic_spawn_special(nov_traffic *t,
     return -1;
 }
 
+int nov_traffic_swap_mission_ship(nov_traffic *t,
+                                  const nov_store *store,
+                                  int victim,
+                                  nov_i16 dude_id,
+                                  int fof)
+{
+    nov_dude dude;
+    nov_i16 ship_id;
+    int idx;
+    nov_npc *old;
+    nov_npc *fresh;
+
+    if (t == NULL || store == NULL || victim < 0 || victim >= NOV_MAX_NPCS) {
+        return -1;
+    }
+    old = &t->npcs[victim];
+    if (!old->alive) {
+        return -1;
+    }
+    /* PE picks the hull from the mission's dëde ship list. */
+    if (dude_id < 128 || nov_dude_load(&dude, store, dude_id) != NOV_OK) {
+        return -1;
+    }
+    ship_id = nov_dude_pick_ship(&dude, (unsigned)(victim * 31 + 7));
+    if (ship_id < 128) {
+        return -1;
+    }
+    idx = nov_traffic_spawn_special(t, store, ship_id, old->body.x,
+                                    old->body.y, old->body.heading_deg, fof,
+                                    2);
+    if (idx < 0) {
+        return -1;
+    }
+    /* PE copies position, velocity and heading onto the new hull. */
+    fresh = &t->npcs[idx];
+    fresh->body.vx = old->body.vx;
+    fresh->body.vy = old->body.vy;
+    fresh->body.heading_deg = old->body.heading_deg;
+    fresh->gov = dude.govt;
+    if (dude.ai_type > 0) {
+        fresh->ai_type = dude.ai_type;
+    }
+    /* The original ship simply stops existing (PE clears +0xb8). */
+    nov_traffic_despawn(t, victim);
+    return idx;
+}
+
 int nov_traffic_spawn_hector(nov_traffic *t,
                              const nov_store *store,
                              nov_i16 ship_id,

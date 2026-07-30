@@ -186,6 +186,19 @@ Engine: `nov_pers` parses the record, `nov_npc.pers_id` marks a
 special ship, and hailing one accepts its mission and applies the
 0x0800 / 0x0100 effects.
 
-**Open (documented, not guessed):** `00442510`'s dialog for *choosing*
-whether to accept, and the 0x0040 ship-swap branch, which spawns a
-replacement hull inheriting position and velocity.
+### Ship swap (përs flag 0x0040)
+
+`0041cf40` spawns the mission's own ship from its **dëde** record
+(fleet table `DAT_005912cc`, stride 0x4a) when the accepted mission
+asks for a single ship. PE copies the person's position, velocity and
+heading onto the new hull, clears the original (`+0xb8 = 0`) and
+re-points the player's target at the replacement — the person's ship
+*becomes* the mission ship in place.
+
+Engine: `nov_traffic_swap_mission_ship` does exactly that, taking the
+hull from `nov_dude_pick_ship` and inheriting the government and AI
+type from the dëde, with the FOF chosen by the mission's ShipBehav.
+
+**Open (documented, not guessed):** `00442510`'s accept/decline dialog
+UI — the engine accepts the offer directly instead of presenting the
+briefing text with buttons.

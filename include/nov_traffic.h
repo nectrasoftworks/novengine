@@ -317,6 +317,19 @@ int nov_traffic_spawn_special(nov_traffic *t,
                               int role);
 
 /*
+ * PE mission ship-swap (0041cf40, reached from the hail mission offer
+ * when the përs carries flag 0x0040 and the mission wants one ship):
+ * spawn the mission's dëde ship in place of `victim`, inheriting its
+ * position, velocity and heading, then remove the original. Returns
+ * the new slot index, or −1.
+ */
+int nov_traffic_swap_mission_ship(nov_traffic *t,
+                                  const nov_store *store,
+                                  int victim,
+                                  nov_i16 dude_id,
+                                  int fof);
+
+/*
  * Spawn Captain Hector (PE FUN_0046ac50, flag-gated engine feature):
  * hostile, AiType 4 (interceptor), no government, top speed ×2
  * (GetMaxSpeed `_DAT_005757a8`), damage ×dmg_mult (1/2/3/5 by nag tier).
