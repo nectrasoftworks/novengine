@@ -171,7 +171,11 @@ PE constants:
 | 17 AfterBurn | ×2.75 thrust, speed cap ×1.8; drop to T+F inside 165 px per axis, else 1 %/frame | `nov_ai_move_attack`/`_flee` |
 | 3 FlyHypD / 4 HypJmp | fly outward from the system origin (slack 3°); countdown then despawn | traffic HypOut path (churn) |
 | 13 JmpPar | mirror parent heading, sync jump; give up after 30 s | open (needs parent linkage) |
-| 7 Missle, 9 Chase, 12 FormFly, 15 Board, 18 ChaseSwarm, 21–23 | exported in `00408150_AIStateSteer.c`, not yet exercised by engine NPCs | open |
+| 9 Chase | straight pursuit beyond 200 px per axis (`_DAT_00575160`); closer in, a **velocity-matched intercept** — build the max-speed vector along the target bearing, subtract own velocity and steer along the difference, but only once the velocity heading and the bearing differ by more than 15°. Thrust slack turn + 1° | `nov_ai_move_chase` — used by refuel/repair helpers so they arrive *with* the player instead of overshooting |
+| 18 ChaseSwarm | steer at the swarm leader (`ship+0xc906`), thrust within turn + 20° | `nov_ai_move_chase_swarm` — fighters hold station on their carrier inside 200 px |
+| 12 FormFly | station-keeping on the parent | goto steering beyond swarm range, ChaseSwarm inside it |
+| 7 Missle, 15 Board, 16 VeerOff, 17 AfterBurn | shipped (see above) | — |
+| 21 Scoop, 22 AttkStel, 23 EnterHG | exported in `00408150_AIStateSteer.c`; need asteroid mining, stellar bombardment and hypergate transit, none of which the engine simulates yet | open |
 
 `nov_body_step_boost2` carries the per-state thrust multiplier into the
 physics step. Remaining A2: parent/fighter linkage (JmpPar, FormFly,

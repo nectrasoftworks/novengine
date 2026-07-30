@@ -297,6 +297,56 @@ int main(void)
                "boarder copies the victim heading while latched");
     }
 
+    /* PE Chase (state 9) and ChaseSwarm (state 18). */
+    {
+        nov_ai_move mv;
+        nov_body b;
+        nov_ship_class cls;
+        memset(&cls, 0, sizeof(cls));
+        cls.speed = 300;
+        cls.accel = 300;
+        cls.turn = 60;
+
+        /* Far out, Chase is a straight pursuit. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        nov_ai_move_chase(&mv, &b, &cls, 0.0f, -900.0f, 1.0f / 30.0f);
+        expect(mv.state == NOV_MS_CHASE, "chase sets the Chase state");
+        expect(mv.thrust_mult == 1.0f, "aligned distant chase thrusts");
+        expect(b.turn == 0, "no turn needed when already facing it");
+
+        /* Close in with sideways drift, PE steers off the direct
+         * bearing to cancel the drift (velocity-matched intercept). */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        b.vx = 200.0f; /* drifting hard to the right */
+        b.vy = 0.0f;
+        nov_ai_move_chase(&mv, &b, &cls, 0.0f, -100.0f, 1.0f / 30.0f);
+        expect(b.turn < 0,
+               "close chase turns against sideways drift, not at the target");
+
+        /* Inside the direct band but with matching velocity, it just
+         * points at the target. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 0.0f);
+        b.vx = 0.0f;
+        b.vy = -100.0f; /* already closing straight in */
+        nov_ai_move_chase(&mv, &b, &cls, 0.0f, -100.0f, 1.0f / 30.0f);
+        expect(mv.thrust_mult == 1.0f, "aligned close chase still burns");
+
+        /* ChaseSwarm holds station on a leader with the RunAwy slack. */
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 90.0f);
+        nov_ai_move_chase_swarm(&mv, &b, &cls, 300.0f, 0.0f, 1.0f / 30.0f);
+        expect(mv.state == NOV_MS_CHASESWARM, "swarm sets the ChaseSwarm state");
+        expect(mv.thrust_mult == 1.0f, "swarm member facing the leader burns");
+        nov_ai_move_init(&mv);
+        nov_body_init(&b, 0.0f, 0.0f, 180.0f);
+        nov_ai_move_chase_swarm(&mv, &b, &cls, 0.0f, -300.0f, 1.0f / 30.0f);
+        expect(mv.thrust_mult == 0.0f && b.turn != 0,
+               "a swarm member facing away turns before burning");
+    }
+
     if (fails == 0) {
         printf("nov_test_ai: ALL PASS\n");
         return 0;

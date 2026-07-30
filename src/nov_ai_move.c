@@ -393,3 +393,69 @@ int nov_ai_move_goto(nov_ai_move *m,
         return 1;
     }
 }
+
+void nov_ai_move_chase(nov_ai_move *m,
+                       nov_body *b,
+                       const nov_ship_class *cls,
+                       float tx,
+                       float ty,
+                       float dt)
+{
+    float turn_dps;
+    float want;
+    if (m == NULL || b == NULL) {
+        return;
+    }
+    motion_params(cls, &turn_dps);
+    m->state = NOV_MS_CHASE;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    want = nov_ai_angle_to(b->x, b->y, tx, ty);
+    if (fabsf(tx - b->x) <= NOV_AIM_CHASE_DIRECT &&
+        fabsf(ty - b->y) <= NOV_AIM_CHASE_DIRECT) {
+        /*
+         * Close in: PE compares its velocity heading with the bearing
+         * to the target and, past 15°, steers along
+         * (max_speed along bearing − own velocity) to kill the drift.
+         */
+        float vh = nov_ai_angle_to(0.0f, 0.0f, b->vx, b->vy);
+        if (fabsf(nov_ai_angdiff(vh, want)) > NOV_AIM_CHASE_VEL_DEG) {
+            float max_speed = 0.0f;
+            float rad;
+            float dx;
+            float dy;
+            nov_ship_motion_params(cls, &max_speed, NULL, NULL);
+            rad = want * (float)(M_PI / 180.0);
+            dx = sinf(rad) * max_speed - b->vx;
+            dy = -cosf(rad) * max_speed - b->vy;
+            if (fabsf(dx) > NOV_AIM_STOP_V || fabsf(dy) > NOV_AIM_STOP_V) {
+                want = nov_ai_angle_to(0.0f, 0.0f, dx, dy);
+            }
+        }
+    }
+    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_KILLSPD)) {
+        m->thrust_mult = 1.0f;
+    }
+}
+
+void nov_ai_move_chase_swarm(nov_ai_move *m,
+                             nov_body *b,
+                             const nov_ship_class *cls,
+                             float lx,
+                             float ly,
+                             float dt)
+{
+    float turn_dps;
+    float want;
+    if (m == NULL || b == NULL) {
+        return;
+    }
+    motion_params(cls, &turn_dps);
+    m->state = NOV_MS_CHASESWARM;
+    m->thrust_mult = 0.0f;
+    m->speed_mult = 1.0f;
+    want = nov_ai_angle_to(b->x, b->y, lx, ly);
+    if (nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_RUNAWY)) {
+        m->thrust_mult = 1.0f;
+    }
+}

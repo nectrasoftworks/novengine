@@ -68,6 +68,16 @@ typedef enum nov_ai_mstate {
 #define NOV_AIM_SLOW_ZONE 500.0f     /* _DAT_00575104 — FlyStel approach */
 #define NOV_AIM_SLOW_SPEED 0.25f     /* _DAT_00575108 */
 
+/*
+ * Chase (state 9): beyond 200 px per axis (_DAT_00575160) steer
+ * straight at the target; closer in, PE matches velocity — it builds
+ * the max-speed vector along the target bearing, subtracts its own
+ * velocity and steers along that difference, but only once the two
+ * headings differ by more than 15°.
+ */
+#define NOV_AIM_CHASE_DIRECT 200.0f
+#define NOV_AIM_CHASE_VEL_DEG 15.0f
+
 /* Board approach: relative-velocity match threshold (px/s). */
 #define NOV_AIM_MATCH_V (0.525f * 30.0f) /* _DAT_00575158 */
 /* On-top position tolerance for boarding (px). */
@@ -143,6 +153,30 @@ int nov_ai_move_goto(nov_ai_move *m,
                      float sx,
                      float sy,
                      float dt);
+
+/*
+ * Chase (state 9): pursue (tx,ty). Beyond 200 px per axis this is a
+ * straight pursuit; closer in it becomes a velocity-matched intercept
+ * (see NOV_AIM_CHASE_* above). Thrust slack is turn + 1°.
+ */
+void nov_ai_move_chase(nov_ai_move *m,
+                       nov_body *b,
+                       const nov_ship_class *cls,
+                       float tx,
+                       float ty,
+                       float dt);
+
+/*
+ * ChaseSwarm (state 18): hold formation on a swarm leader — steer at
+ * it and thrust when aligned within turn + 20°, the same slack PE uses
+ * for RunAwy.
+ */
+void nov_ai_move_chase_swarm(nov_ai_move *m,
+                             nov_body *b,
+                             const nov_ship_class *cls,
+                             float lx,
+                             float ly,
+                             float dt);
 
 /*
  * Board (state 15, orders Plunder/Repair — 00408150 lines 875+):

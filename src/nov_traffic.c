@@ -1618,24 +1618,36 @@ void nov_traffic_step_v(nov_traffic *t,
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (n->assist_target) {
             /*
-             * PE Refuel (9) / Repair (0xF): the ship flies to the
-             * player and delivers on arrival — the caller applies the
-             * effect and clears assist_target.
+             * PE Refuel (9) / Repair (0xF) run their approach as
+             * Chase (state 9): straight pursuit until 200 px, then a
+             * velocity-matched intercept so the helper arrives with
+             * the player rather than overshooting.
              */
-            (void)nov_ai_move_goto(&n->mov, &n->body, &n->cls, player_x,
-                                   player_y, dt);
+            nov_ai_move_chase(&n->mov, &n->body, &n->cls, player_x, player_y,
+                              dt);
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
                    t->npcs[n->parent].alive) {
             /*
-             * PE FormFly (state 12): an idle fighter closes on its
-             * carrier and loiters there (full formation matrix and the
-             * JmpPar re-dock are follow-ups; parent loss reverts it to
-             * a plain ship like PE's give-up rule).
+             * PE FormFly (state 12) / ChaseSwarm (18): an idle fighter
+             * keeps station on its carrier. Far out it flies in with
+             * the goto steering; once within swarm range it holds
+             * formation with the ChaseSwarm slack (turn + 20°).
+             * Losing the carrier reverts it to a plain ship, as PE's
+             * give-up rule does.
              */
-            (void)nov_ai_move_goto(&n->mov, &n->body, &n->cls,
-                                   t->npcs[n->parent].body.x,
-                                   t->npcs[n->parent].body.y, dt);
+            float pdx = t->npcs[n->parent].body.x - n->body.x;
+            float pdy = t->npcs[n->parent].body.y - n->body.y;
+            if (pdx * pdx + pdy * pdy <=
+                NOV_AIM_CHASE_DIRECT * NOV_AIM_CHASE_DIRECT) {
+                nov_ai_move_chase_swarm(&n->mov, &n->body, &n->cls,
+                                        t->npcs[n->parent].body.x,
+                                        t->npcs[n->parent].body.y, dt);
+            } else {
+                (void)nov_ai_move_goto(&n->mov, &n->body, &n->cls,
+                                       t->npcs[n->parent].body.x,
+                                       t->npcs[n->parent].body.y, dt);
+            }
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else {
             if (n->parent >= 0) {
