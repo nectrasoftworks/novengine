@@ -3920,6 +3920,14 @@ int main(int argc, char **argv)
     static nov_disp disp_star[NOV_STARFIELD_MAX];
     static nov_disp disp_ship[NOV_MAX_NPCS];
     nov_i16 roid_syst = -1;
+    /*
+     * FPS readout (PE GameLoop 00417600, toggled by DAT_0073548d): count
+     * frames and every 0x78 ticks report frames * 60 / elapsed. Strings are
+     * STR# 2002 idx 282 "Calculating FPS..." and 283 "fps".
+     */
+    int fps_show = 0;
+    int fps_frames = 0;
+    Uint32 fps_since = 0;
     nov_dialog map_find_dlg;
     int map_find_open = 0;
     char map_find_text[64];
@@ -5504,6 +5512,21 @@ int main(int argc, char **argv)
                             printf("No hyperlinks from %s.\n",
                                    world.syst.name);
                         }
+                    }
+                    break;
+                case SDLK_F10:
+                    fps_show = !fps_show;
+                    fps_frames = 0;
+                    fps_since = SDL_GetTicks();
+                    if (fps_show) {
+                        char fbuf[64];
+
+                        if (nov_strl_get_one(&store, 2002, 282, fbuf,
+                                             sizeof(fbuf)) != NOV_OK) {
+                            snprintf(fbuf, sizeof(fbuf), "%s",
+                                     "Calculating FPS...");
+                        }
+                        printf("%s\n", fbuf);
                     }
                     break;
                 case SDLK_F11:
@@ -7150,6 +7173,30 @@ int main(int argc, char **argv)
         nov_sound_tick(dt);
 
         /*
+         * PE reports every 0x78 ticks of its 60 Hz clock, i.e. two seconds,
+         * as frames * 60 / elapsed_ticks rounded.
+         */
+        if (fps_show) {
+            Uint32 fnow = SDL_GetTicks();
+
+            fps_frames++;
+            if (fnow - fps_since >= 2000u) {
+                char fbuf[32];
+                int n = (int)((float)fps_frames * 1000.0f /
+                                  (float)(fnow - fps_since) +
+                              0.5f);
+
+                if (nov_strl_get_one(&store, 2002, 283, fbuf,
+                                     sizeof(fbuf)) != NOV_OK) {
+                    snprintf(fbuf, sizeof(fbuf), "%s", "fps");
+                }
+                printf("%d %s\n", n, fbuf);
+                fps_frames = 0;
+                fps_since = fnow;
+            }
+        }
+
+        /*
          * Ambient spaceport sound upkeep. A looped sound (timer 0) is
          * restarted whenever it has stopped; a timed one replays every
          * 8-16 s. A negative timer means this stellar has no ambient.
@@ -7711,8 +7758,25 @@ int main(int argc, char **argv)
                 star_prev_x = player.body.x;
                 star_prev_y = player.body.y;
             }
-            nov_starfield_scroll(&starfield, star_prev_x - player.body.x,
-                                 star_prev_y - player.body.y);
+            {
+                /*
+                 * PE GameLoop 00417aa3: the star scroll delta is DOUBLED
+                 * (_DAT_005751f8 = 2.0) while DAT_00596d34 is set, which
+                 * is the "x2 warp" selector — true whenever the longer
+                 * Warp up.x2 sound is the one playing, i.e. during a
+                 * hyperspace departure that is still more than 10 degrees
+                 * off its departure vector. It makes the field streak
+                 * harder exactly while the ship is swinging round.
+                 */
+                float sdx = star_prev_x - player.body.x;
+                float sdy = star_prev_y - player.body.y;
+
+                if (hyper_state.active && hyper_state.x2) {
+                    sdx *= 2.0f;
+                    sdy *= 2.0f;
+                }
+                nov_starfield_scroll(&starfield, sdx, sdy);
+            }
             star_prev_x = player.body.x;
             star_prev_y = player.body.y;
             nov_starfield_wrap(&starfield, view_w, win_h, player.body.x,

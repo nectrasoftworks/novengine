@@ -251,6 +251,31 @@ int main(void)
         expect(h.x2 == 0, "and the x2 warp-up clears once it is aligned");
     }
 
+    /*
+     * The x2 selector drives more than the sound: PE doubles the star
+     * scroll delta while it is set (GameLoop 00417aa3, _DAT_005751f8 = 2).
+     */
+    {
+        nov_hyper h;
+        nov_body b;
+        float dt = 1.0f / 30.0f;
+        int i;
+
+        memset(&b, 0, sizeof(b));
+        b.heading_deg = 180.0f;
+        nov_hyper_init(&h);
+        nov_hyper_begin(&h, 130, 1, 0);
+        (void)nov_hyper_step(&h, &b, dt, 0.0f, nov_hyper_jump_speed(0), 90.0f,
+                             27.0f, 90.0f, 1);
+        expect(h.x2 == 1,
+               "a departure still swinging round selects the x2 warp");
+        for (i = 0; i < 80; i++) {
+            (void)nov_hyper_step(&h, &b, dt, 0.0f, nov_hyper_jump_speed(0),
+                                 90.0f, 27.0f, 90.0f, 1);
+        }
+        expect(h.x2 == 0, "and clears it once aligned");
+    }
+
     /* Arrival geometry. */
     {
         nov_body b;

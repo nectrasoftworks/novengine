@@ -71,3 +71,32 @@ and explosions still compute their position at blit time; they carry no
 per-object display state beyond position and frame, so the split buys
 nothing there, and PE's own updaters for them (`0042c660`, `0042e160`) do
 only that same arithmetic.
+
+
+---
+
+## 15. GameLoop's own work
+
+Reading `00417600` rather than assuming it was only an event pump turned up
+two behaviours we did not have:
+
+* **The star scroll is doubled during an x2 warp.** At `00417aa3` the
+  camera delta handed to `StarScroll` is multiplied by `_DAT_005751f8`
+  (2.0) whenever `DAT_00596d34` is set. That global is *not* a frame-pacing
+  flag as I first guessed from its name — the block at `0041739a`..`00417412`
+  shows it is the **x2 warp-up selector**, true while the longer
+  `Warp up.x2` sound is playing, i.e. during a departure that is still more
+  than 10 degrees off its vector. So the field streaks harder exactly while
+  the ship is swinging round. Ported; `nov_hyper` already tracked `x2`.
+
+* **An FPS readout**, toggled by `DAT_0073548d`. `DAT_007354bc` counts
+  frames and every `0x78` ticks of the 60 Hz clock (two seconds) the loop
+  reports `frames * 60 / elapsed`, rounded, as STR# 2002 idx 283 `"fps"` —
+  or idx 282 `"Calculating FPS..."` on the first pass. Ported on F10.
+
+What genuinely cannot be matched is the event pump itself: PE calls the Mac
+Toolbox `WaitNextEvent`, and we call `SDL_PollEvent`. Both drain the OS
+event queue at the same point in the loop; there is no `WaitNextEvent` to
+call on SDL, and writing that we call it would be false. Everything else in
+the loop — the order, the profiler slots, the star scroll, the FPS
+counter — now matches.
