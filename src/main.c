@@ -2785,6 +2785,10 @@ int main(int argc, char **argv)
     int hector_on = 0;
     float hector_accum = 0.0f;
     int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
+    /* Pending hail mission offer (PE 00442510 accept/decline). */
+    nov_misn pending_misn;
+    nov_i16 pending_misn_id = -1;
+    int pending_misn_npc = -1;
     int open_sel = 0;
     char open_names[16][64];
     int open_count = 0;
@@ -4452,8 +4456,47 @@ int main(int argc, char **argv)
                         }
                     }
                     break;
+                case SDLK_n:
+                    /* Decline a pending hail offer (PE runs OnRefuse). */
+                    if (mode == MODE_SPACE && pending_misn_id >= 128) {
+                        nov_misn_world mw;
+                        nov_misn_world_init(&mw, &store, world.syst.id, 0,
+                                            &cal);
+                        nov_misn_refuse(&missions, &pending_misn, &pilot,
+                                        &mw);
+                        printf("Job declined.\n");
+                        pending_misn_id = -1;
+                        pending_misn_npc = -1;
+                    }
+                    break;
                 case SDLK_y:
-                    /* PE HailShip 00454910: hail the nearest ship. */
+                    /* Accept a pending offer, else hail (00454910). */
+                    if (mode == MODE_SPACE && pending_misn_id >= 128) {
+                        nov_misn_world mw;
+                        nov_misn_world_init(&mw, &store, world.syst.id, 0,
+                                            &cal);
+                        if (nov_misn_accept(&missions, &pending_misn, &pilot,
+                                            &mw) >= 0) {
+                            printf("Mission %d accepted.\n",
+                                   (int)pending_misn_id);
+                            /* Bible Flags 0x0008: costs 100 fuel. */
+                            if ((pending_misn.flags &
+                                 NOV_MISN_FLAG_TAKES_FUEL) != 0u) {
+                                vitals.fuel -= 100;
+                                if (vitals.fuel < 0) {
+                                    vitals.fuel = 0;
+                                }
+                                printf("The job consumed 100 units of "
+                                       "fuel.\n");
+                            }
+                        } else {
+                            printf("Cannot accept: no room for the "
+                                   "cargo.\n");
+                        }
+                        pending_misn_id = -1;
+                        pending_misn_npc = -1;
+                        break;
+                    }
                     if (mode == MODE_SPACE) {
                         nov_hail_in hin;
                         nov_hail_out hout;
@@ -4644,12 +4687,40 @@ int main(int argc, char **argv)
                                                        mref->name, mblob,
                                                        (size_t)mlen) ==
                                             NOV_OK &&
-                                        nov_misn_accept(&missions, &def,
-                                                        &pilot, &mw) >= 0) {
-                                        printf("%s offers a job: mission "
-                                               "%d accepted.\n",
-                                               tn->name,
-                                               (int)pr.link_mission);
+                                        1) {
+                                        /*
+                                         * PE 00442510: the briefing is
+                                         * dësc 4000+index, and Bible
+                                         * Flags 0x0004 "Can't refuse
+                                         * the mission" hides Cancel —
+                                         * such offers are accepted at
+                                         * once, the rest wait for Y/N.
+                                         */
+                                        nov_desc brief;
+                                        if (nov_desc_load(
+                                                &brief, &store,
+                                                nov_misn_desc_id(
+                                                    pr.link_mission)) ==
+                                            NOV_OK) {
+                                            printf("%s: %s\n", tn->name,
+                                                   brief.text);
+                                        }
+                                        if (!nov_misn_can_refuse(&def)) {
+                                            (void)nov_misn_accept(
+                                                &missions, &def, &pilot,
+                                                &mw);
+                                            printf("Mission %d accepted "
+                                                   "(cannot be "
+                                                   "refused).\n",
+                                                   (int)pr.link_mission);
+                                        } else {
+                                            pending_misn = def;
+                                            pending_misn_id =
+                                                pr.link_mission;
+                                            pending_misn_npc = ti;
+                                            printf("Accept this job? "
+                                                   "(Y / N)\n");
+                                        }
                                         if ((pr.flags &
                                              NOV_PERS_FLAG_HYPER_AFTER) !=
                                             0u) {

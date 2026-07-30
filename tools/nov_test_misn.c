@@ -667,6 +667,35 @@ int main(void)
     }
 
     if (fails == 0) {
+    /* Bible misn Flags (disk +0x50) — verified in loader 0043bbb0. */
+    {
+        nov_misn mf;
+        nov_u8 mb[0x60];
+        memset(mb, 0, sizeof(mb));
+        mb[0x50] = 0x00; mb[0x51] = 0x04; /* Flags 0x0004 can't refuse */
+        mb[0x52] = 0x00; mb[0x53] = 0x04; /* Flags2 0x0004 fail if disabled */
+        expect(nov_misn_parse(&mf, 200, "T", mb, sizeof(mb)) == NOV_OK,
+               "mission with flags parses");
+        expect(mf.flags == NOV_MISN_FLAG_CANT_REFUSE,
+               "Flags read from disk +0x50");
+        expect(mf.flags2 == NOV_MISN_FLAG2_FAIL_IF_DISABLED,
+               "Flags2 read from disk +0x52");
+        expect(nov_misn_can_refuse(&mf) == 0,
+               "Bible 0x0004: the mission cannot be refused");
+        mb[0x51] = 0x08; /* takes fuel instead */
+        (void)nov_misn_parse(&mf, 200, "T", mb, sizeof(mb));
+        expect(nov_misn_can_refuse(&mf) == 1,
+               "without 0x0004 the offer can be declined");
+        expect((mf.flags & NOV_MISN_FLAG_TAKES_FUEL) != 0u,
+               "Bible 0x0008: the job costs 100 fuel");
+        /* Briefing text id (Bible dësc 4000-4999). */
+        expect(nov_misn_desc_id(128) == 4000,
+               "mission 128 briefing is dësc 4000");
+        expect(nov_misn_desc_id(200) == 4072,
+               "briefing id is 4000 + (id - 128)");
+    }
+
+
         printf("nov_test_misn: ALL PASS\n");
         return 0;
     }

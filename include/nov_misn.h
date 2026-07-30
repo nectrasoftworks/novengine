@@ -70,6 +70,13 @@ typedef struct nov_misn {
     nov_i16 ship_dude;  /* Bible ShipDude @36: dëde class for specials */
     nov_i16 ship_goal;  /* NOV_MISN_GOAL_*; -1 none (disk @38) */
     nov_i16 ship_behav; /* Bible ShipBehav @40: 0 attack, 1 protect, -1 none */
+    /*
+     * Bible Flags @disk +0x50 / Flags2 @+0x52 (PE loader 0043bbb0 →
+     * mission table +0x18/+0x1a). Verified bits used by the offer
+     * dialog and the auto-abort rules.
+     */
+    nov_u16 flags;
+    nov_u16 flags2;
     nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
     nov_i16 can_abort;  /* 0/1 (disk @66) */
     /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
@@ -130,6 +137,24 @@ int nov_misn_parse(nov_misn *out,
                    const char *name,
                    const nov_u8 *data,
                    size_t size);
+
+/*
+ * Bible misn Flags (disk +0x50):
+ *   0x0002 no red destination arrows on the map
+ *   0x0004 **can't refuse the mission** (the offer dialog hides Cancel)
+ *   0x0008 takes 100 units of fuel on acceptance
+ * Flags2 (disk +0x52):
+ *   0x0002 apply mission Pay on auto-abort
+ *   0x0004 mission fails if the player is disabled or destroyed
+ */
+#define NOV_MISN_FLAG_NO_ARROWS 0x0002u
+#define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
+#define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
+#define NOV_MISN_FLAG2_PAY_ON_ABORT 0x0002u
+#define NOV_MISN_FLAG2_FAIL_IF_DISABLED 0x0004u
+
+/* Can the player decline this offer? (Bible Flags 0x0004 inverted.) */
+int nov_misn_can_refuse(const nov_misn *m);
 
 /* desc ID for mission briefing: 4000 + (id - 128). */
 nov_i16 nov_misn_desc_id(nov_i16 misn_id);

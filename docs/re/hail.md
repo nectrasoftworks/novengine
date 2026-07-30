@@ -199,6 +199,24 @@ Engine: `nov_traffic_swap_mission_ship` does exactly that, taking the
 hull from `nov_dude_pick_ship` and inheriting the government and AI
 type from the dëde, with the FOF chosen by the mission's ShipBehav.
 
-**Open (documented, not guessed):** `00442510`'s accept/decline dialog
-UI — the engine accepts the offer directly instead of presenting the
-briefing text with buttons.
+### The offer itself (`00442510`)
+
+The dialog loads the briefing from **dësc 4000 + index** — the Bible
+lists 4000–4999 as *"Mission descriptions, shown in mission dialog"* —
+and sets its refusability from the mission's **Flags 0x0004**, which
+the Bible names *"Can't refuse the mission"*: PE computes
+`DAT_00773ee9 = (Flags & 4) == 0`, i.e. Cancel is only offered when
+that bit is clear.
+
+Mission Flags come from disk **+0x50** and Flags2 from **+0x52**
+(loader `0043bbb0`). Bits now honoured: 0x0004 can't-refuse, 0x0008
+"takes 100 units of fuel upon acceptance", plus 0x0002 no-arrows and
+the two Flags2 auto-abort rules recorded for later use.
+
+CE data: of 791 missions, **243** cannot be refused (the storyline
+jobs), 5 take fuel, 66 hide the destination arrows.
+
+Engine: a hail offer prints the real briefing text, accepts
+immediately when the mission cannot be refused, and otherwise waits
+for **Y** (accept, applying the fuel cost) or **N** (decline, running
+the Bible OnRefuse expression through `nov_misn_refuse`).

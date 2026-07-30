@@ -130,6 +130,13 @@ int nov_misn_parse(nov_misn *out,
     if (size >= 42u) {
         out->ship_behav = nov_read_be16s(data + 40);
     }
+    /* Flags / Flags2 (PE loader 0043bbb0: disk +0x50 and +0x52). */
+    out->flags = 0;
+    out->flags2 = 0;
+    if (size >= 0x54u) {
+        out->flags = nov_read_be16(data + 0x50);
+        out->flags2 = nov_read_be16(data + 0x52);
+    }
     if (size >= 70u) {
         out->can_abort = nov_read_be16s(data + 66);
         /* Only 0/1 are meaningful; treat other values as abortable. */
@@ -180,6 +187,15 @@ int nov_misn_parse(nov_misn *out,
         snprintf(out->name, sizeof(out->name), "mission %d", (int)id);
     }
     return NOV_OK;
+}
+
+int nov_misn_can_refuse(const nov_misn *m)
+{
+    if (m == NULL) {
+        return 1;
+    }
+    /* Bible Flags 0x0004 "Can't refuse the mission". */
+    return (m->flags & NOV_MISN_FLAG_CANT_REFUSE) == 0u;
 }
 
 nov_i16 nov_misn_desc_id(nov_i16 misn_id)
