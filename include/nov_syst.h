@@ -34,6 +34,19 @@ typedef struct nov_syst {
      */
     nov_u32 bkgnd_color; /* 0x00RRGGBB */
     nov_i16 murk;
+    /*
+     * Bible, "what kinds of navigation hazards to put in the system":
+     * Asteroids "from 0 to 16" and Interference "0 is no static, 100 is
+     * complete sensor blackout", then AstTypes, "flag bits that determine
+     * what types of asteroids will appear" over röid 128..143.
+     *
+     * Disk offsets pinned against all 541 CE systems: +106 spans 0..10
+     * (533 non-zero), +108 spans 0..80, and every system with asteroids
+     * has a non-zero mask at +148.
+     */
+    nov_i16 asteroids;
+    nov_i16 interference;
+    nov_u16 ast_types;
 } nov_syst;
 
 int nov_syst_parse(nov_syst *out,

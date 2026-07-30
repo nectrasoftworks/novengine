@@ -1,4 +1,5 @@
 #include "nov_char.h"
+#include "nov_asteroid.h"
 #include "nov_combat.h"
 #include "nov_desc.h"
 #include "nov_desc_expand.h"
@@ -3572,6 +3573,8 @@ int main(int argc, char **argv)
     nov_galaxy galaxy;
     nov_hyper hyper_state;
     nov_map_state map;
+    static nov_asteroid_field roids;
+    nov_i16 roid_syst = -1;
     nov_dialog map_find_dlg;
     int map_find_open = 0;
     char map_find_text[64];
@@ -3811,6 +3814,7 @@ int main(int argc, char **argv)
         printf("  ränks: %d loaded\n", nr);
     }
     nov_map_init(&map);
+    nov_asteroid_field_init(&roids);
     map_find_text[0] = '\0';
     memset(&map_find_dlg, 0, sizeof(map_find_dlg));
     nov_hyper_init(&hyper_state);
@@ -3826,6 +3830,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
         nov_galaxy_free(&galaxy);
     nov_starfield_free(&starfield);
+    nov_asteroid_field_free(&roids);
     nov_nebu_set_free(&nebulae);
         nov_store_free(&store);
         return 1;
@@ -7097,6 +7102,56 @@ int main(int argc, char **argv)
                 }
             }
             /* PE CalcAIOdds context: govt pools + rating-scaled player. */
+            /*
+             * Asteroids (PE frame slots 15 and 23: spawn 00421830, update
+             * 00436910). The field re-fills toward the system's Asteroids
+             * count and each rock drifts and spins.
+             */
+            if (roid_syst != world.syst.id) {
+                roid_syst = world.syst.id;
+                nov_asteroid_field_enter(&roids, &store, &world.syst);
+            }
+            nov_asteroid_spawn(&roids, player.body.x, player.body.y,
+                               nov_status_view_w(&sbar, win_w), win_h,
+                               star_rnd);
+            nov_asteroid_step(&roids, dt);
+            {
+                int ri;
+
+                for (ri = 0; ri < NOV_MAX_SHOTS; ri++) {
+                    const nov_shot *sh = &combat.shots[ri];
+                    int hit;
+
+                    if (!sh->alive) {
+                        continue;
+                    }
+                    hit = nov_asteroid_find(&roids, sh->x, sh->y, 24.0f);
+                    if (hit < 0) {
+                        continue;
+                    }
+                    {
+                        int yt = -1;
+                        int yq = 0;
+                        float rx = roids.rock[hit].x;
+                        float ry = roids.rock[hit].y;
+
+                        if (nov_asteroid_hit(&roids, hit, 20, &yt, &yq,
+                                             star_rnd) >= 0) {
+                            int b;
+
+                            /* Each box is one unit of the yield cargo. */
+                            for (b = 0; b < yq && b < 8; b++) {
+                                (void)nov_traffic_spawn_pickup(
+                                    &traffic, rx + (float)(b * 7 - 14),
+                                    ry + (float)(b * 5 - 10), 1, 30.0f);
+                            }
+                            printf("Asteroid destroyed%s\n",
+                                   yq > 0 ? " — ore scattered" : "");
+                        }
+                        combat.shots[ri].alive = 0;
+                    }
+                }
+            }
             nov_profile_begin(3); /* Traffic */
             nov_traffic_set_player_info(&traffic, &govts,
                                         player.cls.strength,
@@ -7914,6 +7969,43 @@ int main(int argc, char **argv)
                  */
                 draw_stars(ren, &starfield, view_w, win_h, player.body.x,
                            player.body.y, world.syst.murk);
+                /* Asteroids sit between the stars and the stellars. */
+                {
+                    int ai;
+
+                    for (ai = 0; ai < NOV_ROID_MAX; ai++) {
+                        const nov_asteroid *a = &roids.rock[ai];
+                        SDL_Texture *at;
+                        SDL_Rect ad;
+                        int fr;
+
+                        if (!a->active || !roids.have_sprite[a->type]) {
+                            continue;
+                        }
+                        fr = (int)a->frame;
+                        if (roids.sprite[a->type].frame_count > 0) {
+                            fr %= roids.sprite[a->type].frame_count;
+                            if (fr < 0) {
+                                fr += roids.sprite[a->type].frame_count;
+                            }
+                        } else {
+                            fr = 0;
+                        }
+                        at = frame_texture(ren,
+                                           (nov_sprite *)&roids.sprite[a->type],
+                                           fr);
+                        if (at == NULL) {
+                            continue;
+                        }
+                        ad.w = roids.sprite[a->type].width;
+                        ad.h = roids.sprite[a->type].height;
+                        ad.x = (int)(a->x - cam_x) - ad.w / 2;
+                        ad.y = (int)(a->y - cam_y) - ad.h / 2;
+                        SDL_SetTextureBlendMode(at, SDL_BLENDMODE_BLEND);
+                        SDL_RenderCopy(ren, at, NULL, &ad);
+                        SDL_DestroyTexture(at);
+                    }
+                }
                 draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
                               land_near ? land_near : nearest, land_tgt);
 

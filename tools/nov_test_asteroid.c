@@ -1,0 +1,248 @@
+/*
+ * Asteroids (PE spawn FUN_00421830, update FUN_00436910, table
+ * DAT_005912d8). Gated on the system's Asteroids count and AstTypes mask.
+ */
+#include "nov_asteroid.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static int g_seq;
+static int seq_rnd(int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    return (g_seq++) % n;
+}
+
+/*
+ * A midpoint RNG cannot drive the type pick: PE rejection-samples
+ * rand(16) against AstTypes, so a constant draw that misses the mask never
+ * terminates. Cycle instead, which is what a real RNG does.
+ */
+static int mid_rnd(int n)
+{
+    if (n <= 0) {
+        return 0;
+    }
+    if (n == NOV_ROID_MAX) {
+        return (g_seq++) % n;
+    }
+    return n / 2;
+}
+
+static int live(const nov_asteroid_field *f)
+{
+    int i;
+    int n = 0;
+
+    for (i = 0; i < NOV_ROID_MAX; i++) {
+        if (f->rock[i].active) {
+            n++;
+        }
+    }
+    return n;
+}
+
+/* A field with one usable type (bit 0) of the given strength and yield. */
+static void setup(nov_asteroid_field *f, int want, int strength, int qty)
+{
+    nov_asteroid_field_init(f);
+    f->want = want;
+    f->ast_types = 0x0001u;
+    f->have_type[0] = 1;
+    f->types[0].strength = (nov_i16)strength;
+    f->types[0].spin_rate = 100;
+    f->types[0].yield_type = 4;
+    f->types[0].yield_qty = (nov_i16)qty;
+}
+
+int main(void)
+{
+    /* röid record layout. */
+    {
+        nov_u8 b[8];
+        nov_roid r;
+
+        memset(b, 0, sizeof(b));
+        b[0] = 0; b[1] = 175;   /* Strength */
+        b[2] = 0; b[3] = 50;    /* SpinRate */
+        b[4] = 0; b[5] = 4;     /* YieldType: commodity 4 */
+        b[6] = 0; b[7] = 12;    /* YieldQty */
+        expect(nov_roid_parse(&r, 130, "Metal Big", b, sizeof(b)) == NOV_OK,
+               "röid record parses");
+        expect(r.strength == 175 && r.spin_rate == 50, "strength and spin");
+        expect(r.yield_type == 4 && r.yield_qty == 12, "yield type and qty");
+        expect(nov_roid_parse(&r, 130, "x", b, 4) == NOV_ERR_FORMAT,
+               "short röid blob rejected");
+    }
+
+    /* Spawning is gated on the count and the type mask. */
+    {
+        nov_asteroid_field f;
+
+        setup(&f, 0, 100, 4);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        expect(live(&f) == 0, "a system wanting none spawns none");
+
+        setup(&f, 4, 100, 4);
+        f.ast_types = 0;
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        expect(live(&f) == 0, "no AstTypes means no asteroids");
+
+        /* Fills up to the system's count and stops. */
+        setup(&f, 3, 100, 4);
+        {
+            int i;
+
+            for (i = 0; i < 20; i++) {
+                nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+            }
+        }
+        expect(live(&f) == 3, "the field fills to the system's count");
+    }
+
+    /* A type whose bit is set but whose röid is missing is never chosen. */
+    {
+        nov_asteroid_field f;
+
+        setup(&f, 4, 100, 4);
+        f.ast_types = 0x0002u; /* asks for type 1, which we did not load */
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        expect(live(&f) == 0, "a mask bit with no röid resource is skipped");
+    }
+
+    /* Seeding lands in a screen-sized box around the player. */
+    {
+        nov_asteroid_field f;
+
+        setup(&f, 1, 100, 4);
+        nov_asteroid_spawn(&f, 1000.0f, 2000.0f, 800, 600, mid_rnd);
+        expect(f.rock[0].active, "spawned");
+        /* Box is (view_w + 128) wide, centred on the player. */
+        expect(f.rock[0].x >= 1000.0f - 464.0f &&
+                   f.rock[0].x <= 1000.0f + 464.0f,
+               "x inside the widened box");
+        expect(f.rock[0].y >= 2000.0f - 300.0f &&
+                   f.rock[0].y <= 2000.0f + 300.0f,
+               "y inside the box");
+        expect(f.rock[0].strength == 100, "strength comes from the röid");
+    }
+
+    /* Motion and spin integrate; spin sign varies. */
+    {
+        nov_asteroid_field f;
+        float x0;
+
+        setup(&f, 1, 100, 4);
+        g_seq = 0;
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, seq_rnd);
+        f.rock[0].vx = 10.0f;
+        f.rock[0].vy = -4.0f;
+        f.rock[0].spin = 2.0f;
+        x0 = f.rock[0].x;
+        nov_asteroid_step(&f, 0.5f);
+        expect(f.rock[0].x == x0 + 5.0f, "position integrates by velocity");
+        expect(f.rock[0].frame == 1.0f, "the frame advances by the spin rate");
+    }
+
+    /* Damage, destruction and yield. */
+    {
+        nov_asteroid_field f;
+        int yt = 0;
+        int yq = 0;
+
+        setup(&f, 1, 100, 4);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        expect(nov_asteroid_hit(&f, 0, 40, &yt, &yq, mid_rnd) == -1,
+               "a glancing hit does not destroy");
+        expect(f.rock[0].active && f.rock[0].strength == 60,
+               "and takes strength off");
+        expect(nov_asteroid_hit(&f, 0, 60, &yt, &yq, mid_rnd) == 0,
+               "the killing hit destroys");
+        expect(!f.rock[0].active, "and clears the slot");
+        expect(yt == 4, "yield type comes from the röid");
+        expect(yq >= 2 && yq <= 6, "yield quantity is the average +/- 50%");
+
+        /* An asteroid with no yield ejects nothing. */
+        setup(&f, 1, 100, 0);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        (void)nov_asteroid_hit(&f, 0, 500, &yt, &yq, mid_rnd);
+        expect(yq == 0 && yt == -1, "YieldQty 0 ejects nothing");
+
+        expect(nov_asteroid_hit(&f, 0, 10, &yt, &yq, mid_rnd) == -1,
+               "hitting an empty slot is safe");
+        expect(nov_asteroid_hit(&f, 99, 10, &yt, &yq, mid_rnd) == -1,
+               "an out-of-range slot is safe");
+    }
+
+    /* Proximity lookup. */
+    {
+        nov_asteroid_field f;
+
+        setup(&f, 2, 100, 4);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        f.rock[0].x = 100.0f;
+        f.rock[0].y = 0.0f;
+        expect(nov_asteroid_find(&f, 105.0f, 0.0f, 20.0f) == 0,
+               "a nearby asteroid is found");
+        expect(nov_asteroid_find(&f, 400.0f, 0.0f, 20.0f) == -1,
+               "and a distant one is not");
+    }
+
+    /* Real CE data. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st;
+
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_asteroid_field f;
+            nov_syst sy;
+            nov_type t;
+            const nov_res_ref *r;
+            nov_u32 len = 0;
+            const nov_u8 *d;
+
+            nov_type_parse("syst", &t);
+            r = nov_store_find(&st, &t, 128);
+            d = r ? nov_store_data(&st, r, &len) : NULL;
+            expect(d != NULL &&
+                       nov_syst_parse(&sy, 128, r->name, d, len) == NOV_OK,
+                   "CE system 128 parses");
+            expect(sy.asteroids > 0, "Kania has asteroids");
+            expect(sy.ast_types != 0, "and names asteroid types");
+
+            nov_asteroid_field_enter(&f, &st, &sy);
+            expect(f.have_type[0] && f.types[0].strength == 100,
+                   "CE röid 128 Metal Small has strength 100");
+            expect(f.types[0].yield_type == 4,
+                   "and yields commodity 4 (metal)");
+            {
+                int i;
+
+                for (i = 0; i < 40; i++) {
+                    nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+                }
+                expect(live(&f) == sy.asteroids,
+                       "the CE field fills to the system's count");
+            }
+        }
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}

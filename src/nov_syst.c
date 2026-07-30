@@ -53,9 +53,14 @@ int nov_syst_parse(nov_syst *out,
         out->num_ships = nov_read_be16s(data + 100);
         out->government = nov_read_be16s(data + 102);
     }
+    if (size >= 110u) {
+        out->asteroids = nov_read_be16s(data + 106);
+        out->interference = nov_read_be16s(data + 108);
+    }
     if (size >= 148u) {
         out->bkgnd_color = nov_read_be32(data + 142) & 0x00ffffffu;
         out->murk = nov_read_be16s(data + 146);
+        out->ast_types = nov_read_be16(data + 148);
     }
 
     if (name != NULL) {

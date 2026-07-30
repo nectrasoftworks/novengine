@@ -24,7 +24,7 @@ things in the same order?*
 | 12 | `0042f1b0` | — | beam FX (`0042f270` BeamHits is adjacent) |
 | 13 | `00422210` | — | not identified |
 | 14 | `0041d6e0` | — | not identified |
-| 15 | `00421830` | asteroid spawn | absent — we have no asteroids |
+| 15 | `00421830` | asteroid spawn | `nov_asteroid_spawn` — ported |
 | 16 | `0042cd10` | display updater | — |
 | 17 | `0042d890` | display updater | — |
 | 18 | `0042cbb0` | display updater (also reads `DAT_00596d34`) | — |
@@ -32,7 +32,7 @@ things in the same order?*
 | 20 | `0042e590` | starfield wrap + draw | `nov_starfield_wrap` + `draw_stars` — ported |
 | 21 | `0042c660` | ship + `DAT_005912bc` | not identified |
 | 22 | `0042c1b0` | — | not identified |
-| 23 | `00436910` | asteroid update (`DAT_005912d8`) | absent |
+| 23 | `00436910` | asteroid update (`DAT_005912d8`) | `nov_asteroid_step` — ported |
 
 The starfield *scroll* (`0046ee50`) is called from GameLoop at `0x00417ae8`,
 i.e. **before** FrameSimUpdate, and the wrap+draw at slot 20 is inside it.
@@ -41,11 +41,10 @@ frame, so the relative order is the same.
 
 ## What actually separates us from 1:1
 
-1. **Asteroids do not exist in our engine.** Slots 15 and 23 (`00421830`
-   spawn, `00436910` update, table `DAT_005912d8`, 16 records of stride
-   `0x24`, gated on sÿst `Asteroids` at `+0x94` and `AstTypes` at `+0x1f4`)
-   have no counterpart. This is the single largest real gap in the frame,
-   and it is a game-visible feature, not chrome.
+1. ~~Asteroids~~ — **done**. Slots 15 and 23 are ported: 16 slots of the
+   `DAT_005912d8` record, the sÿst `Asteroids` count and `AstTypes` mask,
+   röid 128-143 for strength/spin/yield, spïn 800+type for the art, drift
+   and spin integration, shot damage, and resource boxes on destruction.
 2. **Stellar destruction** (slot 6) is not implemented.
 3. **Nine slots are unidentified.** They are small or medium helpers whose
    purpose has not been established; until each is read, "our order matches"
