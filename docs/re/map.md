@@ -800,3 +800,19 @@ already parsed): Bible -32767 means "ignored", otherwise it is the record
 you need in that system. We take the most permissive MinStatus across a
 system's landable stellars, since being able to land anywhere in the system
 is what the ring is really saying.
+
+
+### 14.5 spöb HyperLink1-8
+
+Bible: "IDs of the spöb resources of up to eight other hypergates or
+wormholes to which this hypergate (or wormhole) is connected." **Disk +38**,
+eight i16, -1 for unused.
+
+Pinning this offset was awkward because **CE populates it on exactly one
+resource**: every one of the 16 `HG-*` hypergates and all 24 wormholes ships
+with all eight entries `-1`, and only spöb 514 "Link" carries a value
+(`HyperLink1 = 468`, itself a wormhole). That single entry, plus the eight
+consecutive `ffff` at +38..+52 visible in every gate record, is what fixes
+the offset. A scenario that actually uses hypergate travel would populate
+these; the shipping one does not, so gate mode is unreachable in CE without
+a plug-in.

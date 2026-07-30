@@ -235,6 +235,46 @@ int main(void)
         expect(nov_map_name_matches(NULL, "sol") == 0, "NULL is safe");
     }
 
+    /* Hypergate mode. */
+    {
+        nov_map_state m;
+        nov_i16 dests[3];
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[0] = 999; /* a normal hyperlink, irrelevant in gate mode */
+        dests[0] = 200;
+        dests[1] = 300;
+        dests[2] = -1;
+
+        nov_map_init(&m);
+        nov_map_cycle_dest(&m, links, +1);
+        expect(m.nav_mode == NOV_NAV_HYPER, "a normal jump target is set");
+
+        nov_map_gate_begin(&m, dests, 3);
+        expect(m.gate_mode == 1, "gate mode is on");
+        expect(m.gate_count == 2, "only real destinations are kept");
+        expect(m.nav_mode == NOV_NAV_OFF && m.nav_index == -1,
+               "entering gate mode clears the previous selection");
+
+        expect(nov_map_gate_select(&m, 500) == 0,
+               "a system the gate does not reach is refused");
+        expect(m.selected == 500, "though it is still highlighted");
+        expect(m.nav_index == -1, "and sets no destination");
+
+        expect(nov_map_gate_select(&m, 300) == 1, "a gate target is accepted");
+        expect(m.nav_mode == NOV_NAV_HYPERGATE,
+               "gate mode uses nav mode 4");
+        expect(m.nav_index == 300,
+               "and carries the system id, not a link index");
+
+        nov_map_gate_end(&m);
+        expect(m.gate_mode == 0 && m.gate_count == 0, "gate mode ends");
+    }
+
     /* Route planning. */
     {
         nov_map_state m;

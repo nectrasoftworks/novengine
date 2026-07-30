@@ -80,6 +80,16 @@ typedef struct nov_map_state {
      */
     nov_i16 route[NOV_MAP_ROUTE_MAX];
     int     route_len;
+    /*
+     * Hypergate mode (PE DAT_007354a6). Entered by landing on a stellar
+     * with spöb flags2 0x1000: the same map dialog, but links are dimmed,
+     * routes are not drawn, and picking a destination sets nav mode 4 with
+     * a SYSTEM index rather than a hyperlink index. `gate_dests` holds the
+     * gate's targets (spöb +0x47e, up to 8).
+     */
+    int     gate_mode;
+    nov_i16 gate_dests[8];
+    int     gate_count;
 } nov_map_state;
 
 void nov_map_init(nov_map_state *m);
@@ -189,6 +199,21 @@ float nov_map_border_shade(int weight);
  * prefix matches nothing, so pressing Find on an empty field is a no-op.
  */
 int nov_map_name_matches(const char *name, const char *prefix);
+
+/*
+ * Enter or leave hypergate mode. On entry the nav selection is cleared, as
+ * PE FUN_00456480 does before opening the dialog.
+ */
+void nov_map_gate_begin(nov_map_state *m,
+                        const nov_i16 *dests,
+                        int count);
+void nov_map_gate_end(nov_map_state *m);
+
+/*
+ * Select in hypergate mode: only one of the gate's own destinations is
+ * accepted, and it sets nav mode 4 with the system id itself.
+ */
+int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id);
 
 void nov_map_route_clear(nov_map_state *m);
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);

@@ -55,6 +55,14 @@ typedef struct nov_spob {
      */
     nov_i16  cust_snd_id;
     /*
+     * Bible HyperLink1-8: "IDs of the spöb resources of up to eight other
+     * hypergates or wormholes to which this hypergate (or wormhole) is
+     * connected." Disk +38; -1 for unused. CE leaves these empty on every
+     * shipping gate except spöb 514 "Link", which points at wormhole 468 —
+     * that lone entry is what pins the offset.
+     */
+    nov_i16  hyper_links[8];
+    /*
      * Landing/docking fee (disk +0x234 → PE mem +0x38): charged once,
      * on landing, and skipped for stellars you have already visited
      * (TryLandOrDock 00457580). Denial strings STR# 2002 0x3d + 0x3e

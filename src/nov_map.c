@@ -236,6 +236,60 @@ int nov_map_name_matches(const char *name, const char *prefix)
     return 1;
 }
 
+void nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
+{
+    int i;
+
+    if (m == NULL) {
+        return;
+    }
+    /* PE clears +0x6a / +0x6c before opening the dialog in gate mode. */
+    m->nav_mode = NOV_NAV_OFF;
+    m->nav_index = -1;
+    m->gate_mode = 1;
+    m->gate_count = 0;
+    for (i = 0; i < 8; i++) {
+        m->gate_dests[i] = -1;
+    }
+    if (dests == NULL) {
+        return;
+    }
+    for (i = 0; i < count && i < 8; i++) {
+        if (dests[i] >= 0) {
+            m->gate_dests[m->gate_count++] = dests[i];
+        }
+    }
+}
+
+void nov_map_gate_end(nov_map_state *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    m->gate_mode = 0;
+    m->gate_count = 0;
+}
+
+int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id)
+{
+    int i;
+
+    if (m == NULL || !m->gate_mode) {
+        return 0;
+    }
+    m->selected = syst_id;
+    for (i = 0; i < m->gate_count; i++) {
+        if (m->gate_dests[i] == syst_id) {
+            /* Nav mode 4 carries the system index, not a link index. */
+            m->nav_mode = NOV_NAV_HYPERGATE;
+            m->nav_index = syst_id;
+            return 1;
+        }
+    }
+    m->nav_index = -1;
+    return 0;
+}
+
 void nov_map_route_clear(nov_map_state *m)
 {
     if (m == NULL) {

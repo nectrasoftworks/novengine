@@ -3342,12 +3342,42 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                             &bx, &by);
             is_dest = (dest >= 0 && gal->sys[i].id == here_id &&
                        gal->sys[di].id == dest);
-            if (is_dest) {
+            if (map->gate_mode) {
+                /* PE draws every link near-black in gate mode. */
+                SDL_SetRenderDrawColor(ren, 24, 24, 24, 255);
+            } else if (is_dest) {
                 SDL_SetRenderDrawColor(ren, 60, 200, 90, 255);
             } else {
                 SDL_SetRenderDrawColor(ren, 77, 77, 77, 255);
             }
             SDL_RenderDrawLine(ren, ax, ay, bx, by);
+        }
+    }
+
+    /* Gate targets: a line from here to each, the selection picked out. */
+    if (map->gate_mode && here != NULL) {
+        int hx;
+        int hy;
+        int gi2;
+
+        nov_map_project(map, cx, cy, here->galaxy_x, here->galaxy_y, &hx,
+                        &hy);
+        for (gi2 = 0; gi2 < map->gate_count; gi2++) {
+            int di = nov_galaxy_find(gal, map->gate_dests[gi2]);
+            int tx;
+            int ty;
+
+            if (di < 0) {
+                continue;
+            }
+            nov_map_project(map, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
+                            &tx, &ty);
+            if (map->nav_index == map->gate_dests[gi2]) {
+                SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+            } else {
+                SDL_SetRenderDrawColor(ren, 0, 220, 255, 255);
+            }
+            SDL_RenderDrawLine(ren, hx, hy, tx, ty);
         }
     }
 
@@ -3506,7 +3536,11 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     }
 
     /* Bottom bar: the keys, since we have no mouse-over readout yet. */
-    if (infobar.w > 8) {
+    if (infobar.w > 8 && map->gate_mode) {
+        SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
+                      " - Please select a hypergate destination - ", 2);
+    } else if (infobar.w > 8) {
         SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
         nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
                       "Tab destination   +/- zoom   arrows pan   "
@@ -4142,6 +4176,42 @@ int main(int argc, char **argv)
 
                     switch (item) {
                     case NOV_MAP_ITEM_DONE:
+                        if (map.gate_mode) {
+                            /*
+                             * PE: nav mode 4 with a destination teleports
+                             * through the gate; anything else just closes.
+                             */
+                            nov_i16 gdst =
+                                (map.nav_mode == NOV_NAV_HYPERGATE)
+                                    ? (nov_i16)map.nav_index
+                                    : (nov_i16)-1;
+
+                            nov_map_gate_end(&map);
+                            mode = MODE_SPACE;
+                            if (gdst >= 0 &&
+                                do_hyper_jump(&player, &world, &combat,
+                                              &traffic, &vitals, &store,
+                                              &nebulae, &active_nebu, ren,
+                                              &nebu_tex, &nebu_w, &nebu_h,
+                                              gdst) == NOV_OK) {
+                                after_hyper_calendar(&missions, &cal, &pilot,
+                                                     &store, world.syst.id);
+                                pilot.legal =
+                                    nov_legal_get(&legal, world.syst.id);
+                                respawn_system_traffic(&traffic, &store,
+                                                       world.syst.id,
+                                                       player.body.x,
+                                                       player.body.y);
+                                respawn_escorts(&escorts, &traffic, &store,
+                                                player.body.x, player.body.y,
+                                                pilot.strict);
+                                nov_galaxy_visit(&galaxy, world.syst.id);
+                                hyper_dests_build(&hyper, &store,
+                                                  &world.syst);
+                                land_dwell = 0.0f;
+                            }
+                            break;
+                        }
                         nov_map_route_commit(&map, world.syst.hyperlinks);
                         mode = MODE_SPACE;
                         break;
@@ -4217,6 +4287,15 @@ int main(int argc, char **argv)
                                     printf("Route + %s (%d hops)\n",
                                            map_syst_name(&galaxy, sid),
                                            map.route_len);
+                                }
+                            } else if (map.gate_mode) {
+                                if (nov_map_gate_select(&map, sid)) {
+                                    printf("Hypergate destination: %s\n",
+                                           map_syst_name(&galaxy, sid));
+                                } else {
+                                    printf("%s is not reachable from this "
+                                           "hypergate.\n",
+                                           map_syst_name(&galaxy, sid));
                                 }
                             } else {
                                 nov_map_select(&map, sid,
@@ -5299,14 +5378,32 @@ int main(int argc, char **argv)
                         if (transit != NULL &&
                             nov_spob_is_hypergate(&transit->spob)) {
                             /* Hypergate: open hyper map (not a port). */
-                            hyper_dests_build(&hyper, &store, &world.syst);
-                            if (hyper.count > 0) {
+                            /*
+                             * PE HypergateUse 00456480 clears the nav
+                             * selection and opens the SAME map dialog in
+                             * gate mode; the gate's own HyperLink targets
+                             * are the only valid destinations.
+                             */
+                            nov_i16 gd[8];
+                            int gn = 0;
+                            int gk;
+
+                            for (gk = 0; gk < 8; gk++) {
+                                nov_i16 sid = map_spob_syst(
+                                    &galaxy, transit->spob.hyper_links[gk]);
+
+                                if (transit->spob.hyper_links[gk] >= 128 &&
+                                    sid >= 0) {
+                                    gd[gn++] = sid;
+                                }
+                            }
+                            if (gn > 0) {
                                 mode = MODE_MAP;
                                 map.pan_x = world.syst.galaxy_x;
                                 map.pan_y = world.syst.galaxy_y;
-                                printf("Hypergate %s — choose a destination "
-                                       "on the map.\n",
-                                       transit->spob.name);
+                                nov_map_gate_begin(&map, gd, gn);
+                                printf(" - Please select a hypergate "
+                                       "destination - \n");
                             } else {
                                 printf("Hypergate %s: no links.\n",
                                        transit->spob.name);

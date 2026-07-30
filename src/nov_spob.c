@@ -60,6 +60,22 @@ int nov_spob_parse(nov_spob *out,
     if (size >= 28u) {
         out->cust_snd_id = nov_read_be16s(data + 26);
     }
+    {
+        int k;
+
+        for (k = 0; k < 8; k++) {
+            out->hyper_links[k] = -1;
+        }
+    }
+    if (size >= 54u) {
+        int k;
+
+        for (k = 0; k < 8; k++) {
+            nov_i16 v = nov_read_be16s(data + 38 + (size_t)k * 2u);
+
+            out->hyper_links[k] = (v >= 128) ? v : (nov_i16)-1;
+        }
+    }
     /* PE loader: mem+0x38 ← disk +0x234 landing/docking fee (i32). */
     out->land_fee = 0;
     if (size >= 0x238u) {
