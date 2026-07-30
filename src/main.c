@@ -2192,7 +2192,11 @@ static void enter_landed(const nov_stellar *st,
                          nov_pilot *pilot,
                          nov_calendar *cal,
                          int escort_fleet_count,
-                         nov_i16 syst_id)
+                         nov_i16 syst_id,
+                         nov_misn_offer *misn_offers,
+                         int *misn_offer_count,
+                         int *misn_offer_sel,
+                         int *misn_offer_loc)
 {
     nov_desc d;
 
@@ -2233,6 +2237,22 @@ static void enter_landed(const nov_stellar *st,
     }
     /* PE 00466cb0: landing advances the game date by one day. */
     nov_calendar_add_days(cal, 1);
+    /*
+     * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
+     * missions, separately from the bar and the mission computer.
+     */
+    if (misn_offers != NULL && misn_offer_count != NULL && pilot != NULL) {
+        *misn_offer_loc = NOV_MISN_LOC_SPACEPORT;
+        *misn_offer_count = nov_misn_build_offers(
+            misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
+            NOV_MISN_LOC_SPACEPORT,
+            (unsigned)syst_id * 31u + (unsigned)st->spob.id + 7u,
+            &pilot->bits, pilot);
+        *misn_offer_sel = 0;
+        if (*misn_offer_count > 0) {
+            printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
+        }
+    }
 
     if (missions != NULL && pilot != NULL) {
         int ncomp = 0;
@@ -4646,7 +4666,9 @@ int main(int argc, char **argv)
                             enter_landed(land_tgt, &store, ren, &land_tex,
                                          &land_screen, hub_ids, &hub_n,
                                          &hub_sel, &vitals, &missions, &pilot,
-                                         &cal, escorts.count, world.syst.id);
+                                         &cal, escorts.count, world.syst.id,
+                                         misn_offers, &misn_offer_count,
+                                         &misn_offer_sel, &misn_offer_loc);
                             nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                         } else if (near == NULL) {
                             printf("Land: no stellar nearby.\n");
@@ -5445,7 +5467,11 @@ int main(int argc, char **argv)
                                 enter_landed(land_tgt, &store, ren, &land_tex,
                                              &land_screen, hub_ids, &hub_n,
                                              &hub_sel, &vitals, &missions,
-                                             &pilot, &cal, escorts.count, world.syst.id);
+                                             &pilot, &cal, escorts.count,
+                                             world.syst.id, misn_offers,
+                                             &misn_offer_count,
+                                             &misn_offer_sel,
+                                             &misn_offer_loc);
                                 nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
                             }
                         }

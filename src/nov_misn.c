@@ -223,13 +223,23 @@ int nov_misn_parse(nov_misn *out,
         return NOV_ERR_FORMAT;
     }
     out->id = id;
+    /*
+     * Disk +0x02 is padding, not a field. The PE loader FUN_0043bbb0 copies
+     * disk +0x00 into its table and then jumps straight to disk +0x04,
+     * never touching +0x02 — and across all 791 CE missions +0x02 is zero
+     * while +0x04 spans exactly 0..6 (the Bible's seven AvailLoc values)
+     * and +0x0a spans exactly 0..100 (AvailRandom as a percentage).
+     *
+     * We previously read this block two bytes early, so AvailLoc always
+     * came back 0 and every mission looked like a computer mission.
+     */
     out->avail_stel = nov_read_be16s(data + 0);
-    out->avail_loc = nov_read_be16s(data + 2);
-    out->avail_record = nov_read_be16s(data + 4);
-    out->avail_rating = nov_read_be16s(data + 6);
-    out->avail_random = nov_read_be16s(data + 8);
-    out->travel_stel = nov_read_be16s(data + 10);
-    out->return_stel = nov_read_be16s(data + 12);
+    out->avail_loc = nov_read_be16s(data + 4);
+    out->avail_record = nov_read_be16s(data + 6);
+    out->avail_rating = nov_read_be16s(data + 8);
+    out->avail_random = nov_read_be16s(data + 10);
+    out->travel_stel = nov_read_be16s(data + 12);
+    out->return_stel = nov_read_be16s(data + 14);
     /* CE cargo block (see file header comment). */
     out->cargo_type = nov_read_be16s(data + 16);
     out->cargo_qty = nov_read_be16s(data + 18);

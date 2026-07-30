@@ -611,7 +611,12 @@ int main(void)
                 p5.legal = 5;
                 p5.combat_rating = 100;
 
-                /* CE 132 is Escort Merchant: AvailRecord=2 in disk blob. */
+                /*
+                 * CE 132 "Escort Merchant to <RST>" pins the avail block's
+                 * offsets. Disk +0x02 is padding; reading it as AvailLoc
+                 * (which we used to do) made every mission look like a
+                 * computer mission and shifted the other four fields.
+                 */
                 r132 = nov_store_find(&store, &t, 132);
                 expect(r132 != NULL, "CE misn 132 present");
                 if (r132 != NULL) {
@@ -619,13 +624,62 @@ int main(void)
                     expect(nov_misn_parse(&m132, 132, r132->name, b132,
                                           (size_t)l132) == NOV_OK,
                            "parse CE 132");
-                    expect(m132.avail_record == 2, "CE 132 AvailRecord==2");
+                    expect(b132[2] == 0 && b132[3] == 0,
+                           "CE 132 disk +0x02 is padding");
+                    expect(m132.avail_loc == NOV_MISN_LOC_SHIP,
+                           "CE 132 is offered from a ship (AvailLoc 2)");
+                    expect(m132.avail_record == 0,
+                           "CE 132 needs no legal record");
+                    expect(m132.avail_rating == 10,
+                           "CE 132 needs combat rating 10");
+                    expect(m132.avail_random == 40,
+                           "CE 132 appears 40% of the time");
                     expect(nov_misn_avail_record_ok(m132.avail_record, 0, 0, 0) ==
-                               0,
-                           "CE 132 blocked at legal 0");
-                    expect(nov_misn_avail_record_ok(m132.avail_record, 5, 0, 0) ==
                                1,
-                           "CE 132 allowed at legal 5");
+                           "an escort job does not gate on legal record");
+                }
+                /*
+                 * Across the whole scenario AvailLoc must span the Bible's
+                 * seven locations and AvailRandom must be a percentage.
+                 */
+                {
+                    size_t ri;
+                    int seen_loc[7];
+                    int locs = 0;
+                    int bad_random = 0;
+
+                    memset(seen_loc, 0, sizeof(seen_loc));
+                    for (ri = 0; ri < store.ref_count; ri++) {
+                        const nov_res_ref *rr = &store.refs[ri];
+                        nov_u32 rl = 0;
+                        const nov_u8 *rb;
+                        nov_misn mm;
+
+                        if (memcmp(rr->type.bytes, t.bytes, 4) != 0) {
+                            continue;
+                        }
+                        rb = nov_store_data(&store, rr, &rl);
+                        if (rb == NULL ||
+                            nov_misn_parse(&mm, rr->id, rr->name, rb,
+                                           (size_t)rl) != NOV_OK) {
+                            continue;
+                        }
+                        if (mm.avail_loc >= 0 && mm.avail_loc < 7) {
+                            seen_loc[mm.avail_loc] = 1;
+                        }
+                        if (mm.avail_random < 0 || mm.avail_random > 100) {
+                            bad_random++;
+                        }
+                    }
+                    for (i = 0; i < 7; i++) {
+                        if (seen_loc[i]) {
+                            locs++;
+                        }
+                    }
+                    expect(locs == 7,
+                           "CE uses all seven AvailLoc values");
+                    expect(bad_random == 0,
+                           "every CE AvailRandom is a 0..100 percentage");
                 }
 
                 n0 = nov_misn_build_offers(offers, 64, &store, 128,
