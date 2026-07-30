@@ -207,6 +207,10 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         st->valid = 1;
         (void)load_stellar_sprite(st, store);
         st->radius = stellar_land_radius(&spob, st->disp_w, st->disp_h);
+        /* PE seeds current armour from Strength (runtime +0x3c <- +0x40). */
+        st->armour = spob.strength;
+        st->destroyed = 0;
+        st->regen_left = 0.0f;
         n++;
     }
     w->stellar_count = n;
@@ -387,4 +391,65 @@ const nov_stellar *nov_world_land_update(nov_world *w,
         return in_box;
     }
     return NULL;
+}
+
+int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
+{
+    nov_stellar *st;
+
+    if (w == NULL || index < 0 || index >= w->stellar_count) {
+        return 0;
+    }
+    st = &w->stellars[index];
+    if (!st->valid || st->destroyed) {
+        return 0;
+    }
+    /* Bible: "Set this to 0 or -1 for an invincible stellar." */
+    if (st->spob.strength <= 0) {
+        return 0;
+    }
+    st->armour -= damage;
+    if (st->armour > 0) {
+        return 0;
+    }
+    st->armour = 0;
+    st->destroyed = 1;
+    /*
+     * DeadTime: 0 regenerates at the end of the day, -1 never. We hold a
+     * seconds countdown; the day case is driven by the caller's calendar.
+     */
+    st->regen_left = (st->spob.dead_time > 0)
+                         ? (float)st->spob.dead_time
+                         : 0.0f;
+    return 1;
+}
+
+int nov_world_regen_step(nov_world *w, float dt)
+{
+    int i;
+
+    if (w == NULL || dt <= 0.0f) {
+        return -1;
+    }
+    for (i = 0; i < w->stellar_count; i++) {
+        nov_stellar *st = &w->stellars[i];
+
+        if (!st->valid || !st->destroyed) {
+            continue;
+        }
+        if (st->spob.dead_time < 0) {
+            continue; /* never regenerates on its own */
+        }
+        if (st->spob.dead_time == 0) {
+            continue; /* the caller regenerates these on the day tick */
+        }
+        st->regen_left -= dt;
+        if (st->regen_left <= 0.0f) {
+            st->destroyed = 0;
+            st->armour = st->spob.strength;
+            st->regen_left = 0.0f;
+            return i;
+        }
+    }
+    return -1;
 }

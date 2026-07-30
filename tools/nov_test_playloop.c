@@ -299,6 +299,54 @@ int main(void)
                "play: restore active mission");
     }
 
+    /*
+     * Stellar destruction (PE 00437e20). Bible: Strength 0 or -1 is an
+     * invincible stellar; DeadTime 0 regenerates at end of day, -1 never.
+     */
+    {
+        nov_world w;
+        int destroyed;
+
+        memset(&w, 0, sizeof(w));
+        w.stellar_count = 2;
+        w.stellars[0].valid = 1;
+        w.stellars[0].spob.strength = 100;
+        w.stellars[0].spob.dead_time = 5;
+        w.stellars[0].armour = 100;
+        w.stellars[1].valid = 1;
+        w.stellars[1].spob.strength = 0; /* invincible */
+        w.stellars[1].armour = 0;
+
+        expect(nov_world_damage_stellar(&w, 0, 40) == 0,
+               "a glancing hit does not destroy a stellar");
+        expect(w.stellars[0].armour == 60, "and takes armour off");
+        destroyed = nov_world_damage_stellar(&w, 0, 60);
+        expect(destroyed == 1, "the killing hit destroys it");
+        expect(w.stellars[0].destroyed, "and marks it destroyed");
+        expect(nov_world_damage_stellar(&w, 0, 10) == 0,
+               "a destroyed stellar cannot be destroyed twice");
+
+        expect(nov_world_damage_stellar(&w, 1, 99999) == 0,
+               "Strength 0 means invincible");
+        expect(!w.stellars[1].destroyed, "so it survives anything");
+
+        expect(nov_world_damage_stellar(&w, 99, 10) == 0,
+               "an out-of-range stellar is safe");
+
+        /* Timed regeneration. */
+        expect(nov_world_regen_step(&w, 2.0f) == -1, "not yet regenerated");
+        expect(nov_world_regen_step(&w, 4.0f) == 0, "regenerates on time");
+        expect(!w.stellars[0].destroyed && w.stellars[0].armour == 100,
+               "and comes back at full strength");
+
+        /* DeadTime -1 never regenerates on its own. */
+        w.stellars[0].spob.dead_time = -1;
+        (void)nov_world_damage_stellar(&w, 0, 500);
+        expect(w.stellars[0].destroyed, "destroyed again");
+        expect(nov_world_regen_step(&w, 10000.0f) == -1,
+               "DeadTime -1 never regenerates on its own");
+    }
+
     printf("\nplayloop fails: %d\n", fails);
     return fails ? 1 : 0;
 }

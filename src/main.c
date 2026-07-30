@@ -7116,13 +7116,70 @@ int main(int argc, char **argv)
                                star_rnd);
             nov_asteroid_step(&roids, dt);
             {
+                int rg = nov_world_regen_step(&world, dt);
+
+                if (rg >= 0) {
+                    printf("%s has regenerated.\n",
+                           world.stellars[rg].spob.name);
+                    if (world.stellars[rg].spob.on_regen[0] != '\0') {
+                        (void)nov_bits_apply(
+                            &pilot.bits, world.stellars[rg].spob.on_regen);
+                    }
+                }
+            }
+            {
                 int ri;
 
                 for (ri = 0; ri < NOV_MAX_SHOTS; ri++) {
                     const nov_shot *sh = &combat.shots[ri];
                     int hit;
+                    int si;
 
                     if (!sh->alive) {
+                        continue;
+                    }
+                    /*
+                     * Stellars take damage too (PE 00437e20). A destroyed
+                     * one runs its OnDestroy bit string and costs the
+                     * player the destroy crime TEN times over.
+                     */
+                    for (si = 0; si < world.stellar_count; si++) {
+                        const nov_stellar *ws = &world.stellars[si];
+                        float sdx;
+                        float sdy;
+
+                        if (!ws->valid || ws->destroyed ||
+                            ws->spob.strength <= 0) {
+                            continue;
+                        }
+                        sdx = sh->x - ws->wx;
+                        sdy = sh->y - ws->wy;
+                        if (sdx * sdx + sdy * sdy >
+                            ws->radius * ws->radius) {
+                            continue;
+                        }
+                        if (nov_world_damage_stellar(&world, si, 20)) {
+                            int ci;
+
+                            printf("%s destroyed.\n", ws->spob.name);
+                            if (ws->spob.on_destroy[0] != '\0') {
+                                (void)nov_bits_apply(&pilot.bits,
+                                                     ws->spob.on_destroy);
+                            }
+                            for (ci = 0; ci < NOV_STELLAR_DESTROY_CRIMES;
+                                 ci++) {
+                                (void)nov_legal_apply(
+                                    &legal, &legal_map, &govts,
+                                    world.syst.id, ws->spob.government,
+                                    NOV_CRIME_KILL);
+                            }
+                            pilot.legal =
+                                nov_legal_get(&legal, world.syst.id);
+                        }
+                        combat.shots[ri].alive = 0;
+                        break;
+                    }
+                    if (!combat.shots[ri].alive) {
                         continue;
                     }
                     hit = nov_asteroid_find(&roids, sh->x, sh->y, 24.0f);

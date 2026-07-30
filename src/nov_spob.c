@@ -76,6 +76,30 @@ int nov_spob_parse(nov_spob *out,
             out->hyper_links[k] = (v >= 128) ? v : (nov_i16)-1;
         }
     }
+    out->dead_type = -1;
+    out->explod_type = -1;
+    if (size >= 0x246u) {
+        out->strength = (nov_i32)nov_read_be32(data + 0x23c);
+        out->dead_type = nov_read_be16s(data + 0x240);
+        out->dead_time = nov_read_be16s(data + 0x242);
+        out->explod_type = nov_read_be16s(data + 0x244);
+        /* PE clamps a negative explosion type to -1 (no explosion). */
+        if (out->explod_type < 0) {
+            out->explod_type = -1;
+        }
+    }
+    if (size >= 0x445u) {
+        size_t k;
+
+        for (k = 0; k + 1 < sizeof(out->on_destroy) && data[0x246 + k]; k++) {
+            out->on_destroy[k] = (char)data[0x246 + k];
+        }
+        out->on_destroy[k] = '\0';
+        for (k = 0; k + 1 < sizeof(out->on_regen) && data[0x345 + k]; k++) {
+            out->on_regen[k] = (char)data[0x345 + k];
+        }
+        out->on_regen[k] = '\0';
+    }
     /* PE loader: mem+0x38 ← disk +0x234 landing/docking fee (i32). */
     out->land_fee = 0;
     if (size >= 0x238u) {

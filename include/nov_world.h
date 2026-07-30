@@ -63,7 +63,17 @@ typedef struct nov_stellar {
     int        frame;
     float      anim_t;
     float      anim_delay; /* seconds per frame from spob AnimDelay (30ths) */
+    /*
+     * Destructible state (PE stellar tick 00437e20, runtime spöb +0x3c
+     * armour and +0x47c regen countdown). armour starts at the spöb's
+     * Strength; a stellar with Strength <= 0 is invincible.
+     */
+    nov_i32    armour;
+    int        destroyed;
+    float      regen_left; /* seconds; only meaningful while destroyed */
 } nov_stellar;
+
+
 
 typedef struct nov_world {
     nov_syst    syst;
@@ -74,6 +84,23 @@ typedef struct nov_world {
     float       origin_x; /* world coords of system (0,0) */
     float       origin_y;
 } nov_world;
+
+/*
+ * Damage a stellar. Returns 1 on the frame it is destroyed, which is when
+ * the caller should run its OnDestroy string, show its ExplodType and
+ * apply the legal penalty. PE 00437e20 charges the destroy crime TEN times
+ * against the stellar's government.
+ */
+#define NOV_STELLAR_DESTROY_CRIMES 10
+
+int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage);
+
+/*
+ * Advance destroyed stellars toward regeneration. Returns the index of one
+ * that regenerated this step (so the caller can run OnRegen), else -1.
+ * Bible DeadTime: 0 regenerates at the end of every day, -1 never.
+ */
+int nov_world_regen_step(nov_world *w, float dt);
 
 void nov_world_init(nov_world *w);
 void nov_world_clear(nov_world *w);

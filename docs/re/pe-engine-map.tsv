@@ -1,6 +1,6 @@
 address	name	census_status	engine_locus	disposition	reason
 00417600	GameLoop	doc	src/main.c while(running) + nov_profile	Close	Profiler + star scroll ordered as PE; SDL event pump vs PE WaitNextEvent
-004186b0	FrameSimUpdate	doc	src/main.c space tick; docs/re/frame-order.md	Close	23-slot order recovered; asteroids ported; stellar destruction + 9 slots left
+004186b0	FrameSimUpdate	doc	src/main.c space tick; docs/re/frame-order.md	Close	23-slot order recovered; asteroids + stellar tick ported; 9 slots unread
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
 0044aa70	UpdatePlayer	doc	src/main.c + nov_hyper.c	Close	Hyper departure ported; rest of player frame distributed
 00401000	AI_Routines	doc	nov_npc_ai_think; nov_ai_move	Match	AiType dispatch + order layer + retreats + all 24 movement states (00408150) shipped; frame slicing resolved N/A (adaptive divisor is 1 at full rate)
@@ -61,3 +61,4 @@ R22	RadioHail	doc	nov_hail; nov_pers; y/Shift+Y/Ctrl+Y/Alt+Y in space	Match	Gate
 0045e400	NavReadout	doc	nov_status_draw nav box (nov_status.c)	Match	mode/destination, bright only when a jump is possible
 00421830	AsteroidSpawn	doc	nov_asteroid_spawn (nov_asteroid.c)	Match	16 slots, AstTypes rejection sample, spïn 800+type
 00436910	AsteroidUpdate	doc	nov_asteroid_step (nov_asteroid.c)	Match	drift + spin integration, destroyed marker
+00437e20	StellarTick	doc	nov_world_damage_stellar/_regen_step	Match	Strength/DeadTime/OnDestroy/OnRegen; destroy crime x10

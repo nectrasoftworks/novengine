@@ -15,7 +15,7 @@ things in the same order?*
 | 3 | `00428340` | HandleShipDisplay — per-ship display state | `draw_npcs` / player draw, but as *drawing*, not a display-state pass |
 | 4 | `0046fe80` | ProfileEnd | `nov_profile_end` — ported |
 | 5 | `004772d0` | tiny stub | not identified |
-| 6 | `00437e20` | stellar tick; owns the string `"destroying stellar"` | `nov_world_step` covers animation only; stellar destruction absent |
+| 6 | `00437e20` | stellar tick; owns the string `"destroying stellar"` | `nov_world_damage_stellar` + `nov_world_regen_step` — ported |
 | 7 | `0045d030`, `0045d320` | radar pair | `status_draw_radar` |
 | 8 | `004156a0` | per-ship update (ship table + shipclass) | `nov_traffic_step_v` |
 | 9 | `00410f00` | tiny stub | not identified |
@@ -45,7 +45,10 @@ frame, so the relative order is the same.
    `DAT_005912d8` record, the sÿst `Asteroids` count and `AstTypes` mask,
    röid 128-143 for strength/spin/yield, spïn 800+type for the art, drift
    and spin integration, shot damage, and resource boxes on destruction.
-2. **Stellar destruction** (slot 6) is not implemented.
+2. ~~Stellar destruction~~ — **done** (slot 6): Strength, DeadType,
+   DeadTime, ExplodType, OnDestroy and OnRegen all parse, stellars take
+   shot damage, destruction runs OnDestroy and charges the destroy crime
+   ten times, and timed regeneration runs OnRegen.
 3. **Nine slots are unidentified.** They are small or medium helpers whose
    purpose has not been established; until each is read, "our order matches"
    cannot honestly be claimed.

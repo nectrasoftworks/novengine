@@ -63,6 +63,22 @@ typedef struct nov_spob {
      */
     nov_i16  hyper_links[8];
     /*
+     * Destructible-stellar block. Disk offsets come from the PE loader's
+     * spöb copy (FUN_004bd3c0 at 004bd6xx), which maps disk +0x23c ->
+     * runtime +0x40 and so on; the values check out across all 390 CE
+     * stellars (Strength 0..10000, OnDestroy strings present).
+     *
+     * Bible: Strength is "the amount of combined mass and energy damage
+     * this stellar can take from planetary-type weapons before it is
+     * destroyed. Set this to 0 or -1 for an invincible stellar."
+     */
+    nov_i32  strength;    /* disk +0x23c; <= 0 means invincible */
+    nov_i16  dead_type;   /* disk +0x240; graphic while destroyed, or -1 */
+    nov_i16  dead_time;   /* disk +0x242; 0 = regen at end of day, -1 never */
+    nov_i16  explod_type; /* disk +0x244; -1 none */
+    char     on_destroy[256]; /* disk +0x246 */
+    char     on_regen[256];   /* disk +0x345 */
+    /*
      * Landing/docking fee (disk +0x234 → PE mem +0x38): charged once,
      * on landing, and skipped for stellars you have already visited
      * (TryLandOrDock 00457580). Denial strings STR# 2002 0x3d + 0x3e
