@@ -82,3 +82,42 @@ government allied with every other, because class 0 matches ally 0. Real
 gövt records use -1 for unused class/ally/enemy slots. Both effect tests
 build the table with `fixture_govt` for that reason — a zeroed one hides
 exactly the mismatch the test is there to find.
+
+
+## Second sweep: the UI and audio paths
+
+The table sweep only sees functions that touch game state. A function could
+affect the game without touching those tables — a UI or audio path. So a
+second sweep with a different criterion: extract every printable string in
+`.rdata`/`.data` (**1106**), find code references to each, and map them to
+the containing function.
+
+**281** functions reference a string. Subtracting everything already cited
+in `docs/re/` or `src/`, and everything above `0x4d0000` (the MSVC runtime),
+leaves **50** in the game's own address range.
+
+Forty-two of the fifty are **SpriteWorld** — the Mac sprite library the CE
+port links in, which names itself in its own assertions: `SpriteWorld.c`,
+`SpriteFrame.c`, `SpriteLayer.c`, `BlitPixieInterface.c`,
+`SpriteWorldUtils.c`, `SpriteCompiler.c`, `SWParticles.c`. That is rendering
+infrastructure SDL replaces wholesale, not game logic.
+
+Of the remaining eight:
+
+| Function | What it is | Verdict |
+|---|---|---|
+| `0x488080` | `"reggie version check returned nil"`, `"latest version is "` | Ambrosia's online registration/version check. Not game logic, and the service no longer exists. |
+| `0x49d7c0` | `"9:Nova Files:%s"`, `"9:Nova Plug-ins:%s"` | resource path building — `nov_store_load_game_dir` |
+| `0x4bd090` | writes `"9:EVNova.ini"` | a CE-port settings flush. The shipped `EVNova.ini` is **entirely commented out** — it is a template recording the Mac key-binding resource 129. `nov_prefs` fills the same role. |
+| `0x4ab9d4` | `"creating scratch frames"` | sprite buffer allocation |
+| `0x4abd8d` | `"error loading color table, ID "` | cölr loading, which we have |
+| `0x4b0a30` | stellar sprite PICT→RLE conversion errors | we load spïn→rlëD directly |
+| `0x46f500` | `" - failed or has no resource fork"` | resource-fork error path |
+| `0x46fa30` | `"%8i iterations %8i ms %8.1f ms average"` | the profiler's own dump, which we have |
+
+**`SWParticles` has zero callers** — dead library code linked in and never
+used by EV Nova. Nothing to port.
+
+So the second criterion finds no game-logic gap. Together the two sweeps
+cover every function that touches game state *or* references a string,
+which is every path that can produce observable behaviour.

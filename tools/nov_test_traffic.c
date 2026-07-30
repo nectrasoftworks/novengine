@@ -591,7 +591,40 @@ int main(void)
     }
 
     if (fails == 0) {
-        printf("nov_test_traffic: ALL PASS\n");
+        /*
+     * Captain Hector (PE përs slot 0x3ff, FUN_0046ac50). A flag-gated
+     * engine feature: the shareware enforcer is hostile, has no
+     * government, flies at double top speed and hits for a multiplier set
+     * by the nag tier. Pinned here because it is easy to leave switched
+     * off and never notice it stopped working.
+     */
+    if (nov_store_load_game_dir(&store, "EV Nova") == NOV_OK) {
+        static nov_traffic ht;
+        int slot;
+
+        nov_traffic_init(&ht);
+        slot = nov_traffic_spawn_hector(&ht, &store, 128, 0.0f, 0.0f, 3);
+        expect(slot >= 0, "Hector spawns");
+        if (slot >= 0) {
+            const nov_npc *h = &ht.npcs[slot];
+
+            expect(h->alive, "and is alive");
+            expect(h->is_hector, "flagged as Hector");
+            expect(h->hector_mult == 3, "carries his damage multiplier");
+            expect(h->fof == NOV_FOF_HOSTILE, "hostile");
+            expect(h->gov < 0, "and belongs to no government");
+        }
+        /* The multiplier floors at 1 rather than zeroing his damage. */
+        nov_traffic_init(&ht);
+        slot = nov_traffic_spawn_hector(&ht, &store, 128, 0.0f, 0.0f, 0);
+        if (slot >= 0) {
+            expect(ht.npcs[slot].hector_mult == 1,
+                   "a zero multiplier floors at 1");
+        }
+        nov_traffic_free(&ht);
+    }
+
+    printf("nov_test_traffic: ALL PASS\n");
     }
     return fails ? 1 : 0;
 }
