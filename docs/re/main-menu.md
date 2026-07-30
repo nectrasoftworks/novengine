@@ -106,6 +106,80 @@ hardcoded string (`DAT_0056ce68` easter egg).
   sleep 30 ticks between iterations.
 - Version check (Reggie) once at boot — non-goal for engine.
 
+## Dialogs (PE Mac DLOG/DITL → custom widgets)
+
+PE drives these with the Mac Dialog Manager (`FUN_004cf760` NewDialog,
+`FUN_004cfdd0` ModalDialog, `FUN_004cfd40` SetControlValue, ALRTs via
+`FUN_004977d0`). The engine has no Dialog Manager, so `nov_dialog`
+(clean-room) supplies label/button/checkbox/radio/edit/stepper/list items
+with PE-local coordinates, and `main.c` draws them.
+
+### Preferences — `00488650`, DLOG/DITL **4003** ("new prefs dialog")
+
+26 DITL items; the engine reads the real resource for **labels and rects**
+(falls back to a two-column grid when absent):
+
+| DITL | Kind | Item | PE global | Engine field |
+|-----:|------|------|-----------|--------------|
+| 1 | Button | OK | — | `NOV_DLG_ACT_OK` |
+| 2 | Check | Share Processor Time | `DAT_005914d6` | `share_cpu` |
+| 4/5 + 6/7 | Text + arrows | Sound Volume (STR# **136** 1..9) | `DAT_005914e2` | `volume` 0..8 |
+| 8 | Check | Intro Music | `DAT_005914d0` | `intro_music` |
+| 9 | Check | QuickTime Movies | `DAT_005914d3` | `qt_movies` |
+| 10 | Check | Smoke Trails | `DAT_005914d5` | `smoke_trails` |
+| 11 | Check | Run in a window | `DAT_005914d9` | `windowed` |
+| 12–15 | Check | Ship Animations / Engine Glows / Running Lights / Weapon Effects | `DAT_005914da/db/dd/dc` | `ship_anims`, `engine_glows`, `running_lights`, `weapon_fx` |
+| 16 | Button | Key Settings → `FUN_004c7820` | — | shown disabled (no remap UI yet) |
+| 18 | Check | Parallax Starfield | `DAT_005914d7` | `parallax` |
+| 20 | Check | Ambient Sounds | `DAT_005914de` | `ambient_snd` |
+| 21 | Check | Hyperspace Effects | `DAT_005914e0` | `hyper_fx` |
+| 22 | Check | Check For Updates | `DAT_005914e1` | `check_updates` (engine never phones home) |
+| 23/24 + 25/26 | Text + arrows | Brightness (STR# **139**) | `DAT_005914e4` 0..6 | `brightness` |
+
+PE marks `DAT_007d1fa2` when windowed/graphics prefs change (restart-needed
+flag) — the engine applies them live instead. Settings persist to
+`<data>/Pilots/prefs.txt`; OK saves + applies, Cancel reloads from disk.
+
+**Applied in-engine:** Engine Glows (skips glow draw), Sound Volume (0 mutes
+cues via `nov_sound_set_volume`), Brightness (frame dim in `present_frame`,
+PE uses a gamma ramp), Run in a window (`SDL_SetWindowFullscreen`). The rest
+are stored and surfaced but have no engine consumer yet.
+
+### New Pilot — `00489d70` → dialog `0048a7e0`
+
+PE seeds a **random** pilot name and ship name from STR# **128** (three
+picks each), then the dialog collects name / ship name / gender, and
+`FUN_00497900` runs a 0x40-length name entry. Results land in
+`DAT_005997cc` (pilot), `DAT_005999cc` (ship), `DAT_00734c1c` = (`m` → 1)
+gender, and `DAT_00596d2f` = strict play. Strict play matters for physics:
+`GetMaxSpeed` skips the ×1.5 player bonus when it is set
+([afterburner.md](afterburner.md)). New pilot also resets outfit counts,
+per-system visited flags, shields/armor/fuel to max, and re-rolls mission
+availability timers.
+
+Engine: dialog collects the same four values into `nov_pilot`
+(`name`, `ship_name`, `gender`, `strict`), persisted as **NOVP v3**.
+Random STR# 128 defaults are a residual (engine seeds fixed placeholders).
+
+### Open Pilot — `004c9e90`
+
+PE calls `GetOpenFileNameA` **unconditionally** — an empty pilots folder
+still shows a picker you can cancel; on success it prepares the universe and
+returns to the main screen. Engine: scrollable list of `Pilots/*.npil`
+with Open/Cancel; `nov_menu_decide` therefore always reports `open_save`.
+
+### About — `00486120`
+
+PE builds a text blob and shows it (plus a Konami-style easter egg on
+`0x2a`/`0x36`). Engine: static credits box, OK to close.
+
+### Confirms — ALRT STR# **140**
+
+Index 8 "There's already a pilot file loaded. Are you sure you want to create
+a new one?" gates New over a loaded pilot; index 10 "Are you sure you want to
+quit?" is PE's quit confirm. Engine reads the strings from the resource with a
+built-in fallback.
+
 ## Engine mapping (this pass)
 
 - `nov_menu_anim`: PE tick rates (60 fps slides, 5-tick logo), rint stagger,

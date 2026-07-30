@@ -114,6 +114,66 @@ int main(void)
         expect(p2.legal == 3 && p2.combat_rating == 12, "unpack pilot meta");
     }
 
+    /* v3: pilot identity from the New Pilot dialog round-trips. */
+    {
+        nov_save_blob v3;
+        nov_save_blob got;
+        nov_pilot idp;
+        const char *path = "/tmp/novaslop-save-v3.npil";
+
+        memset(&idp, 0, sizeof(idp));
+        idp.credits = 4200;
+        snprintf(idp.name, sizeof(idp.name), "%s", "Ann Bonney");
+        snprintf(idp.ship_name, sizeof(idp.ship_name), "%s", "Revenge");
+        idp.gender = 0; /* female */
+        idp.strict = 1;
+
+        memset(&v3, 0, sizeof(v3));
+        v3.ship_id = 128;
+        v3.syst_id = 130;
+        v3.fuel = 300;
+        nov_save_pack_pilot_meta(&v3, &idp);
+        expect(strcmp(v3.pilot_name, "Ann Bonney") == 0, "pack pilot name");
+        expect(strcmp(v3.ship_name, "Revenge") == 0, "pack ship name");
+        expect(v3.gender == 0 && v3.strict == 1, "pack gender/strict");
+
+        expect(nov_save_write(path, &v3) == NOV_OK, "write v3 save");
+        expect(nov_save_read(path, &got) == NOV_OK, "read v3 save");
+        expect(strcmp(got.pilot_name, "Ann Bonney") == 0, "v3 name persists");
+        expect(strcmp(got.ship_name, "Revenge") == 0, "v3 ship persists");
+        expect(got.gender == 0, "v3 gender persists");
+        expect(got.strict == 1, "v3 strict persists");
+        {
+            nov_pilot back;
+            memset(&back, 0, sizeof(back));
+            nov_save_unpack_pilot_meta(&got, &back);
+            expect(strcmp(back.name, "Ann Bonney") == 0, "unpack pilot name");
+            expect(back.gender == 0 && back.strict == 1,
+                   "unpack gender/strict");
+        }
+        (void)remove(path);
+    }
+
+    /*
+     * Identity defaults: a blob whose pack path never ran reads back as
+     * PE's default male / non-strict.
+     */
+    {
+        nov_save_blob plain;
+        nov_save_blob got2;
+        const char *p2path = "/tmp/novaslop-save-plain.npil";
+        memset(&plain, 0, sizeof(plain));
+        plain.ship_id = 128;
+        plain.syst_id = 130;
+        plain.gender = 1;
+        expect(nov_save_write(p2path, &plain) == NOV_OK, "write plain save");
+        expect(nov_save_read(p2path, &got2) == NOV_OK, "read plain save");
+        expect(got2.gender == 1, "plain save defaults to male");
+        expect(got2.strict == 0, "plain save defaults to non-strict");
+        expect(got2.pilot_name[0] == '\0', "plain save has no pilot name");
+        (void)remove(p2path);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;

@@ -170,16 +170,16 @@ void nov_menu_decide(int action,
 
     if (action == NOV_MENU_OPEN) {
         /*
-         * PE param 1: open pilot file dialog. Cancel → stay on menu.
-         * We map "dialog success" to save_exists for the default slot / fixture.
-         * On success PE prepares the universe but STAYS on the main screen
-         * (MainScreenAction 00486ed0); Enter Ship (e) then enters space.
+         * PE param 1 calls the system file dialog (004c9e90)
+         * unconditionally — an empty Pilots/ still opens a picker the user
+         * can cancel. open_failed_no_save is reported alongside so callers
+         * can note the empty list. On success PE prepares the universe but
+         * STAYS on the main screen; Enter Ship (e) then enters space.
          */
+        out->open_save = 1;
         if (!save_exists) {
             out->open_failed_no_save = 1;
-            return;
         }
-        out->open_save = 1;
         return;
     }
 

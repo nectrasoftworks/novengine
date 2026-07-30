@@ -19,6 +19,7 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
         cap = -cap;
     }
     p->cargo_cap = cap;
+    p->gender = 1; /* PE default male ({G} first string) */
     nov_bits_clear_all(&p->bits);
 }
 

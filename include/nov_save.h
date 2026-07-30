@@ -12,7 +12,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 2 };
+enum { NOV_SAVE_VERSION = 3 };
 
 /*
  * Active mission progress for multi-session play.
@@ -66,6 +66,11 @@ typedef struct nov_save_blob {
     /* v2 active missions */
     nov_save_misn missions[NOV_MISN_ACTIVE_MAX];
     int         mission_count;
+    /* v3 pilot identity (PE NewPilot dialog 0048a7e0). */
+    char        pilot_name[64];
+    char        ship_name[64];
+    nov_i16     gender; /* 1 male, 0 female */
+    nov_i16     strict; /* strict play */
 } nov_save_blob;
 
 int nov_save_write(const char *path, const nov_save_blob *s);

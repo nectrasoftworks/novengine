@@ -5,6 +5,8 @@
 #include "nov_escort.h"
 #include "nov_font.h"
 #include "nov_menu.h"
+#include "nov_dialog.h"
+#include "nov_prefs.h"
 #include "nov_save.h"
 #include "nov_sound.h"
 #include "nov_galaxy.h"
@@ -28,6 +30,7 @@
 
 #include <SDL.h>
 
+#include <dirent.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -47,6 +50,469 @@ enum {
 };
 
 /* PE default save slot path — shipped helper. */
+/*
+ * PE dialog builders (stand-ins for Mac DLOG/DITL; docs/re/main-menu.md).
+ * Layout is in dialog-local coordinates; the draw path centers them.
+ */
+
+/* Prefs from DITL 4003 rects when the resource is present, else a grid. */
+static void build_prefs_dialog(nov_dialog *d,
+                               nov_prefs *p,
+                               const nov_ditl *ditl,
+                               int ditl_ok,
+                               const nov_store *store)
+{
+    int n = 0;
+    const nov_prefs_row *rows = nov_prefs_rows(&n);
+    char vol[96];
+    char bright[96];
+    int i;
+    int col = 0;
+    int row = 0;
+
+    nov_dialog_init(d, "Preferences", 352, 300);
+    for (i = 0; i < n; i++) {
+        int *field = (int *)((char *)p + rows[i].field_off);
+        const char *label = rows[i].fallback;
+        int x;
+        int y;
+        int w = 160;
+        int h = 16;
+        int idx = rows[i].ditl_item - 1;
+        if (ditl_ok && idx >= 0 && idx < ditl->count) {
+            const nov_ditl_item *it = &ditl->items[idx];
+            if (it->title[0] != '\0') {
+                label = it->title;
+            }
+            x = it->left;
+            y = it->top;
+            w = it->right - it->left;
+            h = it->bottom - it->top;
+            if (w < 40) {
+                w = 160;
+            }
+            if (h < 10) {
+                h = 16;
+            }
+        } else {
+            x = 12 + col * 172;
+            y = 30 + row * 22;
+            if (++row >= 7) {
+                row = 0;
+                col++;
+            }
+        }
+        (void)nov_dialog_add_check(d, x, y, w, h, label, field);
+    }
+    /*
+     * Sliders keep the PE geometry: "Sound Volume:" label item 4, value
+     * item 5, arrows 6/7; "Brightness:" label 23, value 24, arrows 25/26.
+     * The stepper widget replaces the arrow pair (same x, wider).
+     */
+    nov_prefs_volume_label(store, p->volume, vol, sizeof(vol));
+    nov_prefs_bright_label(store, p->brightness, bright, sizeof(bright));
+    {
+        struct {
+            int lbl_item;
+            int val_item;
+            int arrow_item;
+            const char *lbl_fallback;
+            const char *value;
+            int *field;
+            int max;
+            int fx;
+            int fy;
+        } sl[2];
+        int s;
+
+        sl[0].lbl_item = 4;
+        sl[0].val_item = 5;
+        sl[0].arrow_item = 7;
+        sl[0].lbl_fallback = "Sound Volume:";
+        sl[0].value = vol;
+        sl[0].field = &p->volume;
+        sl[0].max = NOV_PREFS_VOLUME_MAX;
+        sl[0].fx = 185;
+        sl[0].fy = 186;
+        sl[1].lbl_item = 23;
+        sl[1].val_item = 24;
+        sl[1].arrow_item = 26;
+        sl[1].lbl_fallback = "Brightness:";
+        sl[1].value = bright;
+        sl[1].field = &p->brightness;
+        sl[1].max = NOV_PREFS_BRIGHT_MAX;
+        sl[1].fx = 12;
+        sl[1].fy = 186;
+
+        for (s = 0; s < 2; s++) {
+            char line[128];
+            int lx = sl[s].fx;
+            int ly = sl[s].fy;
+            int ax = sl[s].fx;
+            int ay = sl[s].fy + 18;
+            const char *lbl = sl[s].lbl_fallback;
+            int li = sl[s].lbl_item - 1;
+            int ai = sl[s].arrow_item - 1;
+            if (ditl_ok && li >= 0 && li < ditl->count) {
+                if (ditl->items[li].title[0] != '\0') {
+                    lbl = ditl->items[li].title;
+                }
+                lx = ditl->items[li].left;
+                ly = ditl->items[li].top;
+            }
+            if (ditl_ok && ai >= 0 && ai < ditl->count) {
+                ax = ditl->items[ai].left;
+                ay = ditl->items[ai].top;
+            }
+            snprintf(line, sizeof(line), "%s %s", lbl, sl[s].value);
+            (void)nov_dialog_add_label(d, lx, ly, line);
+            (void)nov_dialog_add_stepper(d, ax, ay, 44, 18, lbl, sl[s].field,
+                                         0, sl[s].max);
+        }
+    }
+    /* PE item 16 "Key Settings" → FUN_004c7820 (not implemented yet). */
+    {
+        int x = 49;
+        int y = 263;
+        int w = 135;
+        int h = 20;
+        if (ditl_ok && ditl->count >= 16) {
+            const nov_ditl_item *it = &ditl->items[15];
+            x = it->left;
+            y = it->top;
+            w = it->right - it->left;
+            h = it->bottom - it->top;
+        }
+        {
+            int idx = nov_dialog_add_button(d, x, y, w, h, "Key Settings",
+                                            NOV_DLG_ACT_KEYS);
+            if (idx >= 0) {
+                d->items[idx].enabled = 0; /* no remap UI yet */
+            }
+        }
+    }
+    /* OK is DITL item 1; PE has no Cancel here, but we keep one. */
+    {
+        int x = 225;
+        int y = 263;
+        int w = 70;
+        int h = 20;
+        if (ditl_ok && ditl->count >= 1) {
+            const nov_ditl_item *it = &ditl->items[0];
+            x = it->left;
+            y = it->top;
+            w = it->right - it->left;
+            h = it->bottom - it->top;
+        }
+        (void)nov_dialog_add_button(d, x, y, w, h, "OK", NOV_DLG_ACT_OK);
+        (void)nov_dialog_add_button(d, x - w - 10, y, w, h, "Cancel",
+                                    NOV_DLG_ACT_CANCEL);
+    }
+    if (ditl_ok) {
+        /* Fit the panel to the PE item extent (plus title bar + margin). */
+        d->w = 352;
+        d->h = 300;
+    }
+}
+
+static void build_new_pilot_dialog(nov_dialog *d,
+                                   char *name,
+                                   size_t name_sz,
+                                   char *ship,
+                                   size_t ship_sz,
+                                   int *gender,
+                                   int *strict)
+{
+    nov_dialog_init(d, "New Pilot", 340, 216);
+    (void)nov_dialog_add_label(d, 16, 34, "Pilot name:");
+    (void)nov_dialog_add_edit(d, 120, 30, 200, 18, "Pilot name:", name,
+                              name_sz);
+    (void)nov_dialog_add_label(d, 16, 64, "Ship name:");
+    (void)nov_dialog_add_edit(d, 120, 60, 200, 18, "Ship name:", ship,
+                              ship_sz);
+    (void)nov_dialog_add_label(d, 16, 94, "Gender:");
+    (void)nov_dialog_add_radio(d, 120, 90, 80, 16, "Male", gender, 0, 1);
+    (void)nov_dialog_add_radio(d, 210, 90, 90, 16, "Female", gender, 0, 0);
+    /* PE DAT_00596d2f: strict play disables the player speed/accel bonus. */
+    (void)nov_dialog_add_check(d, 120, 118, 200, 16, "Strict play", strict);
+    (void)nov_dialog_add_button(d, 250, 180, 70, 20, "OK", NOV_DLG_ACT_OK);
+    (void)nov_dialog_add_button(d, 170, 180, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+}
+
+/* PE GetOpenFileNameA (004c9e90) → list of .npil files under Pilots/. */
+static int scan_pilot_files(const char *root,
+                            char names[][64],
+                            int max_names)
+{
+    char dirpath[512];
+    DIR *dir;
+    struct dirent *ent;
+    int n = 0;
+
+    snprintf(dirpath, sizeof(dirpath), "%s/Pilots",
+             root != NULL ? root : ".");
+    dir = opendir(dirpath);
+    if (dir == NULL) {
+        return 0;
+    }
+    while ((ent = readdir(dir)) != NULL && n < max_names) {
+        const char *dot = strrchr(ent->d_name, '.');
+        if (dot == NULL || strcmp(dot, ".npil") != 0) {
+            continue;
+        }
+        snprintf(names[n], 64, "%s", ent->d_name);
+        n++;
+    }
+    closedir(dir);
+    return n;
+}
+
+static void build_open_pilot_dialog(nov_dialog *d, int *sel, int row_count)
+{
+    nov_dialog_init(d, "Open Pilot", 340, 240);
+    (void)nov_dialog_add_label(d, 16, 28, "Select a pilot file:");
+    (void)nov_dialog_add_list(d, 16, 46, 308, 122, sel, row_count);
+    (void)nov_dialog_add_button(d, 250, 202, 70, 20, "Open", NOV_DLG_ACT_OK);
+    (void)nov_dialog_add_button(d, 170, 202, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+}
+
+static void build_about_dialog(nov_dialog *d)
+{
+    /* Font is ASCII-only: no em-dashes here. */
+    nov_dialog_init(d, "About novengine", 360, 200);
+    (void)nov_dialog_add_label(d, 16, 34, "novengine - clean-room EV Nova");
+    (void)nov_dialog_add_label(d, 16, 54, "Reimplemented in C99 + SDL2 from");
+    (void)nov_dialog_add_label(d, 16, 70, "PE reverse engineering (docs/re).");
+    (void)nov_dialog_add_label(d, 16, 96, "Game data (c) Ambrosia Software.");
+    (void)nov_dialog_add_label(d, 16, 112, "Bring your own EV Nova install.");
+    (void)nov_dialog_add_button(d, 270, 164, 70, 20, "OK", NOV_DLG_ACT_OK);
+}
+
+/* ALRT stand-in: message + Yes/No (PE STR# 140 idx 8 new-pilot, 10 quit). */
+static void build_confirm_dialog(nov_dialog *d, const char *msg)
+{
+    nov_dialog_init(d, "Confirm", 380, 160);
+    (void)nov_dialog_add_label(d, 16, 38, msg);
+    (void)nov_dialog_add_button(d, 290, 122, 70, 20, "Yes", NOV_DLG_ACT_OK);
+    (void)nov_dialog_add_button(d, 210, 122, 70, 20, "No", NOV_DLG_ACT_CANCEL);
+}
+
+/* Dialog origin: centered in the view (PE centers DLOGs on the screen). */
+static void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox,
+                          int *oy)
+{
+    if (ox != NULL) {
+        *ox = (win_w - d->w) / 2;
+    }
+    if (oy != NULL) {
+        *oy = (win_h - d->h) / 2;
+    }
+}
+
+enum { DLG_LIST_ROW_H = 15 };
+
+static void draw_dialog(SDL_Renderer *ren,
+                        const nov_dialog *d,
+                        int win_w,
+                        int win_h,
+                        int hover,
+                        const char rows[][64],
+                        int row_count)
+{
+    SDL_Rect box;
+    int ox;
+    int oy;
+    int i;
+
+    dialog_origin(d, win_w, win_h, &ox, &oy);
+    /* Dim the main screen behind the modal. */
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 150);
+    box.x = 0;
+    box.y = 0;
+    box.w = win_w;
+    box.h = win_h;
+    SDL_RenderFillRect(ren, &box);
+
+    box.x = ox;
+    box.y = oy;
+    box.w = d->w;
+    box.h = d->h;
+    SDL_SetRenderDrawColor(ren, 22, 26, 44, 245);
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 150, 170, 210, 255);
+    SDL_RenderDrawRect(ren, &box);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+
+    /* Title bar */
+    SDL_SetRenderDrawColor(ren, 40, 48, 76, 255);
+    box.x = ox + 1;
+    box.y = oy + 1;
+    box.w = d->w - 2;
+    box.h = 18;
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
+    nov_font_draw(ren, ox + 8, oy + 5, d->title, 1);
+
+    for (i = 0; i < d->count; i++) {
+        const nov_dlg_item *it = &d->items[i];
+        int x = ox + it->x;
+        int y = oy + it->y;
+        int on = (it->value != NULL) ? *it->value : 0;
+        SDL_Rect r;
+        r.x = x;
+        r.y = y;
+        r.w = it->w;
+        r.h = it->h;
+
+        switch (it->kind) {
+        case NOV_DLG_ITEM_LABEL:
+            SDL_SetRenderDrawColor(ren, 200, 210, 235, 255);
+            nov_font_draw(ren, x, y, it->label, 1);
+            break;
+        case NOV_DLG_ITEM_BUTTON:
+            SDL_SetRenderDrawColor(ren, i == hover ? 70 : 46,
+                                   i == hover ? 84 : 54,
+                                   i == hover ? 128 : 86, 255);
+            SDL_RenderFillRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, 190, 205, 240, 255);
+            SDL_RenderDrawRect(ren, &r);
+            nov_font_draw(ren, x + 10, y + (it->h - 8) / 2, it->label, 1);
+            break;
+        case NOV_DLG_ITEM_CHECK: {
+            SDL_Rect bx;
+            bx.x = x;
+            bx.y = y + (it->h - 11) / 2;
+            bx.w = 11;
+            bx.h = 11;
+            SDL_SetRenderDrawColor(ren, 12, 14, 26, 255);
+            SDL_RenderFillRect(ren, &bx);
+            SDL_SetRenderDrawColor(ren, i == hover ? 220 : 170,
+                                   i == hover ? 235 : 190, 255, 255);
+            SDL_RenderDrawRect(ren, &bx);
+            if (on) {
+                SDL_RenderDrawLine(ren, bx.x + 2, bx.y + 2, bx.x + 8,
+                                   bx.y + 8);
+                SDL_RenderDrawLine(ren, bx.x + 8, bx.y + 2, bx.x + 2,
+                                   bx.y + 8);
+            }
+            SDL_SetRenderDrawColor(ren, 205, 215, 240, 255);
+            nov_font_draw(ren, x + 17, y + (it->h - 8) / 2, it->label, 1);
+            break;
+        }
+        case NOV_DLG_ITEM_RADIO: {
+            SDL_Rect bx;
+            bx.x = x;
+            bx.y = y + (it->h - 11) / 2;
+            bx.w = 11;
+            bx.h = 11;
+            SDL_SetRenderDrawColor(ren, 12, 14, 26, 255);
+            SDL_RenderFillRect(ren, &bx);
+            SDL_SetRenderDrawColor(ren, i == hover ? 220 : 170,
+                                   i == hover ? 235 : 190, 255, 255);
+            SDL_RenderDrawRect(ren, &bx);
+            if (on == it->max) {
+                SDL_Rect dot;
+                dot.x = bx.x + 3;
+                dot.y = bx.y + 3;
+                dot.w = 5;
+                dot.h = 5;
+                SDL_RenderFillRect(ren, &dot);
+            }
+            SDL_SetRenderDrawColor(ren, 205, 215, 240, 255);
+            nov_font_draw(ren, x + 17, y + (it->h - 8) / 2, it->label, 1);
+            break;
+        }
+        case NOV_DLG_ITEM_EDIT: {
+            int focused = (d->focus == i);
+            SDL_SetRenderDrawColor(ren, 8, 10, 20, 255);
+            SDL_RenderFillRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, focused ? 230 : 140,
+                                   focused ? 240 : 160, 255, 255);
+            SDL_RenderDrawRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, 235, 240, 255, 255);
+            if (it->text != NULL) {
+                nov_font_draw(ren, x + 5, y + (it->h - 8) / 2, it->text, 1);
+                if (focused) {
+                    int cw = 6 * (int)strlen(it->text);
+                    SDL_RenderDrawLine(ren, x + 6 + cw, y + 3, x + 6 + cw,
+                                       y + it->h - 4);
+                }
+            }
+            break;
+        }
+        case NOV_DLG_ITEM_STEPPER: {
+            char buf[32];
+            SDL_Rect lb;
+            SDL_Rect rb;
+            lb.x = x;
+            lb.y = y;
+            lb.w = it->w / 2;
+            lb.h = it->h;
+            rb.x = x + it->w / 2;
+            rb.y = y;
+            rb.w = it->w - it->w / 2;
+            rb.h = it->h;
+            SDL_SetRenderDrawColor(ren, 46, 54, 86, 255);
+            SDL_RenderFillRect(ren, &lb);
+            SDL_RenderFillRect(ren, &rb);
+            SDL_SetRenderDrawColor(ren, 190, 205, 240, 255);
+            SDL_RenderDrawRect(ren, &lb);
+            SDL_RenderDrawRect(ren, &rb);
+            nov_font_draw(ren, lb.x + lb.w / 2 - 3, y + (it->h - 8) / 2, "-",
+                          1);
+            nov_font_draw(ren, rb.x + rb.w / 2 - 3, y + (it->h - 8) / 2, "+",
+                          1);
+            snprintf(buf, sizeof(buf), "%d", on);
+            nov_font_draw(ren, x + it->w + 8, y + (it->h - 8) / 2, buf, 1);
+            break;
+        }
+        case NOV_DLG_ITEM_LIST: {
+            int visible = it->h / DLG_LIST_ROW_H;
+            int ri;
+            SDL_SetRenderDrawColor(ren, 8, 10, 20, 255);
+            SDL_RenderFillRect(ren, &r);
+            SDL_SetRenderDrawColor(ren, 150, 170, 210, 255);
+            SDL_RenderDrawRect(ren, &r);
+            for (ri = 0; ri < visible; ri++) {
+                int rowi = d->list_top + ri;
+                if (rowi >= row_count) {
+                    break;
+                }
+                if (rowi == on) {
+                    SDL_Rect sel;
+                    sel.x = x + 1;
+                    sel.y = y + 1 + ri * DLG_LIST_ROW_H;
+                    sel.w = it->w - 2;
+                    sel.h = DLG_LIST_ROW_H;
+                    SDL_SetRenderDrawColor(ren, 60, 76, 120, 255);
+                    SDL_RenderFillRect(ren, &sel);
+                }
+                SDL_SetRenderDrawColor(ren, 225, 232, 250, 255);
+                nov_font_draw(ren, x + 6, y + 5 + ri * DLG_LIST_ROW_H,
+                              rows != NULL ? rows[rowi] : "", 1);
+            }
+            if (row_count == 0) {
+                SDL_SetRenderDrawColor(ren, 180, 190, 210, 255);
+                nov_font_draw(ren, x + 6, y + 6, "(no pilot files)", 1);
+            }
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
+/*
+ * Live pref mirrors: the draw/sim paths read these instead of threading
+ * nov_prefs everywhere (PE keeps its prefs in DAT_005914xx globals).
+ */
+static int g_prefs_glows = 1;
+static float g_prefs_bright = 1.0f;
+
 /* Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits. */
 static void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
 {
@@ -71,6 +537,29 @@ static void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
         SDL_FreeSurface(sf);
     }
     *running = 0;
+}
+
+/*
+ * Finish a frame: prefs "Brightness" dim (PE gamma ramp), optional debug
+ * capture, then present. Every draw path ends here so the setting is global.
+ */
+static void present_frame(SDL_Renderer *ren, int win_w, int win_h,
+                          int *running)
+{
+    if (g_prefs_bright < 0.999f) {
+        SDL_Rect all;
+        all.x = 0;
+        all.y = 0;
+        all.w = win_w;
+        all.h = win_h;
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0,
+                               (Uint8)((1.0f - g_prefs_bright) * 255.0f));
+        SDL_RenderFillRect(ren, &all);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+    }
+    debug_shot(ren, win_w, win_h, running);
+    SDL_RenderPresent(ren);
 }
 
 static void pilot_save_path(char *out, size_t out_sz, const char *root)
@@ -790,8 +1279,8 @@ static void draw_npcs(SDL_Renderer *ren,
         sx = n->body.x - cam_x;
         sy = n->body.y - cam_y;
 
-        /* Glow under hull while thrusters active. */
-        if (n->has_glow && n->body.thrust != 0) {
+        /* Glow under hull while thrusters active (prefs "Engine Glows"). */
+        if (n->has_glow && n->body.thrust != 0 && g_prefs_glows) {
             draw_engine_glow(ren, &n->glow, n->glow_w, n->glow_h, frame, sx, sy,
                              scale);
         }
@@ -1678,6 +2167,73 @@ static void respawn_system_traffic(nov_traffic *traffic,
     (void)nov_traffic_refresh_system(traffic, store, syst_id, cx, cy, 6);
 }
 
+static void apply_prefs(const nov_prefs *p, SDL_Window *w)
+{
+    if (p == NULL) {
+        return;
+    }
+    g_prefs_glows = p->engine_glows;
+    g_prefs_bright = 0.4f + 0.6f * ((float)p->brightness /
+                                    (float)NOV_PREFS_BRIGHT_MAX);
+    nov_sound_set_volume(p->volume);
+    if (w != NULL) {
+        (void)SDL_SetWindowFullscreen(
+            w, p->windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+    }
+}
+
+/*
+ * Restore a NOVP blob into live game state (PE open-pilot path
+ * MainScreenAction param 1 → 004c9e90 + prepare-universe steps).
+ */
+static void apply_save_blob(const nov_save_blob *blob,
+                            nov_pilot *pilot,
+                            game_ship *player,
+                            nov_player_vitals *vitals,
+                            nov_combat *combat,
+                            nov_misn_log *missions,
+                            nov_escort_fleet *escorts,
+                            nov_calendar *cal,
+                            nov_world *world,
+                            const nov_store *store,
+                            hyper_dests *hyper)
+{
+    int saved_fuel;
+    int deaths;
+    int i;
+
+    pilot->credits = blob->credits;
+    for (i = 0; i < 6; i++) {
+        pilot->cargo[i] = blob->cargo[i];
+    }
+    pilot->bits = blob->bits;
+    pilot->inv_count = blob->inv_count;
+    memcpy(pilot->inv, blob->inv, sizeof(pilot->inv));
+    *escorts = blob->escorts;
+    cal->day = blob->day;
+    saved_fuel = blob->fuel;
+    deaths = vitals->deaths;
+    nov_save_unpack_pilot_meta(blob, pilot);
+    nov_save_unpack_missions(blob, missions, store);
+    if (blob->ship_id >= 128) {
+        (void)game_ship_load(player, store, blob->ship_id);
+    }
+    (void)nov_port_rebuild_ship(&player->cls, store, player->id, pilot);
+    nov_combat_free(combat);
+    nov_combat_init(combat);
+    (void)nov_combat_load_ship(combat, store, &player->cls);
+    nov_player_vitals_init(vitals, &player->cls);
+    vitals->fuel = saved_fuel > vitals->max_fuel ? vitals->max_fuel
+                                                 : saved_fuel;
+    vitals->deaths = deaths;
+    if (blob->syst_id >= 128 && blob->syst_id != world->syst.id) {
+        (void)nov_world_load_system(world, store, blob->syst_id);
+        place_at_first_stellar(player, world);
+        hyper_dests_build(hyper, store, &world->syst);
+    }
+}
+
+
 /* Call after leave_landed to re-form escort wing + system traffic. */
 static void leave_and_form_escorts(int *mode,
                                    const nov_stellar **landed,
@@ -1901,7 +2457,27 @@ int main(int argc, char **argv)
     int menu_pilot_loaded = 0; /* PE DAT_00596d28 */
     int menu_confirm_new = 0;  /* PE New confirm after pilot loaded */
     int menu_phase = 0; /* 0=splash PICT 131, 1=main screen (PE boot order) */
-    int menu_overlay = 0; /* 0=none 1=prefs 2=about (PE p/a paths) */
+    /*
+     * PE main-screen modals (00486ed0): 1=prefs (DLOG 4003 / 00488650),
+     * 2=about (00486120), 3=new pilot (0048a7e0), 4=open pilot
+     * (004c9e90 file dialog), 5=confirm (ALRT STR# 140).
+     */
+    int menu_overlay = 0;
+    nov_dialog menu_dlg;
+    nov_prefs prefs;
+    nov_ditl prefs_ditl;
+    int prefs_ditl_ok = 0;
+    char newp_name[32];
+    char newp_ship[32];
+    int newp_gender = 1;
+    int newp_strict = 0;
+    int open_sel = 0;
+    char open_names[16][64];
+    int open_count = 0;
+    int confirm_kind = 0; /* 1=new pilot over existing, 2=quit */
+    char confirm_msg[256];
+    int menu_dlg_action = NOV_DLG_ACT_NONE;
+    int keys_injected = 0;
     Uint32 menu_splash_until = 0;
     SDL_Texture *menu_title_tex = NULL;
     SDL_Texture *menu_splash_tex = NULL;
@@ -2264,6 +2840,15 @@ int main(int argc, char **argv)
         }
     }
     nov_menu_hover_init(&menu_hover, menu_roll_n > 0 ? menu_roll_n - 1 : 0, 0);
+    /* PE prefs dialog: DLOG/DITL 4003 layout + saved settings. */
+    memset(&menu_dlg, 0, sizeof(menu_dlg));
+    (void)nov_prefs_load(&prefs, root);
+    prefs_ditl_ok = (nov_ditl_load(&prefs_ditl, &store, 4003) == NOV_OK &&
+                     prefs_ditl.count > 0);
+    apply_prefs(&prefs, win);
+    printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
+           prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
+           prefs.brightness);
     /* PE MainScreenCompose pilot-panel labels (STR# 2002, 1-based). */
     {
         static const int ids[7] = {251, 255, 256, 278, 279, 254, 252};
@@ -2316,8 +2901,25 @@ int main(int argc, char **argv)
                         menu_splash_until = 0;
                         printf("  main screen (splash dismissed)\n");
                     } else if (menu_overlay != 0) {
-                        /* Click dismisses prefs/about overlay. */
-                        menu_overlay = 0;
+                        int ox;
+                        int oy;
+                        int hit;
+                        dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
+                        hit = nov_dialog_hit(&menu_dlg, mx - ox, my - oy);
+                        if (hit >= 0) {
+                            int act = nov_dialog_click(&menu_dlg, hit, mx - ox,
+                                                       my - oy,
+                                                       DLG_LIST_ROW_H);
+                            (void)nov_sound_play("snd-600");
+                            if (act != NOV_DLG_ACT_NONE) {
+                                menu_dlg_action = act;
+                            } else if (menu_overlay == 1) {
+                                /* Prefs labels track stepper values live. */
+                                build_prefs_dialog(&menu_dlg, &prefs,
+                                                   &prefs_ditl, prefs_ditl_ok,
+                                                   &store);
+                            }
+                        }
                     } else {
                         /*
                          * PE MainScreenClickTrack: a click while sliding
@@ -2633,6 +3235,10 @@ int main(int argc, char **argv)
                         }
                     }
                 }
+            } else if (ev.type == SDL_TEXTINPUT) {
+                if (mode == MODE_MENU && menu_overlay != 0) {
+                    nov_dialog_text_input(&menu_dlg, ev.text.text);
+                }
             } else if (ev.type == SDL_MOUSEBUTTONUP &&
                        ev.button.button == SDL_BUTTON_LEFT) {
                 /* PE MainScreenClickTrack release: act only if still on it. */
@@ -2666,13 +3272,69 @@ int main(int argc, char **argv)
                         printf("  main screen (splash dismissed)\n");
                         continue;
                     }
-                    /* Prefs / About overlays: Esc/Enter/Space dismiss. */
+                    /*
+                     * Modal keys (PE ModalDialog): Enter = default button
+                     * (item 1 / OK), Esc = Cancel, Tab cycles fields,
+                     * arrows drive lists and steppers, typing edits fields.
+                     */
                     if (menu_overlay != 0) {
-                        if (ev.key.keysym.sym == SDLK_ESCAPE ||
-                            ev.key.keysym.sym == SDLK_RETURN ||
-                            ev.key.keysym.sym == SDLK_SPACE) {
-                            menu_overlay = 0;
-                            printf("  menu overlay closed\n");
+                        switch (sym) {
+                        case SDLK_RETURN:
+                        case SDLK_KP_ENTER:
+                            menu_dlg_action = NOV_DLG_ACT_OK;
+                            break;
+                        case SDLK_ESCAPE:
+                            menu_dlg_action = NOV_DLG_ACT_CANCEL;
+                            break;
+                        case SDLK_BACKSPACE:
+                            nov_dialog_backspace(&menu_dlg);
+                            break;
+                        case SDLK_TAB: {
+                            int i;
+                            int n = menu_dlg.count;
+                            for (i = 1; i <= n; i++) {
+                                int idx = (menu_dlg.focus + i) % n;
+                                if (menu_dlg.items[idx].kind ==
+                                        NOV_DLG_ITEM_EDIT ||
+                                    menu_dlg.items[idx].kind ==
+                                        NOV_DLG_ITEM_LIST) {
+                                    menu_dlg.focus = idx;
+                                    break;
+                                }
+                            }
+                            break;
+                        }
+                        case SDLK_UP:
+                        case SDLK_DOWN: {
+                            int delta = (sym == SDLK_DOWN) ? 1 : -1;
+                            if (menu_overlay == 4) {
+                                nov_dialog_list_move(&menu_dlg, delta,
+                                                     open_count, 8);
+                            }
+                            break;
+                        }
+                        case SDLK_LEFT:
+                        case SDLK_RIGHT:
+                            if (menu_overlay == 1) {
+                                /* Adjust volume with ←/→ (PE arrow items). */
+                                int step = (sym == SDLK_RIGHT) ? 1 : -1;
+                                prefs.volume += step;
+                                if (prefs.volume < 0) {
+                                    prefs.volume = 0;
+                                }
+                                if (prefs.volume > NOV_PREFS_VOLUME_MAX) {
+                                    prefs.volume = NOV_PREFS_VOLUME_MAX;
+                                }
+                                build_prefs_dialog(&menu_dlg, &prefs,
+                                                   &prefs_ditl, prefs_ditl_ok,
+                                                   &store);
+                            }
+                            break;
+                        case SDLK_SPACE:
+                            /* Space toggles the focused checkbox row. */
+                            break;
+                        default:
+                            break;
                         }
                         continue;
                     }
@@ -2742,9 +3404,19 @@ int main(int argc, char **argv)
                                     pilot_save_exists(root), confirm, &dec);
 
                     if (dec.wait_confirm_new) {
+                        /* PE ALRT STR# 140 idx 8 before FUN_00489d70. */
                         menu_confirm_new = 1;
-                        printf("New Pilot: confirm abandon current pilot? "
-                               "(Y/Enter=yes Esc=no)\n");
+                        confirm_kind = 1;
+                        if (nov_strl_get_one(&store, 140, 8, confirm_msg,
+                                             sizeof(confirm_msg)) != NOV_OK ||
+                            confirm_msg[0] == '\0') {
+                            snprintf(confirm_msg, sizeof(confirm_msg),
+                                     "There's already a pilot file loaded. "
+                                     "Create a new one?");
+                        }
+                        build_confirm_dialog(&menu_dlg, confirm_msg);
+                        menu_overlay = 5;
+                        menu_dlg_action = NOV_DLG_ACT_NONE;
                         continue;
                     }
                     menu_confirm_new = 0;
@@ -2754,7 +3426,7 @@ int main(int argc, char **argv)
                         continue;
                     }
 
-                    if (dec.open_failed_no_save) {
+                    if (dec.open_failed_no_save && !dec.open_save) {
                         printf("Open pilot: no save at Pilots/%s\n",
                                NOV_MENU_SAVE_SLOT);
                         continue;
@@ -2767,33 +3439,45 @@ int main(int argc, char **argv)
                     }
 
                     if (dec.open_prefs) {
+                        /* PE param 4 → 00488650 (DLOG/DITL 4003). */
+                        build_prefs_dialog(&menu_dlg, &prefs, &prefs_ditl,
+                                           prefs_ditl_ok, &store);
                         menu_overlay = 1;
-                        printf("Preferences (PE FUN_00488650 / DLOG 0xfa3) — "
-                               "Esc/Enter to close.\n");
+                        menu_dlg_action = NOV_DLG_ACT_NONE;
+                        SDL_StartTextInput();
                         continue;
                     }
 
                     if (dec.open_about) {
+                        build_about_dialog(&menu_dlg);
                         menu_overlay = 2;
-                        printf("About (PE FUN_00486120) — Esc/Enter to close.\n");
+                        menu_dlg_action = NOV_DLG_ACT_NONE;
                         continue;
                     }
 
                     if (dec.start_new) {
-                        /* Fresh pilot — PE FUN_00489d70 path clean-room. */
-                        nov_pilot_init(&pilot, &player.cls, NOV_START_CREDITS);
-                        nov_pilot_seed_stock(&pilot, &store, &player.cls);
-                        nov_player_vitals_init(&vitals, &player.cls);
-                        nov_misn_log_init(&missions);
-                        nov_escort_init(&escorts);
-                        nov_calendar_init(&cal);
-                        place_at_first_stellar(&player, &world);
-                        menu_pilot_loaded = 1;
-                        /* PE: stay on main screen; Enter Ship is next. */
-                        menu_sel = NOV_MENU_RESUME;
-                        printf("New pilot — $%d in %s. Enter Ship (E) to "
-                               "fly.\n",
-                               pilot.credits, world.syst.name);
+                        /*
+                         * PE FUN_00489d70 opens the new-pilot dialog
+                         * (0048a7e0) for names / gender / strict play before
+                         * building the pilot. Defaults are random STR# 128
+                         * picks in PE; engine seeds simple placeholders.
+                         */
+                        snprintf(newp_name, sizeof(newp_name), "%s",
+                                 pilot.name[0] != '\0' ? pilot.name
+                                                       : "Captain");
+                        snprintf(newp_ship, sizeof(newp_ship), "%s",
+                                 player.cls.name[0] != '\0' ? player.cls.name
+                                                            : "Starbird");
+                        newp_gender = 1;
+                        newp_strict = 0;
+                        build_new_pilot_dialog(&menu_dlg, newp_name,
+                                               sizeof(newp_name), newp_ship,
+                                               sizeof(newp_ship), &newp_gender,
+                                               &newp_strict);
+                        menu_overlay = 3;
+                        menu_dlg_action = NOV_DLG_ACT_NONE;
+                        SDL_StartTextInput();
+                        continue;
                     }
 
                     if (dec.resume) {
@@ -2802,58 +3486,19 @@ int main(int argc, char **argv)
                     }
 
                     if (dec.open_save) {
-                        char path[512];
-                        nov_save_blob blob;
-                        pilot_save_path(path, sizeof(path), root);
-                        if (nov_save_read(path, &blob) == NOV_OK) {
-                            int saved_fuel;
-                            int deaths;
-                            int ii;
-                            pilot.credits = blob.credits;
-                            for (ii = 0; ii < 6; ii++) {
-                                pilot.cargo[ii] = blob.cargo[ii];
-                            }
-                            pilot.bits = blob.bits;
-                            pilot.inv_count = blob.inv_count;
-                            memcpy(pilot.inv, blob.inv, sizeof(pilot.inv));
-                            escorts = blob.escorts;
-                            cal.day = blob.day;
-                            saved_fuel = blob.fuel;
-                            deaths = vitals.deaths;
-                            nov_save_unpack_pilot_meta(&blob, &pilot);
-                            nov_save_unpack_missions(&blob, &missions, &store);
-                            if (blob.ship_id >= 128) {
-                                (void)game_ship_load(&player, &store,
-                                                     blob.ship_id);
-                            }
-                            (void)nov_port_rebuild_ship(&player.cls, &store,
-                                                        player.id, &pilot);
-                            nov_combat_free(&combat);
-                            nov_combat_init(&combat);
-                            (void)nov_combat_load_ship(&combat, &store,
-                                                       &player.cls);
-                            nov_player_vitals_init(&vitals, &player.cls);
-                            vitals.fuel = saved_fuel > vitals.max_fuel
-                                              ? vitals.max_fuel
-                                              : saved_fuel;
-                            vitals.deaths = deaths;
-                            if (blob.syst_id >= 128 &&
-                                blob.syst_id != world.syst.id) {
-                                (void)nov_world_load_system(&world, &store,
-                                                            blob.syst_id);
-                                place_at_first_stellar(&player, &world);
-                                hyper_dests_build(&hyper, &store, &world.syst);
-                            }
-                            menu_pilot_loaded = 1;
-                            /* PE: stay on main screen; Enter Ship is next. */
-                            menu_sel = NOV_MENU_RESUME;
-                            printf("Open pilot: loaded %s  $%d day %d — "
-                                   "Enter Ship (E) to fly.\n",
-                                   path, pilot.credits, cal.day + 1);
-                        } else {
-                            printf("Open pilot: failed to read %s\n", path);
-                            continue;
-                        }
+                        /*
+                         * PE opens the system file dialog (004c9e90); the
+                         * engine lists Pilots/*.npil in a custom picker.
+                         */
+                        open_count = scan_pilot_files(root, open_names, 16);
+                        open_sel = 0;
+                        build_open_pilot_dialog(&menu_dlg, &open_sel,
+                                                open_count);
+                        menu_overlay = 4;
+                        menu_dlg_action = NOV_DLG_ACT_NONE;
+                        printf("Open pilot: %d file(s) in Pilots/\n",
+                               open_count);
+                        continue;
                     }
 
                     if (dec.enter_space && running) {
@@ -3863,6 +4508,127 @@ int main(int argc, char **argv)
             }
         }
 
+        /*
+         * Debug: NOV_KEYS="p" injects menu hotkeys once the main screen is
+         * up, so headless captures can open a dialog (screenshot/CI only).
+         */
+        if (!keys_injected && mode == MODE_MENU && menu_phase == 1) {
+            const char *inject = getenv("NOV_KEYS");
+            keys_injected = 1;
+            if (inject != NULL) {
+                const char *k;
+                for (k = inject; *k != '\0'; k++) {
+                    SDL_Event ke;
+                    memset(&ke, 0, sizeof(ke));
+                    ke.type = SDL_KEYDOWN;
+                    ke.key.keysym.sym = (SDL_Keycode)*k;
+                    SDL_PushEvent(&ke);
+                }
+            }
+        }
+
+        /*
+         * Commit modal results (PE: each 00486ed0 branch acts after its
+         * dialog returns). OK applies, Cancel discards; both close.
+         */
+        if (mode == MODE_MENU && menu_overlay != 0 &&
+            menu_dlg_action != NOV_DLG_ACT_NONE) {
+            int act = menu_dlg_action;
+            int ovl = menu_overlay;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            (void)nov_sound_play("snd-601");
+
+            if (ovl == 1) { /* Preferences */
+                if (act == NOV_DLG_ACT_OK) {
+                    (void)nov_prefs_save(&prefs, root);
+                    apply_prefs(&prefs, win);
+                    printf("Preferences saved (volume %d, brightness %d, "
+                           "glows %s, windowed %s).\n",
+                           prefs.volume, prefs.brightness,
+                           prefs.engine_glows ? "on" : "off",
+                           prefs.windowed ? "yes" : "no");
+                } else {
+                    (void)nov_prefs_load(&prefs, root); /* discard edits */
+                    apply_prefs(&prefs, win);
+                    printf("Preferences cancelled.\n");
+                }
+                menu_overlay = 0;
+                SDL_StopTextInput();
+            } else if (ovl == 2) { /* About */
+                menu_overlay = 0;
+            } else if (ovl == 3) { /* New pilot */
+                if (act == NOV_DLG_ACT_OK) {
+                    nov_pilot_init(&pilot, &player.cls, NOV_START_CREDITS);
+                    snprintf(pilot.name, sizeof(pilot.name), "%s",
+                             newp_name[0] != '\0' ? newp_name : "Captain");
+                    snprintf(pilot.ship_name, sizeof(pilot.ship_name), "%s",
+                             newp_ship[0] != '\0' ? newp_ship : "Starbird");
+                    pilot.gender = newp_gender != 0;
+                    pilot.strict = newp_strict != 0;
+                    nov_pilot_seed_stock(&pilot, &store, &player.cls);
+                    nov_player_vitals_init(&vitals, &player.cls);
+                    nov_misn_log_init(&missions);
+                    nov_escort_init(&escorts);
+                    nov_calendar_init(&cal);
+                    place_at_first_stellar(&player, &world);
+                    menu_pilot_loaded = 1;
+                    menu_sel = NOV_MENU_RESUME;
+                    printf("New pilot %s aboard %s (%s%s) — $%d in %s. "
+                           "Enter Ship (E) to fly.\n",
+                           pilot.name, pilot.ship_name,
+                           pilot.gender ? "male" : "female",
+                           pilot.strict ? ", strict" : "", pilot.credits,
+                           world.syst.name);
+                } else {
+                    printf("New pilot cancelled.\n");
+                }
+                menu_overlay = 0;
+                SDL_StopTextInput();
+            } else if (ovl == 4) { /* Open pilot */
+                if (act == NOV_DLG_ACT_OK && open_count > 0 &&
+                    open_sel >= 0 && open_sel < open_count) {
+                    char path[600];
+                    nov_save_blob blob;
+                    snprintf(path, sizeof(path), "%s/Pilots/%s", root,
+                             open_names[open_sel]);
+                    if (nov_save_read(path, &blob) == NOV_OK) {
+                        apply_save_blob(&blob, &pilot, &player, &vitals,
+                                        &combat, &missions, &escorts, &cal,
+                                        &world, &store, &hyper);
+                        menu_pilot_loaded = 1;
+                        menu_sel = NOV_MENU_RESUME;
+                        printf("Opened %s — %s $%d day %d. Enter Ship (E).\n",
+                               open_names[open_sel],
+                               pilot.name[0] ? pilot.name : "(unnamed)",
+                               pilot.credits, cal.day + 1);
+                    } else {
+                        printf("Open pilot: failed to read %s\n", path);
+                    }
+                } else if (act == NOV_DLG_ACT_OK) {
+                    printf("Open pilot: no file selected.\n");
+                }
+                menu_overlay = 0;
+            } else if (ovl == 5) { /* Confirm (ALRT STR# 140) */
+                menu_overlay = 0;
+                if (act == NOV_DLG_ACT_OK && confirm_kind == 1) {
+                    menu_confirm_new = 1; /* next N press starts fresh */
+                    snprintf(newp_name, sizeof(newp_name), "%s", "Captain");
+                    snprintf(newp_ship, sizeof(newp_ship), "%s", "Starbird");
+                    newp_gender = 1;
+                    newp_strict = 0;
+                    build_new_pilot_dialog(&menu_dlg, newp_name,
+                                           sizeof(newp_name), newp_ship,
+                                           sizeof(newp_ship), &newp_gender,
+                                           &newp_strict);
+                    menu_overlay = 3;
+                    SDL_StartTextInput();
+                } else if (act == NOV_DLG_ACT_OK && confirm_kind == 2) {
+                    running = 0;
+                }
+                confirm_kind = 0;
+            }
+        }
+
         now = SDL_GetTicks();
         dt = (float)(now - prev_ticks) / 1000.0f;
         prev_ticks = now;
@@ -4173,7 +4939,7 @@ int main(int argc, char **argv)
                 SDL_RenderCopy(ren, menu_splash_tex, NULL, &dst);
                 SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
                 nov_font_draw(ren, 40, win_h - 40, "Click or key to continue", 1);
-                SDL_RenderPresent(ren);
+                present_frame(ren, win_w, win_h, &running);
                 continue;
             }
             /* PE MainScreenAnimTick: slides 60 fps + logo flicker + snd cues. */
@@ -4363,10 +5129,13 @@ int main(int argc, char **argv)
         nov_font_draw(ren, px, py, (s), 1);                              \
     } while (0)
                 MENU_PNL(322, 634, menu_pnl_lbl[0]); /* 251 pilot label */
-                MENU_PNL(327, 646, NOV_MENU_SAVE_SLOT);
+                MENU_PNL(327, 646,
+                         pilot.name[0] != '\0' ? pilot.name : "(unnamed)");
                 MENU_PNL(322, 670, menu_pnl_lbl[1]); /* 255 ship label */
-                MENU_PNL(327, 682, player.cls.name);
-                MENU_PNL(322, 706, menu_pnl_lbl[2]); /* 256 type label */
+                MENU_PNL(327, 682,
+                         pilot.ship_name[0] != '\0' ? pilot.ship_name
+                                                    : player.cls.name);
+                MENU_PNL(322, 706, menu_pnl_lbl[2]); /* 256 class label */
                 MENU_PNL(327, 718, player.cls.name);
                 MENU_PNL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
                 MENU_PNL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
@@ -4379,51 +5148,24 @@ int main(int argc, char **argv)
                 MENU_PNL(637, 730, valbuf);
 #undef MENU_PNL
             }
-            if (menu_overlay == 1) {
-                SDL_Rect box;
-                box.x = win_w / 4;
-                box.y = win_h / 4;
-                box.w = win_w / 2;
-                box.h = win_h / 3;
-                SDL_SetRenderDrawColor(ren, 12, 16, 36, 230);
-                SDL_RenderFillRect(ren, &box);
-                SDL_SetRenderDrawColor(ren, 180, 200, 255, 255);
-                SDL_RenderDrawRect(ren, &box);
-                SDL_SetRenderDrawColor(ren, 230, 240, 255, 255);
-                nov_font_draw(ren, box.x + 24, box.y + 24,
-                              "Preferences (PE DLOG 4003)", 1);
-                nov_font_draw(ren, box.x + 24, box.y + 56,
-                              "Sound / display options (stub UI)", 1);
-                nov_font_draw(ren, box.x + 24, box.y + box.h - 36,
-                              "Esc / Enter to close", 1);
-            } else if (menu_overlay == 2) {
-                SDL_Rect box;
-                box.x = win_w / 4;
-                box.y = win_h / 4;
-                box.w = win_w / 2;
-                box.h = win_h / 3;
-                SDL_SetRenderDrawColor(ren, 12, 16, 36, 230);
-                SDL_RenderFillRect(ren, &box);
-                SDL_SetRenderDrawColor(ren, 180, 200, 255, 255);
-                SDL_RenderDrawRect(ren, &box);
-                SDL_SetRenderDrawColor(ren, 230, 240, 255, 255);
-                nov_font_draw(ren, box.x + 24, box.y + 24,
-                              "EV Nova — About", 1);
-                nov_font_draw(ren, box.x + 24, box.y + 56,
-                              "Clean-room PE reimplementation (xAI/novaslop)", 1);
-                nov_font_draw(ren, box.x + 24, box.y + box.h - 36,
-                              "Esc / Enter to close", 1);
-            } else if (menu_confirm_new) {
-                SDL_SetRenderDrawColor(ren, 255, 180, 120, 255);
-                nov_font_draw(ren, 40, win_h - 48,
-                              "Abandon pilot? Y/Enter yes  Esc no", 1);
+            if (menu_overlay != 0) {
+                int ox;
+                int oy;
+                int mx0;
+                int my0;
+                int hov;
+                SDL_GetMouseState(&mx0, &my0);
+                dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
+                hov = nov_dialog_hit(&menu_dlg, mx0 - ox, my0 - oy);
+                draw_dialog(ren, &menu_dlg, win_w, win_h, hov,
+                            menu_overlay == 4 ? open_names : NULL,
+                            menu_overlay == 4 ? open_count : 0);
             } else {
                 SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
                 nov_font_draw(ren, 40, win_h - 36,
                               "N/O/Q/E/P/A  |  Enter  |  click buttons", 1);
             }
-            debug_shot(ren, win_w, win_h, &running);
-            SDL_RenderPresent(ren);
+            present_frame(ren, win_w, win_h, &running);
             continue;
         }
 
@@ -4444,7 +5186,7 @@ int main(int argc, char **argv)
             nov_status_draw(ren, &sbar, win_w, win_h, &world, &traffic, &vitals,
                             &combat, &pilot, player.cls.name, tname, tland,
                             player.body.x, player.body.y);
-            SDL_RenderPresent(ren);
+            present_frame(ren, win_w, win_h, &running);
             continue;
         }
 
@@ -4504,6 +5246,7 @@ int main(int argc, char **argv)
                         draw_fx(ren, &traffic, cam_x, cam_y);
                     }
                     if (mode == MODE_SPACE && player.has_glow &&
+                        g_prefs_glows &&
                         player.body.thrust != 0) {
                         draw_engine_glow(ren, &player.glow, player.glow_w,
                                          player.glow_h, frame, cx, cy, scale);
@@ -4528,8 +5271,7 @@ int main(int argc, char **argv)
                             player.body.x, player.body.y);
         }
 
-        debug_shot(ren, win_w, win_h, &running);
-        SDL_RenderPresent(ren);
+        present_frame(ren, win_w, win_h, &running);
     }
 
 done:

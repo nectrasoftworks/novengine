@@ -250,8 +250,9 @@ int main(void)
            "New confirmed → start, stays on menu");
 
     /* Open without save → stay on menu. */
+    /* PE always opens the file dialog; empty Pilots/ is flagged alongside. */
     nov_menu_decide(NOV_MENU_OPEN, 0, 0, 0, &d);
-    expect(d.open_failed_no_save == 1 && d.enter_space == 0 && d.open_save == 0,
+    expect(d.open_failed_no_save == 1 && d.enter_space == 0 && d.open_save == 1,
            "Open no save stays menu");
 
     /* Open with save → open+enter. */

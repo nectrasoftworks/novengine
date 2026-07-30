@@ -57,6 +57,10 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     blob->combat_rating = p->combat_rating;
     blob->dominated_any = p->dominated_any;
     blob->dominated_spob = p->dominated_spob;
+    snprintf(blob->pilot_name, sizeof(blob->pilot_name), "%s", p->name);
+    snprintf(blob->ship_name, sizeof(blob->ship_name), "%s", p->ship_name);
+    blob->gender = (nov_i16)p->gender;
+    blob->strict = (nov_i16)p->strict;
 }
 
 void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
@@ -68,6 +72,10 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     p->combat_rating = blob->combat_rating;
     p->dominated_any = blob->dominated_any;
     p->dominated_spob = blob->dominated_spob;
+    snprintf(p->name, sizeof(p->name), "%s", blob->pilot_name);
+    snprintf(p->ship_name, sizeof(p->ship_name), "%s", blob->ship_name);
+    p->gender = blob->gender != 0;
+    p->strict = blob->strict != 0;
 }
 
 void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
@@ -338,6 +346,11 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
         wr_misn(f, &s->missions[i]);
     }
+    /* v3 tail: pilot identity */
+    fwrite(s->pilot_name, 1, sizeof(s->pilot_name), f);
+    fwrite(s->ship_name, 1, sizeof(s->ship_name), f);
+    wr_u16(f, (unsigned)s->gender);
+    wr_u16(f, (unsigned)s->strict);
     fclose(f);
     return NOV_OK;
 }
@@ -362,7 +375,7 @@ int nov_save_read(const char *path, nov_save_blob *s)
         fclose(f);
         return NOV_ERR_FORMAT;
     }
-    if (!rd_u16(f, &ver) || (ver != 1 && ver != 2)) {
+    if (!rd_u16(f, &ver) || ver < 1 || ver > (unsigned)NOV_SAVE_VERSION) {
         fclose(f);
         return NOV_ERR_FORMAT;
     }
@@ -470,6 +483,25 @@ int nov_save_read(const char *path, nov_save_blob *s)
                 return NOV_ERR_FORMAT;
             }
         }
+    }
+    /* v3 tail: pilot identity; older saves get defaults. */
+    s->gender = 1;
+    s->strict = 0;
+    if (ver >= 3) {
+        unsigned g = 1;
+        unsigned st = 0;
+        if (fread(s->pilot_name, 1, sizeof(s->pilot_name), f) !=
+                sizeof(s->pilot_name) ||
+            fread(s->ship_name, 1, sizeof(s->ship_name), f) !=
+                sizeof(s->ship_name) ||
+            !rd_u16(f, &g) || !rd_u16(f, &st)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->pilot_name[sizeof(s->pilot_name) - 1] = '\0';
+        s->ship_name[sizeof(s->ship_name) - 1] = '\0';
+        s->gender = (nov_i16)g;
+        s->strict = (nov_i16)st;
     }
     fclose(f);
     return NOV_OK;

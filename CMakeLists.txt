@@ -49,6 +49,8 @@ set(NOV_CORE_SOURCES
   src/nov_save.c
   src/nov_sound.c
   src/nov_menu.c
+  src/nov_dialog.c
+  src/nov_prefs.c
 )
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})
@@ -115,6 +117,9 @@ add_executable(nov-test-traffic tools/nov_test_traffic.c)
 target_link_libraries(nov-test-traffic PRIVATE novcore)
 add_executable(nov-test-menu tools/nov_test_menu.c)
 target_link_libraries(nov-test-menu PRIVATE novcore)
+
+add_executable(nov-test-dialog tools/nov_test_dialog.c)
+target_link_libraries(nov-test-dialog PRIVATE novcore)
 # No novcore link: pure census TSV validation.
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.

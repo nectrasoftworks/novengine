@@ -61,6 +61,15 @@ typedef struct nov_pilot {
      */
     int         has_iff;
     int         has_density;
+    /*
+     * PE NewPilot 00489d70 / dialog 0048a7e0: pilot + ship names (random
+     * defaults STR# 128), gender char 'm'/'f' → DAT_00734c1c (drives {G}
+     * dësc strings), strict play → DAT_00596d2f (disables player bonuses).
+     */
+    char        name[64];
+    char        ship_name[64];
+    int         gender; /* 1 male (default), 0 female */
+    int         strict; /* 1 = strict play */
     int         dominated_any; /* 1 if player has dominated ≥1 stellar */
     nov_i16     dominated_spob; /* last dominated spob id, or 0 */
 } nov_pilot;

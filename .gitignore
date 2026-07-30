@@ -44,3 +44,4 @@
 # Local config
 # Purchased / copyrighted game data — never commit
 test-novp.npil
+.shots/
