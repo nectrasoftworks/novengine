@@ -3,7 +3,7 @@ address	name	census_status	engine_locus	disposition	reason
 004186b0	FrameSimUpdate	doc	src/main.c space tick (body/combat/world/traffic)	Close	Per-frame orchestration collapsed; PE order/slots not 1:1
 00433050	HandleShip	doc	nov_body_step; nov_traffic NPC tick	Match	nov_body_step uses PE ThrustVelWriter; pos integrate; disabled damp
 0044aa70	UpdatePlayer	doc	src/main.c player input/fire/land/hyper	Close	Player frame distributed across main
-00401000	AI_Routines	doc	nov_npc_ai_think	Close	AiType dispatch + order layer + govt/odds retreats shipped; PE 24 movement states + frame slicing residual
+00401000	AI_Routines	doc	nov_npc_ai_think; nov_ai_move	Match	AiType dispatch + order layer + retreats + all 24 movement states (00408150) shipped; frame slicing resolved N/A (adaptive divisor is 1 at full rate)
 00435830	HandleShot	doc	nov_combat_step; nov_traffic_apply_hits*	Close	Integrator AABB Match; damage 004192d0 unverified; audit A4
 004133f0	CalcAIOdds	doc	nov_ai_calc_odds; nov_traffic govt pools	Match	Pools by govt relations (FOF fallback); player term Strength x clamp(rating/(base*6400),1,2); rating = sum of kill Strength; audit A3 complete
 004642e0	GetMaxSpeed	doc	nov_ship_motion_params; nov_npc.speed_mult; nov_ai_move board cap	Match	All terms shipped: Skill roll, govt SkillMult, board 0.333, player/escort 1.5, Hector 2.0 flag-gated; audit A1 complete
@@ -30,7 +30,7 @@ R7	SpecialShipSpawn	doc-context	nov_misn_spawn_specials	Match	closed
 R8	OutfitAvailOnPurchase	doc-context	nov_port_build_outfits; buy apply	Match	closed
 R9	EscortsDITL1012	doc-context	LAND_ESCORTS; nov_escort_dismiss_nth	Close	chrome
 R10	CEPilotFormat	doc	nov_plt; nov_save NOVP v4	Match	PilotFileRead 004cb260 decompiled field-by-field; .plt import shipped (no encryption - FUN_008725b0 is a range check); docs/re/pilot-file-ce.md
-R11	LandDwellTimer	doc	NOV_LAND_DWELL_S 0.5s	Close	PE inhabited dwell timer unexported
+R11	LandDwellTimer	doc	nov_npc.dock_dwell; NOV_LAND_DWELL_S	Match	PE mapper 00405590: docking clears the order, records the stellar (+0x92) and waits random(200)+300 frames, or random(75)+100 for fighters (class flags2 & 2)
 R12	BitOpsFull	doc-context	nov_bits_*	Match	closed
 R13	AvailRecordRating	doc-context	nov_misn_avail_*	Match	closed
 R14	OnRefuse	doc-context	nov_misn_refuse	Match	closed

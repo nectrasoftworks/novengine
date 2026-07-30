@@ -552,6 +552,8 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->role = 0;
     n->parent = -1;
     n->pers_id = -1;
+    n->dock_dwell = 0.0f;
+    n->docked_at = -1;
     n->board_victim = -1;
     n->cloak_dir = -1;
     resolve_default_outfits(n, store);
@@ -1383,6 +1385,19 @@ void nov_traffic_step_v(nov_traffic *t,
         n->body.thrust = 0;
         n->body.turn = 0;
 
+        /* PE dock dwell: sit still until the timer runs out. */
+        if (n->dock_dwell > 0.0f) {
+            n->dock_dwell -= dt;
+            if (n->dock_dwell <= 0.0f) {
+                n->dock_dwell = 0.0f;
+                /* PE sends the ship back out once the timer expires. */
+                n->ai_order = NOV_AIO_HYPOUT;
+            }
+            nov_body_wrap(&n->body, world_w, world_h);
+            nov_combat_step(&n->combat, dt);
+            continue;
+        }
+
         /*
          * PE HandleShip recharges every ship each frame when not
          * disabled: shield rate = class ShieldRech×0.001/frame
@@ -1674,8 +1689,21 @@ void nov_traffic_step_v(nov_traffic *t,
              */
             if (nov_ai_move_goto(&n->mov, &n->body, &n->cls, n->dest_x,
                                  n->dest_y, dt)) {
+                /*
+                 * PE does not delete a docking ship: it clears the
+                 * order, remembers the stellar and waits out a dwell
+                 * timer — random(200)+300 frames, or random(75)+100
+                 * for fighters (class flags2 & 2) — before flying on.
+                 */
+                int frames = (n->cls.flags2 & 0x0002u) != 0u
+                                 ? (rand() % 75 + 100)
+                                 : (rand() % 200 + 300);
+                n->has_dest = 0;
+                n->ai_order = NOV_AIO_HIJACK;
+                n->body.vx = 0.0f;
+                n->body.vy = 0.0f;
+                n->dock_dwell = (float)frames / 30.0f;
                 printf("%s docked.\n", n->name);
-                nov_traffic_despawn(t, i);
                 continue;
             }
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;

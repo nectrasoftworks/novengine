@@ -139,6 +139,14 @@ typedef struct nov_npc {
      * flying to the player under the Refuel or Repair order and will
      * top up fuel / armour when it arrives.
      */
+    /*
+     * PE dock dwell (mapper 00405590): on arriving at a stellar the
+     * ship records it at +0x92, clears its order and state, and waits
+     * ship+0x4c frames before leaving — random(200)+300, or
+     * random(75)+100 for fighters (class flags2 & 2).
+     */
+    float          dock_dwell;   /* seconds remaining docked */
+    nov_i16        docked_at;    /* last stellar visited (PE +0x92) */
     int            assist_target;
     int            has_afterburner;
     int            has_cloak;

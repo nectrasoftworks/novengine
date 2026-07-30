@@ -398,15 +398,40 @@ int main(void)
              */
             int step;
             int docked = 0;
+            float dwell0 = 0.0f;
             for (step = 0; step < 2400; step++) {
                 nov_traffic_step(&dt2, 1.0f / 30.0f, 100000.0f, 100000.0f,
                                  40000.0f, 40000.0f, 0.0f);
-                if (!dt2.npcs[0].alive) {
+                if (dt2.npcs[0].dock_dwell > 0.0f) {
                     docked = 1;
+                    dwell0 = dt2.npcs[0].dock_dwell;
                     break;
                 }
             }
             expect(docked == 1, "a ship with a destination reaches it");
+            /*
+             * PE does not delete a docking ship: it waits out
+             * random(200)+300 frames (10-16.6 s) before leaving.
+             */
+            expect(dt2.npcs[0].alive == 1,
+                   "a docked ship stays in the world (PE keeps it)");
+            expect(dwell0 > 9.9f && dwell0 < 16.7f,
+                   "dock dwell is random(200)+300 frames");
+            expect(dt2.npcs[0].has_dest == 0,
+                   "docking clears the destination");
+            {
+                /* It sits still while the timer runs. */
+                float sx0 = dt2.npcs[0].body.x;
+                int k;
+                for (k = 0; k < 30; k++) {
+                    nov_traffic_step(&dt2, 1.0f / 30.0f, 100000.0f,
+                                     100000.0f, 40000.0f, 40000.0f, 0.0f);
+                }
+                expect(dt2.npcs[0].dock_dwell < dwell0,
+                       "the dwell timer counts down");
+                expect(dt2.npcs[0].body.x == sx0,
+                       "a docked ship holds position");
+            }
         }
         nov_traffic_free(&dt2);
     }
