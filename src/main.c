@@ -724,6 +724,17 @@ static nov_rank_table ranks;
  */
 static nov_i16 g_dominated_syst = -1;
 
+/* Which system holds this stellar, or -1. */
+static nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id)
+{
+    int idx = (int)spob_id - 128;
+
+    if (g == NULL || idx < 0 || idx >= 0x800) {
+        return -1;
+    }
+    return g->spob_syst[idx];
+}
+
 static int map_dominated_syst(nov_i16 syst_id)
 {
     return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
@@ -3042,7 +3053,8 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                              nov_port_ui *pui,
                              const nov_legal *legal,
                              int (*dominated_here)(nov_i16 syst_id),
-                             const nov_govt_table *govts)
+                             const nov_govt_table *govts,
+                             const nov_misn_log *missions)
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -3330,6 +3342,54 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             SDL_RenderDrawLine(ren, sx + k, sy + k, sx + k - t, sy + k);
             SDL_RenderDrawLine(ren, sx + k, sy + k, sx + k, sy + k - t);
         }
+        /*
+         * Mission destinations. PE draws cicn 15000 at the dot's upper
+         * left and 15001 at its upper right; we have no cicn decoder, so
+         * the markers are drawn as glyphs in those two corners. Which
+         * systems get marked is the part that matters and is exact.
+         */
+        if (missions != NULL && s->visited) {
+            int mi;
+            int travel = 0;
+            int ret = 0;
+
+            for (mi = 0; mi < NOV_MISN_ACTIVE_MAX; mi++) {
+                const nov_misn_active *a = &missions->active[mi];
+
+                if (!a->used) {
+                    continue;
+                }
+                if (a->travel_spob >= 0 &&
+                    map_spob_syst(gal, a->travel_spob) == s->id) {
+                    travel = 1;
+                }
+                if (a->return_spob >= 0 &&
+                    map_spob_syst(gal, a->return_spob) == s->id) {
+                    ret = 1;
+                }
+            }
+            if (travel) {
+                SDL_Rect mk;
+
+                mk.x = sx - dot_r - 4;
+                mk.y = sy - dot_r - 4;
+                mk.w = 3;
+                mk.h = 3;
+                SDL_SetRenderDrawColor(ren, 255, 230, 60, 255);
+                SDL_RenderFillRect(ren, &mk);
+            }
+            if (ret) {
+                SDL_Rect mk;
+
+                mk.x = sx + dot_r + 1;
+                mk.y = sy - dot_r - 4;
+                mk.w = 3;
+                mk.h = 3;
+                SDL_SetRenderDrawColor(ren, 120, 200, 255, 255);
+                SDL_RenderFillRect(ren, &mk);
+            }
+        }
+
         /* Names only when zoomed in, or on the selection. */
         if (s->visited &&
             (nov_map_names_visible(map) || s->id == map->selected)) {
@@ -7561,7 +7621,7 @@ int main(int argc, char **argv)
             }
             draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                              world.syst.id, &map, &world.syst, &pui, &legal,
-                             map_dominated_syst, &govts);
+                             map_dominated_syst, &govts, &missions);
             if (map_find_open) {
                 draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
             }

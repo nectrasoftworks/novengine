@@ -39,6 +39,11 @@ typedef struct nov_galaxy_sys {
 } nov_galaxy_sys;
 
 typedef struct nov_galaxy {
+    /*
+     * spöb id -> containing system id, built during load. The map needs it
+     * to mark the systems holding an active mission's stellars.
+     */
+    nov_i16 spob_syst[0x800];
     nov_galaxy_sys sys[NOV_GALAXY_MAX];
     int            count;
     int            selected; /* index into sys[], or -1 */

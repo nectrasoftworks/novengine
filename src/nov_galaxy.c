@@ -18,6 +18,13 @@ void nov_galaxy_init(nov_galaxy *g)
 void nov_galaxy_free(nov_galaxy *g)
 {
     nov_galaxy_init(g);
+    {
+        int q;
+
+        for (q = 0; q < 0x800; q++) {
+            g->spob_syst[q] = -1;
+        }
+    }
 }
 
 static int find_by_name(const nov_galaxy *g, const char *name)
@@ -121,6 +128,17 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
         gs->gy = s.galaxy_y;
         snprintf(gs->name, sizeof(gs->name), "%s", s.name);
         gs->govt = s.government;
+        {
+            int q;
+
+            for (q = 0; q < NOV_SYST_MAX_STELLARS; q++) {
+                int si = (int)s.stellars[q] - 128;
+
+                if (s.stellars[q] >= 128 && si < 0x800) {
+                    g->spob_syst[si] = s.id;
+                }
+            }
+        }
         {
             nov_type t_spob;
             int k;
