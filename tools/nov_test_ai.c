@@ -104,6 +104,9 @@ int main(void)
     t.npcs[0].combat.weapons[0].def.reload = 5;
     t.npcs[0].combat.weapons[0].def.lifetime = 30;
     t.npcs[0].combat.weapons[0].def.guidance = -1; /* unguided projectile */
+    /* Bible AmmoType -1: unlimited (hand-built pool, so state it). */
+    t.npcs[0].combat.weapons[0].def.ammo_type = -1;
+    t.npcs[0].combat.weapons[0].ammo = -1;
     t.npcs[0].combat.weapons[0].def.mass_damage = 15;
     t.npcs[0].combat.weapons[0].def.energy_damage = 0;
     t.npcs[0].combat.weapons[0].cooldown = 0;

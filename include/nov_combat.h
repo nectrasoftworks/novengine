@@ -41,6 +41,12 @@ typedef struct nov_weapon_runtime {
     int         has_sprite;
     float       cooldown; /* seconds until can fire again */
     int         loaded;   /* 1 if def is valid */
+    /*
+     * Rounds remaining for AmmoType 0..255 weapons; -1 = unlimited
+     * (Bible AmmoType). Fuel-burning weapons keep -1 here and report their
+     * cost through nov_combat_fuel_cost_tenths instead.
+     */
+    int         ammo;
 } nov_weapon_runtime;
 
 typedef struct nov_combat {
@@ -88,6 +94,17 @@ int nov_combat_fire_aimed(nov_combat *c,
                           int team,
                           float target_bearing_deg,
                           int has_target);
+
+/*
+ * Ammo plumbing (Bible AmmoType):
+ *   set/get rounds for a slot (-1 = unlimited)
+ *   fuel cost in tenths of a unit for AmmoType <= -1000 weapons
+ *   1 when the slot can fire right now (loaded, off cooldown, has ammo)
+ */
+void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds);
+int nov_combat_get_ammo(const nov_combat *c, int slot_index);
+int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index);
+int nov_combat_slot_ready(const nov_combat *c, int slot_index);
 
 int nov_combat_fire(nov_combat *c,
                     const nov_ship_class *ship,

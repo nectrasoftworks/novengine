@@ -2532,6 +2532,7 @@ int main(int argc, char **argv)
     int fire_secondary = 0;
     int afterburning = 0;
     float ab_drain = 0.0f;
+    int fuel_tenths = 0;
     const Uint8 *keys;
     Uint32 prev_ticks;
     char title[240];
@@ -4749,6 +4750,19 @@ int main(int argc, char **argv)
                     aim_bearing = atan2f(adx, -ady) * (float)(180.0 / M_PI);
                     aim_have = 1;
                 }
+                /* Bible AmmoType: stores come from the pilot's inventory. */
+                {
+                    int wi;
+                    for (wi = 0; wi < NOV_SHIP_MAX_WEAPONS; wi++) {
+                        if (!combat.weapons[wi].loaded) {
+                            continue;
+                        }
+                        nov_combat_set_ammo(
+                            &combat, wi,
+                            nov_pilot_ammo_for_weapon(
+                                &pilot, &store, &combat.weapons[wi].def));
+                    }
+                }
                 if (fire_primary && combat.primary >= 0) {
                     if (nov_combat_fire_aimed(
                             &combat, &player.cls, &player.shan, combat.primary,
@@ -4757,6 +4771,8 @@ int main(int argc, char **argv)
                             player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
                             aim_have) > 0) {
                         (void)nov_sound_play("weap");
+                        fuel_tenths += nov_combat_fuel_cost_tenths(
+                            &combat, combat.primary);
                     }
                 }
                 if (fire_secondary && combat.secondary >= 0) {
@@ -4767,7 +4783,17 @@ int main(int argc, char **argv)
                             player.body.vy, NOV_TEAM_PLAYER, aim_bearing,
                             aim_have) > 0) {
                         (void)nov_sound_play("weap");
+                        fuel_tenths += nov_combat_fuel_cost_tenths(
+                            &combat, combat.secondary);
                     }
+                }
+                /*
+                 * AmmoType <= -1000 burns fuel per shot
+                 * (abs(AmmoType+1000)/10 units).
+                 */
+                while (fuel_tenths >= 10 && vitals.fuel > 0) {
+                    vitals.fuel--;
+                    fuel_tenths -= 10;
                 }
             }
             fire_primary = 0;

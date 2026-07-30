@@ -2,6 +2,7 @@
  * Weapon guidance modes and ammo semantics (Nova Bible wëap Guidance /
  * AmmoType, PE HandleShot dispatch). Drives shipped nov_weap.
  */
+#include "nov_combat.h"
 #include "nov_weap.h"
 
 #include <math.h>
@@ -146,6 +147,52 @@ int main(void)
     expect(nov_weap_is_turret(NULL) == 0, "NULL is not a turret");
     expect_near(nov_weap_aim_deg(NULL, 5.0f, 90.0f, 1), 5.0f, 0.01f,
                 "NULL weapon aims along the hull");
+
+    /* Ammo enforcement in the combat pool. */
+    {
+        nov_combat c;
+        nov_ship_class hull;
+        nov_combat_init(&c);
+        memset(&hull, 0, sizeof(hull));
+        hull.weapons[0].weap_id = 200;
+        hull.weapons[0].count = 1;
+        c.weapons[0].loaded = 1;
+        mk(&c.weapons[0].def, NOV_GUIDE_UNGUIDED, 5); /* draws from a weapon */
+        c.weapons[0].ammo = -1;
+
+        expect(nov_combat_get_ammo(&c, 0) == -1, "init leaves ammo unlimited");
+        expect(nov_combat_slot_ready(&c, 0) == 1, "unlimited slot is ready");
+
+        nov_combat_set_ammo(&c, 0, 2);
+        expect(nov_combat_get_ammo(&c, 0) == 2, "stores can be set");
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "armed slot fires");
+        expect(nov_combat_get_ammo(&c, 0) == 1, "a volley spends one round");
+        c.weapons[0].cooldown = 0.0f;
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "second shot fires");
+        expect(nov_combat_get_ammo(&c, 0) == 0, "stores now empty");
+        c.weapons[0].cooldown = 0.0f;
+        expect(nov_combat_slot_ready(&c, 0) == 0, "empty slot is not ready");
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) == 0,
+               "empty slot refuses to fire");
+
+        /* Fuel-burning weapons report their cost instead of holding rounds. */
+        mk(&c.weapons[0].def, NOV_GUIDE_UNGUIDED, -1005);
+        c.weapons[0].ammo = -1;
+        c.weapons[0].cooldown = 0.0f;
+        expect(nov_combat_fuel_cost_tenths(&c, 0) == 5,
+               "fuel weapon costs five tenths per shot");
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "fuel weapon still fires");
+        expect(nov_combat_get_ammo(&c, 0) == -1,
+               "fuel weapons keep unlimited rounds");
+        nov_combat_free(&c);
+    }
 
     printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");
     return fails ? 1 : 0;

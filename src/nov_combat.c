@@ -13,12 +13,17 @@
 
 void nov_combat_init(nov_combat *c)
 {
+    int i;
     if (c == NULL) {
         return;
     }
     memset(c, 0, sizeof(*c));
     c->primary = 0;
     c->secondary = 1;
+    /* Bible default AmmoType -1: unlimited until stores are supplied. */
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        c->weapons[i].ammo = -1;
+    }
 }
 
 void nov_combat_free(nov_combat *c)
@@ -134,6 +139,8 @@ int nov_combat_load_ship(nov_combat *c,
             continue;
         }
         wr->loaded = 1;
+        /* Unlimited until the caller supplies stores (Bible AmmoType -1). */
+        wr->ammo = -1;
         (void)load_weap_sprite(wr, store);
         printf("  weapon[%d] %s ×%d  spd=%.0f life=%.2fs reload=%.2fs "
                "inacc=%d° spin=%d%s\n",
@@ -217,6 +224,46 @@ static float inaccuracy_deg(int seed, int inaccuracy)
     return (float)(r - inaccuracy);
 }
 
+void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds)
+{
+    if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
+        return;
+    }
+    c->weapons[slot_index].ammo = rounds;
+}
+
+int nov_combat_get_ammo(const nov_combat *c, int slot_index)
+{
+    if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
+        return 0;
+    }
+    return c->weapons[slot_index].ammo;
+}
+
+int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index)
+{
+    if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
+        return 0;
+    }
+    if (!c->weapons[slot_index].loaded) {
+        return 0;
+    }
+    return nov_weap_ammo_fuel_tenths(&c->weapons[slot_index].def);
+}
+
+int nov_combat_slot_ready(const nov_combat *c, int slot_index)
+{
+    const nov_weapon_runtime *wr;
+    if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
+        return 0;
+    }
+    wr = &c->weapons[slot_index];
+    if (!wr->loaded || wr->cooldown > 0.0f) {
+        return 0;
+    }
+    return wr->ammo == 0 ? 0 : 1;
+}
+
 int nov_combat_fire(nov_combat *c,
                     const nov_ship_class *ship,
                     const nov_shan *shan,
@@ -269,6 +316,9 @@ int nov_combat_fire_aimed(nov_combat *c,
     }
     if (wr->cooldown > 0.0f) {
         return 0;
+    }
+    if (wr->ammo == 0) {
+        return 0; /* out of rounds */
     }
 
     mounts = slot->count > 0 ? (int)slot->count : 1;
@@ -347,6 +397,10 @@ int nov_combat_fire_aimed(nov_combat *c,
 
     if (n > 0) {
         wr->cooldown = nov_weap_reload_s(&wr->def);
+        /* One round per volley (PE decrements the ammo weapon's supply). */
+        if (wr->ammo > 0) {
+            wr->ammo--;
+        }
     }
     return n;
 }

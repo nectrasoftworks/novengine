@@ -2,6 +2,7 @@
 #define NOV_PORT_H
 
 #include "nov_outf.h"
+#include "nov_weap.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_bits.h"
@@ -133,6 +134,15 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
                                const nov_pilot *p,
                                const nov_store *store,
                                const nov_outf *item);
+
+/*
+ * Rounds the pilot holds for a weapon (Bible AmmoType 0..255 draws from
+ * weapon id 128+n, whose ammo is carried as the matching outfit). Returns -1
+ * for weapons that need no ammo.
+ */
+int nov_pilot_ammo_for_weapon(const nov_pilot *p,
+                              const nov_store *store,
+                              const struct nov_weap *w);
 
 /*
  * PE-aligned rebuild (FUN_0048ea70 purchase path clean-room):

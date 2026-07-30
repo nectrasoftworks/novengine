@@ -365,6 +365,53 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
     return guns < (int)cls->max_gun ? 1 : 0;
 }
 
+int nov_pilot_ammo_for_weapon(const nov_pilot *p,
+                              const nov_store *store,
+                              const struct nov_weap *w)
+{
+    nov_i16 src;
+    int i;
+
+    if (w == NULL || nov_weap_ammo_kind_of(w) != NOV_AMMO_FROM_WEAPON) {
+        return -1; /* no ammo needed */
+    }
+    src = nov_weap_ammo_source(w);
+    if (src < 0 || p == NULL || store == NULL) {
+        return 0;
+    }
+    /*
+     * The ammo supply is the outfit whose ModType is WEAPON and whose ModVal
+     * points at the ammo weapon id.
+     */
+    for (i = 0; i < p->inv_count; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        if (p->inv[i].count <= 0) {
+            continue;
+        }
+        (void)nov_type_parse("outf", &t);
+        ref = nov_store_find(store, &t, p->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((item.mod_type == NOV_MOD_WEAPON ||
+             item.mod_type == NOV_MOD_AMMO) &&
+            item.mod_val == src) {
+            return (int)p->inv[i].count;
+        }
+    }
+    return 0;
+}
+
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     if (cls == NULL || item == NULL) {
