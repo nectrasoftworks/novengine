@@ -215,6 +215,9 @@ typedef struct nov_pickup {
     int   commodity;
 } nov_pickup;
 
+/* bööm ids run 128..191, so a decoded explosion cache needs 64 slots. */
+enum { NOV_BOOM_CACHE = 64 };
+
 typedef struct nov_fx {
     int        alive;
     float      x;
@@ -222,7 +225,11 @@ typedef struct nov_fx {
     float      age;
     float      duration;
     float      frame_adv; /* Bible FrameAdvance; 100 = 1 game frame per sprite frame */
-    nov_sprite sprite;    /* owned */
+    /*
+     * Borrowed from the traffic pool's bööm cache, not owned — several
+     * explosions of the same type share one decode. Freed with the pool.
+     */
+    nov_sprite sprite;
     int        has_sprite;
 } nov_fx;
 
@@ -270,6 +277,15 @@ typedef struct nov_traffic {
     int        player_jam_set;
     int      (*jam_roll)(void);
     nov_i16    gate_used; /* set when a ship transits; -1 otherwise */
+    /*
+     * Explosions used to re-scan the resource table and re-decode their
+     * rlëD on every single hit — a ~640KB calloc and decode per landed
+     * shot. There are only 64 bööm types, so decode each once and let the
+     * fx slots share it.
+     */
+    nov_sprite boom_sprite[NOV_BOOM_CACHE];
+    nov_i16    boom_frame_adv[NOV_BOOM_CACHE];
+    int        boom_have[NOV_BOOM_CACHE];
     int     kill_count;
     nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
     int             crime_count;

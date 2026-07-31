@@ -1064,7 +1064,8 @@ void nov_traffic_step_v(nov_traffic *t,
         f->age += dt;
         if (f->age >= f->duration) {
             f->alive = 0;
-            nov_sprite_free(&f->sprite);
+            /* Borrowed from the pool's bööm cache — not ours to free. */
+            memset(&f->sprite, 0, sizeof(f->sprite));
             f->has_sprite = 0;
         }
     }

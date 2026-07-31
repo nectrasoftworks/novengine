@@ -259,8 +259,10 @@ void nov_traffic_free(nov_traffic *t)
         nov_sprite_free(&t->npcs[i].glow);
         nov_combat_free(&t->npcs[i].combat);
     }
-    for (i = 0; i < NOV_MAX_FX; i++) {
-        nov_sprite_free(&t->fx[i].sprite);
+    /* fx borrow from the bööm cache; the cache is what owns the decodes. */
+    for (i = 0; i < NOV_BOOM_CACHE; i++) {
+        nov_sprite_free(&t->boom_sprite[i]);
+        t->boom_have[i] = 0;
     }
     memset(t, 0, sizeof(*t));
 }

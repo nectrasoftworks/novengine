@@ -46,6 +46,7 @@ static int spawn_boom_id(nov_traffic *t,
     nov_i16 spin_id;
     nov_i16 rled_id;
     int i;
+    int ci;
     nov_fx *f;
 
     for (i = 0; i < NOV_MAX_FX; i++) {
@@ -69,6 +70,18 @@ static int spawn_boom_id(nov_traffic *t,
             boom_id = 128;
         }
     }
+
+    /*
+     * Already decoded this bööm? Share it. Explosions are spawned from
+     * every landed shot and every asteroid kill, and each decode is a
+     * resource-table scan plus a calloc and decode of the whole sheet.
+     */
+    ci = boom_id - 128;
+    if (ci >= 0 && ci < NOV_BOOM_CACHE && t->boom_have[ci]) {
+        f->sprite = t->boom_sprite[ci];
+        f->has_sprite = 1;
+        frame_adv = t->boom_frame_adv[ci];
+    } else {
 
     (void)nov_type_parse("boom", &t_boom);
     (void)nov_type_parse("spin", &t_spin);
@@ -105,6 +118,13 @@ static int spawn_boom_id(nov_traffic *t,
                 }
             }
         }
+    }
+    if (ci >= 0 && ci < NOV_BOOM_CACHE && f->has_sprite) {
+        /* The cache owns it from here; fx slots only borrow. */
+        t->boom_sprite[ci] = f->sprite;
+        t->boom_frame_adv[ci] = frame_adv;
+        t->boom_have[ci] = 1;
+    }
     }
 
     f->alive = 1;
