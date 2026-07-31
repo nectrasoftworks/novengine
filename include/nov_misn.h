@@ -93,12 +93,18 @@ typedef struct nov_misn {
     nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
     nov_i16 can_abort;  /* 0/1 (disk @66) */
     /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
-    char avail_bits[256];  /* test @0x5c */
-    char on_refuse[256];   /* set  @0x15b (CE ~255-byte slot after AvailBits) */
-    char on_accept[256];   /* set  @0x25a */
+    /*
+     * Six 255-byte set-expression slots from 0x5c; OnShipDone follows
+     * the Require dwords at 0x660. Order proven against the walkthrough
+     * corpus (nov-test-walkthrough).
+     */
+    char avail_bits[256];  /* test @0x5c  */
+    char on_accept[256];   /* set  @0x15b */
+    char on_refuse[256];   /* set  @0x25a */
     char on_success[256];  /* set  @0x359 */
     char on_failure[256];  /* set  @0x458 */
     char on_abort[256];    /* set  @0x557 */
+    char on_ship_done[256];/* set  @0x660 */
 } nov_misn;
 
 enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };

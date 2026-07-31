@@ -283,18 +283,35 @@ int nov_misn_parse(nov_misn *out,
         out->flags2 = nov_read_be16(data + 0x52);
     }
     if (size >= 70u) {
-        out->can_abort = nov_read_be16s(data + 66);
-        /* Only 0/1 are meaningful; treat other values as abortable. */
-        if (out->can_abort != 0 && out->can_abort != 1) {
-            out->can_abort = 1;
-        }
-        out->time_limit = nov_read_be16s(data + 68);
+        /*
+         * TimeLimit is at disk +0x40, CanAbort at +0x42 — proven by
+         * the walkthrough sweep (UnitedShipping/Gli-tech deadlines 70/
+         * 50/40/25 all sit at +0x40; an earlier revision read +0x44,
+         * which is -1 across CE, so every deadline parsed as none).
+         */
+        out->time_limit = nov_read_be16s(data + 0x40);
         /* Bible: -1 or 0 = no limit. */
         if (out->time_limit < 0) {
             out->time_limit = 0;
         }
+        out->can_abort = nov_read_be16s(data + 0x42);
+        /* Only 0/1 are meaningful; treat other values as abortable. */
+        if (out->can_abort != 0 && out->can_abort != 1) {
+            out->can_abort = 1;
+        }
     }
-    /* Control-bit strings (CE offsets; docs/re/control-bits.md). */
+    /*
+     * Control-bit strings: six 255-byte slots from 0x5c, then the two
+     * Require dwords at 0x656/0x65a, then OnShipDone at 0x660.
+     *
+     * Slot order proven by the walkthrough conformance sweep against
+     * CE data (mïsn 129: 0x15b holds "b511", the underway bit that
+     * OnFailure's "!b511" clears — an accept effect — while 0x25a
+     * holds "S781 b4444", the documented refusal fork into Polaris).
+     * An earlier revision had OnAccept and OnRefuse the other way
+     * around, so every mission's accept effects ran on refusal and
+     * vice versa.
+     */
     if (size > 0x5cu) {
         size_t rem = size - 0x5cu;
         copy_c_string(out->avail_bits, sizeof(out->avail_bits), data + 0x5c,
@@ -302,12 +319,12 @@ int nov_misn_parse(nov_misn *out,
     }
     if (size > 0x15bu) {
         size_t rem = size - 0x15bu;
-        copy_c_string(out->on_refuse, sizeof(out->on_refuse), data + 0x15b,
+        copy_c_string(out->on_accept, sizeof(out->on_accept), data + 0x15b,
                       rem < 255u ? rem : 255u);
     }
     if (size > 0x25au) {
         size_t rem = size - 0x25au;
-        copy_c_string(out->on_accept, sizeof(out->on_accept), data + 0x25a,
+        copy_c_string(out->on_refuse, sizeof(out->on_refuse), data + 0x25a,
                       rem < 255u ? rem : 255u);
     }
     if (size > 0x359u) {
@@ -324,6 +341,11 @@ int nov_misn_parse(nov_misn *out,
         size_t rem = size - 0x557u;
         copy_c_string(out->on_abort, sizeof(out->on_abort), data + 0x557,
                       rem < 255u ? rem : 255u);
+    }
+    if (size > 0x660u) {
+        size_t rem = size - 0x660u;
+        copy_c_string(out->on_ship_done, sizeof(out->on_ship_done),
+                      data + 0x660, rem < 255u ? rem : 255u);
     }
 
     if (name != NULL) {

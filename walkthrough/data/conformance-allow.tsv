@@ -1,0 +1,138 @@
+# resid	field	reason — reviewed 2026-07-31; see docs/re/walkthrough-conformance.md
+130	onaccept	1.0.3→CE set-expression drift
+154	onsuccess	1.0.3→CE set-expression drift
+156	onsuccess	1.0.3→CE set-expression drift
+157	onsuccess	1.0.3→CE set-expression drift
+189	onsuccess	1.0.3→CE set-expression drift
+257	availbits	1.0.3→CE set-expression drift
+257	onshipdone	1.0.3→CE set-expression drift
+257	onsuccess	1.0.3→CE set-expression drift
+262	cargotype	CE jünk-typed mission cargo (engine residual)
+266	onsuccess	1.0.3→CE set-expression drift
+276	availbits	1.0.3→CE set-expression drift
+276	onsuccess	1.0.3→CE set-expression drift
+331	availbits	1.0.3→CE set-expression drift
+331	onaccept	1.0.3→CE set-expression drift
+331	onsuccess	1.0.3→CE set-expression drift
+332	availbits	1.0.3→CE set-expression drift
+333	availbits	1.0.3→CE set-expression drift
+344	availbits	1.0.3→CE set-expression drift
+346	compgovt	CE rebalance
+400	availbits	1.0.3→CE set-expression drift
+428	availbits	1.0.3→CE set-expression drift
+428	onabort	1.0.3→CE set-expression drift
+428	onfailure	1.0.3→CE set-expression drift
+440	availstel	walkthrough narrative simplification
+446	availrandom	CE availability rebalance
+447	availbits	1.0.3→CE set-expression drift
+447	onsuccess	1.0.3→CE set-expression drift
+450	availbits	1.0.3→CE set-expression drift
+451	availbits	1.0.3→CE set-expression drift
+452	availbits	1.0.3→CE set-expression drift
+453	availrandom	CE availability rebalance
+454	onsuccess	1.0.3→CE set-expression drift
+459	cargoqty	CE jünk-typed mission cargo (engine residual)
+463	onaccept	1.0.3→CE set-expression drift
+463	onsuccess	1.0.3→CE set-expression drift
+465	compreward	CE rebalance
+467	onrefuse	1.0.3→CE set-expression drift
+469	onsuccess	1.0.3→CE set-expression drift
+474	cargotype	CE jünk-typed mission cargo (engine residual)
+518	travelgovt	CE uses secondary govt record
+552	onabort	1.0.3→CE set-expression drift
+554	onabort	1.0.3→CE set-expression drift
+611	availbits	1.0.3→CE set-expression drift
+611	availrandom	CE availability rebalance
+611	onsuccess	1.0.3→CE set-expression drift
+611	returnstel	walkthrough narrative simplification
+634	availbits	1.0.3→CE set-expression drift
+634	cargotype	CE jünk-typed mission cargo (engine residual)
+635	cargotype	CE jünk-typed mission cargo (engine residual)
+635	onabort	1.0.3→CE set-expression drift
+635	onrefuse	1.0.3→CE set-expression drift
+635	onsuccess	1.0.3→CE set-expression drift
+636	cargotype	CE jünk-typed mission cargo (engine residual)
+636	onabort	1.0.3→CE set-expression drift
+637	onabort	1.0.3→CE set-expression drift
+638	onabort	1.0.3→CE set-expression drift
+638	onsuccess	1.0.3→CE set-expression drift
+639	onabort	1.0.3→CE set-expression drift
+642	cargotype	CE jünk-typed mission cargo (engine residual)
+642	onabort	1.0.3→CE set-expression drift
+643	onabort	1.0.3→CE set-expression drift
+644	onabort	1.0.3→CE set-expression drift
+644	onsuccess	1.0.3→CE set-expression drift
+645	onabort	1.0.3→CE set-expression drift
+645	onsuccess	1.0.3→CE set-expression drift
+653	availgovt	walkthrough narrative simplification
+655	availbits	1.0.3→CE set-expression drift
+655	cargotype	CE jünk-typed mission cargo (engine residual)
+655	onrefuse	1.0.3→CE set-expression drift
+656	availbits	1.0.3→CE set-expression drift
+656	onrefuse	1.0.3→CE set-expression drift
+657	availbits	1.0.3→CE set-expression drift
+657	onrefuse	1.0.3→CE set-expression drift
+687	cargotype	CE jünk-typed mission cargo (engine residual)
+691	availbits	1.0.3→CE set-expression drift
+691	cargotype	CE jünk-typed mission cargo (engine residual)
+691	onrefuse	1.0.3→CE set-expression drift
+692	availbits	1.0.3→CE set-expression drift
+692	onrefuse	1.0.3→CE set-expression drift
+693	availbits	1.0.3→CE set-expression drift
+693	onabort	1.0.3→CE set-expression drift
+693	onfailure	1.0.3→CE set-expression drift
+694	availbits	1.0.3→CE set-expression drift
+694	onabort	1.0.3→CE set-expression drift
+694	onfailure	1.0.3→CE set-expression drift
+694	onrefuse	1.0.3→CE set-expression drift
+695	availbits	1.0.3→CE set-expression drift
+695	onabort	1.0.3→CE set-expression drift
+695	onfailure	1.0.3→CE set-expression drift
+695	onrefuse	1.0.3→CE set-expression drift
+696	availbits	1.0.3→CE set-expression drift
+696	onabort	1.0.3→CE set-expression drift
+696	onfailure	1.0.3→CE set-expression drift
+696	onrefuse	1.0.3→CE set-expression drift
+697	availbits	1.0.3→CE set-expression drift
+697	onabort	1.0.3→CE set-expression drift
+697	onfailure	1.0.3→CE set-expression drift
+697	onrefuse	1.0.3→CE set-expression drift
+706	availbits	1.0.3→CE set-expression drift
+707	availbits	1.0.3→CE set-expression drift
+709	availbits	1.0.3→CE set-expression drift
+709	onsuccess	1.0.3→CE set-expression drift
+709	returnstel	walkthrough narrative simplification
+709	travelstel	walkthrough narrative simplification
+710	availbits	1.0.3→CE set-expression drift
+710	cargotype	CE jünk-typed mission cargo (engine residual)
+710	onsuccess	1.0.3→CE set-expression drift
+710	returnstel	walkthrough narrative simplification
+710	travelstel	walkthrough narrative simplification
+712	onsuccess	1.0.3→CE set-expression drift
+717	onsuccess	1.0.3→CE set-expression drift
+730	availbits	1.0.3→CE set-expression drift
+730	cargoqty	CE jünk-typed mission cargo (engine residual)
+730	onsuccess	1.0.3→CE set-expression drift
+730	returnstel	walkthrough narrative simplification
+730	travelstel	walkthrough narrative simplification
+783	cargoqty	CE jünk-typed mission cargo (engine residual)
+784	availgovt	walkthrough narrative simplification
+786	returnstel	walkthrough narrative simplification
+810	availbits	1.0.3→CE set-expression drift
+810	onsuccess	1.0.3→CE set-expression drift
+834	availbits	1.0.3→CE set-expression drift
+834	onabort	1.0.3→CE set-expression drift
+834	onaccept	1.0.3→CE set-expression drift
+840	availbits	1.0.3→CE set-expression drift
+840	onabort	1.0.3→CE set-expression drift
+840	onfailure	1.0.3→CE set-expression drift
+840	onrefuse	1.0.3→CE set-expression drift
+841	availbits	1.0.3→CE set-expression drift
+841	onabort	1.0.3→CE set-expression drift
+841	onfailure	1.0.3→CE set-expression drift
+841	onrefuse	1.0.3→CE set-expression drift
+857	availbits	1.0.3→CE set-expression drift
+887	onsuccess	1.0.3→CE set-expression drift
+906	availbits	1.0.3→CE set-expression drift
+906	onabort	1.0.3→CE set-expression drift
+906	onaccept	1.0.3→CE set-expression drift

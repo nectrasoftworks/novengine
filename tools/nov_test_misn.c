@@ -162,10 +162,11 @@ int main(void)
         blob[33] = 2; /* ship_count = 2 */
         blob[38] = 0;
         blob[39] = 3; /* ship_goal = ESCORT */
-        blob[66] = 0;
-        blob[67] = 0; /* can_abort = 0 */
-        blob[68] = 0;
-        blob[69] = 5; /* time_limit = 5 */
+        /* TimeLimit @0x40, CanAbort @0x42 (walkthrough-sweep proven). */
+        blob[0x40] = 0;
+        blob[0x41] = 5; /* time_limit = 5 */
+        blob[0x42] = 0;
+        blob[0x43] = 0; /* can_abort = 0 */
         expect(nov_misn_parse(&m, 500, "Synth", blob, sizeof(blob)) == 0, "parse ok");
         expect(m.ship_count == 2, "parse ship_count");
         expect(m.ship_goal == NOV_MISN_GOAL_ESCORT, "parse ship_goal");
@@ -422,17 +423,22 @@ int main(void)
                        "parse CE misn 129");
                 expect(strstr(m.avail_bits, "b350") != NULL,
                        "CE 129 AvailBits mentions b350");
-                expect(strstr(m.on_accept, "b4444") != NULL ||
-                           strstr(m.on_accept, "S781") != NULL,
-                       "CE 129 OnAccept has S/b");
-                expect(strstr(m.on_refuse, "b511") != NULL,
-                       "CE 129 OnRefuse has b511 @0x15b");
+                /*
+                 * Slot order proven by the walkthrough sweep: OnAccept
+                 * @0x15b sets the underway bit b511; OnRefuse @0x25a
+                 * is the documented fork into Polaris (S781 b4444).
+                 */
+                expect(strstr(m.on_accept, "b511") != NULL,
+                       "CE 129 OnAccept has b511 @0x15b");
+                expect(strstr(m.on_refuse, "b4444") != NULL &&
+                           strstr(m.on_refuse, "S781") != NULL,
+                       "CE 129 OnRefuse forks to Polaris (S781 b4444)");
                 expect(strstr(m.on_success, "b351") != NULL,
                        "CE 129 OnSuccess has b351");
                 expect(strstr(m.on_success, "S797") != NULL,
                        "CE 129 OnSuccess has S797");
 
-                /* Refuse path: OnRefuse b511 via shipped nov_misn_refuse. */
+                /* Refuse path: OnRefuse b4444 via shipped nov_misn_refuse. */
                 {
                     nov_misn_log lg;
                     nov_misn_log_init(&lg);
@@ -443,8 +449,10 @@ int main(void)
                                           .syst_id = 130,
                                           .spob_id = 128,
                                           .cal = &cal});
-                    expect(nov_bits_test(&pilot.bits, 511) == 1,
-                           "CE 129 refuse sets b511 via on_refuse");
+                    expect(nov_bits_test(&pilot.bits, 4444) == 1,
+                           "CE 129 refuse sets b4444 via on_refuse");
+                    expect(nov_bits_test(&pilot.bits, 511) == 0,
+                           "and does not set the accept-side b511");
                 }
 
                 /*
