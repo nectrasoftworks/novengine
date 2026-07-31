@@ -4,6 +4,7 @@
 
 #include "nov_rmap.h"
 #include "nov_store.h"
+#include "nov_trade.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -193,7 +194,15 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
         a->travel_spob = m->travel_spob;
         a->return_spob = m->return_spob;
         a->accept_syst = m->accept_syst;
-        a->cargo_type = m->cargo_type;
+        /*
+         * A pilot file is untrusted input and cargo_type indexes a
+         * six-slot array, so clamp it here rather than trusting whatever
+         * the file claims.
+         */
+        a->cargo_type =
+            (m->cargo_type >= 0 && m->cargo_type < NOV_CARGO_TYPES)
+                ? m->cargo_type
+                : -1;
         a->cargo_qty = m->cargo_qty;
         a->visited_travel = m->visited_travel;
         a->cargo_picked = m->cargo_picked;

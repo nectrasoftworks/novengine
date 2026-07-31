@@ -630,7 +630,14 @@ static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
 
 static int mission_needs_cargo(const nov_misn_active *a)
 {
-    return a != NULL && a->cargo_qty > 0 && a->cargo_type >= 0;
+    /*
+     * cargo_type indexes nov_pilot.cargo[NOV_CARGO_TYPES] and can arrive
+     * from a pilot file or a plug-in mïsn, so the upper bound matters as
+     * much as the lower one. drop_mission_cargo checks both; this must
+     * agree with it or the two disagree about the same slot.
+     */
+    return a != NULL && a->cargo_qty > 0 && a->cargo_type >= 0 &&
+           a->cargo_type < NOV_CARGO_TYPES;
 }
 
 static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)

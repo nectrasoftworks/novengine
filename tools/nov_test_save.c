@@ -1,5 +1,6 @@
 #include "nov_legal.h"
 #include "nov_plt.h"
+#include "nov_trade.h"
 #include "nov_save.h"
 
 #include <stdio.h>
@@ -114,6 +115,55 @@ int main(void)
         memset(&p2, 0, sizeof(p2));
         nov_save_unpack_pilot_meta(&b, &p2);
         expect(p2.legal == 3 && p2.combat_rating == 12, "unpack pilot meta");
+    }
+
+    /*
+     * cargo_type comes straight off disk and indexes a six-slot array, so a
+     * file claiming type 20000 must not survive the load. Loading mission
+     * cargo used to write at pilot->cargo[20000].
+     */
+    {
+        nov_save_blob evil;
+        nov_misn_log elog;
+        nov_pilot ep;
+        int k;
+
+        memset(&evil, 0, sizeof(evil));
+        evil.mission_count = 1;
+        evil.missions[0].misn_id = 42; /* < 128: no resource, fallback path */
+        evil.missions[0].cargo_type = 20000;
+        evil.missions[0].cargo_qty = 1;
+        nov_save_unpack_missions(&evil, &elog, NULL);
+        expect(elog.active[0].cargo_type < NOV_CARGO_TYPES,
+               "an out-of-range cargo_type does not survive the load");
+
+        /* Even if one slipped through, picking it up must not write OOB. */
+        memset(&ep, 0, sizeof(ep));
+        ep.cargo_cap = 40; /* room to load, so the write is actually reached */
+        elog.active[0].cargo_type = 20000;
+        elog.active[0].cargo_qty = 1;
+        elog.active[0].cargo_picked = 0;
+        elog.active[0].travel_spob = 128;
+        elog.active[0].deadline_day = -1;
+        elog.active[0].def.pickup_mode = NOV_MISN_PICK_TRAVEL;
+        elog.active[0].def.dropoff_mode = NOV_MISN_DROP_RETURN;
+        (void)nov_misn_on_land(
+            &elog, &ep, 0,
+            &(nov_misn_world){
+                .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal},
+            NULL);
+        /*
+         * The load must be refused outright. Checking the six real slots
+         * proves nothing — the bad write lands far outside them — and the
+         * mission completes within this same call, which clears
+         * cargo_picked. cargo_dropped is what survives to say whether the
+         * cargo was ever taken aboard.
+         */
+        expect(elog.active[0].cargo_dropped == 0,
+               "cargo with an unindexable type is never loaded");
+        for (k = 0; k < NOV_CARGO_TYPES; k++) {
+            expect(ep.cargo[k] == 0, "no in-range cargo slot was touched");
+        }
     }
 
     /* v3: pilot identity from the New Pilot dialog round-trips. */
