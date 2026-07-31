@@ -6,9 +6,10 @@ Local mirror + linked-list graph of Slagblah’s EVN walkthroughs, structured fo
 
 - **Upstream**: [https://escape-velocity.games/EVN_Walkthroughs/html/index.html](https://escape-velocity.games/EVN_Walkthroughs/html/index.html)
 - **Based on**: EV Nova 1.0.3 (Slagblah walkthroughs, last update 2004-03-03)
-- **Local HTML mirror**: [`html/`](../html/) (offline copy of pages + images + CSS)
 - **Machine-readable**: [`data/walkthrough.json`](../data/walkthrough.json), [`data/bit_index.json`](../data/bit_index.json)
-- **Parser**: [`tools/parse_walkthrough.py`](../tools/parse_walkthrough.py)
+- **Parser**: [`tools/parse_walkthrough.py`](../tools/parse_walkthrough.py) — reads an
+  `html/` mirror of the upstream pages, which is **not kept in the repo**; re-fetch
+  the upstream into `walkthrough/html/` to regenerate.
 
 ## Stats
 
@@ -26,21 +27,21 @@ Local mirror + linked-list graph of Slagblah’s EVN walkthroughs, structured fo
 
 ### Major
 
-- **[Vell-os](vellos.md)** — 54 nodes · [`html/vellos.html`](../html/vellos.html)
-- **[Polaris](polaris.md)** — 84 nodes · [`html/polaris.html`](../html/polaris.html)
-- **[Auroran](auroran.md)** — 73 nodes · [`html/auroran.html`](../html/auroran.html)
-- **[Rebellion](rebellion.md)** — 68 nodes · [`html/rebellion.html`](../html/rebellion.html)
-- **[Federation](federation.md)** — 68 nodes · [`html/federation.html`](../html/federation.html)
-- **[Pirate](pirate.md)** — 45 nodes · [`html/pirate.html`](../html/pirate.html)
+- **[Vell-os](vellos.md)** — 54 nodes
+- **[Polaris](polaris.md)** — 84 nodes
+- **[Auroran](auroran.md)** — 73 nodes
+- **[Rebellion](rebellion.md)** — 68 nodes
+- **[Federation](federation.md)** — 68 nodes
+- **[Pirate](pirate.md)** — 45 nodes
 
 ### Minor
 
-- **[Wild Geese](wildgeese.md)** — 16 nodes · [`html/wildgeese.html`](../html/wildgeese.html)
-- **[Bounty Hunter](bountyhunter.md)** — 17 nodes · [`html/bountyhunter.html`](../html/bountyhunter.html)
+- **[Wild Geese](wildgeese.md)** — 16 nodes
+- **[Bounty Hunter](bountyhunter.md)** — 17 nodes
 
 ### Side
 
-- **[Side Missions](sidemissions.md)** — 57 nodes · [`html/sidemissions.html`](../html/sidemissions.html)
+- **[Side Missions](sidemissions.md)** — 57 nodes
 
 ## Reference indexes
 

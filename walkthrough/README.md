@@ -6,7 +6,6 @@ Mirror of [Slagblah’s EVN Walkthroughs](https://escape-velocity.games/EVN_Walk
 
 | Path | What |
 |---|---|
-| [`html/`](html/) | Offline HTML mirror (pages, CSS, flow arrows) |
 | [`md/INDEX.md`](md/INDEX.md) | Linked-list entry point |
 | [`md/<story>.md`](md/) | Per-storyline linked lists |
 | [`md/resid-index.md`](md/resid-index.md) | mïsn/crön ResID → node |
@@ -27,7 +26,8 @@ Mirror of [Slagblah’s EVN Walkthroughs](https://escape-velocity.games/EVN_Walk
 
 Open [`md/INDEX.md`](md/INDEX.md). For PE mïsn work, prefer ResID + AvailBits/On* over narrative text.
 
-Regenerate after editing HTML:
+Regenerating needs the upstream HTML mirror, which is not kept in the
+repo — re-fetch it into `walkthrough/html/` first:
 
 ```bash
 python3 walkthrough/tools/parse_walkthrough.py
