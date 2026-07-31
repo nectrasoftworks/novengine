@@ -494,6 +494,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     }
     n = &t->npcs[i];
     memset(n, 0, sizeof(*n));
+    n->def_stellar = -1;
     nov_combat_init(&n->combat);
     if (load_ship_visual(store, ship_id, &n->cls, &n->shan, &n->sprite, n->name,
                          sizeof(n->name)) != NOV_OK) {
@@ -612,6 +613,59 @@ int nov_traffic_spawn_special(nov_traffic *t,
         }
     }
     return -1;
+}
+
+int nov_traffic_launch_defender(nov_traffic *t,
+                                const nov_store *store,
+                                nov_i16 dude_id,
+                                nov_i16 spob_id,
+                                nov_i16 govt,
+                                float x,
+                                float y,
+                                int heading_deg)
+{
+    nov_i16 ship_id;
+    int slot;
+
+    if (t == NULL || dude_id < 128) {
+        return -1;
+    }
+    ship_id = nov_dude_first_ship(store, dude_id);
+    if (ship_id < 0) {
+        return -1;
+    }
+    slot = nov_traffic_spawn_special(t, store, ship_id, x, y,
+                                     (float)heading_deg, NOV_FOF_HOSTILE, 0);
+    if (slot < 0) {
+        return -1;
+    }
+    {
+        nov_npc *n = &t->npcs[slot];
+
+        n->def_stellar = spob_id;
+        n->gov = govt;
+        /* PE launches them stationary, pointed out from the stellar. */
+        n->body.vx = 0.0f;
+        n->body.vy = 0.0f;
+        n->ai_state = NOV_AI_ENGAGE;
+        n->ai_order = NOV_AIO_DEFRET;
+    }
+    return slot;
+}
+
+int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id)
+{
+    int i;
+
+    if (t == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        if (t->npcs[i].alive && t->npcs[i].def_stellar == spob_id) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,

@@ -771,6 +771,173 @@ static int map_dominated_syst(nov_i16 syst_id)
 }
 
 
+/*
+ * Tribute for one day. Every stellar the player holds pays its Tribute
+ * (Bible: "the stellar's tribute payout when dominated"; the 1000 x
+ * TechLevel default is already expanded by the spöb parser). Returns the
+ * credits added.
+ */
+static nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
+{
+    nov_type t;
+    nov_i32 total = 0;
+    int id;
+
+    if (store == NULL || pilot == NULL || !nov_pilot_dominates_any(pilot)) {
+        return 0;
+    }
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return 0;
+    }
+    for (id = 128; id < 128 + 0x800; id++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_spob sp;
+
+        if (!nov_pilot_spob_dominated(pilot, (nov_i16)id)) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, (nov_i16)id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_spob_parse(&sp, (nov_i16)id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        total += nov_dom_tribute(&sp);
+    }
+    if (total > 0) {
+        pilot->credits += total;
+        printf("  Tribute: %d cr (credits %d)\n", (int)total,
+               pilot->credits);
+    }
+    return total;
+}
+
+/*
+ * Demand tribute from a stellar — PE stellar comm dialog 00480030,
+ * option 3. Every demand lowers your standing whatever the outcome; the
+ * stellar then either laughs, scrambles a wave of its defence fleet, or
+ * surrenders once that fleet is spent and none are left flying.
+ *
+ * STR# 3002 lines, with the station wording one index above the planet
+ * wording throughout: 0x1a/0x1b surrender, 0x24/0x25 release, and index 2
+ * for the refusal.
+ */
+static void demand_tribute(nov_stellar *ws,
+                           nov_traffic *tr,
+                           const nov_store *store,
+                           nov_pilot *pil,
+                           nov_legal *lg,
+                           const nov_legal_map *lmap,
+                           const nov_govt_table *gt,
+                           nov_i16 syst_id)
+{
+    const nov_spob *sp = &ws->spob;
+    int station = (sp->flags1 & NOV_SPOB_STATION) != 0u;
+    int wave_out = nov_traffic_defenders_alive(tr, sp->id);
+    int launch = 0;
+    nov_dom_result r;
+    char line[220];
+    int new_legal = 0;
+    int ci;
+
+    /* The demand itself is a crime, and it costs you landing rights. */
+    if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
+                               &new_legal)) {
+        nov_legal_set(lg, syst_id, new_legal);
+    }
+    (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                          NOV_CRIME_KILL);
+
+    r = nov_dom_demand(&ws->dom, sp, pil->combat_rating, wave_out, &launch);
+
+    switch (r) {
+    case NOV_DOM_NONE:
+        printf("%s is already yours.\n", sp->name);
+        break;
+    case NOV_DOM_TOO_WEAK:
+        /* PE shows message class 1 — they do not take you seriously. */
+        if (nov_hail_message(store, 1, rand() % 5, line, sizeof(line)) ==
+                NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        } else {
+            printf("%s does not take your demand seriously.\n", sp->name);
+        }
+        break;
+    case NOV_DOM_WAVE_OUT:
+    case NOV_DOM_DEFIANT:
+        if (nov_hail_message(store, 2, rand() % 5, line, sizeof(line)) ==
+                NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        if (r == NOV_DOM_DEFIANT) {
+            int k;
+            int up = 0;
+
+            /* PE charges the crime five more times when a wave goes up. */
+            for (ci = 0; ci < 5; ci++) {
+                (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                                      NOV_CRIME_KILL);
+            }
+            for (k = 0; k < launch; k++) {
+                if (nov_traffic_launch_defender(tr, store, sp->defense_dude,
+                                                sp->id, sp->government,
+                                                ws->wx, ws->wy,
+                                                rand() % 360) >= 0) {
+                    up++;
+                }
+            }
+            printf("%s launches %d defender%s.\n", sp->name, up,
+                   up == 1 ? "" : "s");
+        }
+        break;
+    case NOV_DOM_SURRENDER:
+        for (ci = 0; ci < 5; ci++) {
+            (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                                  NOV_CRIME_KILL);
+        }
+        if (nov_strl_get_one(store, 3002, station ? 0x1b : 0x1a, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        printf("%s submits to your rule.\n", sp->name);
+        nov_pilot_spob_set_dominated(pil, sp->id, 1);
+        pil->dominated_any = 1;
+        pil->dominated_spob = sp->id;
+        g_dominated_syst = syst_id;
+        if (sp->on_dominate[0] != '\0') {
+            (void)nov_bits_apply(&pil->bits, sp->on_dominate);
+        }
+        break;
+    case NOV_DOM_RELEASED:
+        if (nov_strl_get_one(store, 3002, station ? 0x25 : 0x24, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        printf("%s is released.\n", sp->name);
+        nov_pilot_spob_set_dominated(pil, sp->id, 0);
+        pil->dominated_any = nov_pilot_dominates_any(pil);
+        if (!pil->dominated_any) {
+            pil->dominated_spob = 0;
+            g_dominated_syst = -1;
+        }
+        if (sp->on_release[0] != '\0') {
+            (void)nov_bits_apply(&pil->bits, sp->on_release);
+        }
+        break;
+    }
+    pil->legal = nov_legal_get(lg, syst_id);
+}
+
 /* System name for map/HUD readouts; "Unexplored System" when unknown. */
 static const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
 {
@@ -2462,6 +2629,7 @@ static void enter_landed(const nov_stellar *st,
             printf("  Rank %s: %d cr (credits %d)\n",
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
+        (void)pay_daily_tribute(store, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -2634,6 +2802,7 @@ static void activate_hub_service(int svc,
         if (pilot->credits < 0) {
             pilot->credits = 0;
         }
+        (void)pay_daily_tribute(store, pilot);
         if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
                                    nov_rank_price_mult(
@@ -2661,6 +2830,7 @@ static void activate_hub_service(int svc,
                 if (pilot->credits < 0) {
                     pilot->credits = 0;
                 }
+                (void)pay_daily_tribute(store, pilot);
             }
         }
         if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
@@ -6392,7 +6562,37 @@ int main(int argc, char **argv)
                                 printf("%s\n", line);
                             }
                         } else if (hout.result == NOV_HAIL_ERR_NO_TARGET) {
-                            printf("Hail: no ship selected.\n");
+                            /*
+                             * PE 00454910 stellar branch: with no ship
+                             * selected the hail goes to the nearest
+                             * stellar, which opens the stellar comm
+                             * dialog 00480030. Its option 3 is the
+                             * demand for tribute.
+                             */
+                            const nov_stellar *cws = nov_world_nearest(
+                                &world, player.body.x, player.body.y, NULL);
+                            nov_stellar *ws =
+                                cws != NULL
+                                    ? &world.stellars[cws - world.stellars]
+                                    : NULL;
+
+                            if (ws == NULL || !ws->valid) {
+                                printf("Hail: nothing in range.\n");
+                            } else if ((ws->spob.flags1 &
+                                        NOV_SPOB_UNINHABITED) != 0u ||
+                                       nov_spob_is_transit(&ws->spob)) {
+                                /* PE refuses: nobody is listening. */
+                                char line[220];
+                                if (nov_strl_get_one(&store, 2002, 0x35,
+                                                     line,
+                                                     sizeof(line)) == NOV_OK) {
+                                    printf("%s\n", line);
+                                }
+                            } else {
+                                demand_tribute(ws, &traffic, &store, &pilot,
+                                               &legal, &legal_map, &govts,
+                                               world.syst.id);
+                            }
                         } else {
                             printf("Hail: unable to transmit.\n");
                         }

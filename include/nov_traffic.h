@@ -104,6 +104,13 @@ typedef struct nov_npc {
      */
     nov_i16        pers_id;
     /*
+     * PE ship+0x8c: the spöb whose defence fleet this ship belongs to, or
+     * -1. Set by the defender launch (00421fd0) and read by the comm
+     * predicate IsAttackingMe (0040f780), which treats a defence-fleet
+     * ship as attacking you even when it has not fired yet.
+     */
+    nov_i16        def_stellar;
+    /*
      * PE GetMaxSpeed NPC chain (004642e0, audit A1): per-ship factor
      * ship+0x40 rolled at spawn from shïp Skill (disk +0x60, clamp
      * 1..50): uniform in [1−V/100, 1+V/100] (FUN_0046b870 ×0.01).
@@ -360,6 +367,25 @@ int nov_traffic_spawn_special(nov_traffic *t,
                               float heading,
                               int fof,
                               int role);
+
+/*
+ * Launch one stellar defender — PE 00421fd0. The ship comes from the
+ * stellar's DefenseDude, starts on the stellar's position with a random
+ * heading and zero velocity, takes the stellar's government, is marked
+ * with `spob_id` (ship+0x8c) and attacks the player. Returns the slot, or
+ * -1 when the düde has no ship or the table is full.
+ */
+int nov_traffic_launch_defender(nov_traffic *t,
+                                const nov_store *store,
+                                nov_i16 dude_id,
+                                nov_i16 spob_id,
+                                nov_i16 govt,
+                                float x,
+                                float y,
+                                int heading_deg);
+
+/* 1 if any live ship still belongs to this stellar's defence fleet. */
+int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id);
 
 /*
  * PE mission ship-swap (0041cf40, reached from the hail mission offer

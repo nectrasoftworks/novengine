@@ -1,0 +1,244 @@
+/*
+ * Planetary domination — PE FUN_00480030 option 3 and the defender launch
+ * FUN_00421fd0.
+ */
+#include "nov_dominate.h"
+#include "nov_store.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+/* A stellar with a plain (non-wave) defence fleet. */
+static void plain(nov_spob *sp, int count)
+{
+    memset(sp, 0, sizeof(*sp));
+    sp->id = 200;
+    sp->defense_dude = 200;
+    sp->def_count = (nov_i16)count;
+    sp->min_status = -32767;
+    sp->tribute = 5000;
+}
+
+int main(void)
+{
+    const int RICH = NOV_DOM_MIN_RATING;
+
+    /* The wave decode, straight from the Bible's two worked examples. */
+    {
+        nov_spob sp;
+
+        plain(&sp, 1082);
+        expect(nov_spob_def_fleet(&sp) == 8,
+               "DefCount 1082 is eight ships in total");
+        expect(nov_spob_def_wave(&sp) == 2,
+               "DefCount 1082 launches two at a time");
+
+        plain(&sp, 2005);
+        expect(nov_spob_def_fleet(&sp) == 100,
+               "DefCount 2005 is a hundred ships in total");
+        expect(nov_spob_def_wave(&sp) == 5,
+               "DefCount 2005 launches five at a time");
+
+        plain(&sp, 6);
+        expect(nov_spob_def_fleet(&sp) == 6 && nov_spob_def_wave(&sp) == 6,
+               "below 1001 the whole fleet scrambles at once");
+
+        plain(&sp, -1);
+        expect(nov_spob_def_fleet(&sp) <= 0,
+               "DefCount -1 is no defence fleet at all");
+    }
+
+    /* Too weak to be taken seriously. */
+    {
+        nov_spob sp;
+        nov_dom_state st;
+        int launch = -1;
+
+        plain(&sp, 4);
+        nov_dom_init(&st, &sp);
+        expect(nov_dom_demand(&st, &sp, RICH - 1, 0, &launch) ==
+                   NOV_DOM_TOO_WEAK,
+               "a combat rating below 12800 is laughed at");
+        expect(launch == 0 && st.fleet_left == 4,
+               "and costs the stellar nothing");
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_DEFIANT,
+               "exactly 12800 is enough to be taken seriously");
+    }
+
+    /* The full one-wave exchange. */
+    {
+        nov_spob sp;
+        nov_dom_state st;
+        int launch = 0;
+
+        plain(&sp, 4);
+        nov_dom_init(&st, &sp);
+        expect(!st.dominated, "a stellar starts undominated");
+
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_DEFIANT,
+               "the first demand is refused");
+        expect(launch == 4, "and scrambles the whole fleet");
+        expect(st.fleet_left == 0, "which empties the hangar");
+
+        /* While its ships are alive the stellar just refuses again. */
+        expect(nov_dom_demand(&st, &sp, RICH, 1, &launch) == NOV_DOM_WAVE_OUT,
+               "demanding again while the wave is up is refused");
+        expect(launch == 0, "without launching anything more");
+
+        /* Kill them, and it has nothing left. */
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_SURRENDER,
+               "with the fleet dead the stellar surrenders");
+        expect(st.dominated, "and is dominated");
+
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_RELEASED,
+               "a further demand releases it");
+        expect(!st.dominated, "so it is no longer held");
+        expect(st.fleet_left == 4, "and its defence fleet is restored");
+    }
+
+    /* Waves drain one at a time, and only when the sky is clear. */
+    {
+        nov_spob sp;
+        nov_dom_state st;
+        int launch = 0;
+        int rounds = 0;
+
+        plain(&sp, 1082); /* four waves of two */
+        nov_dom_init(&st, &sp);
+        expect(st.fleet_left == 8, "the fleet starts at eight");
+
+        while (nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_DEFIANT) {
+            expect(launch == 2, "each wave is two ships");
+            rounds++;
+            if (rounds > 10) {
+                break;
+            }
+        }
+        expect(rounds == 4, "eight ships take exactly four waves");
+        expect(st.dominated, "and then it surrenders");
+    }
+
+    /* A stellar with no defence at all folds on the first demand. */
+    {
+        nov_spob sp;
+        nov_dom_state st;
+        int launch = -1;
+
+        plain(&sp, 0);
+        nov_dom_init(&st, &sp);
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) ==
+                   NOV_DOM_SURRENDER,
+               "an undefended stellar surrenders at once");
+        expect(launch == 0, "with nothing launched");
+    }
+
+    /* Flags2 0x0020 — always dominated. */
+    {
+        nov_spob sp;
+        nov_dom_state st;
+        int launch = -1;
+
+        plain(&sp, 4);
+        sp.flags2 |= NOV_SPOB2_ALWAYS_DOM;
+        nov_dom_init(&st, &sp);
+        expect(st.dominated, "an always-dominated stellar starts held");
+        expect(nov_dom_demand(&st, &sp, RICH, 0, &launch) == NOV_DOM_NONE,
+               "and the demand branch does nothing");
+        expect(st.dominated, "so it cannot be released either");
+    }
+
+    /* The legal-record penalty. */
+    {
+        nov_spob sp;
+        int out = 0;
+
+        plain(&sp, 4);
+        sp.min_status = 200;
+        expect(nov_dom_status_penalty(&sp, 500, &out) == 1 && out == 199,
+               "a demand drops you just under MinStatus");
+        expect(nov_dom_status_penalty(&sp, 100, &out) == 0,
+               "but never raises a record that is already lower");
+
+        sp.min_status = -32767;
+        expect(nov_dom_status_penalty(&sp, 500, &out) == 0,
+               "MinStatus -32767 (ignored) carries no penalty");
+        sp.min_status = 32767;
+        expect(nov_dom_status_penalty(&sp, 500, &out) == 0,
+               "MinStatus 32767 (never land) carries no penalty");
+    }
+
+    /* Tribute. */
+    {
+        nov_spob sp;
+
+        plain(&sp, 4);
+        sp.tribute = 2500;
+        expect(nov_dom_tribute(&sp) == 2500, "tribute is the authored value");
+        sp.tribute = -5;
+        expect(nov_dom_tribute(&sp) == 0, "a negative payout is nothing");
+    }
+
+    /* Real CE data: the tribute default must have been expanded at parse. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st;
+        nov_type t;
+        size_t i;
+        int defended = 0;
+        int waved = 0;
+        int expanded = 0;
+
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK &&
+            nov_type_parse("spob", &t) == NOV_OK) {
+            for (i = 0; i < st.ref_count; i++) {
+                const nov_res_ref *r = &st.refs[i];
+                nov_u32 len = 0;
+                const nov_u8 *d;
+                nov_spob sp;
+
+                if (!nov_type_eq(&r->type, &t)) {
+                    continue;
+                }
+                d = nov_store_data(&st, r, &len);
+                if (d == NULL ||
+                    nov_spob_parse(&sp, r->id, r->name, d, (size_t)len) !=
+                        NOV_OK) {
+                    continue;
+                }
+                if (sp.defense_dude >= 128 && nov_spob_def_fleet(&sp) > 0) {
+                    defended++;
+                }
+                if (sp.def_count > 1000) {
+                    waved++;
+                }
+                if (sp.tech_level > 0 &&
+                    sp.tribute == (nov_i16)(sp.tech_level * 1000)) {
+                    expanded++;
+                }
+            }
+            printf("CE: %d defended stellars, %d launch in waves, "
+                   "%d take the default tribute\n",
+                   defended, waved, expanded);
+            expect(defended > 0, "CE ships stellars with defence fleets");
+            expect(waved > 0, "and some of them launch in waves");
+            expect(expanded > 0,
+                   "and some take the 1000 x TechLevel default tribute");
+        }
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}

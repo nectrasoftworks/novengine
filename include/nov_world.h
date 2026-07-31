@@ -1,6 +1,7 @@
 #ifndef NOV_WORLD_H
 #define NOV_WORLD_H
 
+#include "nov_dominate.h"
 #include "nov_rle.h"
 #include "nov_spob.h"
 #include "nov_store.h"
@@ -71,6 +72,8 @@ typedef struct nov_stellar {
     nov_i32    armour;
     int        destroyed;
     float      regen_left; /* seconds; only meaningful while destroyed */
+    /* Domination: who holds it and what is left of its defence fleet. */
+    nov_dom_state dom;
 } nov_stellar;
 
 

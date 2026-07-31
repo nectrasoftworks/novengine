@@ -28,6 +28,7 @@ set(NOV_CORE_SOURCES
   src/nov_phys.c
   src/nov_syst.c
   src/nov_spob.c
+  src/nov_dominate.c
   src/nov_world.c
   src/nov_weap.c
   src/nov_combat.c
@@ -145,6 +146,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
+
+add_executable(nov-test-dominate tools/nov_test_dominate.c)
+target_link_libraries(nov-test-dominate PRIVATE novcore)
 
 add_executable(nov-test-corpus tools/nov_test_corpus.c)
 target_link_libraries(nov-test-corpus PRIVATE novcore)

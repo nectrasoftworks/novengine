@@ -211,6 +211,13 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         st->armour = spob.strength;
         st->destroyed = 0;
         st->regen_left = 0.0f;
+        nov_dom_init(&st->dom, &spob);
+        /* Bible Flags2 0x0040: "Stellar starts the game destroyed". */
+        if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
+            st->destroyed = 1;
+            st->armour = -1;
+            st->regen_left = (float)spob.dead_time;
+        }
         n++;
     }
     w->stellar_count = n;
