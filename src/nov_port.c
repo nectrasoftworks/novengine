@@ -551,6 +551,9 @@ int nov_port_build_ships(nov_port_ship_list *list,
             !nov_bits_eval(bits, cls.availability)) {
             continue;
         }
+        /* PE 0049d640 AdjustPrice, same as the outfit list. */
+        cls.cost = nov_rank_adjust_price(cls.cost, price_mult,
+                                         cls.tech_level, spob->tech_level);
         list->items[list->count++] = cls;
     }
     list->selected = 0;
