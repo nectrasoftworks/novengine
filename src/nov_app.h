@@ -157,4 +157,16 @@ void hyper_dests_build(hyper_dests *hd, const nov_store *store, const nov_syst *
 void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h, const nov_syst *here, const hyper_dests *hd);
 void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h, const nov_galaxy *gal, const nov_nebu_set *nebs, nov_i16 here_id, const nov_map_state *ms, const nov_syst *here, nov_port_ui *pui, const nov_legal *lg, int (*dominated_here)(nov_i16 syst_id), const nov_govt_table *gt, const nov_misn_log *missions);
 
+/* --- nov_dlgui.c --- */
+enum { DLG_LIST_ROW_H = 15 };
+void build_keys_dialog(nov_dialog *d, const nov_keymap *keys, const nov_ditl *ditl, int ditl_ok, int armed);
+void build_prefs_dialog(nov_dialog *d, nov_prefs *p, const nov_ditl *ditl, int ditl_ok, const nov_store *store);
+void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz);
+void build_new_pilot_dialog(nov_dialog *d, char *name, size_t name_sz, char *ship, size_t ship_sz, char *file, size_t file_sz, int *gender, int *strict);
+void build_open_pilot_dialog(nov_dialog *d, int *sel, int row_count);
+void build_about_dialog(nov_dialog *d);
+void build_confirm_dialog(nov_dialog *d, const char *msg);
+void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox, int *oy);
+void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h, int hover, const char rows[][64], int row_count);
+
 #endif /* NOV_APP_H */
