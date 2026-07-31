@@ -2511,6 +2511,27 @@ mw.legal_map = &legal_map;
                     if (a->escort_required) {
                         printf("  escort goal: keep wingman alive\n");
                     }
+                    /*
+                     * Retire the offer: it is now in the log, and the
+                     * board should not keep advertising it. Without this
+                     * the same offer could be accepted over and over,
+                     * loading its cargo and spawning its ships each time.
+                     */
+                    {
+                        int oi;
+                        for (oi = misn_offer_sel;
+                             oi + 1 < misn_offer_count; oi++) {
+                            misn_offers[oi] = misn_offers[oi + 1];
+                        }
+                        if (misn_offer_count > 0) {
+                            misn_offer_count--;
+                        }
+                        if (misn_offer_sel >= misn_offer_count) {
+                            misn_offer_sel = misn_offer_count > 0
+                                                 ? misn_offer_count - 1
+                                                 : 0;
+                        }
+                    }
                 }
                 land_screen = pui.offer_return != 0
                                   ? pui.offer_return

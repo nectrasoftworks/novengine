@@ -812,6 +812,50 @@ int main(void)
                "delivered cargo can no longer be caught");
     }
 
+    /*
+     * A mission can only be running once. The offer board retires an
+     * accepted offer, but the log is the thing that has to hold the line:
+     * mashing Enter on an offer used to stack duplicate copies, each with
+     * its own cargo load, its own special ships and its own payout.
+     */
+    {
+        nov_misn_log dlog;
+        nov_misn ddef;
+        nov_pilot dp;
+        nov_calendar dcal;
+        nov_ship_class dcls;
+        int first;
+        int second;
+
+        memset(&dcls, 0, sizeof(dcls));
+        dcls.cargo = 50;
+        nov_pilot_init(&dp, &dcls, 10000);
+        nov_calendar_init(&dcal);
+        nov_misn_log_init(&dlog);
+
+        memset(&ddef, 0, sizeof(ddef));
+        ddef.id = 512;
+        snprintf(ddef.name, sizeof(ddef.name), "Twice Accepted");
+        ddef.travel_stel = 200;
+        ddef.return_stel = 128;
+        ddef.cargo_type = 1;
+        ddef.cargo_qty = 4;
+        ddef.pay_val = 1000;
+        ddef.can_abort = 1;
+
+        first = nov_misn_accept(
+            &dlog, &ddef, &dp,
+            &(nov_misn_world){
+                .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &dcal});
+        expect(first >= 0, "the mission is accepted once");
+        second = nov_misn_accept(
+            &dlog, &ddef, &dp,
+            &(nov_misn_world){
+                .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &dcal});
+        expect(second < 0, "and refused the second time");
+        expect(dlog.active_count == 1, "the log holds exactly one copy");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

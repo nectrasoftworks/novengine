@@ -919,6 +919,19 @@ int nov_misn_accept(nov_misn_log *log,
     if (log->active_count >= NOV_MISN_ACTIVE_MAX) {
         return -1;
     }
+    /*
+     * One mission id can only be running once. The offer list is not the
+     * only caller, and a UI that forgets to retire an accepted offer would
+     * otherwise stack duplicate copies — each with its own cargo, its own
+     * special ships and its own payout.
+     */
+    if (def->id >= 128) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            if (log->active[i].used && log->active[i].def.id == def->id) {
+                return -1;
+            }
+        }
+    }
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         if (!log->active[i].used) {
             break;
