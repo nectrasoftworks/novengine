@@ -22,7 +22,6 @@
 #include "nov_keys.h"
 #include "nov_legal.h"
 #include "nov_map.h"
-#include "nov_misn.h"
 #include "nov_nebu.h"
 #include "nov_pict.h"
 #include "nov_pilotlog.h"
