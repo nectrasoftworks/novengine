@@ -1,18 +1,38 @@
 # novengine task list
 
-**Date:** 2026-07-29  
-**Baseline:** `cd5032a` on `ssh://git@git.home.arpa/slava/novaslop.git`  
+**Date:** 2026-07-31 (originally 2026-07-29; refreshed after the 07-30 and 07-31 sessions)  
+**Baseline:** `49a93b2` on `ssh://git@git.home.arpa/slava/novaslop.git`  
 **Method:** Ghidra / PE first (`docs/re/GHIDRA-BIBLE.md`, `docs/re/decomp/`), then clean-room C99.  
 **Do not** paste decompiled PE into the engine.
 
 Status keys: `[ ]` todo · `[~]` partial · `[x]` done · `[?]` needs PE RE first
 
-Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [pe-engine-map.md](re/pe-engine-map.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)
+Related scorecards: [engine-vs-ghidra.md](re/engine-vs-ghidra.md) · [pe-engine-map.md](re/pe-engine-map.md) · [PORT_DIALOGS.md](re/decomp/PORT_DIALOGS.md)  
+Session writeups: [SESSION-2026-07-30.md](re/SESSION-2026-07-30.md) · Readiness: [../playthrough-readiness.md](../playthrough-readiness.md)
 
-**Playthrough loop (2026-07-29):** NOVP v2 saves active missions + legal/rating; F5/F9 restore multi-session; mission pay credits on complete; `nov-test-playloop`.  
-**RE-first remaining:** R4 bit VM address, R10 CE pilot *layout* (NOVP covers playthrough), R22 radio/hail. R5 afterburner **Match** ([afterburner.md](re/afterburner.md)).  
+**Mission layer (2026-07-31):** pinned by two harnesses — `nov-test-walkthrough`
+(every campaign mission's fields vs the walkthrough corpus) and
+`nov-test-campaign` (257 story branches through the bits VM + crön clock).  
 **Close polish (optional):** R2 hypergate UI, R9 escort DITL, R11 land dwell.  
 Full table: [pe-engine-map.md](re/pe-engine-map.md).
+
+---
+
+## Current priorities (2026-07-31)
+
+From [playthrough-readiness.md](../playthrough-readiness.md) and the
+post-session code review:
+
+1. **Offer surfaces** — build mission offers on entering trade / shipyard /
+   outfitter (21 campaign missions can currently never be offered).
+2. **OBSERVE / RESCUE / CHASE goals** (types 4/5/6) — 25 story-critical
+   missions across every major string.
+3. **Review findings** — scan-hostility clobbered by the per-frame FOF
+   refresh (no grudge flag is ever set); hypergate MinStatus denial is
+   unreachable (gate/wormhole paths bypass `land_status_ok`); CrimeTol guard
+   divergence between `nov_legal_scan_fine` and `nov_govt_hostile_to_player`.
+4. **Fidelity polish** — AvailShipType (8 missions offer too readily),
+   DatePostInc (41 missions), jünk cargo names.
 
 ---
 
@@ -26,20 +46,24 @@ Full table: [pe-engine-map.md](re/pe-engine-map.md).
 
 ---
 
-## Snapshot: what works today
+## Snapshot: what works today (2026-07-31)
 
 | Area | State |
 |------|--------|
 | BRGR + resource.map multi-archive | Done |
-| Flight physics (PE units) | Done |
-| Land / lift, uninhabited / hypergate / wormhole | Done |
-| Stock weapons, hits, boom FX | Done |
-| System traffic + AI | Done (PE order layer, AiTypes, gövt FOF, dëde spawns) |
-| Hyper + full galaxy map | Done |
-| Port chrome (spaceport, trade, outfit, shipyard, missions, bar) | Partial (chrome good; depth thin) |
-| Bar 2×2 Hire/Gamble/Holovid/Done (PICT 8503) | Done (correct layout) |
-| Missions (cargo/goto/kill/escort/board) | Partial (goals work; scan/observe open) |
-| Bits, escorts, boarding, saves, sound | Boarding/legal/trade PE-verified; audio still a cue counter |
+| Flight physics (PE units), afterburner, ionization, jamming, guided homing | Done |
+| Land / lift, uninhabited / hypergate / wormhole, MinStatus clearance | Done |
+| Weapons: beams, proximity fuses, blast radius, turret arcs, stellar weapons | Done |
+| System traffic + AI (FOF, flee, hyper churn, reinforcements, dock dwell) | Done |
+| crön timed events, flët fleets, planetary domination + tribute | Done |
+| Hyper + full galaxy map, nebulae, radar interference | Done |
+| Port chrome (spaceport, trade, outfit, shipyard, missions, bar 2×2) | Done (player-info 2000, gamble art, escort dialog open) |
+| Missions: delivery/goto/kill/disable/board/escort, On* hooks, specials, time limits | Done (observe/rescue/chase open) |
+| Control bits VM + availability gating (bits, record, rating, random) | Done (two harnesses pin it) |
+| Police scans, legal records, ranks (price mult, privileges, assist fee) | Done |
+| Escorts (hire, form-up, hyper, respawn), boarding + plunder | Done (management dialog open) |
+| Main menu, New Pilot, rebindable keys, NOVP save v4 | Done |
+| Audio | Silent cue counter — no playback yet |
 
 ---
 
@@ -84,7 +108,7 @@ Without this, shops and missions will always be wrong for the real scenario.
 | T2.1 | Game date / day counter (mission “incrementing date”) | Mission success/abort logs in decomp | [x] | `nov_calendar`; +1 day per hyper jump |
 | T2.2 | Pilot runtime blob: cash, bits, cargo, outfits, ship, fuel, legal, kills | Player @ `DAT_005912a0` layouts in bible | [~] | Single `nov_pilot` (or rename) owns all |
 | T2.3 | Legal / record / rating fields used by missions | misn AvailRecord / AvailRating | [x] | pilot.legal/combat_rating; offer gates; docs/re/avail-record-rating.md |
-| T2.4 | RE pilot save format (Pilots/) | CE pilot files | [?] | Field map doc |
+| T2.4 | RE pilot save format (Pilots/) | CE pilot files | [x] | docs/re/pilot-file-ce.md; NOVP is the engine's own format |
 | T2.5 | Load pilot | — | [x] | F9 + Open Pilot picker; NOVP v4 |
 | T2.6 | Save pilot | — | [x] | F5; nov-test-save round trips v2/v3/v4 |
 | T2.7 | New pilot / death / restart flow | Main screen init chain | [~] | New Pilot dialog (name/ship/gender/strict); death still respawns |
@@ -137,7 +161,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T4.1 | Buying outfit modifies **flight** stats (accel, shields, fuel, radar, …) | [x] | `nov_port_rebuild_ship` |
 | T4.2 | Stock weapons from ship class **and** weapon outfits in inventory | [x] | ModType weapon appends slots + combat reload |
 | T4.3 | Ammo / missile counts from outfits | [x] | AmmoType kinds; rounds from inventory; fuel-per-shot |
-| T4.4 | Max guns/turrets/fighters limits from shïp | [ ] | Reject invalid purchases |
+| T4.4 | Max guns/turrets/fighters limits from shïp | [x] | MaxGun/MaxTur checks in the buy path (main.c) |
 | T4.5 | Sell outfit restores mass/stats | [~] | |
 | T4.6 | Afterburner: PE formula + key | [x] | ×1.8 cap + ModVal/sec drain, Tab; docs/re/afterburner.md |
 | T4.7 | Jamming / armour / special flags from outfits | [?] | As needed for combat AI |
@@ -156,7 +180,7 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 | T5.a2 | Document dude AI class / personality fields | dëde / shïp / government | [?] |
 | T5.a3 | Document AI states (cruise, attack, flee, dock, jump, escort, hold) | Decomp state machine | [?] |
 | T5.a4 | Document freighter vs warship vs pirate behaviour differences | Playtest + PE | [?] |
-| T5.a5 | Write `docs/re/ai-and-npcs.md` bible section | Clean-room rules only | [ ] |
+| T5.a5 | Write `docs/re/ai-and-npcs.md` bible section | Clean-room rules only | [x] |
 
 ### T5.b — Core NPC sim
 
@@ -170,17 +194,17 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 | T5.b6 | Flee when armor low / odds bad (“calc AI odds”) | [x] | armor/max < courage → FLEE |
 | T5.b7 | System traffic density from sÿst / dude tables | [~] | Spawn rates feel PE-ish |
 | T5.b8 | NPC hyper in/out of system | [x] | nov_traffic_hyper_churn: HypOut departures + paced arrivals |
-| T5.b9 | NPC land / dock at spobs (optional visual) | [ ] | |
+| T5.b9 | NPC land / dock at spobs (optional visual) | [x] | dock_dwell / docked_at in nov_traffic |
 | T5.b10 | Friendly fire / gov hostility matrix | [x] | gövt ally/enemy classes → nov_traffic_fof_from_govt |
 | T5.b11 | Collision / ramming rules if PE has them | [?] | |
-| T5.b12 | Disable threshold (shields/armor) for boarding | [ ] | Ships go grey / disabled |
+| T5.b12 | Disable threshold (shields/armor) for boarding | [x] | `disabled` state; boarding targets it |
 
 ### T5.c — Special traffic
 
 | ID | Task | Status | Acceptance |
 |----|------|--------|------------|
-| T5.c1 | Mission special ships spawn (T3.b8) | [ ] | |
-| T5.c2 | Police / freighter / pirate archetypes from data | [ ] | Distinct loadouts + AI prefs |
+| T5.c1 | Mission special ships spawn (T3.b8) | [x] | `nov_misn_spawn_specials` |
+| T5.c2 | Police / freighter / pirate archetypes from data | [~] | Police scan/inspect wired; loadout prefs still generic |
 | T5.c3 | Carrier / fighter launch if data requires | [?] | Later |
 
 ---
@@ -207,10 +231,10 @@ PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort di
 
 | ID | Task | PE / strings | Status |
 |----|------|--------------|--------|
-| T7.1 | RE boarding flow | `FUN_00482940`, capture strings | [?] |
-| T7.2 | Disabled ship → board dialog | Greetings / bribe / mercy STR# | [ ] |
-| T7.3 | Capture ship → escort or swap hull | “Use As Escort” / “Use As My Ship” | [ ] |
-| T7.4 | Plunder cargo | — | [ ] |
+| T7.1 | RE boarding flow | `FUN_00482940`, capture strings | [x] docs/re/boarding.md |
+| T7.2 | Disabled ship → board dialog | Greetings / bribe / mercy STR# | [x] `nov_board` + B key |
+| T7.3 | Capture ship → escort or swap hull | “Use As Escort” / “Use As My Ship” | [~] capture odds done; escort/swap flow open |
+| T7.4 | Plunder cargo | — | [x] nov-test-plunder |
 | T7.5 | Demand tribute / dominate stellar | `dominating stellar` log | [x] `nov_dominate` + defence fleets + daily tribute |
 | T7.6 | Release stellar | `releasing stellar` | [?] |
 
@@ -223,10 +247,10 @@ PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort di
 | T8.1 | Name PE projectile step + hit functions (locator) | [?] | Docs only |
 | T8.2 | Weapon point exits / dual guns already partial | [~] | Match PE exit points for more hulls |
 | T8.3 | Turrets / rear guns if ship has them | [x] | Bible guidance 3/4/7/8/9/10; nov_weap_aim_deg |
-| T8.4 | Blast radius / FAE already partial | [~] | |
+| T8.4 | Blast radius / FAE already partial | [x] | beams + prox fuses + blast radius (85f4771) |
 | T8.5 | Death spoils / salvage crates | [ ] | Optional |
 | T8.6 | Player death: insurance / restart rules | [ ] | Not only free respawn |
-| T8.7 | Asteroids / hazards if in data for system | [?] | |
+| T8.7 | Asteroids / hazards if in data for system | [x] | röid 0x28 record; frag/particles; per-frame units |
 | T8.8 | Cloak / planet-type special combat flags | [?] | |
 
 ---
@@ -238,7 +262,7 @@ PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort di
 | T9.1 | JumpIn chrome / multi-day transit | [ ] | Day clock + optional delay UI |
 | T9.2 | Hypergate destination selection UI (PE map) | [?] | Not only open hyper list |
 | T9.3 | Wormhole randomness already partial | [~] | Verify vs PE |
-| T9.4 | System contrib / interference / weather | [?] | If PE uses in combat |
+| T9.4 | System contrib / interference / weather | [x] | Radar interference `0045d030`; 139 CE systems |
 | T9.5 | Visited / mapped / domain fog on galaxy map | [~] | Visited yes; more PE layers later |
 | T9.6 | Autopilot / route (Clear Route STR#) | [ ] | Optional |
 
@@ -319,7 +343,7 @@ Chrome is largely in place; finish depth and remaining dialogs.
 |----|------|--------|
 | T12.1 | Cap NPC/FX pools; recycle consistently | [~] |
 | T12.2 | Don’t reload PICTs every frame (cache already partial) | [~] |
-| T12.3 | Split main.c (see T0.3) | [ ] |
+| T12.3 | Split main.c (see T0.3) | [ ] main.c has regrown to ~10k lines; a split attempt was rolled back after surfacing two frame-loop bugs (0ccdfd2) |
 | T12.4 | Optional fixed timestep leftover handling | [ ] |
 
 ---
@@ -388,6 +412,11 @@ Call the project **campaign-playable** when all of:
 
 | Date | Change |
 |------|--------|
+| 2026-07-31 | **Docs refresh:** header, snapshot, statuses brought current; priorities from playthrough-readiness.md |
+| 2026-07-31 | **Mission harnesses:** walkthrough corpus (482 nodes), conformance sweep (`nov-test-walkthrough`), campaign replay of 257 branches (`nov-test-campaign`); readiness assessment |
+| 2026-07-31 | **Law & rank:** police scans (Inspect → contraband/fines/hostility), spöb MinStatus landing clearance, rank privileges 0x0100/0x0400/0x0800 + assist fee, rank price multiplier on hulls |
+| 2026-07-31 | **Hygiene:** two frame-loop fixes, eleven dead novcore functions removed, `make game`/`make world`, Mac build fixed |
+| 2026-07-30 | **Systems session** (see SESSION-2026-07-30.md): crön, flët, domination, ionization, jamming + guided homing, radar interference, reinforcements, stellar weapons, rebindable keys, spöb/röid/BuyRandom parsers, nebulae; corpus + restype census tests |
 | 2026-07-29 | **S11:** parse ShipGoal@38 CanAbort@66 TimeLimit@68; timed fail + goal routing |
 | 2026-07-29 | **Escort integrity:** wingman ENGAGE+fire player-team; mission escort complete/fail; `45ab695` |
 | 2026-07-29 | Initial detailed task list from PE vs engine review |

@@ -7,14 +7,29 @@ scenario files, art, or music.
 
 ## Status
 
-Playable flight + PE-shaped port chrome. **Not** campaign-complete yet.
+**Campaign-playable.** The mission layer is pinned against ground truth by two
+harnesses: `nov-test-walkthrough` (every campaign mission's fields vs the
+walkthrough corpus) and `nov-test-campaign` (all 257 story branches replayed
+through the bits VM and crön clock). Full assessment:
+[docs/playthrough-readiness.md](docs/playthrough-readiness.md).
 
-**Done (high level):** BRGR/`resource.map`, rleD, PE-aligned flight/land, combat hits, basic traffic AI, hyper + galaxy map, port dialogs (trade/outfit/shipyard/missions/bar 2×2), delivery-style missions, mission token expand.
+**Done (high level):** BRGR/`resource.map`, rleD, PE-aligned flight/land/combat,
+control-bit VM, crön timed events, flët fleets, full mission lifecycle
+(delivery / goto / kill / disable / board / escort, On* hooks, time limits,
+special ships), NPC AI (FOF, flee, hyper churn, reinforcements), escorts,
+boarding/plunder, planetary domination + tribute, police scans & legal records,
+ranks (price multiplier, privileges, assist fee), landing clearance
+(MinStatus), hyper + galaxy map, PE-chrome port dialogs, main menu + New Pilot,
+rebindable keys, ionization/jamming/guided homing, nebulae, NOVP pilot save.
 
-**Open:** control-bit VM, rich mission goals, real NPC AI states, escorts/fleet, boarding, outfit→flight loadout, pilot save, sound, deeper UI (DLOG 2000, etc.).
+**Open:** observe/rescue/chase mission goals, mission offers in
+trade/shipyard/outfitter screens, jünk commodity names, real audio playback
+(silent cue counter today), smoke trails, a few port dialogs (player info
+DLOG 2000, gamble card art, escort management).
 
 Full breakdown, PE anchors, and sprint order: **[docs/TASKS.md](docs/TASKS.md)**.  
-Physics scorecard: [docs/re/engine-vs-ghidra.md](docs/re/engine-vs-ghidra.md).
+Physics scorecard: [docs/re/engine-vs-ghidra.md](docs/re/engine-vs-ghidra.md).  
+Walkthrough RE corpus (mission graph, bit index): [walkthrough/README.md](walkthrough/README.md).
 
 ## Requirements
 
@@ -47,12 +62,18 @@ cmake -S . -B build
 cmake --build build
 ```
 
+Convenience targets: `make game` builds only `novengine`; `make world` builds
+everything including the ~54 `nov-test-*` binaries (`./scripts/run_tests.sh`
+runs them all).
+
 Binaries land in `build/`:
 
-| Binary       | Purpose                                      |
-|--------------|----------------------------------------------|
-| `nov-list`   | Dump resources from a `.rez` or game folder  |
-| `novengine`  | Engine shell (loads data, opens an SDL window) |
+| Binary              | Purpose                                        |
+|---------------------|------------------------------------------------|
+| `nov-list`          | Dump resources from a `.rez` or game folder    |
+| `novengine`         | The engine (loads data, opens an SDL window)   |
+| `nov-export-sprite` | Export a sprite frame to PPM                   |
+| `nov-test-*`        | Self-checking test harnesses (no window)       |
 
 ## Game data
 
@@ -90,6 +111,9 @@ EV Nova/
 ./build/novengine "EV Nova" --ship 133 --system 130   # Starbridge in Sol
 ```
 
+Flight controls are **rebindable** via the Key Settings dialog on the main
+menu; the defaults below are what a fresh keymap gives you.
+
 | Key | Action |
 |-----|--------|
 | ← → / A D | Turn |
@@ -97,18 +121,23 @@ EV Nova/
 | ↓ / S | Come about (face against velocity) then burn to brake |
 | Space | Fire primary (hits NPCs: energy→shields, then mass→armor) |
 | X / Shift | Fire secondary |
+| Tab | Afterburner (fuel drain per PE formula) |
+| Y | Hail nearest ship (assist / bribe per gövt) |
 | L | Land when green box shows; leave planet from hub |
 | Enter | Land / confirm port action (buy, accept mission, …) |
 | Esc | Back one UI level (offer→board→hub→space) / close map |
 | H | Hyperspace: linked destinations (↑↓, J/Enter jump) |
+| J | Jump to committed map destination |
 | M | Full galaxy map (Tab links/all; J jump if linked) |
-| R | Reset near first stellar (+ full shields/armor/fuel) |
-| , . | Previous / next ship (or cycle hyper destinations) |
+| , . | Cycle hyper destinations |
 | [ ] | Zoom |
 | B / V | Space: board crippled ship; landed: buy/sell |
 | A | Abort active mission (landed) |
 | F5 / F9 | Save / load pilot (`Pilots/novslot0.npil`) |
 | Q | Quit (or leave landed) |
+
+Debug-only (need `NOV_DEBUG=1`): `R` teleport to first stellar + refill
+vitals; `,` / `.` in space cycle the player's ship class (resets the pilot).
 
 **Mouse:** left-click port DITL buttons (spaceport services, shops, bar 2×2).
 
