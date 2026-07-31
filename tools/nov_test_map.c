@@ -309,6 +309,52 @@ int main(void)
         expect(m.route_len == 0, "and can be cleared");
     }
 
+
+    /*
+     * A plotted course advances as you fly it. nov_map.h: "on closing the
+     * map, hop 1 becomes the jump destination" — and arriving there has to
+     * consume the hop, or J would keep aiming at the system you are in.
+     */
+    {
+        nov_map_state m;
+        nov_i16 links_a[16];
+        nov_i16 links_b[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links_a[i] = -1;
+            links_b[i] = -1;
+        }
+        links_a[0] = 200; /* from the start you can reach 200 */
+        links_b[0] = 300; /* from 200 you can reach 300 */
+
+        nov_map_init(&m);
+        expect(nov_map_route_add(&m, 200), "first hop plots");
+        expect(nov_map_route_add(&m, 300), "second hop plots");
+        expect(m.route_len == 2, "the course is two hops");
+
+        nov_map_route_commit(&m, links_a);
+        expect(nov_map_dest_syst(&m, links_a) == 200,
+               "closing the map makes hop 1 the destination");
+
+        /* Arriving somewhere off the course changes nothing. */
+        expect(nov_map_route_arrive(&m, 999, links_b) == 0,
+               "arriving off-course consumes no hop");
+        expect(m.route_len == 2, "and leaves the course intact");
+
+        expect(nov_map_route_arrive(&m, 200, links_b) == 1,
+               "arriving at hop 1 consumes it");
+        expect(m.route_len == 1, "leaving one hop");
+        expect(nov_map_dest_syst(&m, links_b) == 300,
+               "and the next hop becomes the destination");
+
+        expect(nov_map_route_arrive(&m, 300, links_b) == 1,
+               "arriving at the last hop consumes it too");
+        expect(m.route_len == 0, "the course is complete");
+        expect(nov_map_dest_syst(&m, links_b) == -1,
+               "and no destination is left set");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

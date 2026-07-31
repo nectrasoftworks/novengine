@@ -180,6 +180,14 @@ typedef struct nov_pickup {
     float y;
     float life;  /* seconds remaining (PE +0x14) */
     int   tons;  /* cargo carried */
+    /*
+     * Bible röid YieldQty: a resource box is granted "when a scoop-equipped
+     * ship runs over it" — an asteroid box needs ModType 31, ordinary
+     * jettisoned cargo does not. `commodity` is the röid YieldType (0-6),
+     * or -1 for plain cargo.
+     */
+    int   from_asteroid;
+    int   commodity;
 } nov_pickup;
 
 typedef struct nov_fx {
@@ -251,6 +259,13 @@ int nov_traffic_spawn_explosion(nov_traffic *t,
                                 float x,
                                 float y,
                                 int explode_type);
+
+/*
+ * Spawn an asteroid resource box: needs a mining scoop to collect, and
+ * credits the röid's YieldType commodity.
+ */
+int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
+                          float life, int commodity);
 
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
                              float life);

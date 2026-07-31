@@ -219,6 +219,15 @@ void nov_map_route_clear(nov_map_state *m);
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);
 void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
 
+/*
+ * Arriving in `syst_id` consumes the leading hop of a plotted route and
+ * re-commits, so the next jump continues the same course. Returns 1 when
+ * a hop was consumed. `links` are the new system's hyperlinks.
+ */
+int nov_map_route_arrive(nov_map_state *m,
+                         nov_i16 syst_id,
+                         const nov_i16 *links);
+
 #ifdef __cplusplus
 }
 #endif

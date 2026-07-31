@@ -149,6 +149,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
 
+add_executable(nov-test-modtype tools/nov_test_modtype.c)
+target_link_libraries(nov-test-modtype PRIVATE novcore)
+
 add_executable(nov-test-restypes tools/nov_test_restypes.c)
 target_link_libraries(nov-test-restypes PRIVATE novcore)
 

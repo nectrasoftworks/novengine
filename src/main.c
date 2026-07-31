@@ -737,6 +737,13 @@ static nov_cron_table crons;
  * its escorts, gated by LinkSyst and AppearOn.
  */
 static nov_flet_table flets;
+
+/*
+ * The galaxy map. File-scope because hyperspace arrival happens inside a
+ * helper that must advance a plotted route, the same reason ranks, govts
+ * and the legal tables live here.
+ */
+static nov_map_state map;
 static float          flet_accum;
 
 /*
@@ -785,6 +792,67 @@ static int map_dominated_syst(nov_i16 syst_id)
     return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
 }
 
+
+/*
+ * What happens when the player's ship is destroyed. Bible ModType 11
+ * "escape pod": the player survives. dësc 13999 is documented as "the
+ * message shown after the player uses an escape pod".
+ *
+ * Returns 1 when the pod was used.
+ */
+static int player_escape_pod(const nov_pilot *pil, const nov_store *store)
+{
+    nov_desc d;
+
+    if (pil == NULL || !pil->has_escape_pod) {
+        return 0;
+    }
+    if (nov_desc_load(&d, store, 13999) == NOV_OK && d.text[0] != '\0') {
+        printf("%s\n", d.text);
+    } else {
+        printf("You eject in your escape pod.\n");
+    }
+    return 1;
+}
+
+/*
+ * Bible ModType 50 "nonlethal bomb": it "randomly destroys itself and
+ * damages the player (nonfatally) in flight", showing the bööm whose id
+ * is in ModVal. Rolled once a second while flying.
+ *
+ * ModType 47, the lethal bomb, is deliberately NOT wired here — see
+ * docs/re/modtypes.md.
+ */
+static void check_nonlethal_bomb(nov_pilot *pil,
+                                 const nov_store *store,
+                                 nov_traffic *tr,
+                                 nov_player_vitals *vit,
+                                 float px,
+                                 float py,
+                                 float *accum,
+                                 float dt)
+{
+    if (pil == NULL || vit == NULL || !vit->alive ||
+        pil->nonlethal_boom < 0) {
+        return;
+    }
+    *accum += dt;
+    if (*accum < 1.0f) {
+        return;
+    }
+    *accum = 0.0f;
+    if ((rand() % 600) != 0) {
+        return;
+    }
+    (void)nov_traffic_spawn_explosion(tr, store, px, py,
+                                      pil->nonlethal_boom);
+    /* "Nonfatally": it hurts but always leaves the hull intact. */
+    vit->armor *= 0.5f;
+    if (vit->armor < 1.0f) {
+        vit->armor = 1.0f;
+    }
+    printf("Something in the hold detonates.\n");
+}
 
 /*
  * Bring a flët in from hyperspace. Bible: a fleet is "a collection of
@@ -4064,6 +4132,12 @@ static void update_player(player_frame *pf)
                                                      player->body.x,
                                                      player->body.y);
                             nov_galaxy_visit(galaxy, world->syst.id);
+                            /*
+                             * Consume this hop so the next J continues the
+                             * plotted course instead of stopping here.
+                             */
+                            (void)nov_map_route_arrive(&map, world->syst.id,
+                                                       world->syst.hyperlinks);
                             hyper_dests_build(hyper, store, &world->syst);
                             (*land_dwell) = 0.0f;
                             if (tex != NULL) {
@@ -4191,7 +4265,6 @@ int main(int argc, char **argv)
     hyper_dests hyper;
     nov_galaxy galaxy;
     nov_hyper hyper_state;
-    nov_map_state map;
     static nov_asteroid_field roids;
     /*
      * PE's display state, filled by the updater pass inside the frame and
@@ -4267,6 +4340,7 @@ int main(int argc, char **argv)
     /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
     int hector_on = 0;
     float hector_accum = 0.0f;
+    float bomb_accum = 0.0f;
     int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
     /* Pending hail mission offer (PE 00442510 accept/decline). */
     nov_misn pending_misn;
@@ -6054,6 +6128,25 @@ int main(int argc, char **argv)
                             /* The departure plays out over the next few seconds. */
                             mode = MODE_SPACE;
                         }
+                    } else if (mode == MODE_SPACE) {
+                        /*
+                         * In flight, J jumps to the destination the map
+                         * committed — nov_map.h: "on closing the map, hop
+                         * 1 becomes the jump destination". Without this
+                         * branch the key only worked from inside the map
+                         * or the H overlay.
+                         */
+                        nov_i16 dest =
+                            nov_map_dest_syst(&map, world.syst.hyperlinks);
+
+                        if (dest < 0) {
+                            printf("No hyperspace destination set — open the "
+                                   "map (M) and pick one.\n");
+                        } else {
+                            (void)begin_hyper_jump(&hyper_state, &player,
+                                                   &vitals, &world, &pilot,
+                                                   &store, dest);
+                        }
                     }
                     break;
                 case SDLK_l:
@@ -6859,8 +6952,12 @@ int main(int argc, char **argv)
                                     &pilot, &store, &gn, &tn);
                                 printf("Buy: no free mount (%d/%d guns, "
                                        "%d/%d turrets).\n",
-                                       gn, (int)player.cls.max_gun, tn,
-                                       (int)player.cls.max_tur);
+                                       gn,
+                                       (int)player.cls.max_gun +
+                                           pilot.max_gun_mod,
+                                       tn,
+                                       (int)player.cls.max_tur +
+                                           pilot.max_tur_mod);
                             } else {
                                 nov_desc d;
                                 float sh = vitals.shields;
@@ -7248,18 +7345,26 @@ int main(int argc, char **argv)
         }
 
         /*
-         * Debug: NOV_KEYS="p" injects menu hotkeys once the main screen is
-         * up, so headless captures can open a dialog (screenshot/CI only).
+         * Debug: NOV_KEYS="p" injects hotkeys, one per frame, so headless
+         * captures can drive the UI (screenshot/CI only). It runs on the
+         * main menu and, once a game is under way, in flight — which is
+         * what lets an in-flight key like J be checked without a display.
          */
-        if (menu_phase == 1) {
+        if (menu_phase == 1 || mode == MODE_SPACE) {
             const char *inject = getenv("NOV_KEYS");
             /* One key per frame: modals consume input the frame they open. */
             if (inject != NULL && keys_injected < (int)strlen(inject)) {
-                SDL_Event ke;
-                memset(&ke, 0, sizeof(ke));
-                ke.type = SDL_KEYDOWN;
-                ke.key.keysym.sym = (SDL_Keycode)inject[keys_injected];
-                SDL_PushEvent(&ke);
+                char c = inject[keys_injected];
+
+                /* '.' is a no-op tick, to wait for a screen to settle. */
+                if (c != '.') {
+                    SDL_Event ke;
+
+                    memset(&ke, 0, sizeof(ke));
+                    ke.type = SDL_KEYDOWN;
+                    ke.key.keysym.sym = (SDL_Keycode)c;
+                    SDL_PushEvent(&ke);
+                }
                 keys_injected++;
             }
         }
@@ -7652,6 +7757,9 @@ int main(int argc, char **argv)
                                           star_rnd);
                 }
             }
+            check_nonlethal_bomb(&pilot, &store, &traffic, &vitals,
+                                 player.body.x, player.body.y, &bomb_accum,
+                                 dt);
             /*
              * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
              * "mostly here for laughs. It severely confuses the AI."
@@ -7803,9 +7911,10 @@ int main(int argc, char **argv)
 
                             /* Each box is one unit of the yield cargo. */
                             for (b = 0; b < deb.yield_qty && b < 8; b++) {
-                                (void)nov_traffic_spawn_pickup(
+                                (void)nov_traffic_spawn_ore(
                                     &traffic, deb.x + (float)(b * 7 - 14),
-                                    deb.y + (float)(b * 5 - 10), 1, 30.0f);
+                                    deb.y + (float)(b * 5 - 10), 1, 30.0f,
+                                    deb.yield_type);
                             }
                             if (deb.explode_type >= 0) {
                                 (void)nov_traffic_spawn_explosion(
@@ -7936,15 +8045,32 @@ int main(int argc, char **argv)
                 int pi = nov_traffic_nearest_pickup(&traffic, player.body.x,
                                                     player.body.y, &pd);
                 if (pi >= 0 && pd < 40.0f) {
+                    const nov_pickup *pk = &traffic.pickups[pi];
                     int free_hold = nov_pilot_cargo_free(&pilot);
-                    int got = traffic.pickups[pi].tons;
+                    int got = pk->tons;
+
+                    /*
+                     * Bible röid YieldQty: a resource box is granted
+                     * "when a scoop-equipped ship runs over it" — an
+                     * asteroid box needs ModType 31. Jettisoned cargo
+                     * does not.
+                     */
+                    if (pk->from_asteroid && !pilot.has_mining_scoop) {
+                        got = 0;
+                    }
                     if (got > free_hold) {
                         got = free_hold;
                     }
                     if (got > 0) {
+                        int slot = (pk->commodity >= 0 &&
+                                    pk->commodity < 6)
+                                       ? pk->commodity
+                                       : 0;
+
                         (void)nov_traffic_take_pickup(&traffic, pi);
-                        pilot.cargo[0] += got;
-                        printf("Scooped %d tons of cargo.\n", got);
+                        pilot.cargo[slot] += got;
+                        printf("Scooped %d tons of %s.\n", got,
+                               nov_trade_name(slot));
                     }
                 }
             }
@@ -8116,6 +8242,7 @@ int main(int argc, char **argv)
                                 &vitals, player.body.x, player.body.y,
                                 &player.body.vx, &player.body.vy,
                                 (float)player.cls.mass, knock_cap, &store)) {
+                            (void)player_escape_pod(&pilot, &store);
                             place_at_first_stellar(&player, &world);
                             nov_player_vitals_refill(&vitals);
                             printf("Respawned (deaths=%d).\n",
@@ -8128,6 +8255,7 @@ int main(int argc, char **argv)
                         &player.body.vx, &player.body.vy,
                         (float)player.cls.mass, knock_cap, &store)) {
                     /* Respawn near first stellar after a beat. */
+                    (void)player_escape_pod(&pilot, &store);
                     place_at_first_stellar(&player, &world);
                     nov_player_vitals_refill(&vitals);
                     printf("Respawned (deaths=%d). "

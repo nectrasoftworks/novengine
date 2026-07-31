@@ -535,10 +535,21 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
         return 1;
     }
     (void)nov_pilot_count_weapon_mounts(p, store, &guns, &turrets);
+    /*
+     * Bible ModTypes 45 / 46 add to or subtract from the hull's mount
+     * counts, so a mount-reinforcement outfit really does let one more
+     * gun aboard.
+     */
     if ((item->flags & NOV_OUTF_FLAG_TURRET) != 0) {
-        return turrets < (int)cls->max_tur ? 1 : 0;
+        int cap = (int)cls->max_tur + (p != NULL ? p->max_tur_mod : 0);
+
+        return turrets < cap ? 1 : 0;
     }
-    return guns < (int)cls->max_gun ? 1 : 0;
+    {
+        int cap = (int)cls->max_gun + (p != NULL ? p->max_gun_mod : 0);
+
+        return guns < cap ? 1 : 0;
+    }
 }
 
 int nov_pilot_ammo_for_weapon(const nov_pilot *p,
@@ -716,6 +727,29 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->has_fastjump = 0;
         pilot->has_grav_resist = 0;
         pilot->has_deadly_resist = 0;
+        pilot->has_escape_pod = 0;
+        pilot->has_autoeject = 0;
+        pilot->has_mining_scoop = 0;
+        pilot->has_repair_sys = 0;
+        pilot->has_inertial_damp = 0;
+        pilot->map_jumps = 0;
+        pilot->hyper_speed_mod = 0;
+        pilot->interference_mod = 0;
+        pilot->murk_mod = 0;
+        pilot->cloak_scan = 0;
+        pilot->multi_jump = 0;
+        pilot->jam[0] = 0;
+        pilot->jam[1] = 0;
+        pilot->jam[2] = 0;
+        pilot->jam[3] = 0;
+        pilot->ion_dissipate = 0;
+        pilot->ion_capacity = 0;
+        pilot->max_gun_mod = 0;
+        pilot->max_tur_mod = 0;
+        pilot->bomb_desc = -1;
+        pilot->nonlethal_boom = -1;
+        pilot->reinf_inhibit = -1;
+        pilot->iff_scramble = -1;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
             const nov_res_ref *oref;
@@ -747,12 +781,86 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
             if (item.mod_type == NOV_MOD_FAST_JUMP) {
                 pilot->has_fastjump = 1;
             }
-            /* Bible ModType 41 / 42: gravity and deadly-stellar immunity. */
-            if (item.mod_type == NOV_MOD_GRAVITY_RESIST) {
+            /*
+             * The rest of the Bible's ModType table. Flags for the ones
+             * documented as having no ModVal; ModVal x count for the ones
+             * that scale, since owning two of an outfit doubles its effect.
+             */
+            switch (item.mod_type) {
+            case NOV_MOD_GRAVITY_RESIST:
                 pilot->has_grav_resist = 1;
-            }
-            if (item.mod_type == NOV_MOD_DEADLY_RESIST) {
+                break;
+            case NOV_MOD_DEADLY_RESIST:
                 pilot->has_deadly_resist = 1;
+                break;
+            case NOV_MOD_ESCAPE_POD:
+                pilot->has_escape_pod = 1;
+                break;
+            case NOV_MOD_AUTOEJECT:
+                pilot->has_autoeject = 1;
+                break;
+            case NOV_MOD_MINING_SCOOP:
+                pilot->has_mining_scoop = 1;
+                break;
+            case NOV_MOD_REPAIR_SYS:
+                pilot->has_repair_sys = 1;
+                break;
+            case NOV_MOD_INERTIAL_DAMP:
+                pilot->has_inertial_damp = 1;
+                break;
+            case NOV_MOD_MAP:
+                if (item.mod_val > pilot->map_jumps) {
+                    pilot->map_jumps = item.mod_val;
+                }
+                break;
+            case NOV_MOD_HYPER_SPEED:
+                pilot->hyper_speed_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_INTERFERENCE:
+                pilot->interference_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_MURK:
+                pilot->murk_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_CLOAK_SCAN:
+                pilot->cloak_scan |= item.mod_val;
+                break;
+            case NOV_MOD_MULTI_JUMP:
+                pilot->multi_jump += item.mod_val * c;
+                break;
+            case NOV_MOD_JAM1:
+            case NOV_MOD_JAM2:
+            case NOV_MOD_JAM3:
+            case NOV_MOD_JAM4:
+                pilot->jam[item.mod_type - NOV_MOD_JAM1] +=
+                    item.mod_val * c;
+                break;
+            case NOV_MOD_ION_DISSIPATE:
+                pilot->ion_dissipate += item.mod_val * c;
+                break;
+            case NOV_MOD_ION_ABSORB:
+                pilot->ion_capacity += item.mod_val * c;
+                break;
+            case NOV_MOD_MAX_GUNS:
+                pilot->max_gun_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_MAX_TURRETS:
+                pilot->max_tur_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_BOMB:
+                pilot->bomb_desc = item.mod_val;
+                break;
+            case NOV_MOD_NONLETHAL_BOMB:
+                pilot->nonlethal_boom = item.mod_val;
+                break;
+            case NOV_MOD_REINF_INHIBIT:
+                pilot->reinf_inhibit = item.mod_val;
+                break;
+            case NOV_MOD_IFF_SCRAMBLE:
+                pilot->iff_scramble = item.mod_val;
+                break;
+            default:
+                break;
             }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {

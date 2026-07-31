@@ -682,10 +682,33 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
             t->pickups[i].y = y;
             t->pickups[i].tons = tons;
             t->pickups[i].life = life > 0.0f ? life : 60.0f;
+            t->pickups[i].from_asteroid = 0;
+            t->pickups[i].commodity = -1;
             return i;
         }
     }
     return -1;
+}
+
+int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
+                          float life, int commodity)
+{
+    int rc = nov_traffic_spawn_pickup(t, x, y, tons, life);
+    int i;
+
+    if (rc != 0 && rc != NOV_OK) {
+        return rc;
+    }
+    /* Tag the slot we just filled. */
+    for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+        if (t->pickups[i].alive && t->pickups[i].x == x &&
+            t->pickups[i].y == y && !t->pickups[i].from_asteroid) {
+            t->pickups[i].from_asteroid = 1;
+            t->pickups[i].commodity = commodity;
+            break;
+        }
+    }
+    return rc;
 }
 
 int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,

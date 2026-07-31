@@ -67,6 +67,31 @@ typedef struct nov_pilot {
     int         has_grav_resist;   /* ModType 41, gravity resistance */
     int         has_deadly_resist; /* ModType 42, resist deadly stellars */
     /*
+     * The rest of the Bible's outfit modifiers, gathered as the inventory
+     * is walked. Presence flags for the ones the Bible marks "ignored"
+     * (they have no ModVal), sums for the ones that scale.
+     */
+    int         has_escape_pod;    /* 11 */
+    int         has_autoeject;     /* 20 */
+    int         has_mining_scoop;  /* 31 */
+    int         has_repair_sys;    /* 49 */
+    int         has_inertial_damp; /* 38 */
+    int         map_jumps;         /* 16: jumps of galaxy revealed */
+    int         hyper_speed_mod;   /* 22: +/- days per jump */
+    int         interference_mod;  /* 24 */
+    int         murk_mod;          /* 28 */
+    int         cloak_scan;        /* 30: bit 0 radar, bit 1 on screen */
+    int         multi_jump;        /* 32: extra jumps per entry */
+    int         jam[4];            /* 33-36 */
+    int         ion_dissipate;     /* 39 */
+    int         ion_capacity;      /* 40 */
+    int         max_gun_mod;       /* 45 */
+    int         max_tur_mod;       /* 46 */
+    nov_i16     bomb_desc;         /* 47: dësc to show, or -1 */
+    nov_i16     nonlethal_boom;    /* 50: bööm to show, or -1 */
+    nov_i16     reinf_inhibit;     /* 44: govt class, or -1 */
+    nov_i16     iff_scramble;      /* 48: govt class, or -1 */
+    /*
      * PE NewPilot 00489d70 / dialog 0048a7e0: pilot + ship names (random
      * defaults STR# 128), gender char 'm'/'f' → DAT_00734c1c (drives {G}
      * dësc strings), strict play → DAT_00596d2f (disables player bonuses).

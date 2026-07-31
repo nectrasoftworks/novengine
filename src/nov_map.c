@@ -318,3 +318,26 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
     /* PE FUN_004a8080: the first hop becomes the hyperspace destination. */
     nov_map_select(m, m->route[0], links);
 }
+
+int nov_map_route_arrive(nov_map_state *m,
+                         nov_i16 syst_id,
+                         const nov_i16 *links)
+{
+    int i;
+
+    if (m == NULL || m->route_len <= 0 || m->route[0] != syst_id) {
+        return 0;
+    }
+    for (i = 1; i < m->route_len; i++) {
+        m->route[i - 1] = m->route[i];
+    }
+    m->route_len--;
+    if (m->route_len > 0) {
+        nov_map_route_commit(m, links);
+    } else {
+        /* Course complete: the destination is reached, so clear it. */
+        m->nav_index = -1;
+    }
+    return 1;
+}
+

@@ -67,6 +67,37 @@ enum {
      * from stellar Gravity. PE StellarGravityStep's per-ship predicate
      * (0046e120) scans the player's outfits for it and caches the answer.
      */
+    /*
+     * The rest of the Bible's ModType table, named so nothing is silently
+     * unrecognised. Those marked "ignored" the Bible itself documents as
+     * having no ModVal.
+     */
+    NOV_MOD_ESCAPE_POD = 11,      /* ignored; survive destruction */
+    NOV_MOD_MAP = 16,             /* ModVal = jumps of the galaxy revealed */
+    NOV_MOD_AUTOEJECT = 20,       /* ignored; needs an escape pod */
+    NOV_MOD_CLEAN_RECORD = 21,    /* govt id to clear, or -1 for all */
+    NOV_MOD_HYPER_SPEED = 22,     /* +/- days per jump, floor 1 */
+    NOV_MOD_INTERFERENCE = 24,    /* subtract from system Interference */
+    NOV_MOD_IGNORED_26 = 26,
+    NOV_MOD_RAISE_MAX = 27,       /* ModVal = another outfit whose Max rises */
+    NOV_MOD_MURK = 28,            /* +/- the system's murkiness */
+    NOV_MOD_CLOAK_SCAN = 30,      /* 0x1 radar, 0x2 on screen */
+    NOV_MOD_MINING_SCOOP = 31,
+    NOV_MOD_MULTI_JUMP = 32,      /* extra jumps per hyperspace entry */
+    NOV_MOD_JAM1 = 33,            /* jamming types 1-4 */
+    NOV_MOD_JAM2 = 34,
+    NOV_MOD_JAM3 = 35,
+    NOV_MOD_JAM4 = 36,
+    NOV_MOD_INERTIAL_DAMP = 38,   /* makes the ship inertialess */
+    NOV_MOD_ION_DISSIPATE = 39,   /* 100 = 1 ion point per 1/30 s */
+    NOV_MOD_ION_ABSORB = 40,      /* extra ionization capacity */
+    NOV_MOD_REINF_INHIBIT = 44,   /* govt class barred from reinforcing */
+    NOV_MOD_MAX_GUNS = 45,
+    NOV_MOD_MAX_TURRETS = 46,
+    NOV_MOD_BOMB = 47,            /* destroys the player; ModVal = dësc */
+    NOV_MOD_IFF_SCRAMBLE = 48,    /* govt class fooled into friendliness */
+    NOV_MOD_REPAIR_SYS = 49,      /* occasionally repairs while disabled */
+    NOV_MOD_NONLETHAL_BOMB = 50,  /* ModVal = bööm shown when it blows */
     NOV_MOD_GRAVITY_RESIST = 41,
     /* Bible ModType 42 "resist deadly stellars" (spöb Flags2 0x0100). */
     NOV_MOD_DEADLY_RESIST = 42,
