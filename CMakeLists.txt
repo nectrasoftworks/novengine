@@ -118,6 +118,7 @@ target_link_libraries(nov-test-rle PRIVATE novcore)
 add_executable(nov-test-rules tools/nov_test_rules.c)
 target_link_libraries(nov-test-rules PRIVATE novcore)
 
+
 add_executable(nov-test-goals tools/nov_test_goals.c)
 target_link_libraries(nov-test-goals PRIVATE novcore)
 
@@ -259,9 +260,12 @@ add_executable(nov-test-campaign tools/nov_test_campaign.c)
 target_link_libraries(nov-test-campaign PRIVATE novcore)
 # No novcore link: pure census TSV validation.
 
+# The app layer: everything above novcore that still needs SDL. A library
+# rather than a pile of sources in the executable, so a harness can link it
+# without linking main() — which is what kept this layer untestable.
 # Bitmap font needs SDL headers/link; keep it out of novcore.
-add_executable(novengine
-  src/main.c
+add_library(novapp STATIC
+  src/nov_app_state.c
   src/nov_draw.c
   src/nov_mapui.c
   src/nov_dlgui.c
@@ -273,7 +277,23 @@ add_executable(novengine
   src/nov_status.c
   src/nov_port_ui.c
 )
-target_link_libraries(novengine PRIVATE novcore SDL2::SDL2)
+target_link_libraries(novapp PUBLIC novcore SDL2::SDL2)
+# App headers live beside their sources; novapp consumers need them.
+target_include_directories(novapp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+if(NOT TARGET SDL2::SDL2)
+  target_include_directories(novapp PUBLIC ${SDL2_INCLUDE_DIRS})
+  target_link_libraries(novapp PUBLIC ${SDL2_LIBRARIES})
+endif()
+
+add_executable(novengine
+  src/main.c
+)
+target_link_libraries(novengine PRIVATE novapp novcore SDL2::SDL2)
+
+# App-layer harness: links novapp, so it reaches the state and helpers that
+# used to live in the same translation unit as main().
+add_executable(nov-test-app tools/nov_test_app.c)
+target_link_libraries(nov-test-app PRIVATE novapp)
 
 # On some Homebrew installs the imported target is SDL2::SDL2, on others
 # only the legacy SDL2_LIBRARIES variables exist.
