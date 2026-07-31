@@ -4686,6 +4686,7 @@ int main(int argc, char **argv)
      * the chär is read, and only overridden by the --ship argument.
      */
     nov_i16 start_id = -1;
+    nov_i16 ship_override = -1; /* --ship, also applied to a new pilot */
     nov_i16 syst_id = 130; /* Sol */
     nov_store store;
     nov_world world;
@@ -4841,10 +4842,6 @@ int main(int argc, char **argv)
      * (FUN_004aeda0 table DAT_00596d44), drawn additively (QuickDraw
      * addOver) centered on art cx, top at cy+280 (004873b0).
      */
-    SDL_Texture *menu_ship_tex = NULL;
-    int menu_ship_pict = 0;
-    int menu_ship_w = 0;
-    int menu_ship_h = 0;
     int land_screen = LAND_HUB;
     float land_dwell = 0.0f;
     /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
@@ -4873,6 +4870,7 @@ int main(int argc, char **argv)
         if ((strcmp(argv[i], "--ship") == 0 || strcmp(argv[i], "-s") == 0) &&
             i + 1 < argc) {
             start_id = (nov_i16)atoi(argv[++i]);
+            ship_override = start_id;
         } else if (strcmp(argv[i], "--system") == 0 && i + 1 < argc) {
             syst_id = (nov_i16)atoi(argv[++i]);
         } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
@@ -8005,6 +8003,17 @@ int main(int argc, char **argv)
                     if (nov_char_default(&start_char, &store) != NOV_OK) {
                         printf("No chär resource; using built-in start.\n");
                     }
+                    /*
+                     * --ship overrides the template's hull, for looking at
+                     * a specific ship without hunting for a pilot that
+                     * flies one.
+                     */
+                    if (ship_override >= 128) {
+                        start_char.ship_index =
+                            (nov_i16)(ship_override - 128);
+                        printf("Starting ship overridden to %d.\n",
+                               (int)ship_override);
+                    }
                     apply_char_start(&start_char, &store, &pilot, &player,
                                      &world, &hyper, &cal, &legal, &legal_map,
                                      &govts);
@@ -9517,37 +9526,73 @@ int main(int argc, char **argv)
                 char valbuf[64];
                 int px;
                 int py;
-                /* Ship target pic PICT 3000+(id−128), additive over art. */
+                /*
+                 * Pilot-panel ship image.
+                 *
+                 * The PE draws the target-display pict (PICT 3000+id−128)
+                 * here, and it comes out wrong: that art is a 128x64
+                 * schematic with the ship sitting off to one side of a
+                 * striped panel, so on the menu it reads as a squashed
+                 * sliver pushed left of centre. The original has the same
+                 * problem — its PICT 3000+ uses live in the outfitter
+                 * (FUN_0048ea70) and shipyard (FUN_004903c0), where that
+                 * framing suits the target display it was drawn for.
+                 *
+                 * This is a deliberate departure: draw the hull the way
+                 * the game draws it in space, centred in the gap between
+                 * the two columns of panel text.
+                 */
                 {
-                    int want = 3000 + (int)player.id - 128;
-                    if (menu_ship_pict != want) {
-                        if (menu_ship_tex != NULL) {
-                            SDL_DestroyTexture(menu_ship_tex);
-                            menu_ship_tex = NULL;
+                    int fr = 0;
+                    SDL_Texture *stex;
+
+                    if (player.sprite.frame_count > 0) {
+                        stex = frame_texture(ren, &player.sprite, fr);
+                        if (stex != NULL) {
+                            SDL_Rect dst;
+                            int lw = 0;
+                            int gap_l;
+                            int cx;
+                            int cy;
+                            int tx;
+                            int ty;
+                            int k;
+                            const char *lt[3];
+
+                            /* Widest thing in the left column. */
+                            lt[0] = pilot.name;
+                            lt[1] = pilot.ship_name;
+                            lt[2] = player.cls.name;
+                            for (k = 0; k < 3; k++) {
+                                int w = nov_font_text_w(
+                                    lt[k] != NULL ? lt[k] : "", 1);
+
+                                if (w > lw) {
+                                    lw = w;
+                                }
+                            }
+                            for (k = 0; k < 3; k++) {
+                                int w = nov_font_text_w(menu_pnl_lbl[k], 1);
+
+                                if (w > lw) {
+                                    lw = w;
+                                }
+                            }
+                            /* Centre between the columns, and on the rows. */
+                            gap_l = 327 + lw;
+                            cx = (gap_l + 632) / 2;
+                            cy = (634 + 730) / 2;
+                            nov_menu_xform_apply(&menu_xf, cx, cy, &tx, &ty);
+                            dst.w = (int)((float)player.sprite.width *
+                                              menu_xf.scale + 0.5f);
+                            dst.h = (int)((float)player.sprite.height *
+                                              menu_xf.scale + 0.5f);
+                            dst.x = tx - dst.w / 2;
+                            dst.y = ty - dst.h / 2;
+                            SDL_SetTextureBlendMode(stex, SDL_BLENDMODE_BLEND);
+                            SDL_RenderCopy(ren, stex, NULL, &dst);
+                            SDL_DestroyTexture(stex);
                         }
-                        menu_ship_pict = want;
-                        if (load_landscape_tex(ren, &store, (nov_i16)want,
-                                               &menu_ship_tex) == NOV_OK &&
-                            menu_ship_tex != NULL) {
-                            SDL_QueryTexture(menu_ship_tex, NULL, NULL,
-                                             &menu_ship_w, &menu_ship_h);
-                        }
-                    }
-                    if (menu_ship_tex != NULL && menu_ship_w > 0) {
-                        SDL_Rect dst;
-                        int tx;
-                        int ty;
-                        nov_menu_xform_apply(&menu_xf, 512 - menu_ship_w / 2,
-                                             664, &tx, &ty);
-                        dst.x = tx;
-                        dst.y = ty;
-                        dst.w = (int)((float)menu_ship_w * menu_xf.scale +
-                                      0.5f);
-                        dst.h = (int)((float)menu_ship_h * menu_xf.scale +
-                                      0.5f);
-                        SDL_SetTextureBlendMode(menu_ship_tex,
-                                                SDL_BLENDMODE_ADD);
-                        SDL_RenderCopy(ren, menu_ship_tex, NULL, &dst);
                     }
                 }
                 SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
@@ -9819,9 +9864,6 @@ done:
             }
             nov_sprite_free(&menu_btn_sp[bi]);
         }
-    }
-    if (menu_ship_tex != NULL) {
-        SDL_DestroyTexture(menu_ship_tex);
     }
     if (ren != NULL) {
         SDL_DestroyRenderer(ren);
