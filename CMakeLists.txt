@@ -39,6 +39,8 @@ set(NOV_CORE_SOURCES
   src/nov_weap.c
   src/nov_combat.c
   src/nov_traffic.c
+  src/nov_traffic_ai.c
+  src/nov_traffic_hits.c
   src/nov_pict.c
   src/nov_nebu.c
   src/nov_outf.c

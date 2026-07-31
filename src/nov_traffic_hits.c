@@ -1,0 +1,736 @@
+/*
+ * Shot resolution and boarding: booms, explosions, nov_damage_apply,
+ * the player-team and enemy hit pools, disable checks and the boarding
+ * attempt — split from nov_traffic.c.
+ */
+#include "nov_traffic.h"
+#include "nov_traffic_internal.h"
+#include "nov_rank.h"
+
+#include "nov_ion.h"
+
+#include "nov_dude.h"
+#include "nov_outf.h"
+#include "nov_board.h"
+#include "nov_legal.h"
+#include "nov_endian.h"
+#include "nov_ship.h"
+#include "nov_strl.h"
+#include "nov_syst.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+static int spawn_boom_id(nov_traffic *t,
+                         const nov_store *store,
+                         float x,
+                         float y,
+                         nov_i16 boom_id)
+{
+    nov_type t_boom;
+    nov_type t_spin;
+    nov_type t_rled;
+    const nov_res_ref *bref;
+    const nov_res_ref *sref;
+    const nov_res_ref *rref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_i16 frame_adv = 100;
+    nov_i16 gfx = 0;
+    nov_i16 spin_id;
+    nov_i16 rled_id;
+    int i;
+    nov_fx *f;
+
+    for (i = 0; i < NOV_MAX_FX; i++) {
+        if (!t->fx[i].alive) {
+            break;
+        }
+    }
+    if (i >= NOV_MAX_FX) {
+        return NOV_ERR_NOMEM;
+    }
+    f = &t->fx[i];
+    memset(f, 0, sizeof(*f));
+
+    if (boom_id < 128) {
+        boom_id = 128;
+    }
+    if (boom_id > 191) {
+        if (boom_id >= 1000 && boom_id <= 1063) {
+            boom_id = (nov_i16)(128 + (boom_id - 1000));
+        } else {
+            boom_id = 128;
+        }
+    }
+
+    (void)nov_type_parse("boom", &t_boom);
+    (void)nov_type_parse("spin", &t_spin);
+    (void)nov_type_parse("rled", &t_rled);
+    bref = nov_store_find(store, &t_boom, boom_id);
+    if (bref != NULL) {
+        blob = nov_store_data(store, bref, &len);
+        if (blob != NULL && len >= 6u) {
+            frame_adv = nov_read_be16s(blob + 0);
+            gfx = nov_read_be16s(blob + 4);
+            if (frame_adv <= 0) {
+                frame_adv = 100;
+            }
+            if (gfx < 0) {
+                gfx = 0;
+            }
+        }
+    }
+    spin_id = (nov_i16)(400 + gfx);
+    sref = nov_store_find(store, &t_spin, spin_id);
+    if (sref == NULL) {
+        sref = nov_store_find(store, &t_spin, 400);
+    }
+    if (sref != NULL) {
+        blob = nov_store_data(store, sref, &len);
+        if (blob != NULL && len >= 4u) {
+            rled_id = nov_read_be16s(blob + 0);
+            rref = nov_store_find(store, &t_rled, rled_id);
+            if (rref != NULL) {
+                blob = nov_store_data(store, rref, &len);
+                if (blob != NULL &&
+                    nov_rle_decode(&f->sprite, blob, (size_t)len) == NOV_OK) {
+                    f->has_sprite = 1;
+                }
+            }
+        }
+    }
+
+    f->alive = 1;
+    f->x = x;
+    f->y = y;
+    f->age = 0.0f;
+    f->frame_adv = (float)frame_adv;
+    if (f->has_sprite && f->sprite.frame_count > 0) {
+        f->duration = (float)f->sprite.frame_count * (100.0f / f->frame_adv) /
+                      30.0f;
+        if (f->duration < 0.15f) {
+            f->duration = 0.15f;
+        }
+    } else {
+        f->duration = 0.45f;
+    }
+    return NOV_OK;
+}
+
+/*
+ * Spawn an explosion from an ExplodeType field. wëap, röid and spöb all
+ * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063 is
+ * the same explosion "plus a random number of type-0 explosions around
+ * it". -1 means none, but every caller in the PE that reaches here with a
+ * negative value still shows the default bööm 128.
+ */
+int nov_traffic_spawn_explosion(nov_traffic *t,
+                                const nov_store *store,
+                                float x,
+                                float y,
+                                int explode_type)
+{
+    nov_i16 boom_id;
+
+    if (t == NULL) {
+        return NOV_ERR_ARG;
+    }
+    boom_id = (nov_i16)explode_type;
+    if (explode_type < 0) {
+        boom_id = 128;
+    } else if (explode_type < 64) {
+        boom_id = (nov_i16)(128 + explode_type);
+    }
+    return spawn_boom_id(t, store, x, y, boom_id);
+}
+
+/*
+ * Bible: energy → shields first (overflow to armor); mass → armor.
+ */
+/*
+ * PE ApplyShotDamage 004192d0 (clean-room):
+ *  - energy damage only ever hits shields; shields go negative down to
+ *    −max_shields × 0.1 (_DAT_00575208);
+ *  - mass damage hits armor only once shields ≤ 0;
+ *  - weap flag 0x20 (pass-through): mass straight to armor, energy skipped.
+ * Armor may go ≤ 0 (caller destroys); PE does not clamp at 0 here.
+ */
+#define NOV_SHIELD_UNDER_FRAC 0.1f /* PE _DAT_00575208 */
+
+/*
+ * no_kill mirrors PE param_9 (ApplyShotDamage 004192d0): a shooter that
+ * intends to board never destroys — armor floors at 1.0 instead.
+ */
+void nov_damage_apply(float *shields,
+                      float *armor,
+                      float max_shields,
+                      nov_i16 energy,
+                      nov_i16 mass,
+                      int shield_pierce,
+                      int no_kill)
+{
+    if (shield_pierce) {
+        if (mass > 0) {
+            if (no_kill && *armor > 0.0f && *armor - (float)mass <= 0.0f) {
+                *armor = 1.0f;
+            } else {
+                *armor -= (float)mass;
+            }
+        }
+        return;
+    }
+    if (energy > 0) {
+        *shields -= (float)energy;
+    }
+    if (*shields <= 0.0f) {
+        float floor_s;
+        if (mass > 0) {
+            if (no_kill && *armor > 0.0f && *armor - (float)mass <= 0.0f) {
+                *armor = 1.0f;
+            } else {
+                *armor -= (float)mass;
+            }
+        }
+        floor_s = -(max_shields > 0.0f ? max_shields : 0.0f) *
+                  NOV_SHIELD_UNDER_FRAC;
+        if (*shields < floor_s) {
+            *shields = floor_s;
+        }
+    }
+    if (*armor < 0.0f) {
+        *armor = 0.0f; /* engine: destroyed-check uses <= 0 right after */
+    }
+}
+
+/*
+ * Resolve NOV_TEAM_PLAYER shots from one combat pool vs traffic NPCs.
+ * Bible damage order: energy→shields then mass→armor (GHIDRA-BIBLE).
+ * Wingman fire uses player team (docs/re/escorts.md; fleet AI FUN_00468920 /
+ * HandleShip 00417600) so this path must cover escort combat pools too —
+ * not only the pilot's shots (campaign-playable #4).
+ */
+static int apply_player_team_pool(nov_traffic *t,
+                                  nov_combat *combat,
+                                  const nov_store *store)
+{
+    int hits = 0;
+    int si;
+    int ni;
+
+    if (t == NULL || combat == NULL) {
+        return 0;
+    }
+
+    for (si = 0; si < NOV_MAX_SHOTS; si++) {
+        nov_shot *s = &combat->shots[si];
+        if (!s->alive || s->team != NOV_TEAM_PLAYER) {
+            continue;
+        }
+        for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+            nov_npc *n = &t->npcs[ni];
+            float dx;
+            float dy;
+            float spd;
+
+            if (!n->alive) {
+                continue;
+            }
+            /* Player-team shots never friendly-fire wingmen. */
+            if (n->role == 1) {
+                continue;
+            }
+            /*
+             * dëde flag 0x0100: this ship and the player cannot hit each
+             * other, so the player's fire passes straight through.
+             */
+            if (n->untouchable && s->team == NOV_TEAM_PLAYER) {
+                continue;
+            }
+            dx = s->x - n->body.x;
+            dy = s->y - n->body.y;
+            /*
+             * PE HandleShot blast path: ABS(dx) <= R && ABS(dy) <= R
+             * (Chebyshev / square AABB). Same R as ship hit half-extent.
+             */
+            {
+                /*
+                 * Bible ProxRadius widens the trigger — the shot goes off
+                 * on approach instead of on contact — and a beam reaches
+                 * along its whole length rather than only at its muzzle.
+                 */
+                float reach = n->radius + (float)s->prox_radius;
+
+                if (s->beam_len > 0) {
+                    float rad = s->heading_deg *
+                                (float)(3.14159265358979 / 180.0);
+                    float ux = sinf(rad);
+                    float uy = -cosf(rad);
+                    /* Distance along the beam, clamped to its length. */
+                    float along = -dx * ux + -dy * uy;
+
+                    if (along < 0.0f) {
+                        along = 0.0f;
+                    }
+                    if (along > (float)s->beam_len) {
+                        along = (float)s->beam_len;
+                    }
+                    dx = (s->x + ux * along) - n->body.x;
+                    dy = (s->y + uy * along) - n->body.y;
+                }
+                if (fabsf(dx) > reach || fabsf(dy) > reach) {
+                    continue;
+                }
+            }
+
+            /* Ion weapons build charge on whatever they hit. */
+            n->ion = nov_ion_add(n->ion, s->ionization,
+                                 (int)n->cls.ionize_max);
+            nov_damage_apply(&n->shields, &n->armor, n->max_shields,
+                              s->energy_damage, s->mass_damage,
+                              s->shield_pierce, 0);
+            /*
+             * PE grudge (+0x96): a hit from the player's side is
+             * remembered — it drives the traders' shot-at reaction and
+             * keeps the ship hostile through the per-frame FOF refresh
+             * until a bribe or a cleared target forgives it.
+             */
+            n->took_damage = 1;
+
+            /*
+             * PE ApplyShotDamage knockback: Δv = Impact / ship Mass toward
+             * (shot → ship), then |v| clamped to GetMaxSpeed (0043b6a0).
+             * Negative Impact is a tractor (CE weap 171 "Flower of
+             * Spring"): pulls toward the shot, zeroed inside a 50 px
+             * component-wise dead zone (DAT_0057522c).
+             * Continuous units: ×NOV_TICK_HZ (PE step is px/frame).
+             */
+            if (s->impact < 0.0f &&
+                (fabsf(n->body.x - s->x) < 50.0f ||
+                 fabsf(n->body.y - s->y) < 50.0f)) {
+                /* tractor dead zone — no pull */
+            } else if (s->impact != 0.0f) {
+                float kx = n->body.x - s->x;
+                float ky = n->body.y - s->y;
+                float kd = sqrtf(kx * kx + ky * ky);
+                float mass = (float)(n->cls.mass > 0 ? n->cls.mass : 20);
+                float k = s->impact / mass * (float)NOV_TICK_HZ;
+                float max_cs;
+                if (kd < 0.1f) {
+                    /* Shot at ship center: fall back to shot heading. */
+                    kd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                    kx = s->vx;
+                    ky = s->vy;
+                }
+                if (kd > 0.1f) {
+                    n->body.vx += (kx / kd) * k;
+                    n->body.vy += (ky / kd) * k;
+                }
+                nov_ship_motion_params(&n->cls, &max_cs, NULL, NULL);
+                spd = sqrtf(n->body.vx * n->body.vx +
+                            n->body.vy * n->body.vy);
+                if (spd > max_cs && spd > 0.0f) {
+                    n->body.vx *= max_cs / spd;
+                    n->body.vy *= max_cs / spd;
+                }
+            }
+
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type);
+
+            /*
+             * Bible BlastRadius: "the radius of the weapon's blast
+             * effect". Everything else inside it takes the same damage —
+             * the ship that was hit directly has already had its share.
+             */
+            if (s->blast_radius > 0) {
+                int bi;
+
+                for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
+                    nov_npc *bn = &t->npcs[bi];
+                    float bdx;
+                    float bdy;
+                    float br = (float)s->blast_radius;
+
+                    if (!bn->alive || bn == n || bn->role == 1) {
+                        continue;
+                    }
+                    bdx = bn->body.x - s->x;
+                    bdy = bn->body.y - s->y;
+                    if (fabsf(bdx) > br || fabsf(bdy) > br) {
+                        continue;
+                    }
+                    bn->ion = nov_ion_add(bn->ion, s->ionization,
+                                          (int)bn->cls.ionize_max);
+                    nov_damage_apply(&bn->shields, &bn->armor,
+                                     bn->max_shields, s->energy_damage,
+                                     s->mass_damage, s->shield_pierce, 0);
+                    /* Blast victims hold the same grudge as direct hits. */
+                    bn->took_damage = 1;
+                }
+            }
+
+            s->alive = 0;
+            hits++;
+
+            if (n->armor <= 0.0f) {
+                if (n->is_hector) {
+                    /* PE: person 0x3ff earns no kill credit or crime. */
+                    printf("Captain Hector has been driven off... "
+                           "for now.\n");
+                } else {
+                    /* PE ApplyShotDamage: a kill by the player is a crime. */
+                    nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+                    printf("Destroyed %s  (kills=%d)\n", n->name,
+                           t->kill_count + 1);
+                }
+                (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+                /*
+                 * A destroyed ship carrying booty spills part of its
+                 * hold as a floating pickup for the Scoop state.
+                 */
+                if (n->booty != 0u) {
+                    int tons = (int)(n->cls.cargo > 0 ? n->cls.cargo : 0) / 4;
+                    if (tons > 0) {
+                        (void)nov_traffic_spawn_pickup(t, n->body.x,
+                                                       n->body.y, tons,
+                                                       60.0f);
+                    }
+                }
+                n->alive = 0;
+                nov_sprite_free(&n->sprite);
+                nov_sprite_free(&n->alt);
+                nov_sprite_free(&n->lights);
+                nov_sprite_free(&n->glow);
+                n->has_glow = 0;
+                nov_combat_free(&n->combat);
+                if (!n->is_hector) {
+                    t->kill_count++;
+                    /* PE FUN_0046f1e0: rating += victim class Strength. */
+                    t->rating_points +=
+                        n->cls.strength > 0 ? n->cls.strength : 1;
+                }
+            }
+            break;
+        }
+    }
+    return hits;
+}
+
+int nov_traffic_apply_hits(nov_traffic *t,
+                           nov_combat *player_combat,
+                           const nov_store *store)
+{
+    int hits = 0;
+    int ei;
+
+    if (t == NULL || player_combat == NULL) {
+        return 0;
+    }
+
+    hits += apply_player_team_pool(t, player_combat, store);
+
+    /* Wingman combat pools fire NOV_TEAM_PLAYER — must resolve here. */
+    for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
+        nov_npc *esc = &t->npcs[ei];
+        if (!esc->alive || esc->role != 1) {
+            continue;
+        }
+        hits += apply_player_team_pool(t, &esc->combat, store);
+    }
+    return hits;
+}
+
+/*
+ * Apply one combatant's live enemy shots to the player. Split out of
+ * nov_traffic_apply_hits_player so anything that owns a shot pool can use
+ * it — NPC ships and, since stellars can mount a weapon of their own
+ * (Bible spöb Weapon), stellars too. Returns 1 if the player died.
+ */
+int nov_traffic_apply_combat_hits_player(nov_traffic *t,
+                                         nov_combat *c,
+                                         const char *killer_name,
+                                         int killer_is_hector,
+                                         int killer_hector_mult,
+                                         int killer_disables_only,
+                                         nov_player_vitals *player,
+                                         float player_x,
+                                         float player_y,
+                                         float *player_vx,
+                                         float *player_vy,
+                                         float player_mass_tons,
+                                         float player_max_speed,
+                                         const nov_store *store)
+{
+    int si;
+    int killed = 0;
+
+    if (c == NULL || player == NULL || !player->alive) {
+        return 0;
+    }
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            nov_shot *s = &c->shots[si];
+            float dx;
+            float dy;
+            float spd;
+
+            if (!s->alive || s->team != NOV_TEAM_ENEMY) {
+                continue;
+            }
+            dx = s->x - player_x;
+            dy = s->y - player_y;
+            /* PE HandleShot ABS AABB hit (same as NPC path). */
+            if (fabsf(dx) > player->radius || fabsf(dy) > player->radius) {
+                continue;
+            }
+
+            {
+                /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
+                int hm = killer_hector_mult > 1 ? killer_hector_mult : 1;
+                player->ion = nov_ion_add(player->ion, s->ionization,
+                                          player->ionize_max);
+                nov_damage_apply(&player->shields, &player->armor,
+                                  player->max_shields,
+                                  (nov_i16)(s->energy_damage * hm),
+                                  (nov_i16)(s->mass_damage * hm),
+                                  s->shield_pierce,
+                                  /* PE param_9: boarders shoot to
+                                   * disable, never to kill. */
+                                  killer_disables_only);
+            }
+
+            /*
+             * PE ApplyShotDamage knockback: Δv = Impact/Mass shot→ship,
+             * then |v| clamped immediately to GetMaxSpeed — with the ×1.8
+             * afterburner cap when the burner is lit (caller passes the
+             * effective cap incl. player ×1.5 and afterburn ×1.8).
+             * nov_body_step no longer clamps coasting speed, so this is
+             * the only bound on impact pile-up. Negative Impact = tractor
+             * pull, dead inside 50 px per-axis (DAT_0057522c).
+             */
+            if (s->impact < 0.0f &&
+                (fabsf(player_x - s->x) < 50.0f ||
+                 fabsf(player_y - s->y) < 50.0f)) {
+                /* tractor dead zone */
+            } else if (s->impact != 0.0f && player_vx != NULL &&
+                       player_vy != NULL) {
+                float kx = player_x - s->x;
+                float ky = player_y - s->y;
+                float kd = sqrtf(kx * kx + ky * ky);
+                float mass = player_mass_tons > 0.0f ? player_mass_tons : 20.0f;
+                float k = s->impact / mass * (float)NOV_TICK_HZ;
+                if (kd < 0.1f) {
+                    kd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+                    kx = s->vx;
+                    ky = s->vy;
+                }
+                if (kd > 0.1f) {
+                    *player_vx += (kx / kd) * k;
+                    *player_vy += (ky / kd) * k;
+                }
+                if (player_max_speed > 0.0f) {
+                    spd = sqrtf(*player_vx * *player_vx +
+                                *player_vy * *player_vy);
+                    if (spd > player_max_speed) {
+                        *player_vx *= player_max_speed / spd;
+                        *player_vy *= player_max_speed / spd;
+                    }
+                }
+            }
+
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type);
+            s->alive = 0;
+
+            if (player->armor <= 0.0f) {
+                if (killer_is_hector && store != NULL) {
+                    /* PE 004192d0: kill taunt STR# 30000 idx 8+rand(6). */
+                    char taunt[200];
+                    if (nov_strl_get_one(store, 30000, 8 + rand() % 6, taunt,
+                                         sizeof(taunt)) == NOV_OK) {
+                        printf("%s\n", taunt);
+                    }
+                }
+                printf("*** You were destroyed by %s ***\n",
+                       killer_name != NULL ? killer_name : "an unknown attacker");
+                (void)spawn_boom_id(t, store, player_x, player_y, 133);
+                player->alive = 0;
+                player->deaths++;
+                killed = 1;
+                return killed;
+            }
+    }
+    return killed;
+}
+
+int nov_traffic_apply_hits_player(nov_traffic *t,
+                                  nov_player_vitals *player,
+                                  float player_x,
+                                  float player_y,
+                                  float *player_vx,
+                                  float *player_vy,
+                                  float player_mass_tons,
+                                  float player_max_speed,
+                                  const nov_store *store)
+{
+    int ni;
+    int killed = 0;
+
+    if (t == NULL || player == NULL || !player->alive) {
+        return 0;
+    }
+    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+        nov_npc *n = &t->npcs[ni];
+
+        if (!n->alive) {
+            continue;
+        }
+        if (n->untouchable) {
+            continue; /* the same flag, in the other direction */
+        }
+        if (nov_traffic_apply_combat_hits_player(
+                t, &n->combat, n->name, n->is_hector, n->hector_mult,
+                n->booty != 0u && !n->is_hector, player, player_x,
+                player_y, player_vx, player_vy, player_mass_tons,
+                player_max_speed, store)) {
+            return 1;
+        }
+    }
+    return killed;
+}
+
+int nov_npc_is_disabled(const nov_npc *n)
+{
+    float frac;
+    float thr;
+    if (n == NULL || !n->alive) {
+        return 0;
+    }
+    if (n->disabled) {
+        return 1;
+    }
+    thr = nov_ship_disable_armor_frac(&n->cls);
+    frac = n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
+    return frac < thr ? 1 : 0;
+}
+
+int nov_traffic_find_boardable(const nov_traffic *t,
+                               float player_x,
+                               float player_y,
+                               float range)
+{
+    int i;
+    int best = -1;
+    float best_d = range;
+    if (t == NULL || range <= 0.0f) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        const nov_npc *n = &t->npcs[i];
+        float dx, dy, d;
+        if (!n->alive || n->role == 1) {
+            continue;
+        }
+        /* Bible: crew 0 cannot be boarded (drones, etc.). */
+        if (n->cls.crew <= 0) {
+            continue;
+        }
+        if (!nov_npc_is_disabled(n)) {
+            continue;
+        }
+        dx = n->body.x - player_x;
+        dy = n->body.y - player_y;
+        d = sqrtf(dx * dx + dy * dy);
+        if (d < best_d) {
+            best_d = d;
+            best = i;
+        }
+    }
+    return best;
+}
+
+int nov_traffic_board_attempt(nov_traffic *t,
+                              int npc_index,
+                              int player_crew,
+                              int player_strength,
+                              unsigned seed,
+                              int *out_loot)
+{
+    nov_npc *n;
+    int enemy_crew;
+    int enemy_str;
+    int capture_pct;
+    unsigned r;
+
+    if (out_loot) {
+        *out_loot = 0;
+    }
+    if (t == NULL || npc_index < 0 || npc_index >= NOV_MAX_NPCS) {
+        return 0;
+    }
+    n = &t->npcs[npc_index];
+    if (!n->alive || !nov_npc_is_disabled(n) || n->cls.crew <= 0) {
+        return 0;
+    }
+
+    enemy_crew = n->cls.crew > 0 ? (int)n->cls.crew : 1;
+    enemy_str = n->cls.strength > 0 ? (int)n->cls.strength : 1;
+    (void)enemy_crew;
+    (void)enemy_str;
+    if (player_crew < 1) {
+        player_crew = 1;
+    }
+    if (player_strength < 1) {
+        player_strength = 50;
+    }
+
+    /*
+     * PE FUN_00484230 capture odds and FUN_00482940 loot roll
+     * (docs/re/boarding.md) — no invented ratios.
+     */
+    {
+        nov_board_in bin;
+        nov_board_loot loot;
+        memset(&bin, 0, sizeof(bin));
+        bin.target = &n->cls;
+        bin.booty = n->booty;
+        bin.capturable = 1;
+        bin.player_crew = player_crew;
+        bin.player_strength = player_strength;
+        bin.roll = seed;
+        nov_board_roll(&bin, &loot);
+        capture_pct = loot.capture_pct;
+
+        /* Boarding is a crime against the victim's government. */
+        nov_traffic_push_crime(t, n->gov, NOV_CRIME_BOARD);
+
+        r = seed % 100u;
+        if ((int)r < capture_pct) {
+            return 1; /* capture */
+        }
+        /*
+         * Otherwise the player plunders: PE offers cargo/money/outfits/fuel
+         * with an escalating danger counter; the engine reports the money
+         * value of one grab here and leaves the menu to the caller.
+         */
+        if (loot.credits > 0) {
+            if (out_loot) {
+                *out_loot = loot.credits;
+            }
+            return 2;
+        }
+        if (loot.cargo_qty > 0 || loot.fuel > 0) {
+            if (out_loot) {
+                *out_loot = 0;
+            }
+            return 2;
+        }
+    }
+    return 0; /* nothing worth taking / repelled */
+}
