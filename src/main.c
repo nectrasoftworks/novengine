@@ -1677,21 +1677,6 @@ static void hyper_dests_build(hyper_dests *hd,
     hd->selected = 0;
 }
 
-static void hyper_dests_print(const hyper_dests *hd, int fuel)
-{
-    int i;
-    if (hd == NULL || hd->count <= 0) {
-        printf("Hyper: no destinations from this system.\n");
-        return;
-    }
-    printf("Hyper destinations (fuel %d, jump costs %d):\n", fuel,
-           NOV_FUEL_PER_JUMP);
-    for (i = 0; i < hd->count; i++) {
-        printf("  %c %d. %s (#%d) map(%d,%d)\n",
-               i == hd->selected ? '>' : ' ', i + 1, hd->name[i], (int)hd->id[i],
-               (int)hd->gx[i], (int)hd->gy[i]);
-    }
-}
 
 /* Mini galaxy map: current system + hyperlinks; selected ringed. */
 static void draw_hyper_map(SDL_Renderer *ren,
@@ -4643,7 +4628,6 @@ int main(int argc, char **argv)
     /* Pending hail mission offer (PE 00442510 accept/decline). */
     nov_misn pending_misn;
     nov_i16 pending_misn_id = -1;
-    int pending_misn_npc = -1;
     int escort_hail_npc = -1; /* escort awaiting a dismissal order */
     int open_sel = 0;
     char open_names[16][64];
@@ -6741,7 +6725,6 @@ int main(int argc, char **argv)
                                         &mw);
                         printf("Job declined.\n");
                         pending_misn_id = -1;
-                        pending_misn_npc = -1;
                     }
                     break;
                 case SDLK_y:
@@ -6772,7 +6755,6 @@ int main(int argc, char **argv)
                                    "cargo.\n");
                         }
                         pending_misn_id = -1;
-                        pending_misn_npc = -1;
                         break;
                     }
                     if (mode == MODE_SPACE) {
@@ -7031,7 +7013,6 @@ int main(int argc, char **argv)
                                             pending_misn = def;
                                             pending_misn_id =
                                                 pr.link_mission;
-                                            pending_misn_npc = ti;
                                             printf("Accept this job? "
                                                    "(Y / N)\n");
                                         }
@@ -9430,6 +9411,14 @@ int main(int argc, char **argv)
                  * band by half a screen and stars would blink out mid-view.
                  */
                 draw_stars(ren, &starfield, disp_star);
+                /*
+                 * Nebula art sits over the starfield and under everything
+                 * else — its transparent holes are what let the stars
+                 * show through. The texture was already being loaded per
+                 * system; it just was never drawn.
+                 */
+                draw_nebula(ren, nebu_tex, nebu_w, nebu_h, view_w, win_h,
+                            cam_x, cam_y);
                 /* Asteroids sit between the stars and the stellars. */
                 {
                     int ai;

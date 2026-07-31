@@ -274,17 +274,6 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const char *ship_type,
                              const char *ship_name);
 
-/* Access individual dialogs for hit-testing in main. */
-nov_port_dlg *nov_port_ui_outfit(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_shipyard(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_mission(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_bar(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_trade(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_offer(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_gamble(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_news(nov_port_ui *p);
-nov_port_dlg *nov_port_ui_spaceport(nov_port_ui *p);
-
 #ifdef __cplusplus
 }
 #endif
