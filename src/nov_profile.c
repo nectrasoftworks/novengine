@@ -1,4 +1,8 @@
 #define _POSIX_C_SOURCE 199309L
+#ifdef __APPLE__
+/* Strict POSIX-1993 hides snprintf (POSIX 2001) in Darwin headers. */
+#define _DARWIN_C_SOURCE
+#endif
 #include "nov_profile.h"
 
 #include <stdio.h>

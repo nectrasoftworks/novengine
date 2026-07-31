@@ -51,6 +51,7 @@ int main(void)
     int rc;
 
     fails = 0;
+    nov_store_init(&store);
     if (nov_store_load_game_dir(&store, "EV Nova") != NOV_OK) {
         fprintf(stderr, "skip: no EV Nova data\n");
         return 0;
