@@ -114,6 +114,20 @@ typedef struct player_frame {
     int                *last_frame;
 } player_frame;
 
+enum {
+    MODE_SPACE = 0,
+    MODE_LANDED = 1,
+    /*
+     * Legacy value. The PE has no separate hyperspace screen — the map is
+     * the destination picker — so nothing enters this mode any more. The
+     * branches still guarded on it are unreachable; kept for now so the
+     * enum values do not shift under the save format.
+     */
+    MODE_HYPER = 2,
+    MODE_MAP = 3,
+    MODE_MENU = 4 /* PE main screen: New / Open / Quit (FUN_00486ed0) */
+};
+
 /* --- prefs the render/dialog layers share (defined in main.c) --- */
 extern int g_prefs_glows;
 extern float g_prefs_bright;
@@ -196,5 +210,35 @@ int cron_rnd100(void);
 void run_cron_day(const nov_calendar *cal, nov_pilot *pilot);
 nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot);
 void demand_tribute(nov_stellar *ws, nov_traffic *tr, const nov_store *store, nov_pilot *pil, nov_legal *lg, const nov_legal_map *lmap, const nov_govt_table *gt, nov_i16 syst_id);
+
+/* --- nov_session.c --- */
+void game_ship_clear(game_ship *gs);
+void build_save_blob(nov_save_blob *blob, const nov_pilot *pilot, const game_ship *player, const nov_player_vitals *vitals, const nov_calendar *cal, nov_i16 syst_id, const nov_escort_fleet *escorts, const nov_legal *lg, const nov_misn_log *missions);
+int load_glow_sprite(const nov_store *store, nov_i16 image_id, nov_sprite *out, int *out_w, int *out_h);
+int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id);
+int game_ship_next(game_ship *gs, const nov_store *store, int dir);
+void place_at_first_stellar(game_ship *gs, const nov_world *world);
+int char_rnd4(void);
+int star_rnd(int n);
+void apply_char_start(const nov_char *c, const nov_store *store, nov_pilot *pilot, game_ship *player, nov_world *world, hyper_dests *hyper, nov_calendar *cal, nov_legal *lg, const nov_legal_map *lmap, const nov_govt_table *gt);
+void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx, nov_i16 from_gy);
+const char *hub_name(int id);
+void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids, int *hub_n);
+void print_desc_preview(const char *label, const char *text);
+void enter_landed(const nov_stellar *st, const nov_store *store, SDL_Renderer *ren, SDL_Texture **land_tex, int *land_screen, int *hub_ids, int *hub_n, int *hub_sel, nov_player_vitals *vitals, nov_misn_log *missions, nov_pilot *pilot, nov_calendar *cal, int escort_fleet_count, nov_i16 syst_id, nov_misn_offer *misn_offers, int *misn_offer_count, int *misn_offer_sel, int *misn_offer_loc, float *ambient);
+void leave_landed(int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, nov_player_vitals *vitals);
+void shop_offers_on_enter(int loc, int ret_screen, unsigned seed, const nov_store *store, const nov_stellar *st, nov_pilot *pilot, nov_misn_offer *offers, int *count, int *sel, int *offer_loc, int *offer_return, int *land_screen);
+void activate_hub_service(int svc, int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, const nov_store *store, nov_port_outfit_list *outfit_shop, nov_port_ship_list *ship_shop, game_ship *player, nov_pilot *pilot, nov_misn_offer *misn_offers, int *misn_offer_count, int *misn_offer_sel, int *misn_offer_loc, int *misn_offer_return, nov_misn_log *missions, const nov_world *world, nov_escort_fleet *fleet, nov_traffic *traffic, float player_x, float player_y, nov_player_vitals *vitals, nov_calendar *cal, int *hub_ids, int *hub_n);
+int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat, nov_traffic *traffic, nov_player_vitals *vitals, const nov_store *store, const nov_nebu_set *nebulae, const nov_nebu **active_nebu, SDL_Renderer *ren, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h, nov_i16 dest_id);
+void after_hyper_calendar(nov_misn_log *missions, nov_calendar *cal, nov_pilot *pilot, const nov_store *store, nov_i16 syst_id);
+void respawn_mission_specials(nov_misn_log *missions, nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float px, float py);
+void respawn_escorts(nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, float px, float py, int strict_play);
+void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world);
+void respawn_system_traffic(nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float cx, float cy);
+void apply_prefs(const nov_prefs *p, SDL_Window *w);
+void apply_save_blob(const nov_save_blob *blob, nov_pilot *pilot, game_ship *player, nov_player_vitals *vitals, nov_combat *combat, nov_misn_log *missions, nov_escort_fleet *escorts, nov_calendar *cal, nov_world *world, const nov_store *store, hyper_dests *hyper);
+int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store);
+int begin_hyper_jump(nov_hyper *h, const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store, nov_i16 dest_id);
+void leave_and_form_escorts(int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, nov_misn_log *missions, nov_i16 syst_id, float px, float py, int strict_play, nov_player_vitals *vitals);
 
 #endif /* NOV_APP_H */

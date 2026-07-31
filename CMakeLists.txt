@@ -257,6 +257,7 @@ add_executable(novengine
   src/nov_mapui.c
   src/nov_dlgui.c
   src/nov_rules.c
+  src/nov_session.c
   src/nov_font.c
   src/nov_status.c
   src/nov_port_ui.c
