@@ -1,7 +1,7 @@
-# Decomp export from EV Nova.exe
+# Decomp export from EV Nova.exe-009211
 
 | Token | Function | Entry | File |
 |-------|----------|-------|------|
-| `0043bbb0` | `FUN_0043bbb0` | `0043bbb0` | `0043bbb0_FUN_0043bbb0.c` |
+| `0042cd10` | `FUN_0042cd10` | `0042cd10` | `0042cd10_FUN_0042cd10.c` |
 
 Also see STRING_XREFS.md

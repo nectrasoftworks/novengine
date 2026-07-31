@@ -3,19 +3,19 @@
 ## `landing on spob `
 
 - data @ `0056c68c`
-  - xref from `0045809c` in `FUN_00457580` (`00457580`)
+  - xref from `0045809c` in `TryLandOrDock` (`00457580`)
 
 ## `HandleShip`
 
 - data @ `0056b754`
-  - xref from `00417702` in `FUN_00417600` (`00417600`)
+  - xref from `00417702` in `GameLoop` (`00417600`)
 - data @ `0056b760`
-  - xref from `00417710` in `FUN_00417600` (`00417600`)
+  - xref from `00417710` in `GameLoop` (`00417600`)
 
 ## `HandleShipDisplay`
 
 - data @ `0056b760`
-  - xref from `00417710` in `FUN_00417600` (`00417600`)
+  - xref from `00417710` in `GameLoop` (`00417600`)
 
 ## `purchasing outfit`
 
@@ -56,5 +56,5 @@
 ## `resource.map`
 
 - data @ `0056f0e1`
-  - xref from `004ce50b` in `FUN_004ce4d0` (`004ce4d0`)
+  - xref from `004ce50b` in `LoadResourceMap` (`004ce4d0`)
 
