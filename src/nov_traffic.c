@@ -763,22 +763,20 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
 int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
                           float life, int commodity)
 {
-    int rc = nov_traffic_spawn_pickup(t, x, y, tons, life);
-    int i;
+    /*
+     * spawn_pickup returns the slot it filled, or -1. Testing it against
+     * NOV_OK (which is 0) treated every slot but the first as an error and
+     * returned before the tagging below, so ore past the first box was
+     * scoopable without a mining scoop and credited as commodity 0.
+     */
+    int slot = nov_traffic_spawn_pickup(t, x, y, tons, life);
 
-    if (rc != 0 && rc != NOV_OK) {
-        return rc;
+    if (slot < 0) {
+        return slot;
     }
-    /* Tag the slot we just filled. */
-    for (i = 0; i < NOV_MAX_PICKUPS; i++) {
-        if (t->pickups[i].alive && t->pickups[i].x == x &&
-            t->pickups[i].y == y && !t->pickups[i].from_asteroid) {
-            t->pickups[i].from_asteroid = 1;
-            t->pickups[i].commodity = commodity;
-            break;
-        }
-    }
-    return rc;
+    t->pickups[slot].from_asteroid = 1;
+    t->pickups[slot].commodity = commodity;
+    return NOV_OK;
 }
 
 int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,

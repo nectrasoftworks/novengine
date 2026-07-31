@@ -306,6 +306,50 @@ int main(void)
         nov_traffic_free(&bt);
     }
 
+    /*
+     * Negative Impact is a tractor (CE wëap 171, "Flower of Spring"). The
+     * pull is exercised above; what was broken is upstream of it — the
+     * fire path clamped Impact at zero, so no weapon could ever produce a
+     * tractor shot and all of that handling was unreachable.
+     */
+    {
+        nov_combat tc;
+        nov_ship_class tship;
+        int si;
+        int found = 0;
+
+        nov_combat_init(&tc);
+        memset(&tship, 0, sizeof(tship));
+        tship.weapon_count = 1;
+        tship.weapons[0].weap_id = 171;
+        tship.weapons[0].count = 1;
+
+        tc.weapons[0].loaded = 1;
+        tc.weapons[0].def.id = 171;
+        tc.weapons[0].def.speed = 400;
+        tc.weapons[0].def.reload = 5;
+        tc.weapons[0].def.lifetime = 30;
+        tc.weapons[0].def.guidance = -1;
+        tc.weapons[0].def.ammo_type = -1;
+        tc.weapons[0].ammo = -1;
+        tc.weapons[0].def.impact = -100; /* the tractor */
+        tc.weapons[0].cooldown = 0;
+
+        (void)nov_combat_fire(&tc, &tship, NULL, 0, 0.0f, 0.0f, 0.0f, 0.0f,
+                              0.0f, NOV_TEAM_PLAYER);
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            if (tc.shots[si].alive) {
+                found = 1;
+                expect(tc.shots[si].impact < 0.0f,
+                       "a fired tractor keeps its negative Impact");
+                break;
+            }
+        }
+        expect(found, "the tractor actually fired");
+
+        nov_combat_free(&tc);
+    }
+
     printf("\nhits fails: %d\n", fails);
     return fails ? 1 : 0;
 }

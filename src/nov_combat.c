@@ -442,7 +442,12 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->mass_damage = wr->def.mass_damage;
         s->energy_damage = wr->def.energy_damage;
         s->explode_type = wr->def.explode_type;
-        s->impact = (float)(wr->def.impact > 0 ? wr->def.impact : 0);
+        /*
+         * Signed: negative Impact is a tractor (CE wëap 171, "Flower of
+         * Spring"), and the pull is handled where the shot lands. Clamping
+         * it to zero here made that handling unreachable.
+         */
+        s->impact = (float)wr->def.impact;
         s->shield_pierce =
             (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
         s->planet_type = nov_weap_is_planet_type(&wr->def);

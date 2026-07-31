@@ -4,6 +4,7 @@
  */
 #include "nov_asteroid.h"
 #include "nov_ship.h"
+#include "nov_traffic.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -332,6 +333,36 @@ int main(void)
                        "the CE field fills to the system's count");
             }
         }
+    }
+
+    /*
+     * Mined ore has to carry its röid's commodity and the from_asteroid
+     * flag that makes a scoop necessary — for every box, not just the one
+     * that happens to land in slot 0. spawn_ore used to treat the slot
+     * index it got back as an error code and return before tagging.
+     */
+    {
+        nov_traffic t;
+        int k;
+        int tagged = 0;
+
+        nov_traffic_init(&t);
+        for (k = 0; k < 4; k++) {
+            expect(nov_traffic_spawn_ore(&t, (float)(k * 10), 0.0f, 3, 60.0f,
+                                         4) == NOV_OK,
+                   "each ore box spawns");
+        }
+        for (k = 0; k < NOV_MAX_PICKUPS; k++) {
+            if (t.pickups[k].alive) {
+                tagged++;
+                expect(t.pickups[k].from_asteroid == 1,
+                       "the box needs a mining scoop");
+                expect(t.pickups[k].commodity == 4,
+                       "and carries the röid's own commodity");
+            }
+        }
+        expect(tagged == 4, "all four boxes are in the pool");
+        nov_traffic_free(&t);
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
