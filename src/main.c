@@ -11,6 +11,7 @@
 #include "nov_font.h"
 #include "nov_govt.h"
 #include "nov_hail.h"
+#include "nov_ion.h"
 #include "nov_hyper.h"
 #include "nov_legal.h"
 #include "nov_map.h"
@@ -4065,11 +4066,29 @@ static void update_player(player_frame *pf)
                     }
                 }
             }
+            /*
+             * Ionization bleeds off at the hull's Deionize rate (plus any
+             * ModType 39 dissipator) and, while it lasts, leaves the ship
+             * "nearly immobilized" — the same factor NPCs get.
+             */
+            /*
+             * Bible ModType 39 adds deionization on the same 100-per-point
+             * scale, and 40 adds ionization capacity. Folded in each frame
+             * so a refit takes effect immediately.
+             */
+            vitals->ionize_max =
+                (int)player->cls.ionize_max + pilot->ion_capacity;
+            vitals->deionize =
+                (player->cls.deionize > 0 ? (int)player->cls.deionize : 100) +
+                pilot->ion_dissipate;
+            vitals->ion = nov_ion_decay(vitals->ion, vitals->deionize, dt);
             /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top. */
             nov_body_step_boost(&player->body, &player->cls, dt,
                                 NOV_PLAYER_SPEED_BONUS *
                                     ((*afterburning) ? NOV_AFTERBURN_SPEED_MULT
-                                                  : 1.0f));
+                                                  : 1.0f) *
+                                    nov_ion_mobility(vitals->ion,
+                                                     vitals->ionize_max));
             nov_body_wrap(&player->body, world->width, world->height);
             /*
              * Hyperspace departure. PE FUN_0044aa70 runs this alongside the

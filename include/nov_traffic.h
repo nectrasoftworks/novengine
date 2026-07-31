@@ -111,6 +111,12 @@ typedef struct nov_npc {
      */
     nov_i16        def_stellar;
     /*
+     * Ionization charge (Bible wëap Ionization / shïp Deionize +
+     * IonizeMax). A fully ionized ship is "nearly immobilized until the
+     * ionization charge dissipates" — see nov_ion.h.
+     */
+    float          ion;
+    /*
      * PE GetMaxSpeed NPC chain (004642e0, audit A1): per-ship factor
      * ship+0x40 rolled at spawn from shïp Skill (disk +0x60, clamp
      * 1..50): uniform in [1−V/100, 1+V/100] (FUN_0046b870 ×0.01).
@@ -202,6 +208,10 @@ typedef struct nov_fx {
 } nov_fx;
 
 typedef struct nov_player_vitals {
+    /* Ionization charge, as for NPCs, plus the hull's own limits. */
+    float ion;
+    int   ionize_max; /* shïp IonizeMax + oütf ModType 40 */
+    int   deionize;   /* shïp Deionize + oütf ModType 39 */
     float shields;
     float armor;
     float max_shields;

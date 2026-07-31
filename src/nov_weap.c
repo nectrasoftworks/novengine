@@ -49,6 +49,12 @@ int nov_weap_parse(nov_weap *out,
     if (size >= 0x4au) {
         out->flags2 = nov_read_be16(data + 0x48);
     }
+    if (size >= 0x4cu) {
+        out->ionization = nov_read_be16s(data + 0x4a);
+        if (out->ionization < 0) {
+            out->ionization = 0;
+        }
+    }
     if (size >= 0x5au) {
         nov_i16 et = nov_read_be16s(data + 0x58);
         out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;

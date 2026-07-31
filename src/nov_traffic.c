@@ -1,5 +1,7 @@
 #include "nov_traffic.h"
 
+#include "nov_ion.h"
+
 #include "nov_dude.h"
 #include "nov_outf.h"
 #include "nov_board.h"
@@ -232,6 +234,11 @@ void nov_player_vitals_init(nov_player_vitals *p, const nov_ship_class *cls)
     p->radius = 18.0f;
     p->alive = 1;
     p->deaths = 0;
+    /* Ionization limits come from the hull; outfits adjust them after. */
+    p->ion = 0.0f;
+    p->ionize_max = (cls != NULL) ? (int)cls->ionize_max : 0;
+    p->deionize = (cls != NULL && cls->deionize > 0) ? (int)cls->deionize
+                                                     : 100;
 }
 
 void nov_player_vitals_refill(nov_player_vitals *p)
@@ -239,6 +246,7 @@ void nov_player_vitals_refill(nov_player_vitals *p)
     if (p == NULL) {
         return;
     }
+    p->ion = 0.0f;
     p->shields = p->max_shields;
     p->armor = p->max_armor;
     p->fuel = p->max_fuel;
@@ -1851,11 +1859,23 @@ void nov_traffic_step_v(nov_traffic *t,
          * state (VeerOff ×1.5, AfterBurn ×2.75 / cap ×1.8, FlyStel
          * approach ×0.25) on top of the A1 per-ship factor.
          */
-        nov_body_step_boost2(
-            &n->body, &n->cls, dt,
-            (n->speed_mult > 0.0f ? n->speed_mult : 1.0f) *
-                (n->mov.speed_mult > 0.0f ? n->mov.speed_mult : 1.0f),
-            n->mov.thrust_mult > 1.0f ? n->mov.thrust_mult : 1.0f);
+        /*
+         * Ionization: the charge bleeds off at the hull's Deionize rate,
+         * and while it lasts the ship is "nearly immobilized" — the
+         * factor scales both its speed target and its thrust.
+         */
+        n->ion = nov_ion_decay(n->ion, (int)n->cls.deionize, dt);
+        {
+            float mob = nov_ion_mobility(n->ion, (int)n->cls.ionize_max);
+
+            nov_body_step_boost2(
+                &n->body, &n->cls, dt,
+                (n->speed_mult > 0.0f ? n->speed_mult : 1.0f) *
+                    (n->mov.speed_mult > 0.0f ? n->mov.speed_mult : 1.0f) *
+                    mob,
+                (n->mov.thrust_mult > 1.0f ? n->mov.thrust_mult : 1.0f) *
+                    mob);
+        }
         n->mov.thrust_mult = 0.0f;
         n->mov.speed_mult = 1.0f;
         nov_body_wrap(&n->body, world_w, world_h);
@@ -2116,6 +2136,9 @@ static int apply_player_team_pool(nov_traffic *t,
                 continue;
             }
 
+            /* Ion weapons build charge on whatever they hit. */
+            n->ion = nov_ion_add(n->ion, s->ionization,
+                                 (int)n->cls.ionize_max);
             nov_damage_apply(&n->shields, &n->armor, n->max_shields,
                               s->energy_damage, s->mass_damage,
                               s->shield_pierce, 0);
@@ -2278,6 +2301,8 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             {
                 /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
                 int hm = killer_hector_mult > 1 ? killer_hector_mult : 1;
+                player->ion = nov_ion_add(player->ion, s->ionization,
+                                          player->ionize_max);
                 nov_damage_apply(&player->shields, &player->armor,
                                   player->max_shields,
                                   (nov_i16)(s->energy_damage * hm),

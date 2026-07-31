@@ -37,6 +37,8 @@ typedef struct nov_shot {
      * a stellar's Strength, so a normal gun cannot destroy a world.
      */
     int       planet_type;
+    /* wëap Ionization: charge added to whatever this shot hits. */
+    int       ionization;
     int       frame; /* sprite frame */
 } nov_shot;
 

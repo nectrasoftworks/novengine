@@ -444,6 +444,7 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->shield_pierce =
             (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
         s->planet_type = nov_weap_is_planet_type(&wr->def);
+        s->ionization = wr->def.ionization;
         s->frame = 0;
         n++;
     }

@@ -151,6 +151,22 @@ int nov_ship_parse(nov_ship_class *out,
         }
     }
     /*
+     * Ionization. PE ship loader: Deionize is scaled by 0.01 at load and
+     * defaults to 1.0 (i.e. 100) when the field is zero or negative;
+     * IonizeMax below 1 means the hull cannot be ionized at all.
+     */
+    out->deionize = 100;
+    out->ionize_max = 0;
+    if (size >= 0x36eu) {
+        nov_i16 dz = nov_read_be16s(data + 0x36a);
+
+        out->deionize = (dz > 0) ? dz : (nov_i16)100;
+        out->ionize_max = nov_read_be16s(data + 0x36c);
+        if (out->ionize_max < 1) {
+            out->ionize_max = 0;
+        }
+    }
+    /*
      * CE scan (Nova Data ship 1860-byte blobs): Availability C-string at +108.
      * Fed Destroyer "b78 & P30", Mod Starbridge "!b424 & P30", Shuttle blank.
      * See docs/re/PLAY-GAPS-INVENTORY.md R21.

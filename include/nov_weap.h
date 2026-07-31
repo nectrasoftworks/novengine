@@ -41,6 +41,13 @@ typedef struct nov_weap {
      */
     nov_u16 flags2;
     /*
+     * Bible Ionization: "the amount of ionization energy to add to the
+     * ship that gets hit by this weapon. When a ship is ionized it becomes
+     * nearly immobilized until the ionization charge dissipates."
+     * Disk +0x4a (PE loader maps it to runtime +0x6a).
+     */
+    nov_i16 ionization;
+    /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
      * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,

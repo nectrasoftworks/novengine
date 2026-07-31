@@ -58,6 +58,16 @@ typedef struct nov_ship_class {
     nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
     nov_i16 strength; /* Bible Strength @70; capture odds weight */
     /*
+     * Ionization (Bible). Deionize is "the rate at which this ship type
+     * dissipates ionization charge. A value of 100 equals 1 point of ion
+     * energy per 1/30th of a second"; IonizeMax is "the amount of ion
+     * charge at which a ship of this type will be considered fully
+     * ionized". Disk +0x36a / +0x36c, from the PE ship loader, which
+     * scales Deionize by 0.01 and floors IonizeMax at 0.
+     */
+    nov_i16 deionize;
+    nov_i16 ionize_max;
+    /*
      * Bible Skill @0x60 → PE mem +0x9f8, clamped 1..50: NPC speed
      * variance % (spawn rolls uniform ±V% — FUN_0046b870).
      */
