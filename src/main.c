@@ -3267,6 +3267,41 @@ static void leave_and_form_escorts(int *mode,
                                    int strict_play,
                                    nov_player_vitals *vitals);
 
+/*
+ * PE 00448670(loc): each port dialog runs the offer chain for its own
+ * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
+ * and a qualifying mission pops its offer dialog over the shop. Without
+ * these three surfaces, 21 campaign missions could never be offered.
+ */
+static void shop_offers_on_enter(int loc,
+                                 int ret_screen,
+                                 unsigned seed,
+                                 const nov_store *store,
+                                 const nov_stellar *st,
+                                 nov_pilot *pilot,
+                                 nov_misn_offer *offers,
+                                 int *count,
+                                 int *sel,
+                                 int *offer_loc,
+                                 int *offer_return,
+                                 int *land_screen)
+{
+    if (offers == NULL || count == NULL || pilot == NULL) {
+        return;
+    }
+    *offer_loc = loc;
+    *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
+                                   st->spob.id, loc, seed, &pilot->bits,
+                                   pilot);
+    *sel = 0;
+    if (*count > 0) {
+        *offer_return = ret_screen;
+        *land_screen = LAND_OFFER;
+        printf("Mission offer: %s  (Enter accept  Esc refuse)\n",
+               offers[0].def.name);
+    }
+}
+
 /* Activate a hub service (keyboard Enter or mouse DITL hit). */
 static void activate_hub_service(int svc,
                                  int *mode,
@@ -3282,6 +3317,7 @@ static void activate_hub_service(int svc,
                                  int *misn_offer_count,
                                  int *misn_offer_sel,
                                  int *misn_offer_loc,
+                                 int *misn_offer_return,
                                  nov_misn_log *missions,
                                  const nov_world *world,
                                  nov_escort_fleet *fleet,
@@ -3360,6 +3396,12 @@ static void activate_hub_service(int svc,
         } else {
             printf("Outfitter: nothing in stock.\n");
         }
+        shop_offers_on_enter(NOV_MISN_LOC_OUTFIT, *land_screen,
+                             (unsigned)world->syst.id * 41u +
+                                 (unsigned)(*landed)->spob.id + 13u,
+                             store, *landed, pilot, misn_offers,
+                             misn_offer_count, misn_offer_sel,
+                             misn_offer_loc, misn_offer_return, land_screen);
         return;
     }
     if (svc == HUB_SHIPYARD) {
@@ -3392,6 +3434,12 @@ static void activate_hub_service(int svc,
         } else {
             printf("Shipyard: empty lot.\n");
         }
+        shop_offers_on_enter(NOV_MISN_LOC_SHIPYARD, *land_screen,
+                             (unsigned)world->syst.id * 37u +
+                                 (unsigned)(*landed)->spob.id + 5u,
+                             store, *landed, pilot, misn_offers,
+                             misn_offer_count, misn_offer_sel,
+                             misn_offer_loc, misn_offer_return, land_screen);
         return;
     }
     if (svc == HUB_BAR) {
@@ -3441,6 +3489,12 @@ static void activate_hub_service(int svc,
         printf("Trade Center on %s  cargo free %d/%d\n", (*landed)->spob.name,
                nov_pilot_cargo_free(pilot), pilot->cargo_cap);
         printf("  ↑↓ good  B buy  V sell  Esc done\n");
+        shop_offers_on_enter(NOV_MISN_LOC_TRADE, LAND_TRADE,
+                             (unsigned)world->syst.id * 13u +
+                                 (unsigned)(*landed)->spob.id + 11u,
+                             store, *landed, pilot, misn_offers,
+                             misn_offer_count, misn_offer_sel,
+                             misn_offer_loc, misn_offer_return, land_screen);
     }
 }
 
@@ -5648,7 +5702,8 @@ int main(int argc, char **argv)
                                 act, &mode, &landed, &land_screen, &land_tex,
                                 &store, &outfit_shop, &ship_shop, &player,
                                 &pilot, misn_offers, &misn_offer_count,
-                                &misn_offer_sel, &misn_offer_loc, &missions,
+                                &misn_offer_sel, &misn_offer_loc,
+                                &pui.offer_return, &missions,
                                 &world, &escorts, &traffic, player.body.x,
                                 player.body.y, &vitals, &cal, hub_ids,
                                 &hub_n);
@@ -6313,7 +6368,8 @@ int main(int argc, char **argv)
                                     &land_tex, &store, &outfit_shop,
                                     &ship_shop, &player, &pilot, misn_offers,
                                     &misn_offer_count, &misn_offer_sel,
-                                    &misn_offer_loc, &missions, &world,
+                                    &misn_offer_loc, &pui.offer_return,
+                                    &missions, &world,
                                     &escorts, &traffic, player.body.x,
                                     player.body.y, &vitals, &cal, hub_ids,
                                     &hub_n);
@@ -7615,7 +7671,8 @@ int main(int argc, char **argv)
                                 hub_ids[hub_sel], &mode, &landed, &land_screen,
                                 &land_tex, &store, &outfit_shop, &ship_shop,
                                 &player, &pilot, misn_offers, &misn_offer_count,
-                                &misn_offer_sel, &misn_offer_loc, &missions,
+                                &misn_offer_sel, &misn_offer_loc,
+                                &pui.offer_return, &missions,
                                 &world, &escorts, &traffic, player.body.x,
                                 player.body.y, &vitals, &cal, hub_ids,
                                 &hub_n);
