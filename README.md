@@ -172,12 +172,14 @@ Loads data with `SDL_VIDEODRIVER=dummy`, prints resource/port UI status, exits.
 
 ```
 include/     public engine headers (novcore API)
-src/         novcore engine + the novengine app layer:
-             main.c (event loop), nov_app.h (app-internal contract),
-             nov_draw.c (scene rendering), nov_mapui.c (map screens),
-             nov_dlgui.c (modal dialogs), nov_rules.c (game rules),
-             nov_session.c (landing/hyper/save flow), nov_port_ui.c,
-             nov_status.c, nov_font.c
+src/         novcore engine (nov_*.c incl. the traffic trio:
+             nov_traffic / _ai / _hits) + the novengine app layer:
+             main.c (setup + the mode state machine's loop),
+             nov_app.h / nov_app_state.h (app-internal contract),
+             nov_events.c (per-mode input), nov_frame.c (per-mode
+             tick/draw), nov_player.c (UpdatePlayer), nov_draw.c,
+             nov_mapui.c, nov_dlgui.c, nov_rules.c, nov_session.c,
+             nov_port_ui.c, nov_status.c, nov_font.c
 scripts/     smoke.sh, run_tests.sh, shot.sh
 tools/       developer CLIs, nov-test-* harnesses, Ghidra exports
 docs/        TASKS.md, format notes, RE notes / decomp

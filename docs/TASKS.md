@@ -358,7 +358,7 @@ Chrome is largely in place; finish depth and remaining dialogs.
 |----|------|--------|
 | T12.1 | Cap NPC/FX pools; recycle consistently | [~] |
 | T12.2 | Don’t reload PICTs every frame (cache already partial) | [~] |
-| T12.3 | Split main.c (see T0.3) | [x] 2026-07-31: five pure-motion slices → nov_draw / nov_mapui / nov_dlgui / nov_rules / nov_session + nov_app.h; then the event loop: app state hoisted to file scope (nov_app_state.h), handlers per event type in nov_events.c, keydown split per mode (menu / hub hotkeys / map find / game keys). main.c 10.3k → 3.0k. Remaining candidate: nov_traffic.c (2.9k) movement dispatch |
+| T12.3 | Split main.c (see T0.3) | [x] 2026-07-31 complete: app modules (nov_draw / nov_mapui / nov_dlgui / nov_rules / nov_session), event handlers per type + per-mode keydown (nov_events.c), per-mode tick/draw frames (nov_frame.c), update_player (nov_player.c), app state in nov_app_state.h. main.c 10.3k → 1.25k. nov_traffic.c split into lifecycle / _ai (step_v) / _hits |
 | T12.4 | Optional fixed timestep leftover handling | [ ] |
 
 ---
