@@ -1,4 +1,5 @@
 #include "nov_traffic.h"
+#include "nov_rank.h"
 
 #include "nov_ion.h"
 
@@ -1040,6 +1041,7 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
 }
 
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
+                              const nov_rank_table *ranks,
                               nov_i16 npc_gov,
                               nov_i16 player_gov,
                               int player_legal_record)
@@ -1051,6 +1053,19 @@ int nov_traffic_fof_from_govt(const nov_govt_table *govts,
     }
     if ((g->flags & NOV_GOVT_NEVER_ATTACK) != 0u) {
         return NOV_FOF_FRIENDLY;
+    }
+    /*
+     * Rank flag 0x0100: this govt (or an ally of the rank's govt) will
+     * not auto-attack the player. PE keeps govt+0x84 for it and reads
+     * it from the AI target pick and is-hostile tests (0046e860(g,0));
+     * it suppresses initiation, not alliance.
+     */
+    if (ranks != NULL &&
+        nov_rank_grants(ranks, govts, npc_gov, NOV_RANK_F_NO_AUTO_ATTACK)) {
+        if (player_gov >= 0 && nov_govt_allied(govts, npc_gov, player_gov)) {
+            return NOV_FOF_FRIENDLY;
+        }
+        return NOV_FOF_NEUTRAL;
     }
     if (nov_govt_hostile_to_player(g, player_legal_record)) {
         return NOV_FOF_HOSTILE;
@@ -1067,6 +1082,7 @@ int nov_traffic_fof_from_govt(const nov_govt_table *govts,
 
 void nov_traffic_refresh_fof(nov_traffic *t,
                             const nov_govt_table *govts,
+                            const nov_rank_table *ranks,
                             nov_i16 player_gov,
                             int player_legal_record)
 {
@@ -1079,7 +1095,7 @@ void nov_traffic_refresh_fof(nov_traffic *t,
         if (!n->alive || n->role == 1) {
             continue; /* wingmen stay friendly */
         }
-        n->fof = nov_traffic_fof_from_govt(govts, n->gov, player_gov,
+        n->fof = nov_traffic_fof_from_govt(govts, ranks, n->gov, player_gov,
                                           player_legal_record);
     }
 }

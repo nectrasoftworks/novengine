@@ -80,6 +80,7 @@ typedef struct nov_govt {
  *   0x0040 "prefer to use hypergates instead of jumping out"
  *   0x0080 "prefer to use wormholes instead of jumping out"
  */
+#define NOV_GOVT2_ROADSIDE_ASSIST 0x0010u /* repairs/refuels the player free */
 #define NOV_GOVT2_NO_HYPERGATE  0x0020u
 #define NOV_GOVT2_PREF_GATE     0x0040u
 #define NOV_GOVT2_PREF_WORMHOLE 0x0080u
@@ -92,6 +93,7 @@ typedef struct nov_govt {
 #define NOV_GOVT_IGNORE_ATTACKED 0x0020u
 #define NOV_GOVT_NEVER_ATTACK   0x0040u
 #define NOV_GOVT_FREIGHTER_JAM  0x0080u
+#define NOV_GOVT_GREEDY_BRIBE   0x8000u /* larger bribe %, planets always take */
 
 enum { NOV_GOVT_MAX = 256, NOV_GOVT_FIRST_ID = 128 };
 

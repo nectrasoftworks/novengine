@@ -854,6 +854,12 @@ static int   g_reinforce_blocked;
 static float          flet_accum;
 
 /*
+ * PE 0047f9c0: every refused repair/refuel fee raises the next demand
+ * by 1000 credits. Cleared when a fee is actually paid.
+ */
+static int g_assist_refusals;
+
+/*
  * Which system holds the stellar the player has dominated, for the map's
  * green ring. The pilot only records the spöb id, so the map answers this
  * through a lookup the main loop keeps current.
@@ -1082,7 +1088,7 @@ static void spawn_fleet(nov_traffic *tr,
     if (placed < 1) {
         return;
     }
-    nov_traffic_refresh_fof(tr, gt, (nov_i16)-1, player_legal);
+    nov_traffic_refresh_fof(tr, gt, &ranks, (nov_i16)-1, player_legal);
     if (f->quote >= 128) {
         char line[220];
 
@@ -7122,6 +7128,8 @@ int main(int argc, char **argv)
                             if (shifted) {
                                 nov_hail_assist_in ain;
                                 int amsg;
+                                int assist_always;
+                                int assist_free;
                                 memset(&ain, 0, sizeof(ain));
                                 ain.target_disabled = tn->disabled;
                                 ain.target_not_talkative =
@@ -7143,7 +7151,49 @@ int main(int argc, char **argv)
                                 ain.accepts = (rand() % 5) != 0;
                                 ain.mood = nov_hail_mood(rand(), rand(),
                                                          rand());
+                                /*
+                                 * Rank 0x0400 (PE HailShip 0047ecb1):
+                                 * assistance can always be requested —
+                                 * skip the willingness and pay/refuse
+                                 * path entirely and also summon the
+                                 * ship's reinforcements. Rank 0x0800 /
+                                 * gövt Flags2 0x0010 (0047ecc1/ecbf):
+                                 * the help itself is free.
+                                 */
+                                assist_always = nov_rank_grants(
+                                    &ranks, &govts, tn->gov,
+                                    NOV_RANK_F_ALWAYS_ASSIST);
+                                assist_free =
+                                    assist_always ||
+                                    nov_rank_grants(
+                                        &ranks, &govts, tn->gov,
+                                        NOV_RANK_F_FREE_REPAIR) ||
+                                    (hin.target_govt_flags2 &
+                                     NOV_GOVT2_ROADSIDE_ASSIST) != 0u;
+                                if (assist_always) {
+                                    ain.accepts = 1;
+                                    ain.target_not_talkative = 0;
+                                    ain.target_busy = 0;
+                                }
                                 amsg = nov_hail_assist(&ain);
+                                if (amsg == NOV_HAIL_MSG_ON_MY_WAY &&
+                                    !assist_free) {
+                                    int fee = nov_hail_assist_price(
+                                        pilot.credits, ain.mood,
+                                        (hin.target_govt_flags &
+                                         NOV_GOVT_GREEDY_BRIBE) != 0u,
+                                        rand(), g_assist_refusals);
+                                    if (pilot.credits < fee) {
+                                        amsg = NOV_HAIL_MSG_PAY_FIRST;
+                                        g_assist_refusals++;
+                                    } else {
+                                        printf("%s charges %d credits "
+                                               "for the service.\n",
+                                               tn->name, fee);
+                                        pilot.credits -= fee;
+                                        g_assist_refusals = 0;
+                                    }
+                                }
                                 if (nov_hail_message(&store, amsg,
                                                      rand() % 5, line,
                                                      sizeof(line)) ==
@@ -7170,6 +7220,60 @@ int main(int argc, char **argv)
                                             ? NOV_AIO_REPAIR
                                             : NOV_AIO_REFUEL;
                                     an->assist_target = 1;
+                                    /*
+                                     * Rank 0x0400 also summons the
+                                     * ship's reinforcements to help
+                                     * (PE 00413610(ship, 1)). They
+                                     * spawn on the ship's own side;
+                                     * FOF sorts out whom they fight.
+                                     */
+                                    if (assist_always &&
+                                        world.syst.reinforce_fleet >= 128) {
+                                        int rfi =
+                                            world.syst.reinforce_fleet - 128;
+                                        const nov_flet *rf =
+                                            (rfi >= 0 &&
+                                             rfi < NOV_FLET_MAX &&
+                                             flets.loaded[rfi])
+                                                ? &flets.f[rfi]
+                                                : NULL;
+                                        nov_i16 ships[32];
+                                        int rn2 = rf != NULL
+                                            ? nov_flet_roster(
+                                                  rf, ships,
+                                                  (int)(sizeof(ships) /
+                                                        sizeof(ships[0])),
+                                                  flet_rnd)
+                                            : 0;
+                                        int k;
+                                        int up = 0;
+                                        for (k = 0; k < rn2; k++) {
+                                            int slot =
+                                                nov_traffic_spawn_special(
+                                                    &traffic, &store,
+                                                    ships[k],
+                                                    player.body.x +
+                                                        (float)(rand() %
+                                                                800 - 400),
+                                                    player.body.y +
+                                                        (float)(rand() %
+                                                                800 - 400),
+                                                    (float)(rand() % 360),
+                                                    NOV_FOF_FRIENDLY, 0);
+                                            if (slot < 0) {
+                                                break;
+                                            }
+                                            traffic.npcs[slot].gov =
+                                                rf->govt;
+                                            up++;
+                                        }
+                                        if (up > 0) {
+                                            printf("%s summons a %s "
+                                                   "escort to assist "
+                                                   "you.\n",
+                                                   tn->name, rf->name);
+                                        }
+                                    }
                                 }
                             }
                             /*
@@ -8302,7 +8406,7 @@ int main(int argc, char **argv)
              */
             assign_traffic_destinations(&traffic, &world);
             /* PE: the player has no govt; hostility is legal-record based. */
-            nov_traffic_refresh_fof(&traffic, &govts, (nov_i16)-1,
+            nov_traffic_refresh_fof(&traffic, &govts, &ranks, (nov_i16)-1,
                                     pilot.legal);
             {
                 int ni;

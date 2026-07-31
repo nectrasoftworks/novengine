@@ -377,6 +377,31 @@ int main(void)
                "and the shelf price actually changes");
     }
 
+    /* nov_rank_grants: the 0x0100..0x0800 privilege queries. */
+    {
+        nov_rank_table t;
+        nov_govt_table gt;
+
+        nov_rank_table_init(&t);
+        fixture_govt(&gt, 133, 134);
+        /* 134 allied with 133 through a shared class/ally entry. */
+        gt.g[134].ally[0] = 133;
+        add_rank(&t, 144, 133, 40, NOV_RANK_F_NO_AUTO_ATTACK, 100, 0, 0);
+        t.active[144 - NOV_RANK_FIRST_ID] = 1;
+
+        expect(nov_rank_grants(&t, &gt, 133, NOV_RANK_F_NO_AUTO_ATTACK) == 1,
+               "an active rank grants its flag at its own government");
+        expect(nov_rank_grants(&t, &gt, 134, NOV_RANK_F_NO_AUTO_ATTACK) == 1,
+               "and PE spreads the grant to allied governments");
+        expect(nov_rank_grants(&t, &gt, 200, NOV_RANK_F_NO_AUTO_ATTACK) == 0,
+               "but not to an unrelated one");
+        expect(nov_rank_grants(&t, &gt, 133, NOV_RANK_F_FREE_REPAIR) == 0,
+               "and only for flags the rank actually has");
+        t.active[144 - NOV_RANK_FIRST_ID] = 0;
+        expect(nov_rank_grants(&t, &gt, 133, NOV_RANK_F_NO_AUTO_ATTACK) == 0,
+               "an inactive rank grants nothing");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

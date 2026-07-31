@@ -254,3 +254,34 @@ int nov_hail_is_own_escort(int is_player_escort, int ai_type)
     /* PE: parent is the player (+0x9a == 0) and AiType 6. */
     return is_player_escort && ai_type == 6;
 }
+
+int nov_hail_assist_price(int player_credits,
+                          float mood,
+                          int greedy,
+                          int roll,
+                          int refusals)
+{
+    int span;
+    int base = greedy ? 10000 : 3000;
+    int price;
+
+    if (player_credits < 0) {
+        player_credits = 0;
+    }
+    span = (int)((float)player_credits * 0.0001f);
+    if (span > 0) {
+        base += (roll % span) * 1000;
+    }
+    price = (int)((float)base * (mood > 0.0f ? mood : 1.0f));
+    /* PE: above a third of the player's cash, normalize hard. */
+    if ((float)price > (float)player_credits * 0.333f) {
+        price = (price / 1000) * 1000;
+        if (price > 20000) {
+            price = 20000;
+        }
+        if (price < 1000) {
+            price = 1000;
+        }
+    }
+    return price + refusals * 1000;
+}

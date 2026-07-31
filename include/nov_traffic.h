@@ -2,6 +2,7 @@
 #define NOV_TRAFFIC_H
 
 #include "nov_ai.h"
+#include "nov_rank.h"
 #include "nov_ai_move.h"
 #include "nov_combat.h"
 #include "nov_phys.h"
@@ -502,6 +503,7 @@ void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b);
  * hostile, otherwise neutral. player_gov may be -1 (independent).
  */
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
+                              const nov_rank_table *ranks,
                               nov_i16 npc_gov,
                               nov_i16 player_gov,
                               int player_legal_record);
@@ -509,6 +511,7 @@ int nov_traffic_fof_from_govt(const nov_govt_table *govts,
 /* Apply nov_traffic_fof_from_govt to every live non-escort NPC. */
 void nov_traffic_refresh_fof(nov_traffic *t,
                             const nov_govt_table *govts,
+                            const nov_rank_table *ranks,
                             nov_i16 player_gov,
                             int player_legal_record);
 

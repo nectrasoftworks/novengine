@@ -97,6 +97,21 @@ typedef struct nov_hail_assist_in {
 int nov_hail_assist(const nov_hail_assist_in *in);
 
 /*
+ * The repair/refuel fee PE's pay dialog (0047f9c0) demands, built in
+ * CommDialog 0047e470: (3000 + 1000 * rand(credits * 1e-4)) * mood —
+ * pirate governments (Flags 0x8000) start from 10000 — and when that
+ * lands above a third of the player's cash it is rounded down to
+ * thousands and clamped into [1000, 20000]. `roll` is the caller's
+ * rand() so the engine stays deterministic in tests. Each refusal
+ * bumps the next demand by 1000 (refusals counted by the caller).
+ */
+int nov_hail_assist_price(int player_credits,
+                          float mood,
+                          int greedy,
+                          int roll,
+                          int refusals);
+
+/*
  * Bribe an attacker to leave (comm dialog 0047e470). Bible gövt
  * Flags: 0x2000 "Freighters will take bribes" (AiType < 3) and
  * 0x0200 "Warships will take bribes" (AiType > 2). Person 0x3fe

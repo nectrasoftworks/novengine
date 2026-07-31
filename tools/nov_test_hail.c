@@ -335,6 +335,20 @@ int main(void)
         }
     }
 
+    /* Repair/refuel fee (PE 0047e470 → 0047f9c0). */
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 0) == 3000,
+           "a broke player is quoted the flat 3000 base");
+    expect(nov_hail_assist_price(0, 1.0f, 1, 0, 0) == 10000,
+           "a greedy (Flags 0x8000) govt starts from 10000");
+    expect(nov_hail_assist_price(5000, 1.0f, 0, 0, 0) == 3000,
+           "above a third of cash the fee rounds to whole thousands");
+    expect(nov_hail_assist_price(1000, 0.3f, 0, 0, 0) == 1000,
+           "the normalized fee never drops below the 1000 floor");
+    expect(nov_hail_assist_price(1000, 9.0f, 1, 7, 0) <= 20000,
+           "the normalized fee is capped at 20000");
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 5000,
+           "each refusal raises the next demand by 1000");
+
     if (fails == 0) {
         printf("nov_test_hail: ALL PASS\n");
         return 0;
