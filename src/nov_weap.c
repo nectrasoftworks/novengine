@@ -55,6 +55,21 @@ int nov_weap_parse(nov_weap *out,
             out->ionization = 0;
         }
     }
+    if (size >= 0x66u) {
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            nov_i16 v = nov_read_be16s(data + 0x5e + (size_t)k * 2u);
+
+            if (v < 0) {
+                v = 0;
+            }
+            if (v > 100) {
+                v = 100;
+            }
+            out->jam_vuln[k] = v;
+        }
+    }
     if (size >= 0x5au) {
         nov_i16 et = nov_read_be16s(data + 0x58);
         out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;
@@ -269,3 +284,18 @@ int nov_weap_is_planet_type(const nov_weap *w)
 {
     return w != NULL && (w->flags2 & NOV_WEAP2_PLANET_TYPE) != 0u;
 }
+
+int nov_weap_is_guided(const nov_weap *w)
+{
+    if (w == NULL) {
+        return 0;
+    }
+    /*
+     * Bible Guidance: 0 and 3 are beams, 1 is a guided missile, and the
+     * turret/PD forms track too. JamVuln is "ignored if the weapon is not
+     * a guided weapon", which is what this gates.
+     */
+    return w->guidance == 1 || w->guidance == 4 || w->guidance == 6 ||
+           w->guidance == 7 || w->guidance == 8;
+}
+

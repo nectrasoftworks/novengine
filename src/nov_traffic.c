@@ -661,6 +661,28 @@ int nov_traffic_launch_defender(nov_traffic *t,
     return slot;
 }
 
+void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
+                                int (*roll100)(void))
+{
+    int i;
+
+    if (t == NULL) {
+        return;
+    }
+    t->jam_roll = roll100;
+    if (jam == NULL) {
+        t->player_jam_set = 0;
+        return;
+    }
+    t->player_jam_set = 0;
+    for (i = 0; i < 4; i++) {
+        t->player_jam[i] = jam[i];
+        if (jam[i] > 0) {
+            t->player_jam_set = 1;
+        }
+    }
+}
+
 int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id)
 {
     int i;
@@ -1879,6 +1901,17 @@ void nov_traffic_step_v(nov_traffic *t,
         n->mov.thrust_mult = 0.0f;
         n->mov.speed_mult = 1.0f;
         nov_body_wrap(&n->body, world_w, world_h);
+        /*
+         * Guided shots track whatever this ship is shooting at, and the
+         * player's own jamming (oütf ModTypes 33-36) gets its roll
+         * against each new seeker heading their way.
+         */
+        if (n->fof == NOV_FOF_HOSTILE && t->player_jam_set) {
+            (void)nov_combat_apply_jamming(&n->combat, t->player_jam,
+                                           t->jam_roll);
+        }
+        nov_combat_seek(&n->combat, dt, player_x, player_y,
+                        n->fof == NOV_FOF_HOSTILE);
         nov_combat_step(&n->combat, dt);
     }
 

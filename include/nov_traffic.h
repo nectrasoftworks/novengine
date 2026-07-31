@@ -242,6 +242,14 @@ typedef struct nov_traffic {
     nov_npc npcs[NOV_MAX_NPCS];
     nov_fx  fx[NOV_MAX_FX];
     nov_pickup pickups[NOV_MAX_PICKUPS];
+    /*
+     * The player's jamming profile (oütf ModTypes 33-36), so incoming
+     * NPC seekers can be rolled against it. Set by the caller each frame
+     * via nov_traffic_set_player_jam.
+     */
+    int        player_jam[4];
+    int        player_jam_set;
+    int      (*jam_roll)(void);
     int     kill_count;
     nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
     int             crime_count;
@@ -411,6 +419,13 @@ int nov_traffic_launch_defender(nov_traffic *t,
 
 /* 1 if any live ship still belongs to this stellar's defence fleet. */
 int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id);
+
+/*
+ * Publish the player's jamming percentages so hostile seekers get rolled
+ * against them. Pass NULL to clear. `roll100` must return [0,100).
+ */
+void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
+                                int (*roll100)(void));
 
 /*
  * PE mission ship-swap (0041cf40, reached from the hail mission offer

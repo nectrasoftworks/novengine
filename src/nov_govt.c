@@ -46,6 +46,20 @@ int nov_govt_parse(nov_govt *out,
         out->ally[i] = nov_read_be16s(data + 0x20 + i * 2);
         out->enemy[i] = nov_read_be16s(data + 0x28 + i * 2);
     }
+    /* InhJam1-4, clamped to 0..100 exactly as the PE loader does. */
+    if (size >= 0x64u) {
+        for (i = 0; i < 4; i++) {
+            nov_i16 v = nov_read_be16s(data + 0x5c + i * 2);
+
+            if (v < 0) {
+                v = 0;
+            }
+            if (v > 100) {
+                v = 100;
+            }
+            out->inh_jam[i] = v;
+        }
+    }
     /*
      * PE loader 004bd3c0: disk +0x30 → govt+0x64 float speed multiplier
      * (Bible SkillMult): < 1 → 1.0, else value × 0.01 (_DAT_00575e60).

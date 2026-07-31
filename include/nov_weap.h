@@ -48,6 +48,14 @@ typedef struct nov_weap {
      */
     nov_i16 ionization;
     /*
+     * Bible JamVuln1-4: "the weapon's vulnerability to the four different
+     * types of jamming, from 0 to 100%. Ignored if the weapon is not a
+     * guided weapon." Disk +0x5e, each clamped to 0..100 by the loader.
+     * CE makes the mapping plain: the IR, Radar, Gravimetric and EW
+     * missiles are 100% vulnerable to types 1-4 respectively.
+     */
+    nov_i16 jam_vuln[4];
+    /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
      * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,
@@ -133,6 +141,18 @@ int nov_weap_is_point_defense(const nov_weap *w);
 #define NOV_WEAP2_X10_ASTEROID 0x8000u
 
 int nov_weap_is_planet_type(const nov_weap *w);
+
+/* Bible Seeker flags — the guided-weapon behaviour bits. */
+#define NOV_SEEK_PASS_ASTEROIDS  0x0001u
+#define NOV_SEEK_DECOY_ASTEROIDS 0x0002u
+#define NOV_SEEK_CONFUSED_INTERF 0x0008u /* confused by sensor interference */
+#define NOV_SEEK_TURN_AWAY_JAM   0x0010u /* turns away if jammed */
+#define NOV_SEEK_NO_FIRE_IONIZED 0x0020u /* can't fire if ship is ionized */
+#define NOV_SEEK_LOSE_LOCK_ANGLE 0x4000u
+#define NOV_SEEK_ATTACK_PARENT   0x8000u /* may attack parent ship if jammed */
+
+/* 1 when this weapon actually seeks a target (Bible: guided weapons). */
+int nov_weap_is_guided(const nov_weap *w);
 int nov_weap_is_fighter_bay(const nov_weap *w);
 
 /*

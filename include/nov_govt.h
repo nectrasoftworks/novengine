@@ -42,6 +42,12 @@ typedef struct nov_govt {
     nov_i16 initial_rec;
     nov_i16 max_odds; /* 100 = 1:1 (Bible) */
     nov_i16 class_id[4];
+    /*
+     * Bible InhJam1-4: "the government's inherent jamming ability for
+     * each of the four jamming types, from 0 to 100%." Disk +0x5c.
+     * Flags 0x0080 halves it for this government's freighters.
+     */
+    nov_i16 inh_jam[4];
     nov_i16 ally[4];
     nov_i16 enemy[4];
     /*

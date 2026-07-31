@@ -12,6 +12,7 @@
 #include "nov_govt.h"
 #include "nov_hail.h"
 #include "nov_ion.h"
+#include "nov_jam.h"
 #include "nov_hyper.h"
 #include "nov_legal.h"
 #include "nov_map.h"
@@ -925,6 +926,11 @@ static void spawn_fleet(nov_traffic *tr,
  * publishes feed the next day's Require tests, which is how a chain of
  * events gates itself.
  */
+static int jam_roll(void)
+{
+    return rand() % 100;
+}
+
 static int cron_rnd100(void)
 {
     return rand() % 100;
@@ -7774,6 +7780,28 @@ int main(int argc, char **argv)
                 for (si2 = 0; si2 < world.stellar_count; si2++) {
                     nov_stellar_anim_step(&world.stellars[si2], dt,
                                           star_rnd);
+                }
+            }
+            /*
+             * The player's guided shots track their target, and the
+             * target's jamming gets a roll against each new seeker
+             * (Bible gövt InhJam vs wëap JamVuln).
+             */
+            /* Publish the player's own jamming for incoming seekers. */
+            nov_traffic_set_player_jam(&traffic, pilot.jam, jam_roll);
+            {
+                int ti2 = nov_traffic_nearest_hostile(&traffic, -1, NULL);
+
+                if (ti2 >= 0 && traffic.npcs[ti2].alive) {
+                    const nov_npc *tn2 = &traffic.npcs[ti2];
+                    int tjam[NOV_JAM_TYPES];
+
+                    nov_combat_seek(&combat, dt, tn2->body.x, tn2->body.y, 1);
+                    nov_jam_from_govt(
+                        tn2->gov >= 128 ? nov_govt_get(&govts, tn2->gov)
+                                        : NULL,
+                        tn2->ai_type, tjam);
+                    (void)nov_combat_apply_jamming(&combat, tjam, jam_roll);
                 }
             }
             check_nonlethal_bomb(&pilot, &store, &traffic, &vitals,

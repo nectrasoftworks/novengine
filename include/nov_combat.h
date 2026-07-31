@@ -39,6 +39,20 @@ typedef struct nov_shot {
     int       planet_type;
     /* wëap Ionization: charge added to whatever this shot hits. */
     int       ionization;
+    /*
+     * Guided-weapon tracking. The wëap record carries no turn-rate field
+     * (the Bible's list goes straight from Guidance to Speed), so a
+     * seeker steers directly at its target each frame; what defeats it is
+     * jamming, which is why JamVuln exists and is "ignored if the weapon
+     * is not a guided weapon".
+     *
+     * `seeking` is cleared when the shot is jammed into losing its lock;
+     * NOV_JAM_TURN_AWAY flips it to fly directly away instead.
+     */
+    int       seeking;
+    float     turn_away;   /* 1 when jammed into fleeing the target */
+    nov_u16   seeker_flags;/* the weapon's Seeker bits, for the jam paths */
+    int       jam_vuln[4]; /* wëap JamVuln1-4, carried for the jam roll */
     int       frame; /* sprite frame */
 } nov_shot;
 
@@ -119,6 +133,24 @@ int nov_combat_fire_aimed(nov_combat *c,
 void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds);
 int nov_combat_get_ammo(const nov_combat *c, int slot_index);
 int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index);
+
+/*
+ * Steer this pool's seeking shots at (tx,ty) for `dt` seconds. A shot
+ * jammed into NOV_JAM_TURN_AWAY heads directly away instead. Shots that
+ * are not seeking are untouched, so unguided fire is unaffected.
+ */
+void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
+                     int has_target);
+
+/*
+ * Roll the target's jamming against every seeking shot just fired from
+ * this pool, applying the Bible's Seeker outcomes. Call it right after
+ * firing, with the intended target's four jamming percentages.
+ * Returns how many shots were defeated.
+ */
+int nov_combat_apply_jamming(nov_combat *c,
+                             const int *target_jam,
+                             int (*roll100)(void));
 int nov_combat_slot_ready(const nov_combat *c, int slot_index);
 
 int nov_combat_fire(nov_combat *c,

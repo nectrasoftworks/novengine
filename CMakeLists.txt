@@ -32,6 +32,7 @@ set(NOV_CORE_SOURCES
   src/nov_dominate.c
   src/nov_flet.c
   src/nov_ion.c
+  src/nov_jam.c
   src/nov_world.c
   src/nov_weap.c
   src/nov_combat.c
@@ -149,6 +150,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
+
+add_executable(nov-test-jam tools/nov_test_jam.c)
+target_link_libraries(nov-test-jam PRIVATE novcore)
 
 add_executable(nov-test-ion tools/nov_test_ion.c)
 target_link_libraries(nov-test-ion PRIVATE novcore)

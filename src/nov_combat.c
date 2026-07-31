@@ -1,5 +1,7 @@
 #include "nov_combat.h"
 
+#include "nov_jam.h"
+
 #include "nov_endian.h"
 #include "nov_rmap.h"
 
@@ -445,6 +447,16 @@ int nov_combat_fire_aimed(nov_combat *c,
             (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
         s->planet_type = nov_weap_is_planet_type(&wr->def);
         s->ionization = wr->def.ionization;
+        s->seeker_flags = wr->def.flags;
+        s->seeking = nov_weap_is_guided(&wr->def);
+        s->turn_away = 0.0f;
+        {
+            int k;
+
+            for (k = 0; k < 4; k++) {
+                s->jam_vuln[k] = (int)wr->def.jam_vuln[k];
+            }
+        }
         s->frame = 0;
         n++;
     }
@@ -458,3 +470,106 @@ int nov_combat_fire_aimed(nov_combat *c,
     }
     return n;
 }
+
+void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
+                     int has_target)
+{
+    int i;
+
+    if (c == NULL || dt <= 0.0f || !has_target) {
+        return;
+    }
+    for (i = 0; i < NOV_MAX_SHOTS; i++) {
+        nov_shot *s = &c->shots[i];
+        float dx;
+        float dy;
+        float len;
+        float spd;
+
+        if (!s->alive || !s->seeking) {
+            continue;
+        }
+        dx = tx - s->x;
+        dy = ty - s->y;
+        if (s->turn_away > 0.0f) {
+            /* Bible Seeker 0x0010: "turns away if jammed". */
+            dx = -dx;
+            dy = -dy;
+        }
+        len = sqrtf(dx * dx + dy * dy);
+        if (len < 0.001f) {
+            continue;
+        }
+        spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+        if (spd <= 0.0f) {
+            continue;
+        }
+        s->vx = (dx / len) * spd;
+        s->vy = (dy / len) * spd;
+        s->heading_deg = atan2f(dx, -dy) * (float)(180.0 / 3.14159265358979);
+        while (s->heading_deg < 0.0f) {
+            s->heading_deg += 360.0f;
+        }
+    }
+}
+
+int nov_combat_apply_jamming(nov_combat *c,
+                             const int *target_jam,
+                             int (*roll100)(void))
+{
+    int i;
+    int hit = 0;
+
+    if (c == NULL || target_jam == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MAX_SHOTS; i++) {
+        nov_shot *s = &c->shots[i];
+        nov_weap probe;
+
+        if (!s->alive || !s->seeking || s->turn_away > 0.0f) {
+            continue;
+        }
+        /*
+         * Only the fields nov_jam_check reads: the shot already carries
+         * its weapon's Seeker flags and vulnerabilities are looked up
+         * from the loaded slot it came from.
+         */
+        memset(&probe, 0, sizeof(probe));
+        probe.guidance = 1; /* it is seeking, so it is guided */
+        probe.flags = s->seeker_flags;
+        {
+            int k;
+
+            for (k = 0; k < 4; k++) {
+                probe.jam_vuln[k] = (nov_i16)s->jam_vuln[k];
+            }
+        }
+        switch (nov_jam_check(&probe, target_jam, roll100)) {
+        case NOV_JAM_TURN_AWAY:
+            s->turn_away = 1.0f;
+            hit++;
+            break;
+        case NOV_JAM_ATTACK_PARENT:
+            /*
+             * Bible Seeker 0x8000 "may attack parent ship if jammed":
+             * the shot keeps seeking but its team flips, so it hunts
+             * whoever launched it.
+             */
+            s->team = (s->team == NOV_TEAM_PLAYER) ? NOV_TEAM_ENEMY
+                                                   : NOV_TEAM_PLAYER;
+            s->turn_away = 0.0f;
+            hit++;
+            break;
+        case NOV_JAM_LOSE_LOCK:
+            s->seeking = 0;
+            hit++;
+            break;
+        case NOV_JAM_NONE:
+        default:
+            break;
+        }
+    }
+    return hit;
+}
+
