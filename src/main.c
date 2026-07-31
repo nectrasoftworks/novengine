@@ -312,16 +312,15 @@ int main(int argc, char **argv)
     /* PE FUN_004aaf60 splash PICT 131 then FUN_00488380 title 8000. */
     memset(&menu_colr, 0, sizeof(menu_colr));
     memset(&menu_anim, 0, sizeof(menu_anim));
-    memset(menu_logo_tex, 0, sizeof(menu_logo_tex));
-    memset(menu_slide_tex, 0, sizeof(menu_slide_tex));
-    memset(menu_slide_n, 0, sizeof(menu_slide_n));
+    memset(&g_menu_art.logo, 0, sizeof(g_menu_art.logo));
+    memset(g_menu_art.slide, 0, sizeof(g_menu_art.slide));
     if (load_landscape_tex(ren, &store, (nov_i16)NOV_MENU_PICT_SPLASH,
-                           &menu_splash_tex) == NOV_OK &&
-        menu_splash_tex != NULL) {
-        SDL_QueryTexture(menu_splash_tex, NULL, NULL, &menu_splash_w,
-                         &menu_splash_h);
-        printf("  splash PICT %d (%dx%d)\n", NOV_MENU_PICT_SPLASH, menu_splash_w,
-               menu_splash_h);
+                           &g_menu_art.splash.tex) == NOV_OK &&
+        g_menu_art.splash.tex != NULL) {
+        SDL_QueryTexture(g_menu_art.splash.tex, NULL, NULL, &g_menu_art.splash.w,
+                         &g_menu_art.splash.h);
+        printf("  splash PICT %d (%dx%d)\n", NOV_MENU_PICT_SPLASH, g_menu_art.splash.w,
+               g_menu_art.splash.h);
         menu_phase = 0;
         menu_splash_until = SDL_GetTicks() + 1500u; /* brief PE splash */
     } else {
@@ -331,12 +330,12 @@ int main(int argc, char **argv)
         menu_splash_until = 0;
     }
     if (load_landscape_tex(ren, &store, (nov_i16)NOV_MENU_PICT_TITLE,
-                           &menu_title_tex) == NOV_OK &&
-        menu_title_tex != NULL) {
-        SDL_QueryTexture(menu_title_tex, NULL, NULL, &menu_title_w,
-                         &menu_title_h);
+                           &g_menu_art.title.tex) == NOV_OK &&
+        g_menu_art.title.tex != NULL) {
+        SDL_QueryTexture(g_menu_art.title.tex, NULL, NULL, &g_menu_art.title.w,
+                         &g_menu_art.title.h);
         printf("  main screen title PICT %d (%dx%d)\n", NOV_MENU_PICT_TITLE,
-               menu_title_w, menu_title_h);
+               g_menu_art.title.w, g_menu_art.title.h);
     } else {
         printf("  title PICT %d not loaded (text menu fallback)\n",
                NOV_MENU_PICT_TITLE);
@@ -354,43 +353,43 @@ int main(int argc, char **argv)
     /* PE spïn 600–605 main menu buttons (Bible + FUN_004ad960), not port 7500. */
     {
         int bi;
-        memset(menu_btn_sp, 0, sizeof(menu_btn_sp));
-        memset(menu_btn_tex, 0, sizeof(menu_btn_tex));
-        menu_btn_loaded = 0;
+        memset(g_menu_art.btn_sp, 0, sizeof(g_menu_art.btn_sp));
+        memset(g_menu_art.btn_tex, 0, sizeof(g_menu_art.btn_tex));
+        g_menu_art.btn_loaded = 0;
         for (bi = 0; bi < NOV_MENU_SPIN_BTN_COUNT; bi++) {
             nov_menu_spin spn;
-            menu_btn_sizes[bi][0] = 0;
-            menu_btn_sizes[bi][1] = 0;
+            g_menu_art.btn_sizes[bi][0] = 0;
+            g_menu_art.btn_sizes[bi][1] = 0;
             if (nov_menu_spin_load(&spn, &store,
                                   (nov_i16)(NOV_MENU_SPIN_BTN0 + bi)) !=
                 NOV_OK) {
                 continue;
             }
-            menu_btn_sizes[bi][0] = spn.x_size > 0 ? spn.x_size : 100;
-            menu_btn_sizes[bi][1] = spn.y_size > 0 ? spn.y_size : 60;
-            if (load_glow_sprite(&store, spn.sprites_id, &menu_btn_sp[bi], NULL,
+            g_menu_art.btn_sizes[bi][0] = spn.x_size > 0 ? spn.x_size : 100;
+            g_menu_art.btn_sizes[bi][1] = spn.y_size > 0 ? spn.y_size : 60;
+            if (load_glow_sprite(&store, spn.sprites_id, &g_menu_art.btn_sp[bi], NULL,
                                  NULL) == NOV_OK) {
                 int fr;
-                int nfr = menu_btn_sp[bi].frame_count;
+                int nfr = g_menu_art.btn_sp[bi].frame_count;
                 if (nfr > 2) {
                     nfr = 2;
                 }
                 for (fr = 0; fr < nfr; fr++) {
-                    menu_btn_tex[bi][fr] =
-                        frame_texture(ren, &menu_btn_sp[bi], fr);
+                    g_menu_art.btn_tex[bi][fr] =
+                        frame_texture(ren, &g_menu_art.btn_sp[bi], fr);
                 }
-                if (menu_btn_tex[bi][0] != NULL) {
-                    menu_btn_loaded++;
+                if (g_menu_art.btn_tex[bi][0] != NULL) {
+                    g_menu_art.btn_loaded++;
                     printf("  main menu button spin %d → rle %d (%dx%d, %d fr)\n",
                            NOV_MENU_SPIN_BTN0 + bi, (int)spn.sprites_id,
-                           menu_btn_sizes[bi][0], menu_btn_sizes[bi][1],
-                           menu_btn_sp[bi].frame_count);
+                           g_menu_art.btn_sizes[bi][0], g_menu_art.btn_sizes[bi][1],
+                           g_menu_art.btn_sp[bi].frame_count);
                 }
             }
         }
-        if (menu_btn_loaded < NOV_MENU_SPIN_BTN_COUNT) {
+        if (g_menu_art.btn_loaded < NOV_MENU_SPIN_BTN_COUNT) {
             printf("  main menu buttons: %d/%d PE spins loaded\n",
-                   menu_btn_loaded, NOV_MENU_SPIN_BTN_COUNT);
+                   g_menu_art.btn_loaded, NOV_MENU_SPIN_BTN_COUNT);
         }
     }
     /* PE spïn 606 logo + 608–610 slides (FUN_0048bc90 PICT strips). */
@@ -404,13 +403,13 @@ int main(int argc, char **argv)
             lsp.sprites_id > 0 && lsp.y_size > 0) {
             logo_max = lsp.y_tiles > 0 ? lsp.y_tiles : 1;
             if (load_pict_strip_frames(ren, &store, lsp.sprites_id, lsp.y_size,
-                                       16, menu_logo_tex, &menu_logo_n,
-                                       &menu_logo_cw, &menu_logo_ch) ==
+                                       16, g_menu_art.logo.tex, &g_menu_art.logo.n,
+                                       &g_menu_art.logo.cw, &g_menu_art.logo.ch) ==
                 NOV_OK) {
-                logo_max = menu_logo_n > 0 ? menu_logo_n : logo_max;
+                logo_max = g_menu_art.logo.n > 0 ? g_menu_art.logo.n : logo_max;
                 printf("  logo spin %d → PICT %d (%dx%d × %d fr)\n",
-                       NOV_MENU_SPIN_LOGO, (int)lsp.sprites_id, menu_logo_cw,
-                       menu_logo_ch, menu_logo_n);
+                       NOV_MENU_SPIN_LOGO, (int)lsp.sprites_id, g_menu_art.logo.cw,
+                       g_menu_art.logo.ch, g_menu_art.logo.n);
             }
         }
         for (si = 0; si < NOV_MENU_SPIN_SLIDE_COUNT; si++) {
@@ -423,14 +422,14 @@ int main(int argc, char **argv)
             slide_max[si] = ssp.y_tiles > 0 ? ssp.y_tiles : 1;
             if (ssp.sprites_id > 0 && ssp.y_size > 0 &&
                 load_pict_strip_frames(ren, &store, ssp.sprites_id, ssp.y_size,
-                                       16, menu_slide_tex[si], &menu_slide_n[si],
-                                       &menu_slide_cw[si],
-                                       &menu_slide_ch[si]) == NOV_OK) {
+                                       16, g_menu_art.slide[si].tex, &g_menu_art.slide[si].n,
+                                       &g_menu_art.slide[si].cw,
+                                       &g_menu_art.slide[si].ch) == NOV_OK) {
                 slide_max[si] =
-                    menu_slide_n[si] > 0 ? menu_slide_n[si] : slide_max[si];
+                    g_menu_art.slide[si].n > 0 ? g_menu_art.slide[si].n : slide_max[si];
                 printf("  slide spin %d → PICT %d (%dx%d × %d fr)\n",
                        NOV_MENU_SPIN_SLIDE0 + si, (int)ssp.sprites_id,
-                       menu_slide_cw[si], menu_slide_ch[si], menu_slide_n[si]);
+                       g_menu_art.slide[si].cw, g_menu_art.slide[si].ch, g_menu_art.slide[si].n);
             }
         }
         nov_menu_anim_init(&menu_anim, slide_max, logo_max);
@@ -439,27 +438,27 @@ int main(int argc, char **argv)
     {
         nov_menu_spin rsp;
         memset(&menu_roll_sp, 0, sizeof(menu_roll_sp));
-        memset(menu_roll_tex, 0, sizeof(menu_roll_tex));
+        memset(g_menu_art.roll.tex, 0, sizeof(g_menu_art.roll.tex));
         if (nov_menu_spin_load(&rsp, &store,
                                (nov_i16)NOV_MENU_SPIN_ROLLOVER) == NOV_OK &&
             load_glow_sprite(&store, rsp.sprites_id, &menu_roll_sp, NULL,
                              NULL) == NOV_OK) {
             int fr;
-            menu_roll_n = menu_roll_sp.frame_count;
-            if (menu_roll_n > 16) {
-                menu_roll_n = 16;
+            g_menu_art.roll.n = menu_roll_sp.frame_count;
+            if (g_menu_art.roll.n > 16) {
+                g_menu_art.roll.n = 16;
             }
-            for (fr = 0; fr < menu_roll_n; fr++) {
-                menu_roll_tex[fr] = frame_texture(ren, &menu_roll_sp, fr);
+            for (fr = 0; fr < g_menu_art.roll.n; fr++) {
+                g_menu_art.roll.tex[fr] = frame_texture(ren, &menu_roll_sp, fr);
             }
-            menu_roll_cw = rsp.x_size > 0 ? rsp.x_size : 136;
-            menu_roll_ch = rsp.y_size > 0 ? rsp.y_size : 98;
+            g_menu_art.roll.cw = rsp.x_size > 0 ? rsp.x_size : 136;
+            g_menu_art.roll.ch = rsp.y_size > 0 ? rsp.y_size : 98;
             printf("  rollover spin %d → rle %d (%dx%d × %d fr)\n",
-                   NOV_MENU_SPIN_ROLLOVER, (int)rsp.sprites_id, menu_roll_cw,
-                   menu_roll_ch, menu_roll_n);
+                   NOV_MENU_SPIN_ROLLOVER, (int)rsp.sprites_id, g_menu_art.roll.cw,
+                   g_menu_art.roll.ch, g_menu_art.roll.n);
         }
     }
-    nov_menu_hover_init(&menu_hover, menu_roll_n > 0 ? menu_roll_n - 1 : 0, 0);
+    nov_menu_hover_init(&menu_hover, g_menu_art.roll.n > 0 ? g_menu_art.roll.n - 1 : 0, 0);
     /* PE prefs dialog: DLOG/DITL 4003 layout + saved settings. */
     memset(&menu_dlg, 0, sizeof(menu_dlg));
     (void)nov_prefs_load(&prefs, root);
@@ -911,23 +910,23 @@ done:
     if (land_tex != NULL) {
         SDL_DestroyTexture(land_tex);
     }
-    if (menu_title_tex != NULL) {
-        SDL_DestroyTexture(menu_title_tex);
+    if (g_menu_art.title.tex != NULL) {
+        SDL_DestroyTexture(g_menu_art.title.tex);
     }
-    if (menu_splash_tex != NULL) {
-        SDL_DestroyTexture(menu_splash_tex);
+    if (g_menu_art.splash.tex != NULL) {
+        SDL_DestroyTexture(g_menu_art.splash.tex);
     }
     nov_draw_texcache_clear();
     {
         int bi, fr;
-        for (bi = 0; bi < (int)(sizeof(menu_btn_sp) / sizeof(menu_btn_sp[0]));
+        for (bi = 0; bi < (int)(sizeof(g_menu_art.btn_sp) / sizeof(g_menu_art.btn_sp[0]));
              bi++) {
             for (fr = 0; fr < 2; fr++) {
-                if (menu_btn_tex[bi][fr] != NULL) {
-                    SDL_DestroyTexture(menu_btn_tex[bi][fr]);
+                if (g_menu_art.btn_tex[bi][fr] != NULL) {
+                    SDL_DestroyTexture(g_menu_art.btn_tex[bi][fr]);
                 }
             }
-            nov_sprite_free(&menu_btn_sp[bi]);
+            nov_sprite_free(&g_menu_art.btn_sp[bi]);
         }
     }
     if (ren != NULL) {

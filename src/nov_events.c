@@ -244,7 +244,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             if (!menu_anim.slide_done) {
                 nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
             }
-            hit = menu_hit_mask6(mx, my, menu_btns, menu_btn_sp);
+            hit = menu_hit_mask6(mx, my, menu_btns, g_menu_art.btn_sp);
             if (hit >= 0 &&
                 nov_menu_anim_btn_visible(&menu_anim, hit)) {
                 menu_pressed = hit;
@@ -589,7 +589,7 @@ void app_on_mouse_up(SDL_Event ev)
     /* PE MainScreenClickTrack release: act only if still on it. */
     if (mode == MODE_MENU && menu_pressed >= 0) {
         int hit = menu_hit_mask6(ev.button.x, ev.button.y,
-                                 menu_btns, menu_btn_sp);
+                                 menu_btns, g_menu_art.btn_sp);
         if (hit == menu_pressed) {
             SDL_Event ke;
             (void)nov_sound_play("snd-601"); /* release, vol 10 */

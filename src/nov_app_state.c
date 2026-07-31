@@ -157,6 +157,9 @@ nov_i16 g_dominated_syst = -1;
 /* The player's per-frame intents and counters, as one thing. */
 player_accum g_player_acc;
 
+/* Main-screen art, loaded once at boot. */
+menu_art g_menu_art;
+
 nov_govt_table govts;
 
 /*
@@ -326,39 +329,17 @@ int confirm_kind = 0; /* 1=new pilot over existing, 2=quit */
 char confirm_msg[256];
 int menu_dlg_action = NOV_DLG_ACT_NONE;
 Uint32 menu_splash_until = 0;
-SDL_Texture *menu_title_tex = NULL;
-SDL_Texture *menu_splash_tex = NULL;
-int menu_title_w = 0;
-int menu_title_h = 0;
-int menu_splash_w = 0;
-int menu_splash_h = 0;
 nov_menu_btn_rect menu_btns[6];
 /* PE spïn 600–605 → rleD main-menu button sprites (2 frames each). */
-nov_sprite menu_btn_sp[6];
-SDL_Texture *menu_btn_tex[6][2]; /* [btn][frame] idle/selected */
-int menu_btn_sizes[6][2];
-int menu_btn_loaded = 0;
 /* PE spïn 606 logo + 608–610 slides (PICT strips) + cölr layout. */
 nov_menu_colr_layout menu_colr;
 nov_menu_anim menu_anim;
-SDL_Texture *menu_logo_tex[16];
-int menu_logo_n = 0;
-int menu_logo_cw = 0;
-int menu_logo_ch = 0;
-SDL_Texture *menu_slide_tex[3][16];
-int menu_slide_n[3];
-int menu_slide_cw[3];
-int menu_slide_ch[3];
 /*
  * PE spïn 607 rollover panel: a fixed-position icon display (cölr
  * +0xe4), frame i = full icon art for button i (DNA-person, up-arrow
  * figure, …), last frame = neutral glyphs shown when nothing is
  * hovered. Cross-faded by level/32 — not a per-button glow overlay.
  */
-SDL_Texture *menu_roll_tex[16];
-int menu_roll_n = 0;
-int menu_roll_cw = 0;
-int menu_roll_ch = 0;
 nov_menu_hover menu_hover;
 nov_menu_xform menu_xf;
 int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */

@@ -331,25 +331,25 @@ void menu_frame(int win_w, int win_h)
     }
     SDL_SetRenderDrawColor(ren, 8, 10, 22, 255);
     SDL_RenderClear(ren);
-    if (menu_phase == 0 && menu_splash_tex != NULL) {
+    if (menu_phase == 0 && g_menu_art.splash.tex != NULL) {
         /*
          * PE SplashDraw 004aaf60: PICT 131 centered UNSCALED on
          * black. Downscale uniformly only if the window is smaller.
          */
         SDL_Rect dst;
         float sc = 1.0f;
-        if (menu_splash_w > win_w || menu_splash_h > win_h) {
+        if (g_menu_art.splash.w > win_w || g_menu_art.splash.h > win_h) {
             float sx = (float)win_w /
-                       (float)(menu_splash_w > 0 ? menu_splash_w : 1);
+                       (float)(g_menu_art.splash.w > 0 ? g_menu_art.splash.w : 1);
             float sy = (float)win_h /
-                       (float)(menu_splash_h > 0 ? menu_splash_h : 1);
+                       (float)(g_menu_art.splash.h > 0 ? g_menu_art.splash.h : 1);
             sc = sx < sy ? sx : sy;
         }
-        dst.w = (int)((float)menu_splash_w * sc + 0.5f);
-        dst.h = (int)((float)menu_splash_h * sc + 0.5f);
+        dst.w = (int)((float)g_menu_art.splash.w * sc + 0.5f);
+        dst.h = (int)((float)g_menu_art.splash.h * sc + 0.5f);
         dst.x = (win_w - dst.w) / 2;
         dst.y = (win_h - dst.h) / 2;
-        SDL_RenderCopy(ren, menu_splash_tex, NULL, &dst);
+        SDL_RenderCopy(ren, g_menu_art.splash.tex, NULL, &dst);
         /* PE draws nothing over the splash art. */
         present_frame(ren, win_w, win_h, &running);
         return;
@@ -372,19 +372,19 @@ void menu_frame(int win_w, int win_h)
      * scales to cover). Art and every cölr position share it.
      */
     nov_menu_xform_cover(win_w, win_h, &menu_xf);
-    if (menu_title_tex != NULL && menu_title_w > 0 && menu_title_h > 0) {
+    if (g_menu_art.title.tex != NULL && g_menu_art.title.w > 0 && g_menu_art.title.h > 0) {
         SDL_Rect dst;
         dst.x = (int)(menu_xf.ox + 0.5f);
         dst.y = (int)(menu_xf.oy + 0.5f);
         dst.w = (int)(1024.0f * menu_xf.scale + 0.5f);
         dst.h = (int)(768.0f * menu_xf.scale + 0.5f);
-        SDL_RenderCopy(ren, menu_title_tex, NULL, &dst);
+        SDL_RenderCopy(ren, g_menu_art.title.tex, NULL, &dst);
     }
     /* Logo spïn 606: random-flicker frame (MainScreenDrawAnims). */
-    if (menu_logo_n > 0) {
+    if (g_menu_art.logo.n > 0) {
         int lf = nov_menu_anim_logo_frame(&menu_anim);
         SDL_Texture *ltx =
-            (lf >= 0 && lf < menu_logo_n) ? menu_logo_tex[lf] : NULL;
+            (lf >= 0 && lf < g_menu_art.logo.n) ? g_menu_art.logo.tex[lf] : NULL;
         if (ltx != NULL) {
             SDL_Rect dst;
             nov_menu_xform_apply(&menu_xf,
@@ -393,8 +393,8 @@ void menu_frame(int win_w, int win_h)
                                  menu_colr.loaded ? menu_colr.logo_y
                                                   : 162,
                                  &dst.x, &dst.y);
-            dst.w = (int)((float)menu_logo_cw * menu_xf.scale + 0.5f);
-            dst.h = (int)((float)menu_logo_ch * menu_xf.scale + 0.5f);
+            dst.w = (int)((float)g_menu_art.logo.cw * menu_xf.scale + 0.5f);
+            dst.h = (int)((float)g_menu_art.logo.ch * menu_xf.scale + 0.5f);
             SDL_SetTextureBlendMode(ltx, SDL_BLENDMODE_BLEND);
             SDL_RenderCopy(ren, ltx, NULL, &dst);
         }
@@ -402,10 +402,10 @@ void menu_frame(int win_w, int win_h)
     /* Slides spïn 608–610 while animating (MainScreenDrawAnims). */
     for (si = 0; si < 3; si++) {
         int sf = nov_menu_anim_slide_draw_frame(&menu_anim, si);
-        if (sf < 0 || sf >= menu_slide_n[si]) {
+        if (sf < 0 || sf >= g_menu_art.slide[si].n) {
             continue;
         }
-        if (menu_slide_tex[si][sf] == NULL) {
+        if (g_menu_art.slide[si].tex[sf] == NULL) {
             continue;
         }
         {
@@ -418,13 +418,13 @@ void menu_frame(int win_w, int win_h)
                                      ? menu_colr.slide_y[si]
                                      : 399 + si * 63,
                                  &dst.x, &dst.y);
-            dst.w = (int)((float)menu_slide_cw[si] * menu_xf.scale +
+            dst.w = (int)((float)g_menu_art.slide[si].cw * menu_xf.scale +
                           0.5f);
-            dst.h = (int)((float)menu_slide_ch[si] * menu_xf.scale +
+            dst.h = (int)((float)g_menu_art.slide[si].ch * menu_xf.scale +
                           0.5f);
-            SDL_SetTextureBlendMode(menu_slide_tex[si][sf],
+            SDL_SetTextureBlendMode(g_menu_art.slide[si].tex[sf],
                                     SDL_BLENDMODE_BLEND);
-            SDL_RenderCopy(ren, menu_slide_tex[si][sf], NULL, &dst);
+            SDL_RenderCopy(ren, g_menu_art.slide[si].tex[sf], NULL, &dst);
         }
     }
     /* Button rects from cölr via the shared transform. */
@@ -433,13 +433,13 @@ void menu_frame(int win_w, int win_h)
             nov_menu_xform_apply(&menu_xf, menu_colr.btn_x[yi],
                                  menu_colr.btn_y[yi], &menu_btns[yi].x,
                                  &menu_btns[yi].y);
-            menu_btns[yi].w = (int)((float)(menu_btn_sizes[yi][0] > 0
-                                                ? menu_btn_sizes[yi][0]
+            menu_btns[yi].w = (int)((float)(g_menu_art.btn_sizes[yi][0] > 0
+                                                ? g_menu_art.btn_sizes[yi][0]
                                                 : 100) *
                                         menu_xf.scale +
                                     0.5f);
-            menu_btns[yi].h = (int)((float)(menu_btn_sizes[yi][1] > 0
-                                                ? menu_btn_sizes[yi][1]
+            menu_btns[yi].h = (int)((float)(g_menu_art.btn_sizes[yi][1] > 0
+                                                ? g_menu_art.btn_sizes[yi][1]
                                                 : 60) *
                                         menu_xf.scale +
                                     0.5f);
@@ -447,7 +447,7 @@ void menu_frame(int win_w, int win_h)
     } else {
         nov_menu_layout_buttons6(
             win_w, win_h, NULL,
-            menu_btn_loaded ? (const int (*)[2])menu_btn_sizes : NULL,
+            g_menu_art.btn_loaded ? (const int (*)[2])g_menu_art.btn_sizes : NULL,
             menu_btns);
     }
     /*
@@ -459,7 +459,7 @@ void menu_frame(int win_w, int win_h)
         int mx0;
         int my0;
         Uint32 mstate = SDL_GetMouseState(&mx0, &my0);
-        int over = menu_hit_mask6(mx0, my0, menu_btns, menu_btn_sp);
+        int over = menu_hit_mask6(mx0, my0, menu_btns, g_menu_art.btn_sp);
         if (menu_pressed >= 0 &&
             (mstate & SDL_BUTTON(SDL_BUTTON_LEFT)) == 0) {
             menu_pressed = -1; /* release landed outside window */
@@ -493,10 +493,10 @@ void menu_frame(int win_w, int win_h)
             r.y = menu_btns[yi].y;
             r.w = menu_btns[yi].w;
             r.h = menu_btns[yi].h;
-            if (menu_btn_tex[yi][0] != NULL) {
-                SDL_Texture *tx = menu_btn_tex[yi][fr];
+            if (g_menu_art.btn_tex[yi][0] != NULL) {
+                SDL_Texture *tx = g_menu_art.btn_tex[yi][fr];
                 if (tx == NULL) {
-                    tx = menu_btn_tex[yi][0];
+                    tx = g_menu_art.btn_tex[yi][0];
                 }
                 SDL_SetTextureBlendMode(tx, SDL_BLENDMODE_BLEND);
                 SDL_RenderCopy(ren, tx, NULL, &r);
@@ -510,9 +510,9 @@ void menu_frame(int win_w, int win_h)
          * frame = hovered button (keyboard selection counts as
          * hover), neutral last frame otherwise; alpha = level/32.
          */
-        if (menu_roll_n > 0 && menu_anim.slide_done &&
+        if (g_menu_art.roll.n > 0 && menu_anim.slide_done &&
             menu_overlay == MENU_OVL_NONE) {
-            int neutral = menu_roll_n - 1;
+            int neutral = g_menu_art.roll.n - 1;
             /*
              * PE: no mouse hit → neutral glyph frame. Arrow-key
              * navigation (engine aid; PE has hotkeys only) shows the
@@ -524,10 +524,10 @@ void menu_frame(int win_w, int win_h)
             nov_menu_hover_tick(&menu_hover, menu_now, target,
                                 neutral);
             if (menu_hover.level > 0 && menu_hover.cur >= 0 &&
-                menu_hover.cur < menu_roll_n &&
-                menu_roll_tex[menu_hover.cur] != NULL) {
+                menu_hover.cur < g_menu_art.roll.n &&
+                g_menu_art.roll.tex[menu_hover.cur] != NULL) {
                 SDL_Rect dst;
-                SDL_Texture *rtx = menu_roll_tex[menu_hover.cur];
+                SDL_Texture *rtx = g_menu_art.roll.tex[menu_hover.cur];
                 nov_menu_xform_apply(&menu_xf,
                                      menu_colr.loaded
                                          ? menu_colr.logo2_x
@@ -536,9 +536,9 @@ void menu_frame(int win_w, int win_h)
                                          ? menu_colr.logo2_y
                                          : 335,
                                      &dst.x, &dst.y);
-                dst.w = (int)((float)menu_roll_cw * menu_xf.scale +
+                dst.w = (int)((float)g_menu_art.roll.cw * menu_xf.scale +
                               0.5f);
-                dst.h = (int)((float)menu_roll_ch * menu_xf.scale +
+                dst.h = (int)((float)g_menu_art.roll.ch * menu_xf.scale +
                               0.5f);
                 SDL_SetTextureBlendMode(rtx, SDL_BLENDMODE_BLEND);
                 SDL_SetTextureAlphaMod(
@@ -653,7 +653,7 @@ nov_font_draw(ren, px, py, (s), 1);                              \
         MENU_PNL(637, 730, valbuf);
 #undef MENU_PNL
     } else if (!menu_pilot_loaded && menu_anim.slide_done &&
-               menu_pnl_nopilot[0] != '\0' && menu_title_tex != NULL) {
+               menu_pnl_nopilot[0] != '\0' && g_menu_art.title.tex != NULL) {
         /*
          * PE MainScreenCompose, no pilot: STR# 2002 idx 0x114 in a
          * centered box at (cx±150, cy+310) — art (512, 694).
@@ -680,7 +680,7 @@ nov_font_draw(ren, px, py, (s), 1);                              \
                     menu_overlay == MENU_OVL_OPEN_PILOT ? (const char (*)[64])open_names
                                       : NULL,
                     menu_overlay == MENU_OVL_OPEN_PILOT ? open_count : 0);
-    } else if (menu_title_tex == NULL) {
+    } else if (g_menu_art.title.tex == NULL) {
         /* Text-fallback menu only — PE draws no hint bar. */
         SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
         nov_font_draw(ren, 40, win_h - 36,

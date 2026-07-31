@@ -204,6 +204,41 @@ void draw_ring(SDL_Renderer *ren, int cx, int cy, int r);
 extern nov_i16 g_dominated_syst;
 extern player_accum g_player_acc;
 
+/*
+ * Main-screen art, loaded once at boot and drawn until the game starts.
+ *
+ * Twenty-two globals until they were read as what they are: a few images,
+ * a few animation strips, and the six buttons. An image is a texture and
+ * the size it was decoded at; a strip is its frames plus the cell size
+ * they share. Nothing here is touched after loading except by the draw.
+ */
+typedef struct menu_image {
+    SDL_Texture *tex;
+    int          w;
+    int          h;
+} menu_image;
+
+typedef struct menu_strip {
+    SDL_Texture *tex[16];
+    int          n;  /* frames actually loaded */
+    int          cw; /* cell size; every frame shares it */
+    int          ch;
+} menu_strip;
+
+typedef struct menu_art {
+    menu_image   title;
+    menu_image   splash;
+    nov_sprite   btn_sp[6];      /* pixel masks, for hit-testing */
+    SDL_Texture *btn_tex[6][2];  /* [button][normal|pressed] */
+    int          btn_sizes[6][2];
+    int          btn_loaded;
+    menu_strip   logo;
+    menu_strip   slide[3];
+    menu_strip   roll;
+} menu_art;
+
+extern menu_art g_menu_art;
+
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
