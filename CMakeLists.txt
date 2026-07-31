@@ -272,7 +272,8 @@ add_library(novapp STATIC
   src/nov_session.c
   src/nov_events.c
   src/nov_player.c
-  src/nov_frame.c
+  src/nov_frame_sim.c
+  src/nov_frame_draw.c
   src/nov_font.c
   src/nov_status.c
   src/nov_port_ui.c
