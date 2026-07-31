@@ -906,11 +906,12 @@ float nov_npc_heading_err(const nov_npc *n, float tx, float ty)
     return angle_delta(n->body.heading_deg, want);
 }
 
-int nov_traffic_nearest_hostile_at(const nov_traffic *t,
-                                   float x,
-                                   float y,
-                                   int exclude_index,
-                                   float *out_dist)
+static int traffic_nearest_at(const nov_traffic *t,
+                              float x,
+                              float y,
+                              int exclude_index,
+                              int hostile_only,
+                              float *out_dist)
 {
     int i;
     int best = -1;
@@ -926,11 +927,13 @@ int nov_traffic_nearest_hostile_at(const nov_traffic *t,
         if (i == exclude_index || !o->alive) {
             continue;
         }
-        if (o->role == 1) {
-            continue; /* other escorts */
-        }
-        if (o->fof != NOV_FOF_HOSTILE) {
-            continue;
+        if (hostile_only) {
+            if (o->role == 1) {
+                continue; /* other escorts */
+            }
+            if (o->fof != NOV_FOF_HOSTILE) {
+                continue;
+            }
         }
         if (nov_npc_cloaked(o)) {
             continue; /* PE: cloaked ships cannot be targeted */
@@ -947,6 +950,24 @@ int nov_traffic_nearest_hostile_at(const nov_traffic *t,
         *out_dist = best_d;
     }
     return best;
+}
+
+int nov_traffic_nearest_hostile_at(const nov_traffic *t,
+                                   float x,
+                                   float y,
+                                   int exclude_index,
+                                   float *out_dist)
+{
+    return traffic_nearest_at(t, x, y, exclude_index, 1, out_dist);
+}
+
+int nov_traffic_nearest_ship_at(const nov_traffic *t,
+                                float x,
+                                float y,
+                                int exclude_index,
+                                float *out_dist)
+{
+    return traffic_nearest_at(t, x, y, exclude_index, 0, out_dist);
 }
 
 int nov_traffic_nearest_hostile(const nov_traffic *t,

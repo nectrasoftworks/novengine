@@ -702,6 +702,18 @@ int nov_traffic_nearest_hostile_at(const nov_traffic *t,
                                    int exclude_index,
                                    float *out_dist);
 
+/*
+ * Index of the nearest targetable NPC to (x,y) whatever its allegiance, or
+ * -1. This is what hailing wants: the PE hails the player's current target,
+ * which may be a friendly trader asking to be paid, or the player's own
+ * escort awaiting orders. Cloaked ships stay untargetable.
+ */
+int nov_traffic_nearest_ship_at(const nov_traffic *t,
+                                float x,
+                                float y,
+                                int exclude_index,
+                                float *out_dist);
+
 /* Index of the nearest HOSTILE non-escort NPC to NPC `self_index`, or -1. */
 int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 int self_index,

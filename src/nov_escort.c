@@ -167,6 +167,7 @@ int nov_escort_spawn_in_space(nov_escort_fleet *f,
                     t->npcs[k].role == 0) {
                     t->npcs[k].fof = NOV_FOF_FRIENDLY;
                     t->npcs[k].role = 1;
+                    t->npcs[k].ai_type = NOV_AITYPE_PLAYER_ESCORT;
                     t->npcs[k].ai_state = NOV_AI_CRUISE;
                     snprintf(t->npcs[k].name, sizeof(t->npcs[k].name), "Escort %s",
                              f->slots[i].name);

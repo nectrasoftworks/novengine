@@ -252,7 +252,7 @@ int nov_hail_info(int target_disabled,
 int nov_hail_is_own_escort(int is_player_escort, int ai_type)
 {
     /* PE: parent is the player (+0x9a == 0) and AiType 6. */
-    return is_player_escort && ai_type == 6;
+    return is_player_escort && ai_type == NOV_AITYPE_PLAYER_ESCORT;
 }
 
 int nov_hail_assist_price(int player_credits,

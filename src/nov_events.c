@@ -1717,7 +1717,13 @@ mw.legal_map = &legal_map;
         if (mode == MODE_SPACE) {
             nov_hail_in hin;
             nov_hail_out hout;
-            int ti = nov_traffic_nearest_hostile_at(
+            /*
+             * PE hails whatever the player has targeted, friend or foe;
+             * with no target cursor yet, the nearest ship stands in. It
+             * must not be the hostile-only query: your own escort is
+             * friendly and would never be found by it.
+             */
+            int ti = nov_traffic_nearest_ship_at(
                 &traffic, player.body.x, player.body.y, -1, NULL);
             memset(&hin, 0, sizeof(hin));
             hin.self_cloaked = 0;

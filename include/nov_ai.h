@@ -47,7 +47,13 @@ typedef enum nov_ai_type {
     NOV_AITYPE_BRAVE_TRADER = 2,
     NOV_AITYPE_WARSHIP = 3,
     NOV_AITYPE_INTERCEPTOR = 4,
-    NOV_AITYPE_ESCORT = 5
+    NOV_AITYPE_ESCORT = 5,
+    /*
+     * PE 0047e470: a wingman the player hired flies as AiType 6, which is
+     * what the comm menu keys off to offer orders instead of small talk.
+     * Dismissing one restores the hull's own type.
+     */
+    NOV_AITYPE_PLAYER_ESCORT = 6
 } nov_ai_type;
 
 /*

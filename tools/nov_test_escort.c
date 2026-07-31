@@ -1,6 +1,8 @@
 #include "nov_ditl.h"
 #include "nov_escort.h"
+#include "nov_hail.h"
 #include "nov_store.h"
+#include "nov_traffic.h"
 
 #include <stdio.h>
 
@@ -62,6 +64,51 @@ int main(void)
         expect(g.slots[s1].used == 0, "middle slot free");
         expect(nov_escort_nth_used(&g, 0) == s0, "nth0 still first");
         expect(nov_escort_nth_used(&g, 1) == s2, "nth1 now former third");
+    }
+
+    /*
+     * A hired escort must fly as AiType 6, or the comm menu that offers it
+     * orders (nov_hail_is_own_escort) never recognises it. Build it through
+     * the real spawn path so a missing assignment there is caught here.
+     */
+    {
+        static nov_store store;
+        static nov_traffic traffic;
+        nov_escort_fleet g;
+
+        nov_store_init(&store);
+        if (nov_store_load_game_dir(&store, "EV Nova") == NOV_OK) {
+            nov_escort_init(&g);
+            nov_traffic_init(&traffic);
+            expect(nov_escort_hire(&g, NULL, 128, 0, NULL) >= 0,
+                   "hire a wingman to spawn");
+            if (nov_escort_spawn_in_space(&g, &traffic, &store, 0.0f, 0.0f) >
+                0) {
+                int k;
+                int found = 0;
+
+                for (k = 0; k < NOV_MAX_NPCS; k++) {
+                    if (traffic.npcs[k].alive && traffic.npcs[k].role == 1) {
+                        found = 1;
+                        expect(traffic.npcs[k].ai_type ==
+                                   NOV_AITYPE_PLAYER_ESCORT,
+                               "spawned escort flies as AiType 6");
+                        expect(nov_hail_is_own_escort(
+                                   traffic.npcs[k].role == 1,
+                                   traffic.npcs[k].ai_type) == 1,
+                               "the comm menu recognises it as yours");
+                        break;
+                    }
+                }
+                expect(found == 1, "escort reached the NPC pool");
+            } else {
+                printf("skip: escort spawn needs CE ship data\n");
+            }
+            nov_traffic_free(&traffic);
+            nov_store_free(&store);
+        } else {
+            printf("skip: CE data for escort spawn\n");
+        }
     }
 
     /* PE FUN_00446150 resources load */
