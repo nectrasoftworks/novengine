@@ -74,3 +74,53 @@ runtime table `DAT_005912c8` comparing against the ModType constant.
 3. **Radar interference** (`nov_interf`) — sÿst Interference blanking the
    scope per frame (PE 0045d030), Seeker 0x0008 confusing guided weapons,
    and ModType 24.
+
+## Every ModType's PE scan site
+
+Recovered by scanning `.text` for the exact encoding the outfit walker
+uses — `66 83 7c <modrm> 04 <modtype>`, i.e.
+`cmp word ptr [reg+reg*2+4], imm8` against the outfit runtime table
+`DAT_005912c8`. This is the definitive index of where each modifier is
+implemented in the original, and makes any remaining work mechanical.
+
+| # | PE sites |
+|---|----------|
+| 0 | 425429 43db01 4483af 466464 |
+| 1 | 423cff 424c8f 43dadf 4631a0 |
+| 2 | 46a77f 4f2dc8 4f2e30 4f30c3 |
+| 3 | 4631fa 4633f7 4656f2 4696a8 |
+| 4 | 463613 4aa43e | 5 | 4636ec 4742d2 4c524f |
+| 6 | 463870 | 7 | 46410e | 8 | 463ccf 46434e 479210 |
+| 9 | 463ede | 11 | 4644d1 | 12 | 463a83 | 13 | 46546b |
+| 14 | 46550b | 15 | 4647cb 46e0bc | 16 | 4277c4 4678d2 |
+| 17 | 464b82 464bfd 464cd3 464d4f | 18 | 463c31 463cb5 |
+| 19 | 42511b | 20 | 464730 491330 494e39 | 21 | 4278cd 42791c |
+| 22 | 4655bf | 23 | 46564e | 24 | 46abef | 25 | 412721 … |
+| 27 | 465730 48efc2 | 28 | 46c29f | 29 | 46395e |
+| 30 | 465310 46538b 46c983 46c9ff | 31 | 46cbde 46cc30 46d92f |
+| 32 | 46ce2c 46ce84 | 37 | 46d0dc 46d14d | 38 | 46e01b |
+| 39 | 46c0ec | 40 | 46c1d0 | 41 | 46e1cb | 42 | 46e2ab |
+| 43 | 42785c | 44 | 46d7bc | 45 | 46593c | 46 | 465a3c |
+| 47 | 44af60 44db04 46d76a | 48 | 46d8af | 49 | 46e61d 46e6a0 |
+| 50 | 44b4bc 46d789 |
+
+### What that settled about ModType 47
+
+The bomb's structure is now verified, and it is not the naive "kills you
+on takeoff" reading I ruled out earlier:
+
+- `FUN_0046d4b0`, the player-stats rebuild, scans the outfits and sets a
+  bomb-kind flag `DAT_007356ca` — **1** for a ModType 47 aboard, **2**
+  for a ModType 50 — and zeroes a timer `_DAT_007cab20`. So the fuse
+  restarts every time the outfit set is rebuilt.
+- `UpdatePlayer` (`0044af28`) runs its bomb loop only while that flag is
+  set, and only for an outfit whose **ModVal > 0** — matching the Bible's
+  "-1 for none".
+- `FUN_0044b120` accumulates `_DAT_007cab20` by the frame time each tick.
+
+So a bomb detonates on a **fuse that starts when you acquire it and
+restarts whenever your loadout changes**, which is exactly why the
+Bureau storyline stays playable. The one piece still unread is the fuse
+length: the comparison at `0044b3f6` is against `_DAT_00575538`, which
+is zero in the file image and therefore written at runtime. Finding
+where that is initialised is all that remains to finish ModType 47.
