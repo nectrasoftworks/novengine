@@ -77,11 +77,11 @@ static void reset_sim(unsigned seed)
     memset(&roids, 0, sizeof(roids));
     memset(&hyper_state, 0, sizeof(hyper_state));
     memset(&starfield, 0, sizeof(starfield));
-    roid_syst = -1;
-    g_reinforce_cooldown = 0.0f;
-    g_reinforce_blocked = 0;
+    g_tick.roid_syst = -1;
+    g_tick.reinforce_cooldown = 0.0f;
+    g_tick.reinforce_blocked = 0;
     memset(&g_player_acc, 0, sizeof(g_player_acc));
-    bomb_accum = 0.0f;
+    g_tick.bomb = 0.0f;
     memset(&g_disp, 0, sizeof(g_disp));
     nov_calendar_init(&cal);
     nov_combat_init(&combat);
@@ -108,10 +108,10 @@ static void reset_sim(unsigned seed)
      * would otherwise reach none of the tick's random paths and a
      * determinism check over it would prove nothing.
      */
-    flet_accum = 89.5f;
-    traffic_arrival_accum = 100.0f;
-    hector_on = 0;
-    hector_accum = 0.0f;
+    g_tick.fleet = 89.5f;
+    g_tick.traffic_arrival = 100.0f;
+    g_tick.hector_on = 0;
+    g_tick.hector = 0.0f;
 }
 
 int main(void)
@@ -235,9 +235,9 @@ int main(void)
             .ranks = &ranks,
             .crons = &crons,
             .map = &map,
-            .multi_jump_left = &g_multi_jump_left,
-            .reinforce_cooldown = &g_reinforce_cooldown,
-            .reinforce_blocked = &g_reinforce_blocked,
+            .multi_jump_left = &g_tick.multi_jump_left,
+            .reinforce_cooldown = &g_tick.reinforce_cooldown,
+            .reinforce_blocked = &g_tick.reinforce_blocked,
             .acc = &acc,
             .render = { 0 } /* no renderer, no textures */
         };

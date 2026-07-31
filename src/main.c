@@ -502,8 +502,8 @@ int main(int argc, char **argv)
     printf("  prefs: DITL 4003 %s, volume %d, brightness %d\n",
            prefs_ditl_ok ? "loaded" : "absent (grid layout)", prefs.volume,
            prefs.brightness);
-    hector_on = prefs.hector != 0 || getenv("NOV_HECTOR") != NULL;
-    if (hector_on) {
+    g_tick.hector_on = prefs.hector != 0 || getenv("NOV_HECTOR") != NULL;
+    if (g_tick.hector_on) {
         printf("  Captain Hector is on patrol. Pay your shareware fee!\n");
     }
     /* PE MainScreenCompose pilot-panel labels (STR# 2002, 1-based). */

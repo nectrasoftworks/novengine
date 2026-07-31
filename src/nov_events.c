@@ -1339,7 +1339,7 @@ static void game_keydown(SDL_Event ev)
             } else if (begin_hyper_jump(&hyper_state, &player,
                                         &vitals, &world, &pilot,
                                         &store, dest) == NOV_OK) {
-                g_multi_jump_left = pilot.multi_jump;
+                g_tick.multi_jump_left = pilot.multi_jump;
             }
         }
         break;

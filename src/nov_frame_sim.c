@@ -67,9 +67,9 @@ void space_tick(float dt, int win_w, int win_h)
         .ranks = &ranks,
         .crons = &crons,
         .map = &map,
-        .multi_jump_left = &g_multi_jump_left,
-        .reinforce_cooldown = &g_reinforce_cooldown,
-        .reinforce_blocked = &g_reinforce_blocked,
+        .multi_jump_left = &g_tick.multi_jump_left,
+        .reinforce_cooldown = &g_tick.reinforce_cooldown,
+        .reinforce_blocked = &g_tick.reinforce_blocked,
         .acc = &g_player_acc,
         .render = { ren, &nebu_tex, &nebu_w, &nebu_h, &tex, &last_frame }
     };
@@ -219,8 +219,8 @@ void space_tick(float dt, int win_w, int win_h)
      * 00436910). The field re-fills toward the system's Asteroids
      * count and each rock drifts and spins.
      */
-    if (roid_syst != world.syst.id) {
-        roid_syst = world.syst.id;
+    if (g_tick.roid_syst != world.syst.id) {
+        g_tick.roid_syst = world.syst.id;
         nov_asteroid_field_enter(&roids, &store, &world.syst);
     }
     nov_asteroid_spawn(&roids, player.body.x, player.body.y,
@@ -272,7 +272,7 @@ void space_tick(float dt, int win_w, int win_h)
      * ModType 32: chain into the next hop of the course while the
      * multi-jump allowance lasts.
      */
-    if (g_multi_jump_left > 0 && !hyper_state.active &&
+    if (g_tick.multi_jump_left > 0 && !hyper_state.active &&
         mode == MODE_SPACE) {
         nov_i16 nxt =
             nov_map_dest_syst(&map, world.syst.hyperlinks);
@@ -280,7 +280,7 @@ void space_tick(float dt, int win_w, int win_h)
         if (nxt < 0 ||
             begin_hyper_jump(&hyper_state, &player, &vitals, &world,
                              &pilot, &store, nxt) != NOV_OK) {
-            g_multi_jump_left = 0;
+            g_tick.multi_jump_left = 0;
         }
     }
     /* Seeker 0x0008: static confuses guided weapons too. */
@@ -315,8 +315,8 @@ void space_tick(float dt, int win_w, int win_h)
      * hostile that is losing calls in the system's flët, unless
      * the player's ModType 44 inhibitor silences it.
      */
-    if (g_reinforce_cooldown > 0.0f) {
-        g_reinforce_cooldown -= dt;
+    if (g_tick.reinforce_cooldown > 0.0f) {
+        g_tick.reinforce_cooldown -= dt;
     }
     if (world.syst.reinforce_fleet >= 128) {
         int ri2;
@@ -342,13 +342,13 @@ void space_tick(float dt, int win_w, int win_h)
             rq.fleet_gov = rf != NULL ? rf->govt : (nov_i16)-1;
             rq.odds = rn->odds;
             rq.odds_threshold = 0.0f;
-            rq.cooldown_left = g_reinforce_cooldown;
-            rq.already_blocked = g_reinforce_blocked;
+            rq.cooldown_left = g_tick.reinforce_cooldown;
+            rq.already_blocked = g_tick.reinforce_blocked;
             rq.inhibit_class = pilot.reinf_inhibit;
 
             if (!nov_reinforce_can_call(&govts, &rq, &blocked)) {
                 if (blocked) {
-                    g_reinforce_blocked = 1;
+                    g_tick.reinforce_blocked = 1;
                 }
                 continue;
             }
@@ -381,7 +381,7 @@ void space_tick(float dt, int win_w, int win_h)
                 }
             }
             /* PE resets the cooldown from the system's interval. */
-            g_reinforce_cooldown =
+            g_tick.reinforce_cooldown =
                 (float)world.syst.reinforce_interval / NOV_TICK_HZ;
             break;
         }
@@ -421,7 +421,7 @@ void space_tick(float dt, int win_w, int win_h)
         nov_log("Repair droids bring the ship back online.\n");
     }
     if (check_bombs(&pilot, &store, &traffic, &vitals,
-                    player.body.x, player.body.y, &bomb_accum, dt)) {
+                    player.body.x, player.body.y, &g_tick.bomb, dt)) {
         (void)player_escape_pod(&pilot, &store);
         place_at_first_stellar(&player, &world);
         nov_player_vitals_refill(&vitals);
@@ -804,11 +804,11 @@ void space_tick(float dt, int win_w, int win_h)
     (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
                                   world.width * 0.5f,
                                   world.height * 0.5f, dt,
-                                  18.0f, 8, &traffic_arrival_accum);
+                                  18.0f, 8, &g_tick.traffic_arrival);
     /* Whole fleets drop in far less often than single traders. */
-    flet_accum += dt;
-    if (flet_accum >= 90.0f) {
-        flet_accum = 0.0f;
+    g_tick.fleet += dt;
+    if (g_tick.fleet >= 90.0f) {
+        g_tick.fleet = 0.0f;
         if (flets.count > 0 && nov_rnd(3) == 0) {
             spawn_fleet(&traffic, &store, &world, &govts, &flets,
                         &ranks, &pilot.bits, pilot.legal, player.body.x,
@@ -822,13 +822,13 @@ void space_tick(float dt, int win_w, int win_h)
      * Damage tier ×2/3/5 past 40/60/90 days. Spawn taunt STR#
      * 30000 idx 5+rand(3) from day 30.
      */
-    if (hector_on) {
-        hector_accum += dt;
-        while (hector_accum >= 1.0f / 30.0f) {
+    if (g_tick.hector_on) {
+        g_tick.hector += dt;
+        while (g_tick.hector >= 1.0f / 30.0f) {
             int odds;
             int hi;
             int have = 0;
-            hector_accum -= 1.0f / 30.0f;
+            g_tick.hector -= 1.0f / 30.0f;
             for (hi = 0; hi < NOV_MAX_NPCS; hi++) {
                 if (traffic.npcs[hi].alive &&
                     traffic.npcs[hi].is_hector) {

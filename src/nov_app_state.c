@@ -129,7 +129,6 @@ nov_map_state map;
  * main loop chains into the next hop of the plotted course while this is
  * positive.
  */
-int g_multi_jump_left;
 
 /*
  * Reinforcement state for the system the player is in (PE keeps these on
@@ -137,9 +136,6 @@ int g_multi_jump_left;
  * another call is possible, and the flag the engine sets once a call has
  * been inhibited so it stops trying.
  */
-float g_reinforce_cooldown;
-int   g_reinforce_blocked;
-float          flet_accum;
 
 /*
  * PE 0047f9c0: every refused repair/refuel fee raises the next demand
@@ -162,6 +158,9 @@ menu_art g_menu_art;
 
 /* Where everything landed on screen this frame. */
 display_pass g_disp;
+
+/* The tick's occasional-work timers. */
+tick_scratch g_tick;
 
 nov_govt_table govts;
 
@@ -244,7 +243,6 @@ nov_asteroid_field roids;
  * consumed by the blit. One array per object kind, matching the
  * per-kind updaters at slots 3 and 16-22.
  */
-nov_i16 roid_syst = -1;
 /*
  * FPS readout (PE GameLoop 00417600, toggled by DAT_0073548d): count
  * frames and every 0x78 ticks report frames * 60 / elapsed. Strings are
@@ -313,9 +311,6 @@ int newp_strict = 0;
 /* Active pilot file (Pilots/<name>); F5/F9 stick to it (PE behavior). */
 char pilot_file[80];
 /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
-int hector_on = 0;
-float hector_accum = 0.0f;
-float bomb_accum = 0.0f;
 int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
 /* Pending hail mission offer (PE 00442510 accept/decline). */
 nov_misn pending_misn;
@@ -359,7 +354,6 @@ int hub_n = 0;
 int hub_sel = 0;
 int trade_sel = 0;
 int running = 1;
-float traffic_arrival_accum = 0.0f;
 const nov_stellar *landed = NULL;
 const nov_stellar *land_tgt;
 

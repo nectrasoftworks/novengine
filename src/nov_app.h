@@ -256,6 +256,25 @@ typedef struct display_pass {
 
 extern display_pass g_disp;
 
+/*
+ * The tick's own scratch: the timers pacing the things it does
+ * occasionally rather than every frame, and the state a hyperspace jump
+ * carries across one. Nine counters that only the tick advances.
+ */
+typedef struct tick_scratch {
+    float   traffic_arrival;    /* seconds toward the next hyper arrival */
+    float   fleet;              /* toward the next flët */
+    float   bomb;               /* a lit bomb's fuse */
+    float   hector;             /* toward the next Hector roll */
+    int     hector_on;          /* he is out there already */
+    nov_i16 roid_syst;          /* which system the asteroid field is for */
+    int     multi_jump_left;    /* hops still owed by a plotted course */
+    float   reinforce_cooldown; /* before this system can call again */
+    int     reinforce_blocked;  /* a call was already refused */
+} tick_scratch;
+
+extern tick_scratch g_tick;
+
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
