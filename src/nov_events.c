@@ -1176,18 +1176,7 @@ static void game_keydown(SDL_Event ev)
                                   (int)(40.0f * map.scale));
             break;
         }
-        if (0) {
-            nov_galaxy_select_delta(&galaxy, world.syst.id, -1,
-                                    map_links_only);
-            if (galaxy.selected >= 0) {
-                const nov_galaxy_sys *s = &galaxy.sys[galaxy.selected];
-                int linked = nov_galaxy_linked(
-                    &galaxy, world.syst.id, s->id);
-                printf("Map: %s (#%d)%s%s\n", s->name, (int)s->id,
-                       linked ? " [link]" : "",
-                       s->visited ? " [visited]" : "");
-            }
-        } else if (mode == MODE_HYPER && hyper.count > 0) {
+        if (mode == MODE_HYPER && hyper.count > 0) {
             hyper.selected =
                 (hyper.selected + hyper.count - 1) % hyper.count;
             printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
@@ -1248,17 +1237,13 @@ static void game_keydown(SDL_Event ev)
     case SDLK_DOWN:
     case SDLK_s:
         if (mode == MODE_MAP) {
-            nov_galaxy_select_delta(&galaxy, world.syst.id, +1,
-                                    map_links_only);
-            if (galaxy.selected >= 0) {
-                const nov_galaxy_sys *s = &galaxy.sys[galaxy.selected];
-                int linked = nov_galaxy_linked(
-                    &galaxy, world.syst.id, s->id);
-                printf("Map: %s (#%d)%s%s\n", s->name, (int)s->id,
-                       linked ? " [link]" : "",
-                       s->visited ? " [visited]" : "");
-            }
-        } else if (mode == MODE_HYPER && hyper.count > 0) {
+            /* PE: arrows pan the map; they do not move a
+             * selection cursor. Step by a tenth of a screen. */
+            map.pan_y = (nov_i16)(map.pan_y +
+                                  (int)(40.0f * map.scale));
+            break;
+        }
+        if (mode == MODE_HYPER && hyper.count > 0) {
             hyper.selected = (hyper.selected + 1) % hyper.count;
             printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
                    (int)hyper.id[hyper.selected]);
