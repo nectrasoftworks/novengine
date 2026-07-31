@@ -4678,7 +4678,14 @@ static void update_player(player_frame *pf)
 int main(int argc, char **argv)
 {
     const char *root = "EV Nova";
-    nov_i16 start_id = 133;
+    /*
+     * The hull shown before a pilot is chosen. Taken from the scenario's
+     * default chär below, so it matches what a new pilot actually flies;
+     * this used to be a hardcoded 133 (Starbridge), which is why the
+     * pre-pilot view showed a ship the player would never get. -1 until
+     * the chär is read, and only overridden by the --ship argument.
+     */
+    nov_i16 start_id = -1;
     nov_i16 syst_id = 130; /* Sol */
     nov_store store;
     nov_world world;
@@ -4758,6 +4765,11 @@ int main(int argc, char **argv)
     nov_ditl keys_ditl;
     int keys_ditl_ok = 0;
     int keys_armed = -1;
+    /*
+     * Development-only keys (ship cycling, teleport). The original has no
+     * such controls, so they stay off unless NOV_DEBUG is set.
+     */
+    const int debug_keys = getenv("NOV_DEBUG") != NULL;
     nov_keymap keys_backup;
     char newp_name[32];
     char newp_ship[32];
@@ -4995,6 +5007,16 @@ int main(int argc, char **argv)
     printf("Hyperlinks from %s: %d destination(s)\n", world.syst.name,
            hyper.count);
 
+    if (start_id < 128) {
+        /* The scenario's own starting hull, not a hardcoded one. */
+        nov_char sc;
+
+        if (nov_char_default(&sc, &store) == NOV_OK) {
+            start_id = (nov_i16)(128 + sc.ship_index);
+        } else {
+            start_id = 128;
+        }
+    }
     if (game_ship_load(&player, &store, start_id) != NOV_OK) {
         fprintf(stderr, "Could not load ship %d\n", (int)start_id);
         nov_galaxy_free(&galaxy);
@@ -7798,7 +7820,8 @@ int main(int argc, char **argv)
                     break;
                 }
                 case SDLK_r:
-                    if (mode == MODE_SPACE) {
+                    /* Debug teleport + top-up; not a shipping control. */
+                    if (mode == MODE_SPACE && debug_keys) {
                         place_at_first_stellar(&player, &world);
                         nov_player_vitals_refill(&vitals);
                     }
@@ -7819,7 +7842,14 @@ int main(int argc, char **argv)
                             (hyper.selected + hyper.count - 1) % hyper.count;
                         printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
                                (int)hyper.id[hyper.selected]);
-                    } else if (mode == MODE_SPACE) {
+                    } else if (mode == MODE_SPACE && debug_keys) {
+                        /*
+                         * Debug ship-class cycling. It also resets the
+                         * pilot, so on a shipping build it is off: a
+                         * stray keypress turning your Starbridge into a
+                         * Shuttle and wiping your outfits is not a
+                         * control the original has.
+                         */
                         if (tex != NULL) {
                             SDL_DestroyTexture(tex);
                             tex = NULL;
@@ -7837,7 +7867,14 @@ int main(int argc, char **argv)
                         hyper.selected = (hyper.selected + 1) % hyper.count;
                         printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
                                (int)hyper.id[hyper.selected]);
-                    } else if (mode == MODE_SPACE) {
+                    } else if (mode == MODE_SPACE && debug_keys) {
+                        /*
+                         * Debug ship-class cycling. It also resets the
+                         * pilot, so on a shipping build it is off: a
+                         * stray keypress turning your Starbridge into a
+                         * Shuttle and wiping your outfits is not a
+                         * control the original has.
+                         */
                         if (tex != NULL) {
                             SDL_DestroyTexture(tex);
                             tex = NULL;
