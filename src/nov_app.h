@@ -239,6 +239,23 @@ typedef struct menu_art {
 
 extern menu_art g_menu_art;
 
+/*
+ * The PE's display pass: where each object ended up on screen this frame,
+ * and the camera it was placed against. The simulation fills it, the draw
+ * consumes it, and nothing else looks at it — the two halves of the frame
+ * meeting across one structure rather than six loose arrays.
+ */
+typedef struct display_pass {
+    float    cam_x;
+    float    cam_y;
+    nov_disp stellar[NOV_WORLD_MAX_STELLARS];
+    nov_disp roid[NOV_ROID_MAX];
+    nov_disp star[NOV_STARFIELD_MAX];
+    nov_disp ship[NOV_MAX_NPCS];
+} display_pass;
+
+extern display_pass g_disp;
+
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);

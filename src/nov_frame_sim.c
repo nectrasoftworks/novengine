@@ -612,13 +612,13 @@ void space_tick(float dt, int win_w, int win_h)
          * placements read an uninitialized (in practice one frame
          * stale) camera.
          */
-        cam_x = player.body.x - (float)vw * 0.5f;
-        cam_y = player.body.y - (float)win_h * 0.5f;
+        g_disp.cam_x = player.body.x - (float)vw * 0.5f;
+        g_disp.cam_y = player.body.y - (float)win_h * 0.5f;
 
-        nov_disp_clear(disp_stellar, NOV_WORLD_MAX_STELLARS);
-        nov_disp_clear(disp_roid, NOV_ROID_MAX);
-        nov_disp_clear(disp_star, NOV_STARFIELD_MAX);
-        nov_disp_clear(disp_ship, NOV_MAX_NPCS);
+        nov_disp_clear(g_disp.stellar, NOV_WORLD_MAX_STELLARS);
+        nov_disp_clear(g_disp.roid, NOV_ROID_MAX);
+        nov_disp_clear(g_disp.star, NOV_STARFIELD_MAX);
+        nov_disp_clear(g_disp.ship, NOV_MAX_NPCS);
 
         /* Slot 17: ships. */
         for (di = 0; di < NOV_MAX_NPCS; di++) {
@@ -631,15 +631,15 @@ void space_tick(float dt, int win_w, int win_h)
             }
             sw = n->sprite.width > 0 ? n->sprite.width : 32;
             sh = n->sprite.height > 0 ? n->sprite.height : 32;
-            nov_disp_place(&disp_ship[di], n->body.x, n->body.y,
-                           cam_x, cam_y, sw, sh,
+            nov_disp_place(&g_disp.ship[di], n->body.x, n->body.y,
+                           g_disp.cam_x, g_disp.cam_y, sw, sh,
                            npc_display_frame(n));
             /* A cloaked ship fades rather than vanishing. */
             if (nov_npc_cloaked(n)) {
-                disp_ship[di].alpha = NOV_DISP_FULL / 4;
+                g_disp.ship[di].alpha = NOV_DISP_FULL / 4;
             }
         }
-        nov_disp_cull(disp_ship, NOV_MAX_NPCS, vw, win_h, 96);
+        nov_disp_cull(g_disp.ship, NOV_MAX_NPCS, vw, win_h, 96);
 
         /* Slot 16: stellars. */
         for (di = 0; di < world.stellar_count; di++) {
@@ -659,10 +659,10 @@ void space_tick(float dt, int win_w, int win_h)
             if (sh <= 0) {
                 sh = 32;
             }
-            nov_disp_place(&disp_stellar[di], ws->wx, ws->wy, cam_x,
-                           cam_y, sw, sh, ws->frame);
+            nov_disp_place(&g_disp.stellar[di], ws->wx, ws->wy, g_disp.cam_x,
+                           g_disp.cam_y, sw, sh, ws->frame);
         }
-        nov_disp_cull(disp_stellar, world.stellar_count, vw, win_h,
+        nov_disp_cull(g_disp.stellar, world.stellar_count, vw, win_h,
                       80);
 
         /* Slot 22 shares its updater with the mini-asteroids. */
@@ -679,11 +679,11 @@ void space_tick(float dt, int win_w, int win_h)
                     fr += roids.sprite[a->type].frame_count;
                 }
             }
-            nov_disp_place(&disp_roid[di], a->x, a->y, cam_x, cam_y,
+            nov_disp_place(&g_disp.roid[di], a->x, a->y, g_disp.cam_x, g_disp.cam_y,
                            roids.sprite[a->type].width,
                            roids.sprite[a->type].height, fr);
         }
-        nov_disp_cull(disp_roid, NOV_ROID_MAX, vw, win_h, 64);
+        nov_disp_cull(g_disp.roid, NOV_ROID_MAX, vw, win_h, 64);
 
         /* Slot 20: the starfield, already wrapped above. */
         for (di = 0; di < NOV_STARFIELD_MAX; di++) {
@@ -696,11 +696,11 @@ void space_tick(float dt, int win_w, int win_h)
             nov_starfield_screen_pos(&starfield, di, vw, win_h,
                                      player.body.x, player.body.y,
                                      &sx, &sy);
-            disp_star[di].visible = 1;
-            disp_star[di].x = sx;
-            disp_star[di].y = sy;
-            disp_star[di].frame = starfield.stars[di].frame;
-            nov_disp_shade(&disp_star[di], level);
+            g_disp.star[di].visible = 1;
+            g_disp.star[di].x = sx;
+            g_disp.star[di].y = sy;
+            g_disp.star[di].frame = starfield.stars[di].frame;
+            nov_disp_shade(&g_disp.star[di], level);
         }
     }
     nov_profile_end(4);

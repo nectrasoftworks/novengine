@@ -715,8 +715,8 @@ int main(int argc, char **argv)
         nov_status_bar_layout(&sbar, win_w, win_h);
         {
             int view_w = nov_status_view_w(&sbar, win_w);
-            cam_x = player.body.x - (float)view_w * 0.5f;
-            cam_y = player.body.y - (float)win_h * 0.5f;
+            g_disp.cam_x = player.body.x - (float)view_w * 0.5f;
+            g_disp.cam_y = player.body.y - (float)win_h * 0.5f;
             /*
              * PE re-seeds the field on every system entry (FUN_0046ebf0)
              * and then, each frame, scrolls by the camera delta and wraps

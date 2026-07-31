@@ -160,6 +160,9 @@ player_accum g_player_acc;
 /* Main-screen art, loaded once at boot. */
 menu_art g_menu_art;
 
+/* Where everything landed on screen this frame. */
+display_pass g_disp;
+
 nov_govt_table govts;
 
 /*
@@ -241,10 +244,6 @@ nov_asteroid_field roids;
  * consumed by the blit. One array per object kind, matching the
  * per-kind updaters at slots 3 and 16-22.
  */
-nov_disp disp_stellar[NOV_WORLD_MAX_STELLARS];
-nov_disp disp_roid[NOV_ROID_MAX];
-nov_disp disp_star[NOV_STARFIELD_MAX];
-nov_disp disp_ship[NOV_MAX_NPCS];
 nov_i16 roid_syst = -1;
 /*
  * FPS readout (PE GameLoop 00417600, toggled by DAT_0073548d): count
@@ -363,6 +362,4 @@ int running = 1;
 float traffic_arrival_accum = 0.0f;
 const nov_stellar *landed = NULL;
 const nov_stellar *land_tgt;
-float cam_x;
-float cam_y;
 

@@ -82,8 +82,7 @@ static void reset_sim(unsigned seed)
     g_reinforce_blocked = 0;
     memset(&g_player_acc, 0, sizeof(g_player_acc));
     bomb_accum = 0.0f;
-    cam_x = 0.0f;
-    cam_y = 0.0f;
+    memset(&g_disp, 0, sizeof(g_disp));
     nov_calendar_init(&cal);
     nov_combat_init(&combat);
     nov_traffic_free(&traffic);

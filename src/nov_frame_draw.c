@@ -777,10 +777,10 @@ void world_frame(int win_w, int win_h, int frame,
          * The PE's "camera" for stars is the player position
          * itself (ship +0x18/+0x1c), not the view's top-left —
          * nov_starfield_screen_pos re-adds the viewport centre.
-         * Passing cam_x here would offset the draw from the wrap
+         * Passing g_disp.cam_x here would offset the draw from the wrap
          * band by half a screen and stars would blink out mid-view.
          */
-        draw_stars(ren, &starfield, disp_star);
+        draw_stars(ren, &starfield, g_disp.star);
         /*
          * Nebula art sits over the starfield and under everything
          * else — its transparent holes are what let the stars
@@ -788,7 +788,7 @@ void world_frame(int win_w, int win_h, int frame,
          * system; it just was never drawn.
          */
         draw_nebula(ren, nebu_tex, nebu_w, nebu_h, view_w, win_h,
-                    cam_x, cam_y);
+                    g_disp.cam_x, g_disp.cam_y);
         /* Asteroids sit between the stars and the stellars. */
         {
             int ai;
@@ -798,47 +798,47 @@ void world_frame(int win_w, int win_h, int frame,
                 SDL_Texture *at;
                 SDL_Rect ad;
 
-                if (!disp_roid[ai].visible) {
+                if (!g_disp.roid[ai].visible) {
                     continue;
                 }
                 at = frame_texture_cached(
                     ren, (nov_sprite *)&roids.sprite[a->type],
-                    disp_roid[ai].frame);
+                    g_disp.roid[ai].frame);
                 if (at == NULL) {
                     continue;
                 }
                 ad.w = roids.sprite[a->type].width;
                 ad.h = roids.sprite[a->type].height;
-                ad.x = disp_roid[ai].x;
-                ad.y = disp_roid[ai].y;
+                ad.x = g_disp.roid[ai].x;
+                ad.y = g_disp.roid[ai].y;
                 SDL_SetTextureBlendMode(at, SDL_BLENDMODE_BLEND);
                 SDL_RenderCopy(ren, at, NULL, &ad);
             }
         }
-        draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
+        draw_stellars(ren, &world, g_disp.cam_x, g_disp.cam_y, view_w, win_h,
                       land_near ? land_near : nearest, land_tgt,
-                      disp_stellar);
+                      g_disp.stellar);
 
         if (mode == MODE_SPACE || mode == MODE_HYPER) {
             int ni;
-            draw_npcs(ren, &traffic, cam_x, cam_y, scale,
-                      disp_ship);
+            draw_npcs(ren, &traffic, g_disp.cam_x, g_disp.cam_y, scale,
+                      g_disp.ship);
             if (mode == MODE_SPACE) {
-                draw_shots(ren, &combat, cam_x, cam_y);
+                draw_shots(ren, &combat, g_disp.cam_x, g_disp.cam_y);
                 for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
                     if (traffic.npcs[ni].alive) {
-                        draw_shots(ren, &traffic.npcs[ni].combat, cam_x,
-                                   cam_y);
+                        draw_shots(ren, &traffic.npcs[ni].combat, g_disp.cam_x,
+                                   g_disp.cam_y);
                     }
                 }
                 /* Stellar weapons shoot from their own pools. */
                 for (ni = 0; ni < world.stellar_count; ni++) {
                     if (world.stellars[ni].has_weapon) {
                         draw_shots(ren, &world.stellars[ni].combat,
-                                   cam_x, cam_y);
+                                   g_disp.cam_x, g_disp.cam_y);
                     }
                 }
-                draw_fx(ren, &traffic, cam_x, cam_y);
+                draw_fx(ren, &traffic, g_disp.cam_x, g_disp.cam_y);
             }
             /* Bible shän 0x0001|0x0002: glow whenever turning. */
             if (mode == MODE_SPACE && player.has_glow &&
