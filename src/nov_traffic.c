@@ -99,6 +99,14 @@ int nov_traffic_wants_dest(const nov_traffic *t, int index)
     if (!n->alive || n->role == 1 || n->disabled || n->has_dest) {
         return 0;
     }
+    /*
+     * A docked ship sits out its dwell before wanting anywhere new —
+     * handing it a destination mid-dwell is what re-docked ships at
+     * their own berth forever (PE gates every handler on the timer).
+     */
+    if (n->dock_dwell > 0.0f) {
+        return 0;
+    }
     /* Ships already fighting or leaving have somewhere to be. */
     if (n->ai_order == NOV_AIO_FIGHTSH || n->ai_order == NOV_AIO_HYPOUT ||
         n->ai_order == NOV_AIO_DEFRET || n->ai_order == NOV_AIO_INSPECT) {
@@ -1547,7 +1555,20 @@ void nov_traffic_step_v(nov_traffic *t,
             dx = player_x - n->body.x;
             dy = player_y - n->body.y;
             dist = sqrtf(dx * dx + dy * dy);
-            if (n->ai_state != NOV_AI_BOARD) {
+            /*
+             * The order layer (nov_npc_ai_order_step, PE AI_Routines)
+             * already mapped busy orders to their states this frame;
+             * re-thinking here reset a healthy leaver's FLEE — and an
+             * inspecting cop's ENGAGE — straight back to CRUISE, undoing
+             * the order every frame. Think only for ships whose order
+             * leaves the state free.
+             */
+            if (n->ai_state != NOV_AI_BOARD &&
+                n->ai_order != NOV_AIO_HYPOUT &&
+                n->ai_order != NOV_AIO_DEFRET &&
+                n->ai_order != NOV_AIO_INSPECT &&
+                n->ai_order != NOV_AIO_REFUEL &&
+                n->ai_order != NOV_AIO_REPAIR) {
                 nov_npc_ai_think(n, dist, 1, 0);
             }
             fire_team = NOV_TEAM_ENEMY;
@@ -1610,8 +1631,17 @@ void nov_traffic_step_v(nov_traffic *t,
             n->dock_dwell -= dt;
             if (n->dock_dwell <= 0.0f) {
                 n->dock_dwell = 0.0f;
-                /* PE sends the ship back out once the timer expires. */
-                n->ai_order = NOV_AIO_HYPOUT;
+                /*
+                 * PE 00405590 re-idles the ship to HiJack and lets the
+                 * idle handler pick the next stellar or hyper out. Our
+                 * destination pass always finds a stellar when one
+                 * exists, which would keep every ship in traffic
+                 * forever, so the hyper-out arm of that choice is
+                 * rolled here: half the departures leave the system.
+                 */
+                n->ai_order = (rand() % 2 == 0) ? NOV_AIO_HYPOUT
+                                                : NOV_AIO_HIJACK;
+                n->docked_at = -1;
             }
             nov_body_wrap(&n->body, world_w, world_h);
             nov_combat_step(&n->combat, dt);
@@ -1740,6 +1770,31 @@ void nov_traffic_step_v(nov_traffic *t,
                 n->ai_state = NOV_AI_CRUISE;
                 n->board_victim = -1;
             }
+            n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
+        } else if (n->ai_order == NOV_AIO_HYPOUT && !n->has_dest &&
+                   n->ai_state != NOV_AI_ENGAGE) {
+            /*
+             * PE FlyHypD (00405590 state 3): a departing ship burns
+             * outward until it is clear of the system; HypJmp then
+             * despawns it — here, the churn reaper once it is far
+             * enough from the system centre. Before this branch the
+             * HYPOUT order had no movement code at all, so every ship
+             * that ever decided to leave just froze where it was.
+             */
+            float fx = world_w * 0.5f;
+            float fy = world_h * 0.5f;
+
+            if (fabsf(n->body.x - fx) < 1.0f &&
+                fabsf(n->body.y - fy) < 1.0f) {
+                /* Undocking from a dead-centre berth: leave along the
+                 * current heading instead of atan2(0,0)'s due north. */
+                float rad = n->body.heading_deg * (float)(3.14159265 / 180.0);
+
+                fx = n->body.x - sinf(rad);
+                fy = n->body.y + cosf(rad);
+            }
+            nov_ai_move_flee(&n->mov, &n->body, &n->cls, fx, fy,
+                             n->has_afterburner, dt);
             n->body.thrust = n->mov.thrust_mult > 0.0f ? 1 : 0;
         } else if (n->ai_state == NOV_AI_ENGAGE && dist > 1.0f) {
             /*

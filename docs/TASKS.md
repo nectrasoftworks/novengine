@@ -197,6 +197,23 @@ Today: spawn from dudes (or fallback hulls), fly toward player, shoot in range. 
 | T5.b11 | Collision / ramming rules if PE has them | [?] | |
 | T5.b12 | Disable threshold (shields/armor) for boarding | [x] | `disabled` state; boarding targets it |
 
+### T5.d — AI deep-review follow-ups (2026-07-31)
+
+From the Kania stuck-ships review. The lifecycle bugs (HYPOUT had no
+movement, dwell-blind destination pass, think() clobbering order states,
+player-centred churn, deterministic stellar picker) are fixed; these
+remain:
+
+| ID | Task | Status | Notes |
+|----|------|--------|--------|
+| T5.d1 | NPC-vs-NPC combat: per-ship target index, take_target consumed, fire at the actual target | [ ] | Today ENGAGE always aims at the player; PE picks among ships (0040e020 / 00410700) |
+| T5.d2 | `can_hyper` from real ability, not `!has_dest`; distinguish has_target / enemy_available | [ ] | NOV_AIO_WAIT is currently unreachable |
+| T5.d3 | Churn pacing/cap from sÿst AvgShips + dëde, not hardcoded 18 s / 8 ships; flët spawns respect the cap | [ ] | spawn_fleet can run to NOV_MAX_NPCS |
+| T5.d4 | Gate transit per PE order 0x14: per-axis stellar-size/4 proximity + EnterHG countdown, no dead stop | [ ] | NOV_MS_ENTERHG exists, nothing sets it |
+| T5.d5 | Dwell branch upkeep: recharge shields/armor + cloak tick while docked | [ ] | PE recharges every non-disabled ship every frame |
+| T5.d6 | Unimplemented orders: GOHOME/JUMPIN/PROTECT/PLUNDER/ATKASTER/DESTSTE/…; FLYPR reachable | [ ] | Enum-only today |
+| T5.d7 | spawn_special slot identification without the position-match scan | [ ] | Mis-tags plausible on close same-class spawns |
+
 ### T5.c — Special traffic
 
 | ID | Task | Status | Acceptance |

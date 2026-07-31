@@ -803,6 +803,34 @@ static void pilot_file_path(char *out,
              (root != NULL && root[0] != '\0') ? root : "EV Nova", clean);
 }
 
+/*
+ * As pilot_file_path, but never lands on an existing file: the New Pilot
+ * dialog's default file name is rolled from only three STR# 128 entries,
+ * so confirming the default has a 1-in-3 chance of colliding with an
+ * earlier pilot — and the PE's save dialog would prompt before
+ * replacing, which our dialog cannot. "<name> 2.npil" onward instead.
+ */
+static void pilot_file_path_new(char *out,
+                                size_t out_sz,
+                                const char *root,
+                                const char *fname)
+{
+    int k;
+
+    pilot_file_path(out, out_sz, root, fname);
+    for (k = 2; k < 100; k++) {
+        FILE *fp = fopen(out, "rb");
+        char numbered[80];
+
+        if (fp == NULL) {
+            return; /* free slot */
+        }
+        fclose(fp);
+        snprintf(numbered, sizeof(numbered), "%.64s %d", fname, k);
+        pilot_file_path(out, out_sz, root, numbered);
+    }
+}
+
 static int pilot_save_exists(const char *root)
 {
     char names[1][64];
@@ -3699,6 +3727,14 @@ static void assign_traffic_destinations(nov_traffic *traffic,
             int no_gate = (gf2 & NOV_GOVT2_NO_HYPERGATE) != 0u;
             int pass;
 
+            /*
+             * Random base, not slot arithmetic: the old (i*7+3) start
+             * meant each traffic slot always chose the same stellar, so
+             * a ship docked at its pick was re-assigned that same berth
+             * forever (PE's picker rolls GameRandom).
+             */
+            int base = rand() % n_stel;
+
             st = NULL;
             /* Preference first, then anything else the ship may use. */
             for (pass = 0; pass < 2 && st == NULL; pass++) {
@@ -3706,7 +3742,7 @@ static void assign_traffic_destinations(nov_traffic *traffic,
 
                 for (k = 0; k < n_stel; k++) {
                     const nov_stellar *c =
-                        &world->stellars[(i * 7 + 3 + k) % n_stel];
+                        &world->stellars[(base + k) % n_stel];
                     int is_worm;
                     int is_gate;
 
@@ -8283,7 +8319,8 @@ int main(int argc, char **argv)
                         char path[600];
                         const char *base;
                         ensure_pilots_dir(root);
-                        pilot_file_path(path, sizeof(path), root, newp_file);
+                        pilot_file_path_new(path, sizeof(path), root,
+                                            newp_file);
                         base = strrchr(path, '/');
                         snprintf(pilot_file, sizeof(pilot_file), "%.79s",
                                  base != NULL ? base + 1 : path);
@@ -9244,9 +9281,16 @@ int main(int argc, char **argv)
                     an->ai_order = NOV_AIO_HYPOUT;
                 }
             }
-            /* PE HypOut/JumpIn churn: ships leave and new ones arrive. */
+            /*
+             * PE HypOut/JumpIn churn: ships leave and new ones arrive.
+             * Centred on the SYSTEM, not the player — player-centred
+             * reaping despawned docked ships the moment the player flew
+             * off, and never collected leavers while the player was
+             * parked next to them.
+             */
             (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
-                                          player.body.x, player.body.y, dt,
+                                          world.width * 0.5f,
+                                          world.height * 0.5f, dt,
                                           18.0f, 8, &traffic_arrival_accum);
             /* Whole fleets drop in far less often than single traders. */
             flet_accum += dt;
