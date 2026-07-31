@@ -574,195 +574,202 @@ static void update_player(player_frame *pf)
 
 }
 
+/*
+ * The app state. File scope, like the PE's own globals
+ * (player @DAT_005912a0, prefs @DAT_005914xx): every mode handler
+ * reads and writes these directly instead of threading ~130 locals
+ * through every call. Visible to this translation unit only.
+ */
+static const char *root = "EV Nova";
+/*
+ * The hull shown before a pilot is chosen. Taken from the scenario's
+ * default chär below, so it matches what a new pilot actually flies;
+ * this used to be a hardcoded 133 (Starbridge), which is why the
+ * pre-pilot view showed a ship the player would never get. -1 until
+ * the chär is read, and only overridden by the --ship argument.
+ */
+static nov_i16 start_id = -1;
+static nov_i16 ship_override = -1; /* --ship, also applied to a new pilot */
+static nov_i16 syst_id = 130; /* Sol */
+static nov_store store;
+static nov_world world;
+static nov_combat combat;
+static nov_traffic traffic;
+static nov_player_vitals vitals;
+static nov_nebu_set nebulae;
+static hyper_dests hyper;
+static nov_galaxy galaxy;
+static nov_hyper hyper_state;
+static nov_asteroid_field roids;
+/*
+ * PE's display state, filled by the updater pass inside the frame and
+ * consumed by the blit. One array per object kind, matching the
+ * per-kind updaters at slots 3 and 16-22.
+ */
+static nov_disp disp_stellar[NOV_WORLD_MAX_STELLARS];
+static nov_disp disp_roid[NOV_ROID_MAX];
+static nov_disp disp_star[NOV_STARFIELD_MAX];
+static nov_disp disp_ship[NOV_MAX_NPCS];
+static nov_i16 roid_syst = -1;
+/*
+ * FPS readout (PE GameLoop 00417600, toggled by DAT_0073548d): count
+ * frames and every 0x78 ticks report frames * 60 / elapsed. Strings are
+ * STR# 2002 idx 282 "Calculating FPS..." and 283 "fps".
+ */
+static int fps_show = 0;
+static int fps_frames = 0;
+static Uint32 fps_since = 0;
+static nov_dialog map_find_dlg;
+static int map_find_open = 0;
+static char map_find_text[64];
+static nov_starfield starfield;
+static float star_prev_x = 0.0f;
+static float star_prev_y = 0.0f;
+static nov_i16 star_syst = -1;
+static nov_misn_log missions;
+static nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
+static int misn_offer_count = 0;
+static int misn_offer_sel = 0;
+static int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
+static nov_calendar cal;
+static nov_escort_fleet escorts;
+static nov_pilot pilot;
+static nov_port_outfit_list outfit_shop;
+static nov_port_ship_list ship_shop;
+static const nov_nebu *active_nebu = NULL;
+static game_ship player;
+static SDL_Window *win = NULL;
+static SDL_Renderer *ren = NULL;
+static SDL_Texture *tex = NULL;
+static SDL_Texture *nebu_tex = NULL;
+static SDL_Texture *land_tex = NULL;
+static nov_status_bar sbar;
+static nov_port_ui pui;
+static int nebu_w = 0;
+static int nebu_h = 0;
+static int last_frame = -1;
+static int scale = 1; /* Original draws 1:1 world pixels (BaseXSize). */
+static int mode = MODE_MENU; /* PE main screen before space (FUN_00486880) */
+static int menu_sel = 0;     /* NOV_MENU_* 0..5 — PE params */
+static int menu_pilot_loaded = 0; /* PE DAT_00596d28 */
+static int menu_confirm_new = 0;  /* PE New confirm after pilot loaded */
+static int menu_phase = 0; /* 0=splash PICT 131, 1=main screen (PE boot order) */
+/*
+ * PE main-screen modals (00486ed0): 1=prefs (DLOG 4003 / 00488650),
+ * 2=about (00486120), 3=new pilot (0048a7e0), 4=open pilot
+ * (004c9e90 file dialog), 5=confirm (ALRT STR# 140).
+ */
+static int menu_overlay = 0;
+static nov_dialog menu_dlg;
+static nov_prefs prefs;
+static nov_ditl prefs_ditl;
+static int prefs_ditl_ok = 0;
+/* Key Settings overlay (5): DITL 4002, plus the row awaiting a key. */
+static nov_ditl keys_ditl;
+static int keys_ditl_ok = 0;
+static int keys_armed = -1;
+/*
+ * Development-only keys (ship cycling, teleport). The original has no
+ * such controls, so they stay off unless NOV_DEBUG is set.
+ */
+static int debug_keys;
+static nov_keymap keys_backup;
+static char newp_name[32];
+static char newp_ship[32];
+static char newp_file[48]; /* PE FUN_00497900 file-name entry */
+static int newp_gender = 1;
+static int newp_strict = 0;
+/* Active pilot file (Pilots/<name>); F5/F9 stick to it (PE behavior). */
+static char pilot_file[80];
+/* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
+static int hector_on = 0;
+static float hector_accum = 0.0f;
+static float bomb_accum = 0.0f;
+static int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
+/* Pending hail mission offer (PE 00442510 accept/decline). */
+static nov_misn pending_misn;
+static nov_i16 pending_misn_id = -1;
+static int escort_hail_npc = -1; /* escort awaiting a dismissal order */
+static int open_sel = 0;
+static char open_names[16][64];
+static int open_count = 0;
+static int confirm_kind = 0; /* 1=new pilot over existing, 2=quit */
+static char confirm_msg[256];
+static int menu_dlg_action = NOV_DLG_ACT_NONE;
+static int keys_injected = 0;
+static Uint32 menu_splash_until = 0;
+static SDL_Texture *menu_title_tex = NULL;
+static SDL_Texture *menu_splash_tex = NULL;
+static int menu_title_w = 0;
+static int menu_title_h = 0;
+static int menu_splash_w = 0;
+static int menu_splash_h = 0;
+static nov_menu_btn_rect menu_btns[6];
+/* PE spïn 600–605 → rleD main-menu button sprites (2 frames each). */
+static nov_sprite menu_btn_sp[6];
+static SDL_Texture *menu_btn_tex[6][2]; /* [btn][frame] idle/selected */
+static int menu_btn_sizes[6][2];
+static int menu_btn_loaded = 0;
+/* PE spïn 606 logo + 608–610 slides (PICT strips) + cölr layout. */
+static nov_menu_colr_layout menu_colr;
+static nov_menu_anim menu_anim;
+static SDL_Texture *menu_logo_tex[16];
+static int menu_logo_n = 0;
+static int menu_logo_cw = 0;
+static int menu_logo_ch = 0;
+static SDL_Texture *menu_slide_tex[3][16];
+static int menu_slide_n[3];
+static int menu_slide_cw[3];
+static int menu_slide_ch[3];
+/*
+ * PE spïn 607 rollover panel: a fixed-position icon display (cölr
+ * +0xe4), frame i = full icon art for button i (DNA-person, up-arrow
+ * figure, …), last frame = neutral glyphs shown when nothing is
+ * hovered. Cross-faded by level/32 — not a per-button glow overlay.
+ */
+static nov_sprite menu_roll_sp;
+static SDL_Texture *menu_roll_tex[16];
+static int menu_roll_n = 0;
+static int menu_roll_cw = 0;
+static int menu_roll_ch = 0;
+static nov_menu_hover menu_hover;
+static nov_menu_xform menu_xf;
+static int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */
+static int menu_press_off = 0; /* held but dragged off all buttons (snd 601) */
+static int menu_kb_nav = 0;    /* arrows drive rollover; mouse motion clears */
+static char menu_pnl_lbl[7][48]; /* STR# 2002 labels 251/255/256/278/279/254/252 */
+static char menu_pnl_nopilot[128]; /* STR# 2002 idx 0x114 no-pilot notice */
+/*
+ * PE pilot-panel ship thumbnail: target picture PICT 3000+idx
+ * (FUN_004aeda0 table DAT_00596d44), drawn additively (QuickDraw
+ * addOver) centered on art cx, top at cy+280 (004873b0).
+ */
+static int land_screen = LAND_HUB;
+static float land_dwell = 0.0f;
+/* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
+static float ambient_timer = 0.0f;
+static int map_links_only = 1;
+static int hub_ids[HUB_MAX];
+static int hub_n = 0;
+static int hub_sel = 0;
+static int trade_sel = 0;
+static int running = 1;
+static int fire_primary = 0;
+static int fire_secondary = 0;
+static int afterburning = 0;
+static float ab_drain = 0.0f;
+static float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
+static int fuel_tenths = 0;
+static float traffic_arrival_accum = 0.0f;
+static Uint32 prev_ticks;
+static char title[320];
+static const nov_stellar *landed = NULL;
+
 int main(int argc, char **argv)
 {
-    const char *root = "EV Nova";
-    /*
-     * The hull shown before a pilot is chosen. Taken from the scenario's
-     * default chär below, so it matches what a new pilot actually flies;
-     * this used to be a hardcoded 133 (Starbridge), which is why the
-     * pre-pilot view showed a ship the player would never get. -1 until
-     * the chär is read, and only overridden by the --ship argument.
-     */
-    nov_i16 start_id = -1;
-    nov_i16 ship_override = -1; /* --ship, also applied to a new pilot */
-    nov_i16 syst_id = 130; /* Sol */
-    nov_store store;
-    nov_world world;
-    nov_combat combat;
-    nov_traffic traffic;
-    nov_player_vitals vitals;
-    nov_nebu_set nebulae;
-    hyper_dests hyper;
-    nov_galaxy galaxy;
-    nov_hyper hyper_state;
-    static nov_asteroid_field roids;
-    /*
-     * PE's display state, filled by the updater pass inside the frame and
-     * consumed by the blit. One array per object kind, matching the
-     * per-kind updaters at slots 3 and 16-22.
-     */
-    static nov_disp disp_stellar[NOV_WORLD_MAX_STELLARS];
-    static nov_disp disp_roid[NOV_ROID_MAX];
-    static nov_disp disp_star[NOV_STARFIELD_MAX];
-    static nov_disp disp_ship[NOV_MAX_NPCS];
-    nov_i16 roid_syst = -1;
-    /*
-     * FPS readout (PE GameLoop 00417600, toggled by DAT_0073548d): count
-     * frames and every 0x78 ticks report frames * 60 / elapsed. Strings are
-     * STR# 2002 idx 282 "Calculating FPS..." and 283 "fps".
-     */
-    int fps_show = 0;
-    int fps_frames = 0;
-    Uint32 fps_since = 0;
-    nov_dialog map_find_dlg;
-    int map_find_open = 0;
-    char map_find_text[64];
-    static nov_starfield starfield;
-    float star_prev_x = 0.0f;
-    float star_prev_y = 0.0f;
-    nov_i16 star_syst = -1;
-    nov_misn_log missions;
-    nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
-    int misn_offer_count = 0;
-    int misn_offer_sel = 0;
-    int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
-    (void)misn_offer_loc;
-    nov_calendar cal;
-    nov_escort_fleet escorts;
-    nov_pilot pilot;
-    nov_port_outfit_list outfit_shop;
-    nov_port_ship_list ship_shop;
-    const nov_nebu *active_nebu = NULL;
-    game_ship player;
-    SDL_Window *win = NULL;
-    SDL_Renderer *ren = NULL;
-    SDL_Texture *tex = NULL;
-    SDL_Texture *nebu_tex = NULL;
-    SDL_Texture *land_tex = NULL;
-    nov_status_bar sbar;
-    nov_port_ui pui;
-    int nebu_w = 0;
-    int nebu_h = 0;
-    int last_frame = -1;
-    int scale = 1; /* Original draws 1:1 world pixels (BaseXSize). */
-    int mode = MODE_MENU; /* PE main screen before space (FUN_00486880) */
-    int menu_sel = 0;     /* NOV_MENU_* 0..5 — PE params */
-    int menu_pilot_loaded = 0; /* PE DAT_00596d28 */
-    int menu_confirm_new = 0;  /* PE New confirm after pilot loaded */
-    int menu_phase = 0; /* 0=splash PICT 131, 1=main screen (PE boot order) */
-    /*
-     * PE main-screen modals (00486ed0): 1=prefs (DLOG 4003 / 00488650),
-     * 2=about (00486120), 3=new pilot (0048a7e0), 4=open pilot
-     * (004c9e90 file dialog), 5=confirm (ALRT STR# 140).
-     */
-    int menu_overlay = 0;
-    nov_dialog menu_dlg;
-    nov_prefs prefs;
-    nov_ditl prefs_ditl;
-    int prefs_ditl_ok = 0;
-    /* Key Settings overlay (5): DITL 4002, plus the row awaiting a key. */
-    nov_ditl keys_ditl;
-    int keys_ditl_ok = 0;
-    int keys_armed = -1;
-    /*
-     * Development-only keys (ship cycling, teleport). The original has no
-     * such controls, so they stay off unless NOV_DEBUG is set.
-     */
-    const int debug_keys = getenv("NOV_DEBUG") != NULL;
-    nov_keymap keys_backup;
-    char newp_name[32];
-    char newp_ship[32];
-    char newp_file[48]; /* PE FUN_00497900 file-name entry */
-    int newp_gender = 1;
-    int newp_strict = 0;
-    /* Active pilot file (Pilots/<name>); F5/F9 stick to it (PE behavior). */
-    char pilot_file[80];
-    /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
-    int hector_on = 0;
-    float hector_accum = 0.0f;
-    float bomb_accum = 0.0f;
-    int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
-    /* Pending hail mission offer (PE 00442510 accept/decline). */
-    nov_misn pending_misn;
-    nov_i16 pending_misn_id = -1;
-    int escort_hail_npc = -1; /* escort awaiting a dismissal order */
-    int open_sel = 0;
-    char open_names[16][64];
-    int open_count = 0;
-    int confirm_kind = 0; /* 1=new pilot over existing, 2=quit */
-    char confirm_msg[256];
-    int menu_dlg_action = NOV_DLG_ACT_NONE;
-    int keys_injected = 0;
-    Uint32 menu_splash_until = 0;
-    SDL_Texture *menu_title_tex = NULL;
-    SDL_Texture *menu_splash_tex = NULL;
-    int menu_title_w = 0;
-    int menu_title_h = 0;
-    int menu_splash_w = 0;
-    int menu_splash_h = 0;
-    nov_menu_btn_rect menu_btns[6];
-    /* PE spïn 600–605 → rleD main-menu button sprites (2 frames each). */
-    nov_sprite menu_btn_sp[6];
-    SDL_Texture *menu_btn_tex[6][2]; /* [btn][frame] idle/selected */
-    int menu_btn_sizes[6][2];
-    int menu_btn_loaded = 0;
-    /* PE spïn 606 logo + 608–610 slides (PICT strips) + cölr layout. */
-    nov_menu_colr_layout menu_colr;
-    nov_menu_anim menu_anim;
-    SDL_Texture *menu_logo_tex[16];
-    int menu_logo_n = 0;
-    int menu_logo_cw = 0;
-    int menu_logo_ch = 0;
-    SDL_Texture *menu_slide_tex[3][16];
-    int menu_slide_n[3];
-    int menu_slide_cw[3];
-    int menu_slide_ch[3];
-    /*
-     * PE spïn 607 rollover panel: a fixed-position icon display (cölr
-     * +0xe4), frame i = full icon art for button i (DNA-person, up-arrow
-     * figure, …), last frame = neutral glyphs shown when nothing is
-     * hovered. Cross-faded by level/32 — not a per-button glow overlay.
-     */
-    nov_sprite menu_roll_sp;
-    SDL_Texture *menu_roll_tex[16];
-    int menu_roll_n = 0;
-    int menu_roll_cw = 0;
-    int menu_roll_ch = 0;
-    nov_menu_hover menu_hover;
-    nov_menu_xform menu_xf;
-    int menu_pressed = -1; /* button held by mouse (PE MainScreenClickTrack) */
-    int menu_press_off = 0; /* held but dragged off all buttons (snd 601) */
-    int menu_kb_nav = 0;    /* arrows drive rollover; mouse motion clears */
-    char menu_pnl_lbl[7][48]; /* STR# 2002 labels 251/255/256/278/279/254/252 */
-    char menu_pnl_nopilot[128]; /* STR# 2002 idx 0x114 no-pilot notice */
-    /*
-     * PE pilot-panel ship thumbnail: target picture PICT 3000+idx
-     * (FUN_004aeda0 table DAT_00596d44), drawn additively (QuickDraw
-     * addOver) centered on art cx, top at cy+280 (004873b0).
-     */
-    int land_screen = LAND_HUB;
-    float land_dwell = 0.0f;
-    /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
-    float ambient_timer = 0.0f;
-    int map_links_only = 1;
-    int hub_ids[HUB_MAX];
-    int hub_n = 0;
-    int hub_sel = 0;
-    int trade_sel = 0;
-    int running = 1;
     int rc = 0;
     int i;
-    int fire_primary = 0;
-    int fire_secondary = 0;
-    int afterburning = 0;
-    float ab_drain = 0.0f;
-    float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
-    int fuel_tenths = 0;
-    float traffic_arrival_accum = 0.0f;
-    Uint32 prev_ticks;
-    char title[320];
-    const nov_stellar *landed = NULL;
+    debug_keys = getenv("NOV_DEBUG") != NULL;
 
     for (i = 1; i < argc; i++) {
         if ((strcmp(argv[i], "--ship") == 0 || strcmp(argv[i], "-s") == 0) &&
