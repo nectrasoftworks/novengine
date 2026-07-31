@@ -754,6 +754,15 @@ static nov_map_state map;
  * positive.
  */
 static int g_multi_jump_left;
+
+/*
+ * Reinforcement state for the system the player is in (PE keeps these on
+ * the sÿst runtime record at +0xc4 and +0xc8): the cooldown before
+ * another call is possible, and the flag the engine sets once a call has
+ * been inhibited so it stops trying.
+ */
+static float g_reinforce_cooldown;
+static int   g_reinforce_blocked;
 static float          flet_accum;
 
 /*
@@ -4246,6 +4255,9 @@ static void update_player(player_frame *pf)
                             if (g_multi_jump_left > 0) {
                                 g_multi_jump_left--;
                             }
+                            /* Reinforcement state is per system. */
+                            g_reinforce_cooldown = 0.0f;
+                            g_reinforce_blocked = 0;
                             /* ModType 16 keeps the chart current. */
                             if (pilot->map_jumps > 0) {
                                 (void)nov_galaxy_reveal(galaxy,
@@ -7992,6 +8004,82 @@ int main(int argc, char **argv)
                             sn->ai_state = NOV_AI_CRUISE;
                         }
                     }
+                }
+            }
+            /*
+             * Reinforcements (PE CanCallReinforcements 00413610): a
+             * hostile that is losing calls in the system's flët, unless
+             * the player's ModType 44 inhibitor silences it.
+             */
+            if (g_reinforce_cooldown > 0.0f) {
+                g_reinforce_cooldown -= dt;
+            }
+            if (world.syst.reinforce_fleet >= 128) {
+                int ri2;
+
+                for (ri2 = 0; ri2 < NOV_MAX_NPCS; ri2++) {
+                    const nov_npc *rn = &traffic.npcs[ri2];
+                    nov_reinforce_req rq;
+                    const nov_flet *rf;
+                    int blocked = 0;
+
+                    if (!rn->alive || rn->fof != NOV_FOF_HOSTILE ||
+                        rn->role != 0) {
+                        continue;
+                    }
+                    rf = (world.syst.reinforce_fleet - 128 >= 0 &&
+                          world.syst.reinforce_fleet - 128 < NOV_FLET_MAX &&
+                          flets.loaded[world.syst.reinforce_fleet - 128])
+                             ? &flets.f[world.syst.reinforce_fleet - 128]
+                             : NULL;
+                    memset(&rq, 0, sizeof(rq));
+                    rq.npc_gov = rn->gov;
+                    rq.fleet_id = world.syst.reinforce_fleet;
+                    rq.fleet_gov = rf != NULL ? rf->govt : (nov_i16)-1;
+                    rq.odds = rn->odds;
+                    rq.odds_threshold = 0.0f;
+                    rq.cooldown_left = g_reinforce_cooldown;
+                    rq.already_blocked = g_reinforce_blocked;
+                    rq.inhibit_class = pilot.reinf_inhibit;
+
+                    if (!nov_reinforce_can_call(&govts, &rq, &blocked)) {
+                        if (blocked) {
+                            g_reinforce_blocked = 1;
+                        }
+                        continue;
+                    }
+                    if (rf != NULL) {
+                        nov_i16 ships[32];
+                        int rn2 = nov_flet_roster(
+                            rf, ships,
+                            (int)(sizeof(ships) / sizeof(ships[0])),
+                            flet_rnd);
+                        int k;
+                        int up = 0;
+
+                        for (k = 0; k < rn2; k++) {
+                            int slot = nov_traffic_spawn_special(
+                                &traffic, &store, ships[k],
+                                player.body.x + (float)(rand() % 800 - 400),
+                                player.body.y + (float)(rand() % 800 - 400),
+                                (float)(rand() % 360), NOV_FOF_HOSTILE, 0);
+
+                            if (slot < 0) {
+                                break;
+                            }
+                            traffic.npcs[slot].gov = rf->govt;
+                            up++;
+                        }
+                        if (up > 0) {
+                            printf("Sensors detect a %s reinforcement fleet "
+                                   "approaching.\n",
+                                   rf->name);
+                        }
+                    }
+                    /* PE resets the cooldown from the system's interval. */
+                    g_reinforce_cooldown =
+                        (float)world.syst.reinforce_interval / NOV_TICK_HZ;
+                    break;
                 }
             }
             /* Publish the player's own jamming for incoming seekers. */

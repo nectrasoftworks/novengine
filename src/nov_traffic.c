@@ -972,6 +972,46 @@ int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
     return !nov_govt_has_class(govts, npc_gov, (nov_i16)inhibit_class);
 }
 
+int nov_reinforce_can_call(const nov_govt_table *govts,
+                           const nov_reinforce_req *r,
+                           int *out_block)
+{
+    if (out_block != NULL) {
+        *out_block = 0;
+    }
+    if (r == NULL || r->npc_gov < 0 || r->fleet_id < 0) {
+        return 0;
+    }
+    if (r->cooldown_left > 0.0f) {
+        return 0;
+    }
+    if (r->already_blocked) {
+        return 0;
+    }
+    /* PE: a ship that is not losing does not call for help. */
+    if (r->odds <= 0.0f || r->odds <= r->odds_threshold) {
+        return 0;
+    }
+    /* The fleet only answers its own government or an ally. */
+    if (r->fleet_gov >= 0 && r->npc_gov != r->fleet_gov &&
+        !nov_govt_allied(govts, r->npc_gov, r->fleet_gov)) {
+        return 0;
+    }
+    /*
+     * The inhibitor is checked against both the caller's government and
+     * the fleet's, so blocking either end silences the call.
+     */
+    if (!nov_reinforce_allowed(govts, r->npc_gov, r->inhibit_class) ||
+        (r->fleet_gov >= 0 &&
+         !nov_reinforce_allowed(govts, r->fleet_gov, r->inhibit_class))) {
+        if (out_block != NULL) {
+            *out_block = 1;
+        }
+        return 0;
+    }
+    return 1;
+}
+
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               nov_i16 npc_gov,
                               nov_i16 player_gov,

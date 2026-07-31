@@ -57,6 +57,18 @@ int nov_syst_parse(nov_syst *out,
         out->asteroids = nov_read_be16s(data + 106);
         out->interference = nov_read_be16s(data + 108);
     }
+    out->reinforce_fleet = -1;
+    out->reinforce_interval = 0;
+    if (size >= 0x19au) {
+        nov_i16 f = nov_read_be16s(data + 0x196);
+
+        /* PE rebases; we keep the raw id and only honour "below 0x80". */
+        out->reinforce_fleet = (f < 128) ? (nov_i16)-1 : f;
+        out->reinforce_interval = nov_read_be16s(data + 0x198);
+        if (out->reinforce_interval < 0) {
+            out->reinforce_interval = 0;
+        }
+    }
     if (size >= 148u) {
         out->bkgnd_color = nov_read_be32(data + 142) & 0x00ffffffu;
         out->murk = nov_read_be16s(data + 146);

@@ -46,6 +46,14 @@ typedef struct nov_syst {
      */
     nov_i16 asteroids;
     nov_i16 interference;
+    /*
+     * Reinforcements (PE loader: disk +0x196 / +0x198 -> runtime +0xbe /
+     * +0xc0). A ship of an allied government that is losing badly enough
+     * calls in this flët; the interval is the cooldown in frames before
+     * another call is possible. 344 CE systems set one.
+     */
+    nov_i16 reinforce_fleet;    /* raw 128-based flët id, or -1 */
+    nov_i16 reinforce_interval; /* frames between calls */
     nov_u16 ast_types;
 } nov_syst;
 

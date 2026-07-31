@@ -185,6 +185,77 @@ int main(void)
                "and leaves the others free to call");
     }
 
+
+    /* The reinforcement call itself (PE CanCallReinforcements 00413610). */
+    {
+        static nov_govt_table gt;
+        nov_reinforce_req rq;
+        int blocked;
+
+        fixture_govt(&gt, 150, 160, 1); /* 150 and 160 are allies */
+
+        memset(&rq, 0, sizeof(rq));
+        rq.npc_gov = 150;
+        rq.fleet_id = 200;
+        rq.fleet_gov = 150;
+        rq.odds = 2.0f;
+        rq.odds_threshold = 1.0f;
+        rq.inhibit_class = NOV_REINF_NO_INHIBITOR;
+
+        expect(nov_reinforce_can_call(&gt, &rq, &blocked),
+               "a losing ship calls its own government's fleet");
+
+        rq.fleet_gov = 160;
+        expect(nov_reinforce_can_call(&gt, &rq, &blocked),
+               "an allied fleet answers too");
+
+        rq.fleet_gov = 999;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "an unrelated fleet does not");
+        rq.fleet_gov = 150;
+
+        rq.odds = 0.5f;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "a ship that is winning does not call for help");
+        rq.odds = 2.0f;
+
+        rq.cooldown_left = 5.0f;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "nor while the system is still on cooldown");
+        rq.cooldown_left = 0.0f;
+
+        rq.already_blocked = 1;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "nor once a call here has already been inhibited");
+        rq.already_blocked = 0;
+
+        rq.fleet_id = -1;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "a system with no fleet has nobody to call");
+        rq.fleet_id = 200;
+
+        rq.npc_gov = -1;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "and an independent ship has no one to call on");
+        rq.npc_gov = 150;
+
+        /* ModType 44 silences it, and the PE records that. */
+        rq.inhibit_class = -1;
+        blocked = 0;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
+               "the inhibitor stops the call");
+        expect(blocked, "and reports that it was the inhibitor");
+
+        rq.inhibit_class = 150;
+        blocked = 0;
+        expect(!nov_reinforce_can_call(&gt, &rq, &blocked) && blocked,
+               "a class value matching the caller silences it too");
+
+        rq.inhibit_class = 42;
+        expect(nov_reinforce_can_call(&gt, &rq, &blocked),
+               "an unrelated class value lets the call through");
+    }
+
     /* Real CE data: the four types map onto the four missiles. */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store st;

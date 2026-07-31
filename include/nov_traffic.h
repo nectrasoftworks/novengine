@@ -503,6 +503,34 @@ int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
 int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
                           int inhibit_class);
 
+/* What a reinforcement call needs to know, gathered by the caller. */
+typedef struct nov_reinforce_req {
+    nov_i16 npc_gov;        /* the calling ship's government, or -1 */
+    nov_i16 fleet_id;       /* the system's flët, or -1 */
+    nov_i16 fleet_gov;      /* that fleet's government, or -1 */
+    float   odds;           /* the caller's CalcAIOdds score */
+    float   odds_threshold; /* the fleet government's tolerance */
+    float   cooldown_left;  /* seconds until another call is possible */
+    int     already_blocked;/* a previous call was inhibited here */
+    int     inhibit_class;  /* the player's ModType 44, or the unset marker */
+} nov_reinforce_req;
+
+/*
+ * PE CanCallReinforcements 00413610, in order: the caller must have a
+ * government, the system must name a fleet, its cooldown must have run
+ * out, no earlier call may have been blocked here, the caller must
+ * actually be losing (odds above zero and above the fleet government's
+ * tolerance), and the caller's government must be the fleet's or allied
+ * with it. The ModType 44 inhibitor is checked last, and when it bites
+ * the PE marks the system so it stops trying.
+ *
+ * Returns 1 when the fleet may be called. *out_block is set when the
+ * inhibitor stopped it, which is what the caller records.
+ */
+int nov_reinforce_can_call(const nov_govt_table *govts,
+                           const nov_reinforce_req *r,
+                           int *out_block);
+
 /*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.

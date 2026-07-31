@@ -16,7 +16,7 @@ recharge · 7/8/9 accel, speed, turn · **11 escape pod** (dësc 13999) ·
 interference mod** · 25 marines · **31 mining scoop** · **33-36 jamming
 types 1-4** · 37 fast jumping · **39 ion dissipator** · **40 ion
 absorber** · **41 gravity resistance** · **42 resist deadly stellars** ·
-**45/46 modify max guns/turrets** · **48 IFF scrambler** · **49 repair
+**44 reinforcement inhibitor** · **45/46 modify max guns/turrets** · **48 IFF scrambler** · **49 repair
 system** · **50 nonlethal bomb** · **16 map** · **21 clean legal
 record** · **22 hyperspace speed** · **28 murk modifier** · **30 cloak
 scanner** · **27 increase another outfit's Max** · **32 multi-jump**
@@ -29,20 +29,6 @@ ModType 31 matters more than it looks: the Bible's röid `YieldQty` text
 says a resource box is granted "when a **scoop-equipped** ship runs over
 it". We were letting any ship scoop ore, and crediting all of it as
 commodity 0 rather than the röid's `YieldType`.
-
-## Gate implemented, feature it gates not yet built
-
-**44 reinforcement inhibitor.** The inhibitor itself is fully specified
-and implemented (`nov_reinforce_allowed`): a govt class value silences
-the governments carrying it, and -1 silences everyone, "while the player
-is in the system and has this outfit". What it gates — AI ships calling
-in a reinforcement fleet — does not exist yet. The Bible describes the
-feature only in passing (gövt MediumName is "primarily used in the
-string 'Sensors detect xxx reinforcement fleet approaching'", and ränk
-Flags 0x0400 lets allied ships call them in on the player's behalf), and
-that string is in neither CE's resources nor the executable, so the
-trigger conditions are unverified. The gate is correct and tested, so
-when the calling behaviour lands it is already wired.
 
 ## Deliberately not wired
 
@@ -115,3 +101,25 @@ it the PE plays a warning sound and branches on the bomb kind:
   damages the player without killing.
 
 Both are implemented.
+
+## Reinforcements
+
+ModType 44's inhibitor needed the feature it gates, and the scan-site
+map led straight to it. `FUN_00413610` is CanCallReinforcements, and it
+checks, in order: the caller must have a government; the system must name
+a fleet (sÿst disk **+0x196**, rebased, with the cooldown interval at
+**+0x198** — 344 CE systems set one, Sol calling flët 145); that
+cooldown must have expired; no earlier call in this system may have been
+inhibited; the caller must actually be losing (its CalcAIOdds above the
+fleet government's tolerance); and its government must be the fleet's or
+allied with it.
+
+The inhibitor is checked last, against **both** the caller's government
+and the fleet's, so silencing either end stops the call — and when it
+bites, the PE marks the system so it stops trying. `DAT_007356ce` covers
+the ModVal -1 "everyone" case; the per-government byte `govt+0x82`
+covers the class-value case.
+
+All of it is implemented: `nov_reinforce_can_call` is the predicate, the
+main loop spawns the system's flët and announces it, and the cooldown
+resets from the system's interval.
