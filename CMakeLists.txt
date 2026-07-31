@@ -204,6 +204,9 @@ target_link_libraries(nov-test-pilotlog PRIVATE novcore)
 add_executable(nov-test-map tools/nov_test_map.c)
 target_link_libraries(nov-test-map PRIVATE novcore)
 
+add_executable(nov-test-gate tools/nov_test_gate.c)
+target_link_libraries(nov-test-gate PRIVATE novcore)
+
 add_executable(nov-test-rank tools/nov_test_rank.c)
 target_link_libraries(nov-test-rank PRIVATE novcore)
 

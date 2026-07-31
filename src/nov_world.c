@@ -183,12 +183,12 @@ int nov_stellar_animates(const nov_stellar *st)
     /*
      * A hypergate or wormhole is not a spinning planet: PE 0042cd10 only
      * runs its animation while the gate is actually in use, and its
-     * frames are split into an "opening/closing" half and a "working"
-     * half at CustPicID. Left animating unconditionally it cycles open
-     * and shut forever with nothing going through it.
+     * frames are split into an "opening" half and a "working" half at
+     * CustPicID (see nov_stellar_anim_step). A gate that is no longer in
+     * use still animates until it has closed back down to frame 0.
      */
     if (nov_spob_is_transit(&st->spob)) {
-        return st->gate_active > 0.0f;
+        return st->gate_active > 0.0f || st->frame > 0;
     }
     inverted = (st->spob.flags2 & NOV_SPOB2_ANIM_DEAD) != 0u;
     /* Normally animated while alive; the flag swaps which state moves. */
@@ -224,6 +224,69 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     }
     if (st->frame < 0 || st->frame >= frames) {
         st->frame = 0;
+    }
+
+    /*
+     * Hypergates and wormholes (PE 0042cd10, gate branch): the frame
+     * strip is split at CustPicID — below it is the "opening" animation,
+     * from it up the "working" loop; out of range the split defaults to
+     * half the strip. While in use the gate opens once (0 → split) and
+     * then loops only the working half (the random-frame flag draws from
+     * that half; Frame0Bias extends the split frame). When no longer in
+     * use it finishes the working strip, drops to split−1, and plays the
+     * opening backwards down to frame 0, where it rests closed. Cycling
+     * the whole strip modulo is what made gates open and shut forever.
+     */
+    if (nov_spob_is_transit(&st->spob)) {
+        int split = st->spob.cust_pic_id;
+        int active = st->gate_active > 0.0f;
+
+        if (split < 1 || split >= frames - 1) {
+            split = (frames + 1) / 2;
+        }
+        step = st->anim_delay;
+        if (active && st->frame == split && st->spob.frame0_bias > 1) {
+            step *= (float)st->spob.frame0_bias;
+        }
+        st->anim_t += dt;
+        while (st->anim_t >= step) {
+            st->anim_t -= step;
+            if (active) {
+                if (st->frame < split) {
+                    st->frame++;
+                } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
+                           rnd != NULL && frames - split > 1) {
+                    int next = st->frame;
+                    int guard = 0;
+
+                    while (next == st->frame && guard++ < 32) {
+                        next = split + rnd(frames - split);
+                    }
+                    st->frame = next;
+                } else {
+                    st->frame++;
+                    if (st->frame >= frames) {
+                        st->frame = split;
+                    }
+                }
+            } else if (st->frame >= split) {
+                if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) == 0u &&
+                    st->frame < frames - 1) {
+                    st->frame++;
+                } else {
+                    st->frame = split - 1;
+                }
+            } else if (st->frame > 0) {
+                st->frame--;
+            } else {
+                break; /* closed */
+            }
+            step = st->anim_delay;
+            if (active && st->frame == split && st->spob.frame0_bias > 1) {
+                step *= (float)st->spob.frame0_bias;
+            }
+        }
+        return;
     }
 
     /*
