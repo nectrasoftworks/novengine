@@ -42,6 +42,16 @@ void nov_traffic_set_player_info(nov_traffic *t,
     t->base_strength = base_strength > 0 ? base_strength : 1;
 }
 
+int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
+                              nov_i16 spob_id)
+{
+    if (!nov_traffic_set_dest(t, index, x, y)) {
+        return 0;
+    }
+    t->npcs[index].dest_spob = spob_id;
+    return 1;
+}
+
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
 {
     nov_npc *n;
@@ -55,6 +65,7 @@ int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
     n->dest_x = x;
     n->dest_y = y;
     n->has_dest = 1;
+    n->dest_spob = -1;
     /* PE pairs the destination with the GoStel order. */
     if (n->ai_order == NOV_AIO_HIJACK || n->ai_order == NOV_AIO_WAIT) {
         n->ai_order = NOV_AIO_GOSTEL;
@@ -563,6 +574,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->pers_id = -1;
     n->dock_dwell = 0.0f;
     n->docked_at = -1;
+    n->dest_spob = -1;
     n->board_victim = -1;
     n->cloak_dir = -1;
     resolve_default_outfits(n, store);
@@ -1874,6 +1886,8 @@ void nov_traffic_step_v(nov_traffic *t,
                 n->body.vx = 0.0f;
                 n->body.vy = 0.0f;
                 n->dock_dwell = (float)frames / 30.0f;
+                n->docked_at = n->dest_spob;
+                n->dest_spob = -1;
                 printf("%s docked.\n", n->name);
                 continue;
             }
@@ -2228,6 +2242,13 @@ static int apply_player_team_pool(nov_traffic *t,
             if (n->role == 1) {
                 continue;
             }
+            /*
+             * dëde flag 0x0100: this ship and the player cannot hit each
+             * other, so the player's fire passes straight through.
+             */
+            if (n->untouchable && s->team == NOV_TEAM_PLAYER) {
+                continue;
+            }
             dx = s->x - n->body.x;
             dy = s->y - n->body.y;
             /*
@@ -2556,6 +2577,9 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
 
         if (!n->alive) {
             continue;
+        }
+        if (n->untouchable) {
+            continue; /* the same flag, in the other direction */
         }
         if (nov_traffic_apply_combat_hits_player(
                 t, &n->combat, n->name, n->is_hector, n->hector_mult,

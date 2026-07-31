@@ -137,7 +137,15 @@ int nov_ship_parse(nov_ship_class *out,
             out->skill_var = 50;
         }
     }
-    out->buy_random = -1;
+    out->buy_random = 100;
+    out->hire_random = 100;
+    if (size >= 0x38cu) {
+        nov_i16 br = nov_read_be16s(data + 0x388);
+        nov_i16 hr = nov_read_be16s(data + 0x38a);
+
+        out->buy_random = (br > 100) ? (nov_i16)100 : (br < 0 ? 0 : br);
+        out->hire_random = (hr > 100) ? (nov_i16)100 : (hr < 0 ? 0 : hr);
+    }
     out->availability[0] = '\0';
     if (size >= 76u) {
         out->crew = nov_read_be16s(data + 68);

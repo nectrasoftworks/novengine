@@ -599,6 +599,15 @@ static void draw_dialog(SDL_Renderer *ren,
 static int g_prefs_glows = 1;
 static float g_prefs_bright = 1.0f;
 
+/*
+ * Preference toggles that gate optional effects. The dialog stores all of
+ * them; these are the ones the engine acts on, mirrored here so the draw
+ * paths can read them without threading prefs through every call.
+ */
+static int g_prefs_running_lights = 1;
+static int g_prefs_weapon_fx = 1;
+static int g_prefs_ambient_snd = 1;
+
 /* Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits. */
 static void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
 {
@@ -2139,7 +2148,7 @@ static void draw_npcs(SDL_Renderer *ren,
          * Bible running lights: blink per BlinkMode; flag 0x0040 hides
          * them while the ship is disabled.
          */
-        if (n->has_lights && !(n->disabled &&
+        if (g_prefs_running_lights && n->has_lights && !(n->disabled &&
                                (n->shan.flags & NOV_SHAN_HIDE_LIGHTS_DIS) !=
                                    0u)) {
             float lv = nov_shan_light_level(
@@ -2164,6 +2173,21 @@ static void draw_npcs(SDL_Renderer *ren,
         tex = frame_texture(ren, &n->sprite, frame);
         if (tex == NULL) {
             continue;
+        }
+        /*
+         * Bible BaseTransp: "the inherent transparency of the basic
+         * sprite images, from 0 (no transparency) to 32 (fully
+         * transparent)" — a property of the hull, distinct from the
+         * cloak fade applied through the display pass.
+         */
+        if (n->shan.base_transp > 0) {
+            int a = 255 - (int)n->shan.base_transp * 255 / 32;
+
+            if (a < 0) {
+                a = 0;
+            }
+            SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureAlphaMod(tex, (Uint8)a);
         }
         dst.w = n->sprite.width * scale;
         dst.h = n->sprite.height * scale;
@@ -2986,7 +3010,8 @@ static void enter_landed(const nov_stellar *st,
      * sound preference on. Flags2 0x0010 loops it; otherwise the PE waits
      * 480 + random(480) ticks at 60 Hz, i.e. 8-16 s, between replays.
      */
-    if (st->spob.cust_snd_id >= 128 && ambient != NULL) {
+    if (g_prefs_ambient_snd && st->spob.cust_snd_id >= 128 &&
+        ambient != NULL) {
         char tag[32];
 
         snprintf(tag, sizeof(tag), "snd-%d", (int)st->spob.cust_snd_id);
@@ -3192,6 +3217,7 @@ static void activate_hub_service(int svc,
         }
         (void)pay_daily_tribute(store, pilot);
         run_cron_day(cal, pilot);
+        nov_port_set_day(cal->day);
         if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
                                    nov_rank_price_mult(
@@ -3224,6 +3250,7 @@ static void activate_hub_service(int svc,
                 run_cron_day(cal, pilot);
             }
         }
+        nov_port_set_day(cal->day);
         if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
                                  &pilot->bits,
                                  nov_rank_price_mult(
@@ -3476,7 +3503,8 @@ static void assign_traffic_destinations(nov_traffic *traffic,
             continue;
         }
         st = &world->stellars[(i * 7 + 3) % n_stel];
-        if (nov_traffic_set_dest(traffic, i, st->wx, st->wy) &&
+        if (nov_traffic_set_dest_spob(traffic, i, st->wx, st->wy,
+                                      st->spob.id) &&
             getenv("NOV_AIDEBUG") != NULL) {
             printf("  [ai] %s → %s (%.0f,%.0f)\n", traffic->npcs[i].name,
                    st->spob.name, (double)st->wx, (double)st->wy);
@@ -3506,6 +3534,9 @@ static void apply_prefs(const nov_prefs *p, SDL_Window *w)
         return;
     }
     g_prefs_glows = p->engine_glows;
+    g_prefs_running_lights = p->running_lights;
+    g_prefs_weapon_fx = p->weapon_fx;
+    g_prefs_ambient_snd = p->ambient_snd;
     g_prefs_bright = 0.4f + 0.6f * ((float)p->brightness /
                                     (float)NOV_PREFS_BRIGHT_MAX);
     nov_sound_set_volume(p->volume);
@@ -8389,7 +8420,7 @@ int main(int argc, char **argv)
                                     deb.y + (float)(b * 5 - 10), 1, 30.0f,
                                     deb.yield_type);
                             }
-                            if (deb.explode_type >= 0) {
+                            if (g_prefs_weapon_fx && deb.explode_type >= 0) {
                                 (void)nov_traffic_spawn_explosion(
                                     &traffic, &store, deb.x, deb.y,
                                     deb.explode_type);

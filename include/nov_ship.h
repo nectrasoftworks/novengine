@@ -76,7 +76,15 @@ typedef struct nov_ship_class {
     /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
     char availability[256];
     /* Bible BuyRandom: 0 = never for sale. -1 = unset (treat as 100). */
+    /*
+     * Bible BuyRandom / HireRandom, disk +0x388 / +0x38a (the PE loader
+     * clamps both to 100). BuyRandom is "the percent chance that a ship
+     * of this type will be available for purchase on a given day. A
+     * BuyRandom of 0 means this ship will never be made available";
+     * HireRandom is the same for hiring it as an escort.
+     */
     nov_i16 buy_random;
+    nov_i16 hire_random;
 
     /* First 4 stock weapons live in the early binary block (EVNEW). */
     nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];

@@ -211,6 +211,45 @@ int main(void)
                "and a nonlethal bomb does not displace it");
     }
 
+
+    /* BuyRandom (Bible shïp and oütf) — stock varies by day. */
+    {
+        expect(nov_port_buy_available(100, 5, 300, 400),
+               "BuyRandom 100 is always on the shelf");
+        expect(!nov_port_buy_available(0, 5, 300, 400),
+               "and 0 is never offered at all");
+        /* The roll must be stable for a day / stellar / item triple. */
+        expect(nov_port_buy_available(50, 5, 300, 400) ==
+                   nov_port_buy_available(50, 5, 300, 400),
+               "the same day gives the same answer twice");
+        {
+            int days = 0;
+            int seen = 0;
+            int d;
+
+            for (d = 0; d < 200; d++) {
+                if (nov_port_buy_available(50, d, 300, 400)) {
+                    seen++;
+                }
+                days++;
+            }
+            /* Roughly half of 200 days; generous bounds for the hash. */
+            expect(seen > days / 5 && seen < days * 4 / 5,
+                   "a 50% item shows up about half the time");
+        }
+        {
+            int a = 0;
+            int b = 0;
+            int d;
+
+            for (d = 0; d < 100; d++) {
+                a += nov_port_buy_available(50, d, 300, 400) ? 1 : 0;
+                b += nov_port_buy_available(50, d, 300, 401) ? 1 : 0;
+            }
+            expect(a != b, "two items do not share the same schedule");
+        }
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

@@ -88,6 +88,32 @@ int nov_pilot_effective_max(const nov_pilot *p,
     return mult > 0 ? base_max * mult : base_max;
 }
 
+static int g_port_day;
+
+void nov_port_set_day(int day)
+{
+    g_port_day = day;
+}
+
+int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
+                           nov_i16 item_id)
+{
+    unsigned h;
+
+    if (buy_random >= 100) {
+        return 1;
+    }
+    if (buy_random <= 0) {
+        return 0;
+    }
+    /* Stable for the day / stellar / item triple. */
+    h = (unsigned)day * 2654435761u;
+    h ^= (unsigned)(int)spob_id * 40503u;
+    h ^= (unsigned)(int)item_id * 2246822519u;
+    h ^= h >> 13;
+    return (int)(h % 100u) < buy_random;
+}
+
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
 {
     int i;
@@ -386,6 +412,11 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
         if (item.cost <= 0) {
             continue;
         }
+        /* Bible BuyRandom: not every item is on the shelf every day. */
+        if (!nov_port_buy_available(item.buy_random, g_port_day, spob->id,
+                                    item.id)) {
+            continue;
+        }
         if (!nov_spob_offers_tech(spob, item.tech_level)) {
             /*
              * Two Bible rules put an out-of-tech item on the counter
@@ -473,6 +504,15 @@ int nov_port_build_ships(nov_port_ship_list *list,
             continue;
         }
         if (!nov_spob_offers_tech(spob, cls.tech_level)) {
+            continue;
+        }
+        /*
+         * Bible shïp BuyRandom: "the percent chance that a ship of this
+         * type will be available for purchase on a given day. A BuyRandom
+         * of 0 means this ship will never be made available."
+         */
+        if (!nov_port_buy_available((int)cls.buy_random, g_port_day,
+                                    spob->id, cls.id)) {
             continue;
         }
         /* Bible Availability: blank true; false → omit from buy list. */

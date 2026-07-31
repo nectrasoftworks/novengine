@@ -17,6 +17,13 @@ typedef struct nov_outf {
     nov_i16 mod_type; /* primary ModType (Bible) */
     nov_i16 mod_val;
     nov_i16 max; /* max installable */
+    /*
+     * Bible BuyRandom: "the percent chance that an item of this type will
+     * be available for purchase on a given day, from 1-100. Values less
+     * than 1 or greater than 100 are interpreted as 100." Disk +0x3f0,
+     * clamped 0..100 by the loader.
+     */
+    nov_i16 buy_random;
     nov_i16 flags; /* disk Flags; PE runtime +0x16 uses same bit meanings */
     nov_i32 cost;
     /* CE strings: Availability test @0x2e, OnPurchase set @0x12e, OnSell @0x22e */

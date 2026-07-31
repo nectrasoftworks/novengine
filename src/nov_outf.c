@@ -76,6 +76,18 @@ int nov_outf_parse(nov_outf *out,
                   size - 0x22eu < 255u ? size - 0x22eu : 255u);
     }
 
+    out->buy_random = 100;
+    if (size >= 0x3f2u) {
+        nov_i16 br = nov_read_be16s(data + 0x3f0);
+
+        if (br < 0) {
+            br = 0;
+        }
+        if (br > 100) {
+            br = 100;
+        }
+        out->buy_random = br;
+    }
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
     } else {

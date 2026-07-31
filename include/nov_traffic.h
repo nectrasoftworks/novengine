@@ -159,10 +159,21 @@ typedef struct nov_npc {
      * random(75)+100 for fighters (class flags2 & 2).
      */
     float          dock_dwell;   /* seconds remaining docked */
-    nov_i16        docked_at;    /* last stellar visited (PE +0x92) */
+    /*
+     * The stellar this ship is docked at, or -1 (PE +0x92). The PE does
+     * not delete a docking ship: it clears the order, remembers the
+     * stellar and waits out a dwell timer before flying on.
+     */
+    nov_i16        docked_at;
+    nov_i16        dest_spob;    /* where it is heading, or -1 */
     int            assist_target;
     int            has_afterburner;
     int            has_cloak;
+    /*
+     * Cloak ModVal packs a fuel drain and a shield drain. We model NPC
+     * shields but not NPC fuel, so only the shield half has anything to
+     * act on; the fuel figure is kept for save/load fidelity.
+     */
     int            cloak_fuel_drain;
     int            cloak_shield_drain;
     float          cloak;
@@ -322,6 +333,10 @@ int nov_traffic_hyper_churn(nov_traffic *t,
  * Returns 1 when the destination was accepted.
  */
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y);
+
+/* As nov_traffic_set_dest, remembering which stellar the target is. */
+int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
+                              nov_i16 spob_id);
 
 /*
  * 1 when this NPC has no destination and would otherwise mill about, so the

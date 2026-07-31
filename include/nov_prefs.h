@@ -22,18 +22,45 @@ typedef struct nov_prefs {
     /* left column */
     int ship_anims;     /* DITL 12 — PE DAT_005914da */
     int engine_glows;   /* DITL 13 — DAT_005914db */
-    int running_lights; /* DITL 14 — DAT_005914dd */
-    int weapon_fx;      /* DITL 15 — DAT_005914dc */
-    int smoke_trails;   /* DITL 10 — DAT_005914d5==0 */
+    int running_lights; /* DITL 14 — DAT_005914dd; gates shän light sprites */
+    int weapon_fx;      /* DITL 15 — DAT_005914dc; gates impact explosions */
+    /*
+     * DITL 10 — DAT_005914d5==0. Gates wëap smoke trails (Flags 0x0200 /
+     * 0x0400 and SmokeSet). We have no smoke system, so the toggle is
+     * stored faithfully and has nothing to switch off yet.
+     */
+    int smoke_trails;
     int parallax;       /* DITL 18 — DAT_005914d7 */
-    int check_updates;  /* DITL 22 — DAT_005914e1==0 */
+    /*
+     * DITL 22 — DAT_005914e1==0. The original phones home for a version
+     * check; we deliberately make no network calls, so this is stored and
+     * never acted on.
+     */
+    int check_updates;
     /* right column */
-    int intro_music;    /* DITL 8  — DAT_005914d0 */
-    int share_cpu;      /* DITL 2  — DAT_005914d6 */
+    /*
+     * DITL 8 — DAT_005914d0. We have no intro music track to suppress.
+     */
+    int intro_music;
+    /*
+     * DITL 2 — DAT_005914d6. The original yields CPU between frames for
+     * cooperative multitasking; SDL already blocks on vsync, so there is
+     * nothing here to change.
+     */
+    int share_cpu;
     int windowed;       /* DITL 11 — DAT_005914d9 (Run in a window) */
-    int qt_movies;      /* DITL 9  — DAT_005914d3==0 */
-    int ambient_snd;    /* DITL 20 — DAT_005914de */
-    int hyper_fx;       /* DITL 21 — DAT_005914e0==0 */
+    /*
+     * DITL 9 — DAT_005914d3==0. QuickTime movie playback, which we do not
+     * implement at all.
+     */
+    int qt_movies;
+    int ambient_snd;    /* DITL 20 — DAT_005914de; gates spöb CustSndID */
+    /*
+     * DITL 21 — DAT_005914e0==0. Gates the hyperspace visual. The PE's
+     * jump has no sprite stretching or starfield streaking to begin with
+     * (docs/re/hyperspace.md), so there is no effect here to disable.
+     */
+    int hyper_fx;
     /* sliders */
     int volume;         /* 0..8 — STR# 136 idx+1 (DAT_005914e2) */
     int brightness;     /* 0..6 — STR# 139 idx+1 (DAT_005914e4) */

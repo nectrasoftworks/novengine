@@ -153,6 +153,26 @@ int nov_pilot_cargo_used(const nov_pilot *p);
 int nov_pilot_cargo_free(const nov_pilot *p);
 
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
+/*
+ * Bible BuyRandom, shared by shïp and oütf: the percent chance an item is
+ * on sale on a given day. The roll has to be stable for that day at that
+ * stellar — walking out of the outfitter and back in must not reshuffle
+ * the stock — so it is a hash of the day, the stellar and the item
+ * rather than a live RNG draw.
+ *
+ * An oütf value below 1 or above 100 means "always" (Bible); a shïp
+ * BuyRandom of 0 means the hull is never offered, so callers pass that
+ * through unchanged.
+ */
+int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
+                           nov_i16 item_id);
+
+/*
+ * The game day the shops should roll BuyRandom against. Set once when the
+ * calendar advances; the builders read it so their signatures stay put.
+ */
+void nov_port_set_day(int day);
+
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
 
 /*
