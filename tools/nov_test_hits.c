@@ -256,6 +256,56 @@ int main(void)
                "a shield-piercing weapon bypasses shields");
     }
 
+    /*
+     * A blast catches more than the ship the shot landed on, and those
+     * victims have to be able to die of it. Only the directly-hit NPC used
+     * to get a death check, so anything killed by splash alone was clamped
+     * to zero armour and stayed alive as an indestructible hulk that still
+     * paid out boarding loot.
+     */
+    {
+        nov_traffic bt;
+        nov_combat bc;
+        int i;
+
+        memset(&bt, 0, sizeof(bt));
+        nov_combat_init(&bc);
+
+        for (i = 0; i < 2; i++) {
+            bt.npcs[i].alive = 1;
+            bt.npcs[i].body.x = (float)(i * 30);
+            bt.npcs[i].body.y = 0.0f;
+            bt.npcs[i].radius = 20.0f;
+            bt.npcs[i].shields = 0.0f;
+            bt.npcs[i].max_shields = 0.0f;
+            bt.npcs[i].armor = 10.0f;
+            bt.npcs[i].max_armor = 100.0f;
+            bt.npcs[i].role = 0;
+            bt.npcs[i].cls.strength = 5;
+            snprintf(bt.npcs[i].name, sizeof bt.npcs[i].name, "blast%d", i);
+        }
+
+        /* Land on NPC 0; NPC 1 is 30 away, inside the 60-unit blast. */
+        bc.shots[0].alive = 1;
+        bc.shots[0].team = NOV_TEAM_PLAYER;
+        bc.shots[0].x = 0.0f;
+        bc.shots[0].y = 0.0f;
+        bc.shots[0].energy_damage = 0.0f;
+        bc.shots[0].mass_damage = 50.0f;
+        bc.shots[0].blast_radius = 60;
+        bc.shots[0].explode_type = -1;
+        bc.shot_count = 1;
+
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL);
+        expect(!bt.npcs[0].alive, "the ship the shot landed on dies");
+        expect(!bt.npcs[1].alive, "and so does the one caught in the blast");
+        expect(bt.kill_count == 2, "both count as kills");
+        expect(bt.rating_points == 10, "and both add their Strength");
+
+        nov_combat_free(&bc);
+        nov_traffic_free(&bt);
+    }
+
     printf("\nhits fails: %d\n", fails);
     return fails ? 1 : 0;
 }

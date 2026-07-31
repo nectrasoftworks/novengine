@@ -210,6 +210,53 @@ void nov_damage_apply(float *shields,
 }
 
 /*
+ * Retire an NPC the player just killed: crime, kill credit, boom, booty.
+ * Both the ship a shot landed on and anything caught in its blast come
+ * through here — splash victims used to be clamped to zero armor and then
+ * left alive forever as indestructible hulks.
+ */
+static void resolve_player_kill(nov_traffic *t,
+                                const nov_store *store,
+                                nov_npc *n)
+{
+    if (t == NULL || n == NULL || !n->alive || n->armor > 0.0f) {
+        return;
+    }
+    if (n->is_hector) {
+        /* PE: person 0x3ff earns no kill credit or crime. */
+        printf("Captain Hector has been driven off... for now.\n");
+    } else {
+        /* PE ApplyShotDamage: a kill by the player is a crime. */
+        nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+        printf("Destroyed %s  (kills=%d)\n", n->name, t->kill_count + 1);
+    }
+    (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+    /*
+     * A destroyed ship carrying booty spills part of its hold as a
+     * floating pickup for the Scoop state.
+     */
+    if (n->booty != 0u) {
+        int tons = (int)(n->cls.cargo > 0 ? n->cls.cargo : 0) / 4;
+        if (tons > 0) {
+            (void)nov_traffic_spawn_pickup(t, n->body.x, n->body.y, tons,
+                                           60.0f);
+        }
+    }
+    n->alive = 0;
+    nov_sprite_free(&n->sprite);
+    nov_sprite_free(&n->alt);
+    nov_sprite_free(&n->lights);
+    nov_sprite_free(&n->glow);
+    n->has_glow = 0;
+    nov_combat_free(&n->combat);
+    if (!n->is_hector) {
+        t->kill_count++;
+        /* PE FUN_0046f1e0: rating += victim class Strength. */
+        t->rating_points += n->cls.strength > 0 ? n->cls.strength : 1;
+    }
+}
+
+/*
  * Resolve NOV_TEAM_PLAYER shots from one combat pool vs traffic NPCs.
  * Bible damage order: energy→shields then mass→armor (GHIDRA-BIBLE).
  * Wingman fire uses player team (docs/re/escorts.md; fleet AI FUN_00468920 /
@@ -373,50 +420,15 @@ static int apply_player_team_pool(nov_traffic *t,
                                      s->mass_damage, s->shield_pierce, 0);
                     /* Blast victims hold the same grudge as direct hits. */
                     bn->took_damage = 1;
+                    /* And can die of it, which they previously could not. */
+                    resolve_player_kill(t, store, bn);
                 }
             }
 
             s->alive = 0;
             hits++;
 
-            if (n->armor <= 0.0f) {
-                if (n->is_hector) {
-                    /* PE: person 0x3ff earns no kill credit or crime. */
-                    printf("Captain Hector has been driven off... "
-                           "for now.\n");
-                } else {
-                    /* PE ApplyShotDamage: a kill by the player is a crime. */
-                    nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
-                    printf("Destroyed %s  (kills=%d)\n", n->name,
-                           t->kill_count + 1);
-                }
-                (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
-                /*
-                 * A destroyed ship carrying booty spills part of its
-                 * hold as a floating pickup for the Scoop state.
-                 */
-                if (n->booty != 0u) {
-                    int tons = (int)(n->cls.cargo > 0 ? n->cls.cargo : 0) / 4;
-                    if (tons > 0) {
-                        (void)nov_traffic_spawn_pickup(t, n->body.x,
-                                                       n->body.y, tons,
-                                                       60.0f);
-                    }
-                }
-                n->alive = 0;
-                nov_sprite_free(&n->sprite);
-                nov_sprite_free(&n->alt);
-                nov_sprite_free(&n->lights);
-                nov_sprite_free(&n->glow);
-                n->has_glow = 0;
-                nov_combat_free(&n->combat);
-                if (!n->is_hector) {
-                    t->kill_count++;
-                    /* PE FUN_0046f1e0: rating += victim class Strength. */
-                    t->rating_points +=
-                        n->cls.strength > 0 ? n->cls.strength : 1;
-                }
-            }
+            resolve_player_kill(t, store, n);
             break;
         }
     }
