@@ -173,6 +173,15 @@ int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
  */
 void nov_port_set_day(int day);
 
+/*
+ * A hull available to hire as an escort at this stellar today. Bible
+ * shïp HireRandom: "the percent chance that a ship of this type will be
+ * available for hire on a given day", rolled the same stable way as
+ * BuyRandom, and limited to what the stellar's tech level reaches.
+ * Returns a raw shïp id, or -1 when nobody is recruiting.
+ */
+nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob);
+
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
 
 /*

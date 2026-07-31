@@ -95,6 +95,48 @@ void nov_port_set_day(int day)
     g_port_day = day;
 }
 
+nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob)
+{
+    nov_type t;
+    nov_i16 best = -1;
+    nov_i32 best_cost = -1;
+    int id;
+
+    if (store == NULL || spob == NULL ||
+        nov_type_parse("ship", &t) != NOV_OK) {
+        return -1;
+    }
+    for (id = 128; id < 128 + 768; id++) {
+        const nov_res_ref *ref = nov_store_find(store, &t, (nov_i16)id);
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_ship_class c;
+
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_ship_parse(&c, (nov_i16)id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        if (!nov_spob_offers_tech(spob, c.tech_level)) {
+            continue;
+        }
+        if (!nov_port_buy_available((int)c.hire_random, g_port_day, spob->id,
+                                    c.id)) {
+            continue;
+        }
+        /* Of those recruiting today, the bar shows the priciest hull. */
+        if (best < 0 || c.cost > best_cost) {
+            best = (nov_i16)id;
+            best_cost = c.cost;
+        }
+    }
+    return best;
+}
+
 int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
                            nov_i16 item_id)
 {

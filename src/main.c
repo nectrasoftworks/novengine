@@ -5695,8 +5695,23 @@ int main(int argc, char **argv)
                                 printf("Bar: escort roster full (%d).\n",
                                        escorts.count);
                             } else {
-                                int slot = nov_escort_hire(
-                                    &escorts, &store, 128, 0, &pilot.credits);
+                                /*
+                                 * Bible HireRandom: who is recruiting
+                                 * varies by day and by the stellar's tech.
+                                 */
+                                nov_i16 hull = -1;
+                                int slot;
+
+                                if (landed != NULL) {
+                                    nov_port_set_day(cal.day);
+                                    hull = nov_port_pick_hireable(
+                                        &store, &landed->spob);
+                                }
+                                if (hull < 128) {
+                                    hull = 128;
+                                }
+                                slot = nov_escort_hire(&escorts, &store, hull,
+                                                       0, &pilot.credits);
                                 if (slot < 0) {
                                     printf("Bar: cannot hire (cash?).\n");
                                 } else {
