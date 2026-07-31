@@ -7653,10 +7653,33 @@ int main(int argc, char **argv)
                 }
             }
             /*
-             * Bible Flags2 0x0100: "stellar is deadly - all ships that
-             * touch it are destroyed immediately."
+             * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
+             * "mostly here for laughs. It severely confuses the AI."
+             * No CE stellar sets it; a plug-in can.
              */
-            if (vitals.alive) {
+            (void)nov_world_gravity_step(
+                &world, player.body.x, player.body.y, &player.body.vx,
+                &player.body.vy, dt,
+                nov_world_grav_exempt(0, pilot.has_grav_resist));
+            {
+                int gi;
+
+                for (gi = 0; gi < NOV_MAX_NPCS; gi++) {
+                    nov_npc *gn = &traffic.npcs[gi];
+
+                    if (!gn->alive) {
+                        continue;
+                    }
+                    (void)nov_world_gravity_step(&world, gn->body.x,
+                                                 gn->body.y, &gn->body.vx,
+                                                 &gn->body.vy, dt, 0);
+                }
+            }
+            /*
+             * Bible Flags2 0x0100: "stellar is deadly - all ships that
+             * touch it are destroyed immediately." ModType 42 resists it.
+             */
+            if (vitals.alive && !pilot.has_deadly_resist) {
                 int si2;
 
                 for (si2 = 0; si2 < world.stellar_count; si2++) {

@@ -266,6 +266,83 @@ int main(void)
                "and allows it once destroyed");
     }
 
+
+    /*
+     * Stellar gravity — PE StellarGravityStep 0043adb0 and the pull
+     * helper 0046e2f0. No CE stellar sets Gravity, so this is the only
+     * coverage it gets.
+     */
+    {
+        nov_world w;
+        float vx;
+        float vy;
+
+        memset(&w, 0, sizeof(w));
+        w.stellar_count = 1;
+        w.stellars[0].valid = 1;
+        w.stellars[0].wx = 0.0f;
+        w.stellars[0].wy = 0.0f;
+
+        /* Gravity 0 is the CE case: nothing happens at all. */
+        vx = vy = 0.0f;
+        w.stellars[0].spob.gravity = 0;
+        expect(nov_world_gravity_step(&w, 500.0f, 0.0f, &vx, &vy, 1.0f, 0) ==
+                   0,
+               "a stellar with no Gravity never pulls");
+        expect(vx == 0.0f && vy == 0.0f, "and leaves velocity alone");
+
+        /* Positive Gravity pulls toward the stellar. */
+        vx = vy = 0.0f;
+        w.stellars[0].spob.gravity = 100;
+        expect(nov_world_gravity_step(&w, 500.0f, 0.0f, &vx, &vy, 1.0f, 0) ==
+                   1,
+               "positive Gravity pulls");
+        expect(vx < 0.0f, "a ship to the right is pulled left, toward it");
+        expect(vy == 0.0f, "and not sideways");
+
+        /* Negative Gravity pushes. */
+        vx = vy = 0.0f;
+        w.stellars[0].spob.gravity = -100;
+        (void)nov_world_gravity_step(&w, 500.0f, 0.0f, &vx, &vy, 1.0f, 0);
+        expect(vx > 0.0f, "negative Gravity pushes away");
+
+        /* Inverse-square: half the distance is four times the pull. */
+        {
+            float near_v = 0.0f;
+            float far_v = 0.0f;
+            float ignore = 0.0f;
+
+            w.stellars[0].spob.gravity = 100;
+            (void)nov_world_gravity_step(&w, 250.0f, 0.0f, &near_v, &ignore,
+                                         1.0f, 0);
+            ignore = 0.0f;
+            (void)nov_world_gravity_step(&w, 500.0f, 0.0f, &far_v, &ignore,
+                                         1.0f, 0);
+            /* Both negative; compare magnitudes. */
+            expect(-near_v > -far_v * 3.5f && -near_v < -far_v * 4.5f,
+                   "the pull is inverse-square in distance");
+        }
+
+        /* The minimum-distance clamp keeps it finite at the centre. */
+        vx = vy = 0.0f;
+        (void)nov_world_gravity_step(&w, 0.0f, 0.0f, &vx, &vy, 1.0f, 0);
+        expect(vx == 0.0f && vy == 0.0f,
+               "a ship exactly on the stellar is not flung anywhere");
+
+        /* Exemption. */
+        vx = vy = 0.0f;
+        expect(nov_world_gravity_step(&w, 500.0f, 0.0f, &vx, &vy, 1.0f, 1) ==
+                   0,
+               "an exempt ship is skipped entirely");
+        expect(vx == 0.0f, "and keeps its velocity");
+
+        expect(nov_world_grav_exempt(1, 0),
+               "an inertialess ship is exempt");
+        expect(nov_world_grav_exempt(0, 1),
+               "and so is one with ModType 41 gravity resistance");
+        expect(!nov_world_grav_exempt(0, 0), "an ordinary ship is not");
+    }
+
     /* Real CE data: the tribute default must have been expanded at parse. */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store st;

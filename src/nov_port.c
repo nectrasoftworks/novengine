@@ -714,6 +714,8 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->has_density = 0;
         pilot->has_autorefuel = 0;
         pilot->has_fastjump = 0;
+        pilot->has_grav_resist = 0;
+        pilot->has_deadly_resist = 0;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
             const nov_res_ref *oref;
@@ -744,6 +746,13 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
             }
             if (item.mod_type == NOV_MOD_FAST_JUMP) {
                 pilot->has_fastjump = 1;
+            }
+            /* Bible ModType 41 / 42: gravity and deadly-stellar immunity. */
+            if (item.mod_type == NOV_MOD_GRAVITY_RESIST) {
+                pilot->has_grav_resist = 1;
+            }
+            if (item.mod_type == NOV_MOD_DEADLY_RESIST) {
+                pilot->has_deadly_resist = 1;
             }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {

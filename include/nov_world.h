@@ -163,6 +163,40 @@ int nov_world_stellar_fire(nov_world *w,
                            int target_hostile);
 
 /*
+ * Stellar gravity — PE StellarGravityStep FUN_0043adb0, which walks the
+ * system's stellars and, for every one with a non-zero Gravity, pulls
+ * every non-exempt ship toward it.
+ *
+ * The acceleration is inverse-square in hundredths of a pixel:
+ *
+ *   dx = (ship.x - stellar.x) / 100,  dy likewise
+ *   d2 = max(dx*dx + dy*dy, MIN_D2)
+ *   a  = Gravity * dt / d2            toward the stellar
+ *
+ * (The PE takes |dx| and |dy| before squaring — a no-op, since squaring
+ * discards the sign either way.) Bible: "positive for stellars that pull,
+ * negative for stellars that push. Beware! This feature is mostly here
+ * for laughs. It severely confuses the AI."
+ *
+ * Adds the pull for one step to (*vx, *vy). Returns 1 if any stellar
+ * actually pulled, which is the PE's DAT_0073548c "gravity is live this
+ * frame" flag. `exempt` skips the ship entirely — see nov_world_grav_exempt.
+ */
+int nov_world_gravity_step(const nov_world *w,
+                           float x,
+                           float y,
+                           float *vx,
+                           float *vy,
+                           float dt,
+                           int exempt);
+
+/*
+ * PE 0046e120: a ship is exempt from gravity when it is inertialess or
+ * carries Bible ModType 41 "gravity resistance".
+ */
+int nov_world_grav_exempt(int inertialess, int has_grav_resist);
+
+/*
  * Advance destroyed stellars toward regeneration. Returns the index of one
  * that regenerated this step (so the caller can run OnRegen), else -1.
  * Bible DeadTime: 0 regenerates at the end of every day, -1 never.

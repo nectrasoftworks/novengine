@@ -62,6 +62,14 @@ enum {
      * this ModType (0x25); Bible line 3897 agrees.
      */
     NOV_MOD_FAST_JUMP = 37,
+    /*
+     * Bible ModType 41 "gravity resistance": exempts the player's ship
+     * from stellar Gravity. PE StellarGravityStep's per-ship predicate
+     * (0046e120) scans the player's outfits for it and caches the answer.
+     */
+    NOV_MOD_GRAVITY_RESIST = 41,
+    /* Bible ModType 42 "resist deadly stellars" (spöb Flags2 0x0100). */
+    NOV_MOD_DEADLY_RESIST = 42,
     /* Armor recharge booster: ModVal/1000 per frame (004638e0). */
     NOV_MOD_ARMOR_RECH = 29,
     /* ModVal marines added to the boarding crew (PE FUN_00484230 uses 0x19). */

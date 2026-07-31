@@ -319,6 +319,64 @@ int nov_world_stellar_fire(nov_world *w,
     return fired;
 }
 
+
+/*
+ * PE 0046e2f0 clamps the squared distance so a ship sitting on top of a
+ * stellar is not flung to infinity. Distances are scaled by 0.01 first —
+ * the same hundredths-of-a-pixel unit the asteroid and shot code uses.
+ */
+#define NOV_GRAV_UNIT 0.01f
+#define NOV_GRAV_MIN_D2 0.01f
+
+int nov_world_grav_exempt(int inertialess, int has_grav_resist)
+{
+    return (inertialess || has_grav_resist) ? 1 : 0;
+}
+
+int nov_world_gravity_step(const nov_world *w,
+                           float x,
+                           float y,
+                           float *vx,
+                           float *vy,
+                           float dt,
+                           int exempt)
+{
+    int i;
+    int pulled = 0;
+
+    if (w == NULL || vx == NULL || vy == NULL || dt <= 0.0f || exempt) {
+        return 0;
+    }
+    for (i = 0; i < w->stellar_count; i++) {
+        const nov_stellar *st = &w->stellars[i];
+        float dx;
+        float dy;
+        float d2;
+        float a;
+        float len;
+
+        if (!st->valid || st->spob.gravity == 0) {
+            continue;
+        }
+        pulled = 1;
+        dx = (x - st->wx) * NOV_GRAV_UNIT;
+        dy = (y - st->wy) * NOV_GRAV_UNIT;
+        d2 = dx * dx + dy * dy;
+        if (d2 < NOV_GRAV_MIN_D2) {
+            d2 = NOV_GRAV_MIN_D2;
+        }
+        a = (float)st->spob.gravity * dt / d2;
+        /* Positive Gravity pulls, so the acceleration points stellar-ward. */
+        len = sqrtf(dx * dx + dy * dy);
+        if (len <= 0.0f) {
+            continue;
+        }
+        *vx -= (dx / len) * a;
+        *vy -= (dy / len) * a;
+    }
+    return pulled;
+}
+
 static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
 {
     float size;
