@@ -610,10 +610,12 @@ void app_on_mouse_motion(SDL_Event ev)
     }
 }
 
-void app_on_keydown(SDL_Event ev)
+/*
+ * MODE_MENU keys: the PE main screen (FUN_00486ed0 / 004872a0) and its
+ * modal dialogs. Fully consumes the event.
+ */
+static void menu_keydown(SDL_Event ev)
 {
-    /* PE main screen FUN_00486ed0 / 004872a0 via nov_menu_*. */
-    if (mode == MODE_MENU) {
         int action = -1;
         int confirm = menu_confirm_new;
         nov_menu_decision dec;
@@ -904,66 +906,70 @@ void app_on_keydown(SDL_Event ev)
             printf("Entering space in %s.\n", world.syst.name);
         }
         return; /* menu keys only */
+}
+
+/*
+ * Spaceport hub hot-keys (PE 0049fe10): r/f Recharge, c/t Trade,
+ * o Outfitter, s Shipyard, n Mission BBS, b Bar. Returns 1 when a
+ * service this stellar offers was activated.
+ */
+static int landed_hub_hotkey(SDL_Event ev)
+{
+    int want = -1;
+
+    switch (ev.key.keysym.sym) {
+    case SDLK_r:
+    case SDLK_f:
+        want = HUB_RECHARGE;
+        break;
+    case SDLK_c:
+    case SDLK_t:
+        want = HUB_TRADE;
+        break;
+    case SDLK_o:
+        want = HUB_OUTFIT;
+        break;
+    case SDLK_s:
+        want = HUB_SHIPYARD;
+        break;
+    case SDLK_n:
+        want = HUB_MISSIONS;
+        break;
+    case SDLK_b:
+        want = HUB_BAR;
+        break;
+    default:
+        break;
     }
-    /*
-     * Spaceport hot-keys. PE 0049fe10 accepts r/f Recharge,
-     * c/t Trade Center, o Outfitter, s Shipyard, n Mission BBS,
-     * b Bar; Leave is Return/Esc, handled below. Only keys for
-     * buttons this stellar actually offers do anything.
-     */
-    if (mode == MODE_LANDED && land_screen == LAND_HUB &&
-        hub_n > 0) {
-        int want = -1;
+    if (want >= 0) {
+        int hi;
 
-        switch (ev.key.keysym.sym) {
-        case SDLK_r:
-        case SDLK_f:
-            want = HUB_RECHARGE;
-            break;
-        case SDLK_c:
-        case SDLK_t:
-            want = HUB_TRADE;
-            break;
-        case SDLK_o:
-            want = HUB_OUTFIT;
-            break;
-        case SDLK_s:
-            want = HUB_SHIPYARD;
-            break;
-        case SDLK_n:
-            want = HUB_MISSIONS;
-            break;
-        case SDLK_b:
-            want = HUB_BAR;
-            break;
-        default:
-            break;
-        }
-        if (want >= 0) {
-            int hi;
-
-            for (hi = 0; hi < hub_n; hi++) {
-                if (hub_ids[hi] == want) {
-                    hub_sel = hi;
-                    activate_hub_service(
-                        want, &mode, &landed, &land_screen,
-                        &land_tex, &store, &outfit_shop,
-                        &ship_shop, &player, &pilot, misn_offers,
-                        &misn_offer_count, &misn_offer_sel,
-                        &misn_offer_loc, &pui.offer_return,
-                        &missions, &world,
-                        &escorts, &traffic, player.body.x,
-                        player.body.y, &vitals, &cal, hub_ids,
-                        &hub_n);
-                    break;
-                }
-            }
-            if (hi < hub_n) {
-                return;
+        for (hi = 0; hi < hub_n; hi++) {
+            if (hub_ids[hi] == want) {
+                hub_sel = hi;
+                activate_hub_service(
+                    want, &mode, &landed, &land_screen,
+                    &land_tex, &store, &outfit_shop,
+                    &ship_shop, &player, &pilot, misn_offers,
+                    &misn_offer_count, &misn_offer_sel,
+                    &misn_offer_loc, &pui.offer_return,
+                    &missions, &world,
+                    &escorts, &traffic, player.body.x,
+                    player.body.y, &vitals, &cal, hub_ids,
+                    &hub_n);
+                break;
             }
         }
+        if (hi < hub_n) {
+            return 1;
+        }
     }
-    if (mode == MODE_MAP && map_find_open) {
+    return 0;
+}
+
+/* The star map's Find box swallows every key while it is open. */
+static void map_find_keydown(SDL_Event ev)
+{
         if (ev.key.keysym.sym == SDLK_RETURN ||
             ev.key.keysym.sym == SDLK_KP_ENTER) {
             map_find_apply(&map, &galaxy, map_find_text,
@@ -977,13 +983,16 @@ void app_on_keydown(SDL_Event ev)
             nov_dialog_backspace(&map_find_dlg);
         }
         return;
-    }
-    /*
-     * Rebindable controls: a remapped key is translated to
-     * the action's built-in key, so every case below keeps
-     * reading naturally while honouring the player's
-     * bindings. Keys bound to nothing pass through unchanged.
-     */
+}
+
+/*
+ * Keys shared by flight, the maps and the landed screens. Rebindable
+ * controls: a remapped key is translated to the action's built-in key,
+ * so every case keeps reading naturally while honouring the player's
+ * bindings. Keys bound to nothing pass through unchanged.
+ */
+static void game_keydown(SDL_Event ev)
+{
     switch (nov_keys_canonical(&prefs.keys,
                                (int)ev.key.keysym.sym)) {
     case SDLK_ESCAPE:
@@ -2726,4 +2735,26 @@ mw.legal_map = &legal_map;
     default:
         break;
     }
+}
+
+/*
+ * Keydown dispatch — the mode state machine's front door. Menu mode
+ * owns its keys outright; the landed hub and the map Find box get
+ * first refusal in their modes; everything else is a game key.
+ */
+void app_on_keydown(SDL_Event ev)
+{
+    if (mode == MODE_MENU) {
+        menu_keydown(ev);
+        return;
+    }
+    if (mode == MODE_LANDED && land_screen == LAND_HUB && hub_n > 0 &&
+        landed_hub_hotkey(ev)) {
+        return;
+    }
+    if (mode == MODE_MAP && map_find_open) {
+        map_find_keydown(ev);
+        return;
+    }
+    game_keydown(ev);
 }
