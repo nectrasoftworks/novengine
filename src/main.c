@@ -4158,6 +4158,37 @@ static void update_player(player_frame *pf)
                                                      player->body.x,
                                                      player->body.y);
                             nov_galaxy_visit(galaxy, world->syst.id);
+                            /* ModType 16 keeps the chart current. */
+                            if (pilot->map_jumps > 0) {
+                                (void)nov_galaxy_reveal(galaxy,
+                                                        world->syst.id,
+                                                        pilot->map_jumps);
+                            }
+                            /*
+                             * Bible shïp Mass: a jump takes 1, 2 or 3 days
+                             * by hull mass, adjusted by oütf ModType 22
+                             * and never under one. Each day runs the full
+                             * daily tick.
+                             */
+                            {
+                                int jd = nov_ship_jump_days(
+                                    (int)player->cls.mass,
+                                    pilot->hyper_speed_mod);
+                                int k;
+
+                                for (k = 0; k < jd; k++) {
+                                    nov_calendar_add_days(cal, 1);
+                                    pilot->credits += nov_rank_daily_salary(
+                                        &ranks, pilot->credits);
+                                    if (pilot->credits < 0) {
+                                        pilot->credits = 0;
+                                    }
+                                    (void)pay_daily_tribute(store, pilot);
+                                    run_cron_day(cal, pilot);
+                                }
+                                printf("  jump took %d day%s\n", jd,
+                                       jd == 1 ? "" : "s");
+                            }
                             /*
                              * Consume this hop so the next J continues the
                              * plotted course instead of stopping here.
@@ -6992,6 +7023,39 @@ int main(int argc, char **argv)
                                 int deaths = vitals.deaths;
                                 pilot.credits -= (int)price;
                                 (void)nov_pilot_add_outf(&pilot, o->id, 1, price);
+                                /*
+                                 * Bible ModType 21 "clean legal record":
+                                 * ModVal is the government to clear with,
+                                 * or -1 for all. It fires once, on
+                                 * purchase, rather than standing.
+                                 */
+                                if (o->mod_type == NOV_MOD_CLEAN_RECORD) {
+                                    int sy;
+                                    int cleared = 0;
+
+                                    for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
+                                         sy++) {
+                                        nov_i16 sg = legal_map.syst[sy].govt;
+
+                                        if (sg < -1) {
+                                            continue;
+                                        }
+                                        if (o->mod_val >= 0 &&
+                                            sg != (nov_i16)o->mod_val) {
+                                            continue;
+                                        }
+                                        if (nov_legal_get(&legal,
+                                                          (nov_i16)sy) < 0) {
+                                            nov_legal_set(&legal,
+                                                          (nov_i16)sy, 0);
+                                            cleared++;
+                                        }
+                                    }
+                                    pilot.legal =
+                                        nov_legal_get(&legal, world.syst.id);
+                                    printf("Record cleared in %d system%s.\n",
+                                           cleared, cleared == 1 ? "" : "s");
+                                }
                                 /* PE FUN_0048ea70: run OnPurchase set expression. */
                                 if (o->on_purchase[0] != '\0') {
                                     nov_bits_ctx bctx;
@@ -7802,6 +7866,27 @@ int main(int argc, char **argv)
                 nov_interf_effective((int)world.syst.interference,
                                      pilot.interference_mod),
                 jam_roll);
+            /*
+             * Bible ModType 48 "IFF scrambler": any government carrying
+             * this class value is fooled into treating the player as
+             * friendly, so its ships stop shooting.
+             */
+            if (pilot.iff_scramble >= 0) {
+                int si4;
+
+                for (si4 = 0; si4 < NOV_MAX_NPCS; si4++) {
+                    nov_npc *sn = &traffic.npcs[si4];
+
+                    if (sn->alive && sn->role == 0 &&
+                        nov_govt_has_class(&govts, sn->gov,
+                                           pilot.iff_scramble)) {
+                        sn->fof = NOV_FOF_FRIENDLY;
+                        if (sn->ai_state == NOV_AI_ENGAGE) {
+                            sn->ai_state = NOV_AI_CRUISE;
+                        }
+                    }
+                }
+            }
             /* Publish the player's own jamming for incoming seekers. */
             nov_traffic_set_player_jam(&traffic, pilot.jam, jam_roll);
             {
@@ -7818,6 +7903,22 @@ int main(int argc, char **argv)
                         tn2->ai_type, tjam);
                     (void)nov_combat_apply_jamming(&combat, tjam, jam_roll);
                 }
+            }
+            /*
+             * Bible ModType 49 "repair system": "will occasionally repair
+             * the ship when it's disabled". Rolled on the same one-second
+             * tick as the bomb, and it lifts the hull just past the
+             * disable threshold so the ship comes back under control.
+             */
+            if (pilot.has_repair_sys && !vitals.alive && (rand() % 20) == 0) {
+                float need = vitals.max_armor *
+                             nov_ship_disable_armor_frac(&player.cls);
+
+                if (vitals.armor < need) {
+                    vitals.armor = need + 1.0f;
+                }
+                vitals.alive = 1;
+                printf("Repair droids bring the ship back online.\n");
             }
             check_nonlethal_bomb(&pilot, &store, &traffic, &vitals,
                                  player.body.x, player.body.y, &bomb_accum,
@@ -8000,7 +8101,7 @@ int main(int argc, char **argv)
             {
                 int di;
                 int vw = nov_status_view_w(&sbar, win_w);
-                int level = nov_starfield_brightness(world.syst.murk);
+                int level = nov_starfield_brightness(world.syst.murk + pilot.murk_mod);
 
                 nov_disp_clear(disp_stellar, NOV_WORLD_MAX_STELLARS);
                 nov_disp_clear(disp_roid, NOV_ROID_MAX);
@@ -8420,7 +8521,8 @@ int main(int argc, char **argv)
             if (star_syst != world.syst.id) {
                 star_syst = world.syst.id;
                 nov_starfield_seed(&starfield, view_w, win_h, player.body.x,
-                                   player.body.y, world.syst.murk,
+                                   player.body.y,
+                                   world.syst.murk + pilot.murk_mod,
                                    prefs.parallax, star_rnd);
                 star_prev_x = player.body.x;
                 star_prev_y = player.body.y;

@@ -481,6 +481,15 @@ void nov_traffic_refresh_fof(nov_traffic *t,
                             int player_legal_record);
 
 /*
+ * Bible oütf ModType 48 "IFF scrambler": "a govt class value. Any govt
+ * with this value in its Class1-4 fields will be fooled into thinking
+ * the player is a friendly ship and will not attack." 1 when `npc_gov`
+ * carries `class_val` in its class list.
+ */
+int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
+                       nov_i16 class_val);
+
+/*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
  */

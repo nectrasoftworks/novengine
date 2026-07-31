@@ -123,6 +123,19 @@ void nov_ship_motion_params(const nov_ship_class *cls,
                             float *out_accel,
                             float *out_turn_rate);
 
+
+/*
+ * Days a hyperspace jump takes for a hull of this mass. Bible, shïp Mass:
+ * "this doesn't affect acceleration or speed at all, but it does affect
+ * travel time in hyperspace" —
+ *     1-99      1 day per jump
+ *     100-199   2 days
+ *     200 and up 3 days
+ * oütf ModType 22 adjusts the result, which "still can't go below 1
+ * day/jump".
+ */
+int nov_ship_jump_days(int mass, int hyper_speed_mod);
+
 #ifdef __cplusplus
 }
 #endif

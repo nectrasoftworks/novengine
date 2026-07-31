@@ -253,3 +253,20 @@ nov_i16 nov_ship_desc_id(nov_i16 ship_id)
 {
     return (nov_i16)(13000 + ((int)ship_id - 128));
 }
+
+int nov_ship_jump_days(int mass, int hyper_speed_mod)
+{
+    int days;
+
+    if (mass >= 200) {
+        days = 3;
+    } else if (mass >= 100) {
+        days = 2;
+    } else {
+        days = 1;
+    }
+    days += hyper_speed_mod;
+    /* Bible: "still can't go below 1 day/jump". */
+    return days < 1 ? 1 : days;
+}
+

@@ -943,6 +943,23 @@ int nov_ai_should_flee(float armor, float max_armor, float courage, float odds)
     return armor_frac < courage ? 1 : 0;
 }
 
+int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
+                       nov_i16 class_val)
+{
+    const nov_govt *g = nov_govt_get(govts, npc_gov);
+    int k;
+
+    if (g == NULL || class_val < 0) {
+        return 0;
+    }
+    for (k = 0; k < 4; k++) {
+        if (g->class_id[k] == class_val) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               nov_i16 npc_gov,
                               nov_i16 player_gov,

@@ -59,6 +59,13 @@ void nov_galaxy_free(nov_galaxy *g);
 /* Scan store for all sÿst resources; name-dedupe keeps lowest id. */
 int nov_galaxy_load(nov_galaxy *g, const nov_store *store);
 
+/*
+ * Bible oütf ModType 16 "map": "1 and up — how many jumps away from the
+ * current system to reveal". Marks every system within `jumps` hyperlink
+ * hops of `from_id` as visited, and returns how many were newly revealed.
+ */
+int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps);
+
 /* Mark system visited by id (no-op if unknown). */
 void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id);
 

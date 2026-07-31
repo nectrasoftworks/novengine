@@ -16,7 +16,14 @@ recharge · 7/8/9 accel, speed, turn · **11 escape pod** (dësc 13999) ·
 interference mod** · 25 marines · **31 mining scoop** · **33-36 jamming
 types 1-4** · 37 fast jumping · **39 ion dissipator** · **40 ion
 absorber** · **41 gravity resistance** · **42 resist deadly stellars** ·
-**45/46 modify max guns/turrets** · **50 nonlethal bomb**
+**45/46 modify max guns/turrets** · **48 IFF scrambler** · **49 repair
+system** · **50 nonlethal bomb** · **16 map** · **21 clean legal
+record** · **22 hyperspace speed** · **28 murk modifier** · **30 cloak
+scanner**
+
+ModType 22 needed the per-jump day cost, which did not exist either:
+Bible shïp Mass gives 1, 2 or 3 days per jump below 100 / below 200 /
+above, and each of those days now runs the full daily tick.
 
 ModType 31 matters more than it looks: the Bible's röid `YieldQty` text
 says a resource box is granted "when a **scoop-equipped** ship runs over
@@ -31,20 +38,13 @@ the engine does not have.
 
 | # | Bible | Blocked on |
 |---|-------|-----------|
-| 16 | map — reveal N jumps | galaxy "known systems" seeding |
 | 20 | auto-eject | needs branches in the escape-pod flow |
-| 21 | clean legal record | one-shot on purchase, not a standing modifier |
-| 22 | hyperspace speed mod | per-jump day count, floor 1 |
 
 | 27 | increase another outfit's Max | shop Max plumbing |
-| 28 | murk modifier | murk is per-system, not per-pilot |
-| 30 | cloak scanner | reveal cloaked ships |
 | 32 | multi-jump | multi-hop hyperspace entry |
 
 
 | 44 | reinforcement inhibitor | no reinforcement-calling AI |
-| 48 | IFF scrambler | govt-class spoofing in the FOF path |
-| 49 | repair system | occasional self-repair while disabled |
 
 ## Deliberately not wired
 

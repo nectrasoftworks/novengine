@@ -302,8 +302,13 @@ static void status_draw_radar(SDL_Renderer *ren,
             if (!n->alive) {
                 continue;
             }
-            if (nov_npc_cloaked(n)) {
-                continue; /* PE: cloaked ships leave the radar */
+            /*
+             * Bible ModType 30 "cloak scanner": bit 0 reveals cloaked
+             * ships on radar. Without it they simply leave the scope.
+             */
+            if (nov_npc_cloaked(n) &&
+                (pilot == NULL || (pilot->cloak_scan & 0x0001) == 0)) {
+                continue;
             }
             dx = n->body.x - px;
             dy = n->body.y - py;

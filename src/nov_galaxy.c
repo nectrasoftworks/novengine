@@ -248,6 +248,65 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
     return g->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
+{
+    static unsigned char seen[NOV_GALAXY_MAX];
+    int frontier[NOV_GALAXY_MAX];
+    int next[NOV_GALAXY_MAX];
+    int nf = 0;
+    int nn;
+    int hop;
+    int revealed = 0;
+    int start;
+    int i;
+
+    if (g == NULL || jumps < 1) {
+        return 0;
+    }
+    start = nov_galaxy_find(g, from_id);
+    if (start < 0) {
+        return 0;
+    }
+    /*
+     * `seen` tracks the walk, separately from `visited` — a system the
+     * player has already charted must still be traversed through, or a
+     * radius of two could not reach past a neighbour it already knows.
+     */
+    for (i = 0; i < NOV_GALAXY_MAX; i++) {
+        seen[i] = 0;
+    }
+    seen[start] = 1;
+    frontier[nf++] = start;
+    for (hop = 0; hop < jumps && nf > 0; hop++) {
+        nn = 0;
+        for (i = 0; i < nf; i++) {
+            const nov_galaxy_sys *s = &g->sys[frontier[i]];
+            int k;
+
+            for (k = 0; k < NOV_SYST_MAX_HYPER; k++) {
+                int j = nov_galaxy_find(g, s->links[k]);
+
+                if (j < 0 || seen[j]) {
+                    continue;
+                }
+                seen[j] = 1;
+                if (!g->sys[j].visited) {
+                    g->sys[j].visited = 1;
+                    revealed++;
+                }
+                if (nn < NOV_GALAXY_MAX) {
+                    next[nn++] = j;
+                }
+            }
+        }
+        for (i = 0; i < nn; i++) {
+            frontier[i] = next[i];
+        }
+        nf = nn;
+    }
+    return revealed;
+}
+
 void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
 {
     int i = nov_galaxy_find(g, syst_id);

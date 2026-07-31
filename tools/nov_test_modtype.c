@@ -9,6 +9,8 @@
  */
 #include "nov_outf.h"
 #include "nov_port.h"
+#include "nov_galaxy.h"
+#include "nov_ship.h"
 #include "nov_store.h"
 
 #include <stdio.h>
@@ -124,6 +126,64 @@ int main(void)
         p.max_tur_mod = -1;
         expect(p.max_gun_mod == 2 && p.max_tur_mod == -1,
                "ModType 45/46 accumulate on the pilot");
+    }
+
+
+    /* Jump time by hull mass (Bible shïp Mass) and ModType 22. */
+    {
+        expect(nov_ship_jump_days(50, 0) == 1, "a light hull jumps in a day");
+        expect(nov_ship_jump_days(99, 0) == 1, "up to mass 99");
+        expect(nov_ship_jump_days(100, 0) == 2, "100 takes two days");
+        expect(nov_ship_jump_days(199, 0) == 2, "and so does 199");
+        expect(nov_ship_jump_days(200, 0) == 3, "200 and up takes three");
+        expect(nov_ship_jump_days(5000, 0) == 3, "however heavy it gets");
+
+        expect(nov_ship_jump_days(250, -1) == 2,
+               "ModType 22 shortens the trip");
+        expect(nov_ship_jump_days(250, -99) == 1,
+               "but never below one day a jump");
+        expect(nov_ship_jump_days(50, 4) == 5,
+               "and a positive value lengthens it");
+    }
+
+    /* ModType 16: reveal N jumps of the chart. */
+    {
+        nov_galaxy g;
+        int i;
+
+        memset(&g, 0, sizeof(g));
+        g.count = 4;
+        for (i = 0; i < 4; i++) {
+            int k;
+
+            g.sys[i].id = (nov_i16)(128 + i);
+            for (k = 0; k < NOV_SYST_MAX_HYPER; k++) {
+                g.sys[i].links[k] = -1;
+            }
+        }
+        /* A chain: 128 - 129 - 130 - 131. */
+        g.sys[0].links[0] = 129;
+        g.sys[1].links[0] = 128;
+        g.sys[1].links[1] = 130;
+        g.sys[2].links[0] = 129;
+        g.sys[2].links[1] = 131;
+        g.sys[3].links[0] = 130;
+        g.sys[0].visited = 1;
+
+        expect(nov_galaxy_reveal(&g, 128, 1) == 1,
+               "one jump of map reveals the neighbour");
+        expect(g.sys[1].visited && !g.sys[2].visited,
+               "and stops there");
+        expect(nov_galaxy_reveal(&g, 128, 2) == 1,
+               "two jumps reach one further");
+        expect(g.sys[2].visited, "so the next system is charted");
+        expect(nov_galaxy_reveal(&g, 128, 9) == 1,
+               "a big radius sweeps up the rest");
+        expect(g.sys[3].visited, "including the far end");
+        expect(nov_galaxy_reveal(&g, 128, 9) == 0,
+               "and re-running it reveals nothing new");
+        expect(nov_galaxy_reveal(&g, 128, 0) == 0,
+               "a zero radius does nothing");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
