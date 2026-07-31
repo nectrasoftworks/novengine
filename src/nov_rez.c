@@ -130,6 +130,10 @@ int nov_rez_open(nov_rez *rez, const char *path)
         if (map_off + (size_t)count * 12u > (size_t)map_bytes) {
             goto fail;
         }
+        /* index is base_id + i below; both come from the file unchecked. */
+        if (base_id > 0xFFFFFFFFu - count) {
+            goto fail;
+        }
 
         if (entry_count + (size_t)count > entry_cap) {
             size_t new_cap = entry_cap ? entry_cap * 2u : 64u;

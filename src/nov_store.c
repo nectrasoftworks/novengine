@@ -121,6 +121,23 @@ int nov_store_add_rez(nov_store *store, const char *path)
         }
     }
 
+    /*
+     * offsets/lengths below are direct-mapped by index, so max_index sets
+     * the allocation — and index is base_id + i with base_id an unchecked
+     * 32-bit field from the group header. A 49-byte archive naming one
+     * entry at base_id 0xFFFFFFF0 asks for two 16GiB tables.
+     *
+     * Shipped archives are exactly dense (max_index == entry_count), so
+     * requiring the table to stay within a small multiple of the entries
+     * it actually holds leaves ample room for sparse numbering while
+     * keeping the allocation tied to the size of the file.
+     */
+    if (rez.entry_count == 0u || max_index >= rez.entry_count * 8u + 1024u) {
+        nov_rmap_free(&rmap);
+        nov_rez_close(&rez);
+        return NOV_ERR_FORMAT;
+    }
+
     tmp = realloc(store->files, (store->file_count + 1u) * sizeof(*store->files));
     if (tmp == NULL) {
         nov_rmap_free(&rmap);
