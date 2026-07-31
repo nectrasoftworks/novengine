@@ -573,3 +573,31 @@ int nov_combat_apply_jamming(nov_combat *c,
     return hit;
 }
 
+int nov_combat_apply_interference(nov_combat *c,
+                                  int effective_interference,
+                                  int (*roll100)(void))
+{
+    int i;
+    int hit = 0;
+
+    if (c == NULL || effective_interference <= 0) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MAX_SHOTS; i++) {
+        nov_shot *s = &c->shots[i];
+
+        if (!s->alive || !s->seeking) {
+            continue;
+        }
+        if ((s->seeker_flags & NOV_SEEK_CONFUSED_INTERF) == 0u) {
+            continue;
+        }
+        if (roll100 != NULL && roll100() >= effective_interference) {
+            continue;
+        }
+        s->seeking = 0;
+        hit++;
+    }
+    return hit;
+}
+

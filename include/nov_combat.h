@@ -151,6 +151,15 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
                              int (*roll100)(void));
+
+/*
+ * Bible Seeker 0x0008, "confused by sensor interference": a seeker so
+ * flagged loses its lock in a system with static, rolled against the
+ * effective Interference. Returns how many shots were confused.
+ */
+int nov_combat_apply_interference(nov_combat *c,
+                                  int effective_interference,
+                                  int (*roll100)(void));
 int nov_combat_slot_ready(const nov_combat *c, int slot_index);
 
 int nov_combat_fire(nov_combat *c,

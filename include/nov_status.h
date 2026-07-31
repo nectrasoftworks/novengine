@@ -25,6 +25,11 @@ typedef struct nov_status_bar {
     int          sh;
     float        scale;
     int          loaded;
+    /*
+     * 1 while sensor interference is blanking the scope this frame — see
+     * nov_interf.h. The caller rolls it once per frame and stores it here.
+     */
+    int radar_blank;
 } nov_status_bar;
 
 void nov_status_bar_free(nov_status_bar *sb);

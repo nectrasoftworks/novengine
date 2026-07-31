@@ -12,10 +12,11 @@ carries a ModType the engine does not recognise. Every ModType is now
 1 weapon · 2 cargo · 3 ammo · 4/5 shield + recharge · 6/29 armour +
 recharge · 7/8/9 accel, speed, turn · **11 escape pod** (dësc 13999) ·
 12 fuel · 13 density scan · 14 IFF · 15 afterburner · 17 cloak ·
-18 fuel scoop · 19 auto-recharger · 23 jump-radius bonus · 25 marines ·
-**31 mining scoop** · 37 fast jumping · **41 gravity resistance** ·
-**42 resist deadly stellars** · **45/46 modify max guns/turrets** ·
-**50 nonlethal bomb**
+18 fuel scoop · 19 auto-recharger · 23 jump-radius bonus · **24
+interference mod** · 25 marines · **31 mining scoop** · **33-36 jamming
+types 1-4** · 37 fast jumping · **39 ion dissipator** · **40 ion
+absorber** · **41 gravity resistance** · **42 resist deadly stellars** ·
+**45/46 modify max guns/turrets** · **50 nonlethal bomb**
 
 ModType 31 matters more than it looks: the Bible's röid `YieldQty` text
 says a resource box is granted "when a **scoop-equipped** ship runs over
@@ -34,13 +35,13 @@ the engine does not have.
 | 20 | auto-eject | needs branches in the escape-pod flow |
 | 21 | clean legal record | one-shot on purchase, not a standing modifier |
 | 22 | hyperspace speed mod | per-jump day count, floor 1 |
-| 24 | interference mod | **radar interference unimplemented** |
+
 | 27 | increase another outfit's Max | shop Max plumbing |
 | 28 | murk modifier | murk is per-system, not per-pilot |
 | 30 | cloak scanner | reveal cloaked ships |
 | 32 | multi-jump | multi-hop hyperspace entry |
-| 33-36 | jamming 1-4 | **jamming unimplemented** |
-| 39/40 | ion dissipator / absorber | **ionization unimplemented** |
+
+
 | 44 | reinforcement inhibitor | no reinforcement-calling AI |
 | 48 | IFF scrambler | govt-class spoofing in the FOF path |
 | 49 | repair system | occasional self-repair while disabled |
@@ -58,10 +59,13 @@ is **not implemented rather than guessed**. To finish it, look for the
 ModType-47 scan using the pattern in `0046e120`, which walks the outfit
 runtime table `DAT_005912c8` comparing against the ModType constant.
 
-## The three missing subsystems
+## The three subsystems — all now implemented
 
-1. **Ionization** — wëap ion damage, ship ion capacity, the slow/disable
-   effect, ModTypes 39/40.
-2. **Jamming** — ModTypes 33-36 versus guided weapons.
-3. **Radar interference** — sÿst `Interference` fuzzing the scanner, and
-   ModType 24 subtracting from it.
+1. **Ionization** (`nov_ion`) — wëap Ionization at disk 0x4a, shïp
+   Deionize / IonizeMax at 0x36a / 0x36c, the "nearly immobilized"
+   mobility factor, and ModTypes 39/40.
+2. **Jamming** (`nov_jam`) — wëap JamVuln1-4 at disk 0x5e, gövt InhJam1-4
+   at 0x5c, guided homing, the three Seeker outcomes, and ModTypes 33-36.
+3. **Radar interference** (`nov_interf`) — sÿst Interference blanking the
+   scope per frame (PE 0045d030), Seeker 0x0008 confusing guided weapons,
+   and ModType 24.

@@ -11,6 +11,7 @@
 #include "nov_font.h"
 #include "nov_govt.h"
 #include "nov_hail.h"
+#include "nov_interf.h"
 #include "nov_ion.h"
 #include "nov_jam.h"
 #include "nov_hyper.h"
@@ -7787,6 +7788,20 @@ int main(int argc, char **argv)
              * target's jamming gets a roll against each new seeker
              * (Bible gövt InhJam vs wëap JamVuln).
              */
+            /*
+             * Sensor interference: one roll per frame decides whether the
+             * scope is blanked (PE 0045d030), with ModType 24 subtracting
+             * from the system's Interference.
+             */
+            sbar.radar_blank = nov_interf_blank(
+                (int)world.syst.interference, pilot.interference_mod,
+                jam_roll);
+            /* Seeker 0x0008: static confuses guided weapons too. */
+            (void)nov_combat_apply_interference(
+                &combat,
+                nov_interf_effective((int)world.syst.interference,
+                                     pilot.interference_mod),
+                jam_roll);
             /* Publish the player's own jamming for incoming seekers. */
             nov_traffic_set_player_jam(&traffic, pilot.jam, jam_roll);
             {

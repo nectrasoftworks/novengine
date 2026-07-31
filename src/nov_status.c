@@ -257,6 +257,16 @@ static void status_draw_radar(SDL_Renderer *ren,
                            ui->dim_radar.b / 3, 120);
     SDL_RenderFillRect(ren, &area);
 
+    /*
+     * Sensor interference (PE 0045d030): the system's static blanks the
+     * scope for whole frames at a time, so a high-Interference system
+     * shows a scope that flickers in and out. The dish itself still
+     * draws — only the contacts vanish.
+     */
+    if (sb->radar_blank) {
+        return;
+    }
+
     /* Stellars */
     for (i = 0; i < world->stellar_count; i++) {
         const nov_stellar *st = &world->stellars[i];
