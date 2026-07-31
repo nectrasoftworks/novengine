@@ -30,21 +30,28 @@ says a resource box is granted "when a **scoop-equipped** ship runs over
 it". We were letting any ship scoop ore, and crediting all of it as
 commodity 0 rather than the röid's `YieldType`.
 
-## Gathered on the pilot, effect not yet consumed
+## Gate implemented, feature it gates not yet built
 
-These accumulate correctly from the inventory, so saves and shop
-displays are right, but nothing reads them yet. Each needs a subsystem
-the engine does not have.
-
-| # | Bible | Blocked on |
-|---|-------|-----------|
-| 20 | auto-eject | needs branches in the escape-pod flow |
-
-
-
-| 44 | reinforcement inhibitor | no reinforcement-calling AI |
+**44 reinforcement inhibitor.** The inhibitor itself is fully specified
+and implemented (`nov_reinforce_allowed`): a govt class value silences
+the governments carrying it, and -1 silences everyone, "while the player
+is in the system and has this outfit". What it gates — AI ships calling
+in a reinforcement fleet — does not exist yet. The Bible describes the
+feature only in passing (gövt MediumName is "primarily used in the
+string 'Sensors detect xxx reinforcement fleet approaching'", and ränk
+Flags 0x0400 lets allied ships call them in on the player's behalf), and
+that string is in neither CE's resources nor the executable, so the
+trigger conditions are unverified. The gate is correct and tested, so
+when the calling behaviour lands it is already wired.
 
 ## Deliberately not wired
+
+**20 auto-eject.** The Bible says only "ignored (requires escape pod to
+work)" — it names the dependency and nothing else. Our escape pod
+already fires automatically on destruction, because there is no
+manual-eject prompt to skip, so auto-eject would be indistinguishable
+from the pod alone. Rather than invent a distinction (making the pod
+useless without it, say), the flag is gathered and the two coincide.
 
 **47 bomb** — "destroys the player in flight. Set the modval to the ID of
 the desc resource to show after the player is destroyed." The effect is

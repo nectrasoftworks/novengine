@@ -960,6 +960,18 @@ int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
     return 0;
 }
 
+int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
+                          int inhibit_class)
+{
+    if (inhibit_class == NOV_REINF_NO_INHIBITOR) {
+        return 1; /* the player carries no inhibitor */
+    }
+    if (inhibit_class == -1) {
+        return 0; /* -1 inhibits everyone, whatever their government */
+    }
+    return !nov_govt_has_class(govts, npc_gov, (nov_i16)inhibit_class);
+}
+
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               nov_i16 npc_gov,
                               nov_i16 player_gov,

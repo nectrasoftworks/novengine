@@ -490,6 +490,20 @@ int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
                        nov_i16 class_val);
 
 /*
+ * Bible oütf ModType 44 "reinforcement inhibitor": "a govt class value.
+ * Any govt with this value in its Class1-4 fields will be prevented from
+ * calling in reinforcements while the player is in the system and has
+ * this outfit. Setting this field to -1 will inhibit reinforcements for
+ * all ships regardless of govt."
+ *
+ * `inhibit_class` is the player's ModType 44 value, or INT_MIN when they
+ * carry no such outfit (-1 is a real value meaning "everyone"). Returns
+ * 1 when `npc_gov` may still call for help.
+ */
+int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
+                          int inhibit_class);
+
+/*
  * AI step: state machine (cruise/engage/flee), FOF, fire when lined up.
  * Also advances NPC shot lifetimes and explosion FX.
  */

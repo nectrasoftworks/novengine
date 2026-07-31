@@ -789,7 +789,7 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->max_tur_mod = 0;
         pilot->bomb_desc = -1;
         pilot->nonlethal_boom = -1;
-        pilot->reinf_inhibit = -1;
+        pilot->reinf_inhibit = NOV_REINF_NO_INHIBITOR;
         pilot->iff_scramble = -1;
         for (i = 0; i < pilot->inv_count; i++) {
             nov_type t_outf;
@@ -895,6 +895,8 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 pilot->nonlethal_boom = item.mod_val;
                 break;
             case NOV_MOD_REINF_INHIBIT:
+                /* -1 is a real value ("everyone"), so the unset marker
+                 * has to be something else. */
                 pilot->reinf_inhibit = item.mod_val;
                 break;
             case NOV_MOD_IFF_SCRAMBLE:

@@ -18,6 +18,12 @@ extern "C" {
  * MaxOdds-as-ratio @+0x60, per-govt ship speed/accel multiplier @+0x64
  * (GetMaxSpeed / GetAccel).
  */
+/*
+ * oütf ModType 44 unset marker. -1 is a real value there, meaning
+ * "inhibit everyone", so the absence of the outfit needs its own value.
+ */
+#define NOV_REINF_NO_INHIBITOR (-32768)
+
 typedef struct nov_govt {
     nov_i16 id;
     char    name[64];

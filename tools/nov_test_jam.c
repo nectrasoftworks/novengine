@@ -4,6 +4,7 @@
  */
 #include "nov_jam.h"
 #include "nov_store.h"
+#include "nov_traffic.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -23,6 +24,34 @@ static void expect(int cond, const char *msg)
 
 static int roll_always(void) { return 0; }  /* every roll lands under */
 static int roll_never(void) { return 99; }
+
+/*
+ * Real gövt records use -1 in unused class/ally/enemy slots; a zeroed
+ * table would make every government allied with every other.
+ */
+static void fixture_govt(nov_govt_table *gt, nov_i16 a, nov_i16 b, int allied)
+{
+    int i;
+    int k;
+
+    memset(gt, 0, sizeof(*gt));
+    for (i = 0; i < NOV_GOVT_MAX; i++) {
+        for (k = 0; k < 4; k++) {
+            gt->g[i].class_id[k] = -1;
+            gt->g[i].ally[k] = -1;
+            gt->g[i].enemy[k] = -1;
+        }
+    }
+    gt->g[a].loaded = 1;
+    gt->g[a].class_id[0] = a;
+    gt->g[b].loaded = 1;
+    gt->g[b].class_id[0] = b;
+    if (allied) {
+        gt->g[a].ally[0] = b;
+    } else {
+        gt->g[a].enemy[0] = b;
+    }
+}
 
 static void guided(nov_weap *w, int v0, int v1, int v2, int v3)
 {
@@ -134,6 +163,26 @@ int main(void)
 
         nov_jam_from_govt(NULL, 3, out);
         expect(out[0] == 0, "no government means no jamming");
+    }
+
+
+    /* ModType 44 — the reinforcement inhibitor's gate. */
+    {
+        static nov_govt_table gt;
+
+        fixture_govt(&gt, 150, 160, 1);
+        gt.g[150].class_id[1] = 77;
+
+        expect(nov_reinforce_allowed(&gt, 150, NOV_REINF_NO_INHIBITOR),
+               "without the outfit everyone may call for help");
+        expect(!nov_reinforce_allowed(&gt, 150, -1),
+               "a value of -1 inhibits every government");
+        expect(!nov_reinforce_allowed(&gt, 160, -1),
+               "including ones with no matching class");
+        expect(!nov_reinforce_allowed(&gt, 150, 77),
+               "a class value silences the governments that carry it");
+        expect(nov_reinforce_allowed(&gt, 160, 77),
+               "and leaves the others free to call");
     }
 
     /* Real CE data: the four types map onto the four missiles. */
