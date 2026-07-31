@@ -7377,23 +7377,26 @@ int main(int argc, char **argv)
                         continue;
                     }
                     {
-                        int yt = -1;
-                        int yq = 0;
-                        float rx = roids.rock[hit].x;
-                        float ry = roids.rock[hit].y;
+                        nov_roid_debris deb;
 
-                        if (nov_asteroid_hit(&roids, hit, 20, &yt, &yq,
+                        if (nov_asteroid_hit(&roids, hit, 20, &deb,
                                              star_rnd) >= 0) {
                             int b;
 
                             /* Each box is one unit of the yield cargo. */
-                            for (b = 0; b < yq && b < 8; b++) {
+                            for (b = 0; b < deb.yield_qty && b < 8; b++) {
                                 (void)nov_traffic_spawn_pickup(
-                                    &traffic, rx + (float)(b * 7 - 14),
-                                    ry + (float)(b * 5 - 10), 1, 30.0f);
+                                    &traffic, deb.x + (float)(b * 7 - 14),
+                                    deb.y + (float)(b * 5 - 10), 1, 30.0f);
                             }
-                            printf("Asteroid destroyed%s\n",
-                                   yq > 0 ? " — ore scattered" : "");
+                            if (deb.explode_type >= 0) {
+                                (void)nov_traffic_spawn_explosion(
+                                    &traffic, &store, deb.x, deb.y,
+                                    deb.explode_type);
+                            }
+                            printf("Asteroid destroyed%s%s\n",
+                                   deb.yield_qty > 0 ? " — ore scattered" : "",
+                                   deb.frag_count > 0 ? " — it breaks up" : "");
                         }
                         combat.shots[ri].alive = 0;
                     }

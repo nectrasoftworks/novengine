@@ -146,6 +146,9 @@ target_link_libraries(nov-test-pers PRIVATE novcore)
 add_executable(nov-test-char tools/nov_test_char.c)
 target_link_libraries(nov-test-char PRIVATE novcore)
 
+add_executable(nov-test-corpus tools/nov_test_corpus.c)
+target_link_libraries(nov-test-corpus PRIVATE novcore)
+
 add_executable(nov-test-display tools/nov_test_display.c)
 target_link_libraries(nov-test-display PRIVATE novcore)
 

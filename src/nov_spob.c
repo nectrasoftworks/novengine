@@ -6,21 +6,45 @@
 #include <string.h>
 
 /*
- * spöb binary (EVNEW CSpobResource::Load), big-endian:
- *  0  x_pos
- *  2  y_pos
- *  4  graphics
- *  6  flags1 (u32)
- * 10  tribute
- * 12  tech_level
- * 14  special_techs[0..2]
- * 20  government
- * 22  min_status
- * 24  cust_pic_id
- * 26  cust_snd_id
- * 28  defense_dude
- * 30  def_count
- * 32  flags2
+ * spöb binary, big-endian. Offsets and clamps come from the PE resource
+ * loader FUN_004bd3c0, which copies the whole 0x45e-byte record into its
+ * runtime table; the Bible's spöb section names each field.
+ *
+ * disk    runtime  field
+ * 0x000   +0x04    XPos
+ * 0x002   +0x06    YPos
+ * 0x004   +0x0e    Type            live graphic, 0..255
+ * 0x006   +0x30    Flags1 (u32)
+ * 0x00a   +0x46a   Tribute         < 1 -> TechLevel * 1000
+ * 0x00c   +0x12    TechLevel       clamped to >= 0 (after Tribute)
+ * 0x00e   —        SpecialTech1..3 (0x00e/0x010/0x012)
+ * 0x014   +0x0a    Govt            < 0x80 -> -1
+ * 0x016   +0x0c    MinStatus
+ * 0x018   +0x26    CustPicID
+ * 0x01a   +0x28    CustSndID
+ * 0x01c   +0x464   DefenseDude     < 0x80 -> -1
+ * 0x01e   +0x468   DefCount
+ * 0x020   +0x34    Flags2 (u16)
+ * 0x022   +0x470   AnimDelay       ticks between frames
+ * 0x024   +0x472   Frame0Bias      > 1 extends frame 0
+ * 0x026   +0x47e   HyperLink1..8   each < 0x80 -> -1
+ * 0x036   +0x68    OnDominate      255-byte control-bit string
+ * 0x135   +0x167   OnRelease       255-byte control-bit string
+ * 0x234   +0x38    Fee
+ * 0x238   +0x46c   Gravity
+ * 0x23a   +0x2c    Weapon          < 0x80 -> -1
+ * 0x23c   +0x40    Strength        <= 0 means invincible
+ * 0x240   +0x10    DeadType        outside 0..255 -> Type
+ * 0x242   +0x47a   DeadTime
+ * 0x244   +0x46e   ExplodType      < 0 -> -1
+ * 0x246   +0x266   OnDestroy
+ * 0x345   +0x365   OnRegen
+ * 0x444   —        SpecialTech4..8 (0x444/6/8/a/c)
+ *
+ * The PE rebases Govt / DefenseDude / Weapon / HyperLink by -0x80 because
+ * its runtime tables are 0-based. Ours are indexed by the raw 128-based
+ * resource id, so we keep the raw value and only apply the "< 0x80 means
+ * unset" half of the same test.
  */
 
 int nov_spob_parse(nov_spob *out,
@@ -44,12 +68,28 @@ int nov_spob_parse(nov_spob *out,
     out->y_pos = nov_read_be16s(data + 2);
     out->graphics = nov_read_be16s(data + 4);
     out->flags1 = nov_read_be32(data + 6);
-    out->tribute = nov_read_be16s(data + 10);
     out->tech_level = nov_read_be16s(data + 12);
-    for (i = 0; i < NOV_SPOB_MAX_SPECIAL_TECH; i++) {
+    /*
+     * Bible: "Tribute -1 or 0: default amount (1000 credits x Tech Level)".
+     * The PE expands it at load, off the *unclamped* tech level, and only
+     * then clamps a negative tech level to zero — so a negative tech level
+     * leaves a negative tribute, which is what the original does.
+     */
+    out->tribute = nov_read_be16s(data + 10);
+    if (out->tribute < 1) {
+        out->tribute = (nov_i16)(out->tech_level * 1000);
+    }
+    if (out->tech_level < 0) {
+        out->tech_level = 0;
+    }
+    for (i = 0; i < 3; i++) {
         out->special_tech[i] = nov_read_be16s(data + 14 + (size_t)i * 2u);
     }
     out->government = nov_read_be16s(data + 20);
+    /* PE: any Govt below 0x80 is "independent", not government id 0. */
+    if (out->government < 128) {
+        out->government = -1;
+    }
     out->min_status = nov_read_be16s(data + 22);
     out->cust_pic_id = 0;
     out->flags2 = 0;
@@ -59,6 +99,20 @@ int nov_spob_parse(nov_spob *out,
     out->cust_snd_id = 0;
     if (size >= 28u) {
         out->cust_snd_id = nov_read_be16s(data + 26);
+    }
+    out->defense_dude = -1;
+    out->def_count = 0;
+    if (size >= 32u) {
+        nov_i16 dd = nov_read_be16s(data + 28);
+
+        out->defense_dude = (dd < 128) ? (nov_i16)-1 : dd;
+        out->def_count = nov_read_be16s(data + 30);
+    }
+    out->anim_delay = 0;
+    out->frame0_bias = 0;
+    if (size >= 38u) {
+        out->anim_delay = nov_read_be16s(data + 0x22);
+        out->frame0_bias = nov_read_be16s(data + 0x24);
     }
     {
         int k;
@@ -76,11 +130,29 @@ int nov_spob_parse(nov_spob *out,
             out->hyper_links[k] = (v >= 128) ? v : (nov_i16)-1;
         }
     }
-    out->dead_type = -1;
+    out->dead_type = out->graphics;
     out->explod_type = -1;
+    out->gravity = 0;
+    out->weapon = -1;
+    if (size >= 0x23cu) {
+        nov_i16 w;
+
+        out->gravity = nov_read_be16s(data + 0x238);
+        w = nov_read_be16s(data + 0x23a);
+        out->weapon = (w < 128) ? (nov_i16)-1 : w;
+    }
     if (size >= 0x246u) {
         out->strength = (nov_i32)nov_read_be32(data + 0x23c);
+        /*
+         * Bible DeadType: "-1: don't display different graphic type when
+         * destroyed; 0-255: display this stellar graphic". The PE stores
+         * the field then replaces anything outside 0..255 with Type, so
+         * "no change" and "out of range" are the same code path.
+         */
         out->dead_type = nov_read_be16s(data + 0x240);
+        if (out->dead_type < 0 || out->dead_type > 255) {
+            out->dead_type = out->graphics;
+        }
         out->dead_time = nov_read_be16s(data + 0x242);
         out->explod_type = nov_read_be16s(data + 0x244);
         /* PE clamps a negative explosion type to -1 (no explosion). */
@@ -100,6 +172,31 @@ int nov_spob_parse(nov_spob *out,
         }
         out->on_regen[k] = '\0';
     }
+    if (size >= 0x234u) {
+        size_t k;
+
+        for (k = 0; k + 1 < sizeof(out->on_dominate) && data[0x36 + k]; k++) {
+            out->on_dominate[k] = (char)data[0x36 + k];
+        }
+        out->on_dominate[k] = '\0';
+        for (k = 0; k + 1 < sizeof(out->on_release) && data[0x135 + k]; k++) {
+            out->on_release[k] = (char)data[0x135 + k];
+        }
+        out->on_release[k] = '\0';
+    }
+    /*
+     * SpecialTech4-8 live past OnRegen rather than beside SpecialTech1-3;
+     * the PE loader gathers all eight into one runtime array.
+     */
+    for (i = 3; i < NOV_SPOB_MAX_SPECIAL_TECH; i++) {
+        out->special_tech[i] = 0;
+    }
+    if (size >= 0x44eu) {
+        for (i = 3; i < NOV_SPOB_MAX_SPECIAL_TECH; i++) {
+            out->special_tech[i] =
+                nov_read_be16s(data + 0x444 + (size_t)(i - 3) * 2u);
+        }
+    }
     /* PE loader: mem+0x38 ← disk +0x234 landing/docking fee (i32). */
     out->land_fee = 0;
     if (size >= 0x238u) {
@@ -118,6 +215,35 @@ int nov_spob_parse(nov_spob *out,
         snprintf(out->name, sizeof(out->name), "spob %d", (int)id);
     }
     return NOV_OK;
+}
+
+nov_i16 nov_spob_def_fleet(const nov_spob *s)
+{
+    nov_i16 n;
+
+    if (s == NULL) {
+        return 0;
+    }
+    n = s->def_count;
+    if (n < 1001) {
+        return n;
+    }
+    if (n < 10001) {
+        return (nov_i16)(n / 10 - 100);
+    }
+    return (nov_i16)(n / 10 - 1000);
+}
+
+nov_i16 nov_spob_def_wave(const nov_spob *s)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    /* Below 1001 there are no waves: the whole fleet scrambles at once. */
+    if (s->def_count < 1001) {
+        return nov_spob_def_fleet(s);
+    }
+    return (nov_i16)(s->def_count % 10);
 }
 
 int nov_spob_is_hypergate(const nov_spob *s)

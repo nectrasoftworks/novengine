@@ -27,14 +27,28 @@ extern "C" {
 #define NOV_ROID_MAX 16
 #define NOV_ROID_FIRST_ID 128
 
-/* röid record (Bible: "röid resources 128-143"). Verified against CE. */
+/*
+ * röid record — 0x28 bytes, offsets and clamps from the PE loader's röid
+ * block inside FUN_004bd3c0 (which releases the handle with size 0x28).
+ */
 typedef struct nov_roid {
     nov_i16 id;
     char    name[64];
-    nov_i16 strength;   /* +0: armour equivalent */
-    nov_i16 spin_rate;  /* +2: 100 = 30 frames/sec */
-    nov_i16 yield_type; /* +4: 0-5 commodity, 1000-1127 jünk */
-    nov_i16 yield_qty;  /* +6: average boxes ejected, +/- 50%; 0 = none */
+    nov_i16 strength;   /* +0x00: armour equivalent; PE forces >= 1 */
+    nov_i16 spin_rate;  /* +0x02: 100 = 30 frames/sec */
+    nov_i16 yield_type; /* +0x04: 0-6 commodity, 1000-1127 jünk, else -1 */
+    nov_i16 yield_qty;  /* +0x06: average boxes ejected, +/- 50%; 0 = none */
+    nov_i16 part_count; /* +0x08: particles thrown off on destruction */
+    nov_u32 part_color; /* +0x0a: 00RRGGBB */
+    /*
+     * +0x0e / +0x10 FragType1&2, stored here as 0-based type indices (the
+     * resource authors them as röid ids 128-143), -1 for none. Bible: with
+     * both set the engine picks between them per sub-asteroid.
+     */
+    nov_i16 frag_type[2];
+    nov_i16 frag_count;   /* +0x12: average sub-asteroids, +/- 50% */
+    nov_i16 explode_type; /* +0x14: 0-63, or +1000 for a spread; -1 none */
+    nov_i16 mass;         /* +0x16: used when weapons hit asteroids */
 } nov_roid;
 
 typedef struct nov_asteroid {
@@ -97,15 +111,34 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
 void nov_asteroid_step(nov_asteroid_field *f, float dt);
 
 /*
- * Hit an asteroid for `damage`. Returns the slot destroyed, or -1. On
- * destruction *out_yield_type / *out_yield_qty describe the boxes to eject
- * (PE: YieldQty +/- 50%).
+ * What a destroyed asteroid leaves behind — PE AsteroidDestroy 00462550,
+ * which runs these four steps in this order.
+ */
+typedef struct nov_roid_debris {
+    /* 1. Resource boxes: round(YieldQty * (rand(101) + 50) / 100). */
+    int   yield_type; /* commodity 0-6 or jünk 1000-1127; -1 for none */
+    int   yield_qty;
+    int   box_size;   /* PE (typeIndex >> 2) + 1, i.e. spïn 500 + this */
+    /* 2. Particle burst, skipped when count is 0. */
+    int     part_count;
+    nov_u32 part_color;
+    /* 3. Explosion, -1 for none. */
+    int   explode_type;
+    /* 4. Sub-asteroids, already spawned into the field by nov_asteroid_hit. */
+    int   frag_count;
+    float x;
+    float y;
+} nov_roid_debris;
+
+/*
+ * Hit an asteroid for `damage`. Returns the slot destroyed, or -1 if it
+ * survived. On destruction *out (when given) describes the debris and the
+ * sub-asteroids have already been placed in free slots of the same field.
  */
 int nov_asteroid_hit(nov_asteroid_field *f,
                      int slot,
                      int damage,
-                     int *out_yield_type,
-                     int *out_yield_qty,
+                     nov_roid_debris *out,
                      nov_roid_rnd rnd);
 
 /* Nearest live asteroid within `radius` of a point, or -1. */

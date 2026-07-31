@@ -234,6 +234,17 @@ typedef struct nov_traffic {
 } nov_traffic;
 
 /* Spawn a floating cargo pickup; returns the slot or −1. */
+/*
+ * Spawn an explosion at a point from an ExplodeType field (0-63 -> bööm
+ * 128+type, 1000-1063 the same with a scatter, negative -> bööm 128).
+ * Shared by weapon impacts, asteroid destruction and stellar destruction.
+ */
+int nov_traffic_spawn_explosion(nov_traffic *t,
+                                const nov_store *store,
+                                float x,
+                                float y,
+                                int explode_type);
+
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
                              float life);
 /* Nearest live pickup to (x,y), or −1. */

@@ -1908,6 +1908,33 @@ static int spawn_boom_id(nov_traffic *t,
 }
 
 /*
+ * Spawn an explosion from an ExplodeType field. wëap, röid and spöb all
+ * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063 is
+ * the same explosion "plus a random number of type-0 explosions around
+ * it". -1 means none, but every caller in the PE that reaches here with a
+ * negative value still shows the default bööm 128.
+ */
+int nov_traffic_spawn_explosion(nov_traffic *t,
+                                const nov_store *store,
+                                float x,
+                                float y,
+                                int explode_type)
+{
+    nov_i16 boom_id;
+
+    if (t == NULL) {
+        return NOV_ERR_ARG;
+    }
+    boom_id = (nov_i16)explode_type;
+    if (explode_type < 0) {
+        boom_id = 128;
+    } else if (explode_type < 64) {
+        boom_id = (nov_i16)(128 + explode_type);
+    }
+    return spawn_boom_id(t, store, x, y, boom_id);
+}
+
+/*
  * Bible: energy → shields first (overflow to armor); mass → armor.
  */
 /*
@@ -1994,7 +2021,6 @@ static int apply_player_team_pool(nov_traffic *t,
             float dx;
             float dy;
             float spd;
-            nov_i16 boom_id;
 
             if (!n->alive) {
                 continue;
@@ -2055,13 +2081,8 @@ static int apply_player_team_pool(nov_traffic *t,
                 }
             }
 
-            boom_id = s->explode_type;
-            if (boom_id < 0) {
-                boom_id = 128;
-            } else if (boom_id < 64) {
-                boom_id = (nov_i16)(128 + boom_id);
-            }
-            (void)spawn_boom_id(t, store, s->x, s->y, boom_id);
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type);
 
             s->alive = 0;
             hits++;
@@ -2162,7 +2183,6 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             float dx;
             float dy;
             float spd;
-            nov_i16 boom_id;
 
             if (!s->alive || s->team != NOV_TEAM_ENEMY) {
                 continue;
@@ -2227,13 +2247,8 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                 }
             }
 
-            boom_id = s->explode_type;
-            if (boom_id < 0) {
-                boom_id = 128;
-            } else if (boom_id < 64) {
-                boom_id = (nov_i16)(128 + boom_id);
-            }
-            (void)spawn_boom_id(t, store, s->x, s->y, boom_id);
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type);
             s->alive = 0;
 
             if (player->armor <= 0.0f) {

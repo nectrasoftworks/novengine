@@ -163,31 +163,91 @@ int main(void)
     /* Damage, destruction and yield. */
     {
         nov_asteroid_field f;
-        int yt = 0;
-        int yq = 0;
+        nov_roid_debris d;
 
         setup(&f, 1, 100, 4);
         nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
-        expect(nov_asteroid_hit(&f, 0, 40, &yt, &yq, mid_rnd) == -1,
+        expect(nov_asteroid_hit(&f, 0, 40, &d, mid_rnd) == -1,
                "a glancing hit does not destroy");
         expect(f.rock[0].active && f.rock[0].strength == 60,
                "and takes strength off");
-        expect(nov_asteroid_hit(&f, 0, 60, &yt, &yq, mid_rnd) == 0,
+        expect(nov_asteroid_hit(&f, 0, 60, &d, mid_rnd) == 0,
                "the killing hit destroys");
         expect(!f.rock[0].active, "and clears the slot");
-        expect(yt == 4, "yield type comes from the röid");
-        expect(yq >= 2 && yq <= 6, "yield quantity is the average +/- 50%");
+        expect(d.yield_type == 4, "yield type comes from the röid");
+        expect(d.yield_qty >= 2 && d.yield_qty <= 6,
+               "yield quantity is the average +/- 50%");
+        expect(d.box_size == 1,
+               "box size is (type index >> 2) + 1, i.e. spïn 501 for type 0");
 
         /* An asteroid with no yield ejects nothing. */
         setup(&f, 1, 100, 0);
         nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
-        (void)nov_asteroid_hit(&f, 0, 500, &yt, &yq, mid_rnd);
-        expect(yq == 0 && yt == -1, "YieldQty 0 ejects nothing");
+        (void)nov_asteroid_hit(&f, 0, 500, &d, mid_rnd);
+        expect(d.yield_qty == 0 && d.yield_type == -1,
+               "YieldQty 0 ejects nothing");
 
-        expect(nov_asteroid_hit(&f, 0, 10, &yt, &yq, mid_rnd) == -1,
+        expect(nov_asteroid_hit(&f, 0, 10, &d, mid_rnd) == -1,
                "hitting an empty slot is safe");
-        expect(nov_asteroid_hit(&f, 99, 10, &yt, &yq, mid_rnd) == -1,
+        expect(nov_asteroid_hit(&f, 99, 10, &d, mid_rnd) == -1,
                "an out-of-range slot is safe");
+    }
+
+    /*
+     * Fragmentation (PE AsteroidDestroy 00462550 step 4). The count is
+     * rand(FragCount) + (FragCount+1)/2, so a zero RNG still yields the
+     * lower half rather than nothing.
+     */
+    {
+        nov_asteroid_field f;
+        nov_roid_debris d;
+        int alive;
+        int i;
+
+        setup(&f, 1, 100, 0);
+        /* Type 0 breaks into type 1; make type 1 a real, loadable type. */
+        f.have_type[1] = 1;
+        f.types[1].strength = 40;
+        f.types[1].spin_rate = 50;
+        f.types[0].frag_type[0] = 1;
+        f.types[0].frag_type[1] = -1;
+        f.types[0].frag_count = 4;
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        f.rock[0].x = 500.0f;
+        f.rock[0].y = -250.0f;
+
+        expect(nov_asteroid_hit(&f, 0, 500, &d, mid_rnd) == 0,
+               "the parent asteroid is destroyed");
+        expect(d.frag_count >= 2 && d.frag_count <= 6,
+               "fragment count is FragCount +/- 50%");
+        alive = 0;
+        for (i = 0; i < NOV_ROID_MAX; i++) {
+            if (f.rock[i].active) {
+                alive++;
+                expect(f.rock[i].type == 1,
+                       "each fragment is of the FragType");
+                expect(f.rock[i].strength == 40,
+                       "and starts at that type's strength");
+                expect(f.rock[i].x == 500.0f && f.rock[i].y == -250.0f,
+                       "spawned on the parent's position");
+                break;
+            }
+        }
+        expect(alive > 0, "fragments actually occupy slots");
+
+        /* With both FragTypes unset nothing breaks off. */
+        setup(&f, 1, 100, 0);
+        f.types[0].frag_type[0] = -1;
+        f.types[0].frag_type[1] = -1;
+        f.types[0].frag_count = 4;
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        (void)nov_asteroid_hit(&f, 0, 500, &d, mid_rnd);
+        alive = 0;
+        for (i = 0; i < NOV_ROID_MAX; i++) {
+            alive += f.rock[i].active ? 1 : 0;
+        }
+        expect(alive == 0 && d.frag_count == 0,
+               "no FragType means no sub-asteroids");
     }
 
     /* Proximity lookup. */

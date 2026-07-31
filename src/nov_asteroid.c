@@ -24,9 +24,68 @@ int nov_roid_parse(nov_roid *out,
         snprintf(out->name, sizeof(out->name), "%s", name);
     }
     out->strength = nov_read_be16s(data + 0);
+    /* PE: a strength below 1 would make the rock unkillable; forced to 1. */
+    if (out->strength < 1) {
+        out->strength = 1;
+    }
     out->spin_rate = nov_read_be16s(data + 2);
     out->yield_type = nov_read_be16s(data + 4);
     out->yield_qty = nov_read_be16s(data + 6);
+    /* PE clears the pair together, quantity first, then the type range. */
+    if (out->yield_qty < 0) {
+        out->yield_qty = 0;
+        out->yield_type = -1;
+    }
+    /*
+     * Bible: "0-5 this type of standard cargo, 1000-1127 this type of jünk".
+     * The PE's accepted range is 0..6 and 1000..1127 — one wider than the
+     * Bible on the commodity side.
+     */
+    if (out->yield_type < 0 ||
+        (out->yield_type > 6 && out->yield_type < 1000) ||
+        out->yield_type > 1127) {
+        out->yield_type = -1;
+        out->yield_qty = 0;
+    }
+    out->frag_type[0] = -1;
+    out->frag_type[1] = -1;
+    out->explode_type = -1;
+    if (size >= 0x18u) {
+        int k;
+
+        out->part_count = nov_read_be16s(data + 0x08);
+        if (out->part_count < 0) {
+            out->part_count = 0;
+        }
+        out->part_color = nov_read_be32(data + 0x0a) & 0x00ffffffu;
+        for (k = 0; k < 2; k++) {
+            nov_i16 ft = nov_read_be16s(data + 0x0e + (size_t)k * 2u);
+
+            /*
+             * FragType is authored as a röid id (128-143) but the PE also
+             * accepts a bare 0..15 index; anything else means "no
+             * sub-asteroids". Stored here as the 0-based type index.
+             */
+            if (ft >= 128 && ft <= 143) {
+                ft = (nov_i16)(ft - 128);
+            } else if (ft < 0 || ft > 15) {
+                ft = -1;
+            }
+            out->frag_type[k] = ft;
+        }
+        out->frag_count = nov_read_be16s(data + 0x12);
+        if (out->frag_count < 0) {
+            out->frag_count = 0;
+        }
+        out->explode_type = nov_read_be16s(data + 0x14);
+        /* Same shape as wëap ExplodeType: 0-63, or 1000-1063 for a spread. */
+        if (out->explode_type < 0 ||
+            (out->explode_type > 63 && out->explode_type < 1000) ||
+            out->explode_type > 1063) {
+            out->explode_type = -1;
+        }
+        out->mass = nov_read_be16s(data + 0x16);
+    }
     return NOV_OK;
 }
 
@@ -254,16 +313,60 @@ void nov_asteroid_step(nov_asteroid_field *f, float dt)
     }
 }
 
+/*
+ * Place one sub-asteroid at (x,y) — PE 00421e60. Same shape as the ambient
+ * spawn but seeded on the parent's position and with half its velocity
+ * spread. Silently does nothing when all 16 slots are busy, exactly as the
+ * PE does.
+ */
+static void spawn_frag(nov_asteroid_field *f,
+                       int type,
+                       float x,
+                       float y,
+                       nov_roid_rnd rnd)
+{
+    int i;
+
+    if (type < 0 || type >= NOV_ROID_MAX || !f->have_type[type]) {
+        return;
+    }
+    for (i = 0; i < NOV_ROID_MAX; i++) {
+        nov_asteroid *a = &f->rock[i];
+
+        if (a->active) {
+            continue;
+        }
+        a->active = 1;
+        a->type = type;
+        a->x = x;
+        a->y = y;
+        a->vx = (float)(rnd(200) - 100) * 0.01f;
+        a->vy = (float)(rnd(200) - 100) * 0.01f;
+        a->frame = f->have_sprite[type] && f->sprite[type].frame_count > 0
+                       ? (float)rnd(f->sprite[type].frame_count)
+                       : 0.0f;
+        a->spin = (float)(rnd(0x29) + 0x50) *
+                  (float)f->types[type].spin_rate * 0.01f;
+        if (rnd(2) == 0) {
+            a->spin = -a->spin;
+        }
+        a->strength = f->types[type].strength;
+        return;
+    }
+}
+
 int nov_asteroid_hit(nov_asteroid_field *f,
                      int slot,
                      int damage,
-                     int *out_yield_type,
-                     int *out_yield_qty,
+                     nov_roid_debris *out,
                      nov_roid_rnd rnd)
 {
     nov_asteroid *a;
     const nov_roid *r;
-    int qty;
+    nov_roid_debris d;
+    float px;
+    float py;
+    int type;
 
     if (f == NULL || slot < 0 || slot >= NOV_ROID_MAX) {
         return -1;
@@ -276,21 +379,60 @@ int nov_asteroid_hit(nov_asteroid_field *f,
     if (a->strength > 0) {
         return -1;
     }
-    a->active = 0;
-    r = &f->types[a->type];
-    qty = r->yield_qty;
-    if (qty > 0 && rnd != NULL) {
-        /* Bible: "approximately that number ... (+/- 50%)". */
-        int span = qty;
-        int half = qty / 2;
+    type = a->type;
+    px = a->x;
+    py = a->y;
+    r = &f->types[type];
 
-        qty = qty - half + rnd(span > 0 ? span + 1 : 1);
+    memset(&d, 0, sizeof(d));
+    d.yield_type = -1;
+    d.explode_type = -1;
+    d.x = px;
+    d.y = py;
+
+    /* 1. Resource boxes. */
+    if (r->yield_qty > 0) {
+        int roll = (rnd != NULL) ? rnd(0x65) : 50;
+
+        d.yield_type = r->yield_type;
+        /* PE: round(YieldQty * (rand(101) + 50) * 0.01) — the "+/- 50%". */
+        d.yield_qty = (int)(((long)r->yield_qty * (roll + 50) + 50) / 100);
+        d.box_size = (type >> 2) + 1;
     }
-    if (out_yield_type != NULL) {
-        *out_yield_type = r->yield_qty > 0 ? r->yield_type : -1;
+    /* 2. Particles. */
+    d.part_count = r->part_count;
+    d.part_color = r->part_color;
+    /* 3. Explosion. */
+    d.explode_type = r->explode_type;
+
+    /*
+     * 4. Sub-asteroids: rand(FragCount) + (FragCount+1)/2, each of
+     * FragType1 or FragType2 (chosen at random when both are set).
+     * The parent slot is freed first so a fragment can reuse it.
+     */
+    a->active = 0;
+    if (r->frag_count > 0 &&
+        (r->frag_type[0] >= 0 || r->frag_type[1] >= 0)) {
+        int n = (rnd != NULL ? rnd(r->frag_count) : 0) +
+                (r->frag_count + 1) / 2;
+        int k;
+
+        for (k = 0; k < n; k++) {
+            int ft;
+
+            if (r->frag_type[0] >= 0 && r->frag_type[1] >= 0) {
+                ft = r->frag_type[(rnd != NULL) ? rnd(2) : 0];
+            } else {
+                ft = (r->frag_type[0] >= 0) ? r->frag_type[0]
+                                            : r->frag_type[1];
+            }
+            spawn_frag(f, ft, px, py, rnd);
+            d.frag_count++;
+        }
     }
-    if (out_yield_qty != NULL) {
-        *out_yield_qty = r->yield_qty > 0 ? qty : 0;
+
+    if (out != NULL) {
+        *out = d;
     }
     return slot;
 }
