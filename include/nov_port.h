@@ -227,10 +227,11 @@ int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price);
 
 /*
- * As nov_port_build_outfits, but with the player's inventory so the two
- * sell-back rules can widen the list: oütf Flags 0x0800 (sellable
- * anywhere) and spöb Flags2 0x0400 (this shop buys any nonpermanent
- * outfit). Both only surface items the player already owns.
+ * Build the outfitter list for a spob: tech/bit availability plus the
+ * player's inventory, so the two sell-back rules can widen the list:
+ * oütf Flags 0x0800 (sellable anywhere) and spöb Flags2 0x0400 (this
+ * shop buys any nonpermanent outfit). Both only surface items the
+ * player already owns.
  */
 int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                const nov_store *store,

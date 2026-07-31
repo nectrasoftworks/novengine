@@ -143,8 +143,10 @@ int nov_legal_scan_fine(const nov_govt_table *govts,
     /*
      * Bible: a record below CrimeTol means they attack rather than fine.
      * (CrimeTol is the tolerance; the record is negative when criminal.)
+     * Negative CrimeTol means no attack rule — same reading as
+     * nov_govt_hostile_to_player, so the two paths agree on plug-in data.
      */
-    if (legal_record < -(int)g->crime_tol) {
+    if (g->crime_tol >= 0 && legal_record < -(int)g->crime_tol) {
         if (out_attack != NULL) {
             *out_attack = 1;
         }

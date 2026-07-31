@@ -1095,6 +1095,17 @@ void nov_traffic_refresh_fof(nov_traffic *t,
         if (!n->alive || n->role == 1) {
             continue; /* wingmen stay friendly */
         }
+        /*
+         * PE grudge (+0x96): a ship the player's side has shot — or a
+         * scanner that caught contraband — stays hostile regardless of
+         * what govt + legal record would say, until the grudge is
+         * forgiven (bribe, or the AI clearing its target). Without this
+         * the refresh un-hostiled a busted scanner one frame later.
+         */
+        if (n->took_damage) {
+            n->fof = NOV_FOF_HOSTILE;
+            continue;
+        }
         n->fof = nov_traffic_fof_from_govt(govts, ranks, n->gov, player_gov,
                                           player_legal_record);
     }
@@ -2349,6 +2360,13 @@ static int apply_player_team_pool(nov_traffic *t,
             nov_damage_apply(&n->shields, &n->armor, n->max_shields,
                               s->energy_damage, s->mass_damage,
                               s->shield_pierce, 0);
+            /*
+             * PE grudge (+0x96): a hit from the player's side is
+             * remembered — it drives the traders' shot-at reaction and
+             * keeps the ship hostile through the per-frame FOF refresh
+             * until a bribe or a cleared target forgives it.
+             */
+            n->took_damage = 1;
 
             /*
              * PE ApplyShotDamage knockback: Δv = Impact / ship Mass toward
@@ -2418,6 +2436,8 @@ static int apply_player_team_pool(nov_traffic *t,
                     nov_damage_apply(&bn->shields, &bn->armor,
                                      bn->max_shields, s->energy_damage,
                                      s->mass_damage, s->shield_pierce, 0);
+                    /* Blast victims hold the same grudge as direct hits. */
+                    bn->took_damage = 1;
                 }
             }
 

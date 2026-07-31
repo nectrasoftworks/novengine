@@ -90,8 +90,8 @@ typedef struct nov_misn {
      */
     nov_u16 flags;
     nov_u16 flags2;
-    nov_i16 time_limit; /* days; ≤0 = none (disk @68) */
-    nov_i16 can_abort;  /* 0/1 (disk @66) */
+    nov_i16 time_limit; /* days; ≤0 = none (disk @0x40; walkthrough-proven) */
+    nov_i16 can_abort;  /* 0/1 (disk @0x42) */
     /* CE string fields (docs/re/control-bits.md); empty = no gate / no-op. */
     /*
      * Six 255-byte set-expression slots from 0x5c; OnShipDone follows

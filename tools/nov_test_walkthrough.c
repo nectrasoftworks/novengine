@@ -144,10 +144,31 @@ int main(void)
         long actual = 0;
         int ok;
 
-        if (line[0] == '#' ||
-            sscanf(line, "%d\t%31[^\t]\t%511[^\t]\t%127s", &resid, field,
-                   expected, node) != 4) {
-            continue;
+        /*
+         * Split on tabs by hand: sscanf's %[^\t] cannot match an empty
+         * expected field, and "this string must be blank" is a real
+         * expectation the sweep has to be able to fail on.
+         */
+        {
+            char *save = line;
+            char *tok[4];
+            int nt = 0;
+
+            while (nt < 4 && save != NULL) {
+                tok[nt++] = save;
+                save = strchr(save, '\t');
+                if (save != NULL) {
+                    *save++ = '\0';
+                }
+            }
+            if (line[0] == '#' || nt != 4 || tok[0][0] == '\0') {
+                continue;
+            }
+            resid = atoi(tok[0]);
+            snprintf(field, sizeof(field), "%s", tok[1]);
+            snprintf(expected, sizeof(expected), "%s", tok[2]);
+            snprintf(node, sizeof(node), "%s", tok[3]);
+            node[strcspn(node, "\r\n")] = '\0';
         }
         m = load_def(&store, resid);
         if (m == NULL) {

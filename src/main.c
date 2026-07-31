@@ -968,6 +968,24 @@ static int land_status_ok(const nov_spob *sp,
 }
 
 /*
+ * PE TryLandOrDock denial: STR# 2002 line 81 for a hypergate, 82 for a
+ * station dock, 83 for a landing.
+ */
+static void land_status_deny(const nov_store *store, const nov_spob *sp)
+{
+    char dl[128];
+    int didx = nov_spob_is_hypergate(sp)               ? 81
+               : (sp->flags1 & NOV_SPOB_STATION) != 0u ? 82
+                                                       : 83;
+
+    if (nov_strl_get_one(store, 2002, didx, dl, sizeof(dl)) == NOV_OK) {
+        printf("%s: %s\n", sp->name, dl);
+    } else {
+        printf("%s refuses your landing request.\n", sp->name);
+    }
+}
+
+/*
  * Bombs — PE FUN_0046d4b0 (arming) and FUN_0044b120 (the fuse).
  *
  * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
@@ -6725,6 +6743,18 @@ int main(int argc, char **argv)
                             }
                         }
                         if (transit != NULL &&
+                            (nov_spob_is_hypergate(&transit->spob) ||
+                             nov_spob_is_wormhole(&transit->spob)) &&
+                            !land_status_ok(&transit->spob, &missions,
+                                            &ranks, &govts, pilot.legal)) {
+                            /*
+                             * PE TryLandOrDock: the MinStatus gate runs
+                             * before the dispatch on stellar type, so a
+                             * hypergate (STR# 2002 81) or wormhole can
+                             * refuse you exactly like a landing.
+                             */
+                            land_status_deny(&store, &transit->spob);
+                        } else if (transit != NULL &&
                             nov_spob_is_hypergate(&transit->spob)) {
                             /* Using a gate lights it; only then does it
                              * run its opening/closing animation. */
@@ -6817,22 +6847,9 @@ int main(int argc, char **argv)
                                                    pilot.legal)) {
                             /*
                              * PE TryLandOrDock: status below MinStatus →
-                             * STR# 2002 81 (hypergate) / 82 (docking) /
-                             * 83 (landing) and no approach.
+                             * denial line and no approach.
                              */
-                            char dl[128];
-                            int didx =
-                                nov_spob_is_hypergate(&land_tgt->spob) ? 81
-                                : (land_tgt->spob.flags1 &
-                                   NOV_SPOB_STATION) != 0u ? 82
-                                                           : 83;
-                            if (nov_strl_get_one(&store, 2002, didx, dl,
-                                                 sizeof(dl)) == NOV_OK) {
-                                printf("%s: %s\n", land_tgt->spob.name, dl);
-                            } else {
-                                printf("%s refuses your landing request.\n",
-                                       land_tgt->spob.name);
-                            }
+                            land_status_deny(&store, &land_tgt->spob);
                         } else if (land_tgt != NULL &&
                                    land_tgt->spob.land_fee > 0 &&
                                    !nov_pilot_spob_visited(&pilot,
@@ -8566,9 +8583,14 @@ int main(int argc, char **argv)
                                    fine);
                             pilot.credits -= fine;
                         }
-                        /* PE: the scanner turns on you (order 4). */
+                        /*
+                         * PE: the scanner turns on you (order 4). The
+                         * grudge flag keeps it hostile through the
+                         * per-frame FOF refresh.
+                         */
                         sn->fof = NOV_FOF_HOSTILE;
                         sn->ai_state = NOV_AI_ENGAGE;
+                        sn->took_damage = 1;
                     } else {
                         int attack = 0;
 
@@ -8578,6 +8600,7 @@ int main(int argc, char **argv)
                         if (attack) {
                             sn->fof = NOV_FOF_HOSTILE;
                             sn->ai_state = NOV_AI_ENGAGE;
+                            sn->took_damage = 1;
                         } else {
                             printf("%s scans your ship and moves on.\n",
                                    sn->name);
