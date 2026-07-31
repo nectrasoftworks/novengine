@@ -116,15 +116,8 @@ void nov_menu_layout_buttons6(int view_w,
                               const int (*sizes)[2],
                               nov_menu_btn_rect out_rects[6]);
 
-/* Backward-compatible 3-button layout (600–602 only). */
-void nov_menu_layout_buttons(int view_w,
-                             int view_h,
-                             const int (*sizes)[2],
-                             nov_menu_btn_rect out_rects[3]);
-
 /* Return NOV_MENU_* if (mx,my) is inside a button, else -1. */
 int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6]);
-int nov_menu_hit_button(int mx, int my, const nov_menu_btn_rect rects[3]);
 
 /*
  * Map PE-style lowercase hotkey to NOV_MENU_* or -1.

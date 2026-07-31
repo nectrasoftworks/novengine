@@ -227,27 +227,6 @@ int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price);
 
 /*
- * Build sorted outfit catalog for this stellar (tech + special tech filter).
- * Skips empty-cost junk and weapons/ammo for the buyable-stats subset when
- * `stats_only` is set; pass 0 to include weapons (listed, buy as inventory only).
- */
-/*
- * Build outfit catalog. When bits != NULL, Availability test must pass
- * (Bible; empty → true). Unpurchasable items are omitted (clean-room).
- */
-/*
- * Build the shop lists. `price_mult` is the combined rank PriceMod for this
- * stellar (nov_rank_price_mult); pass 1.0f for no rank effect. Prices are
- * stored already adjusted, as the PE's dialogs show them.
- */
-int nov_port_build_outfits(nov_port_outfit_list *list,
-                           const nov_store *store,
-                           const nov_spob *spob,
-                           int stats_only,
-                           const nov_bits *bits,
-                           float price_mult);
-
-/*
  * As nov_port_build_outfits, but with the player's inventory so the two
  * sell-back rules can widen the list: oütf Flags 0x0800 (sellable
  * anywhere) and spöb Flags2 0x0400 (this shop buys any nonpermanent

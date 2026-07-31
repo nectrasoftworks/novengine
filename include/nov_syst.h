@@ -72,9 +72,6 @@ int nov_syst_ship_count(const nov_syst *s, unsigned roll);
 /* Weighted DudeTypes pick (Bible % Prob); -1 when the system lists none. */
 nov_i16 nov_syst_pick_dude(const nov_syst *s, unsigned roll);
 
-/* Count valid (id > 0) stellar slots. */
-int nov_syst_stellar_count(const nov_syst *s);
-
 /* Count hyperlink slots with id > 0 (may include name-duplicates). */
 int nov_syst_hyper_count(const nov_syst *s);
 

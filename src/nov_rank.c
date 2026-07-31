@@ -124,20 +124,6 @@ int nov_rank_table_load(nov_rank_table *t, const nov_store *store)
     return t->count;
 }
 
-const nov_rank *nov_rank_get(const nov_rank_table *t, nov_i16 id)
-{
-    int s;
-
-    if (t == NULL) {
-        return NULL;
-    }
-    s = slot_of(id);
-    if (s < 0 || !t->loaded[s]) {
-        return NULL;
-    }
-    return &t->rank[s];
-}
-
 int nov_rank_is_active(const nov_rank_table *t, nov_i16 id)
 {
     int s;

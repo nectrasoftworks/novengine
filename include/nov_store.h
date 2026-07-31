@@ -66,18 +66,6 @@ const nov_u8 *nov_store_data(const nov_store *store,
 /* Count refs of a given type (pass NULL type for all). */
 size_t nov_store_count_type(const nov_store *store, const nov_type *type);
 
-
-/*
- * ëbug — the engine's own debug-flag array (resource 128, 64 bytes = 32
- * i16 flags). PE 004cd0ca fetches it, indexes it by the caller's flag
- * number and returns whether that entry is non-zero. CE ships it all
- * zeroed, so every debug flag is off in the shipping game; a developer
- * build would flip one to enable a diagnostic path.
- *
- * Returns 0 when the resource is absent or the index is out of range.
- */
-int nov_debug_flag(const nov_store *store, int index);
-
 #ifdef __cplusplus
 }
 #endif

@@ -52,8 +52,6 @@ typedef struct nov_intf {
 
 enum { NOV_INTF_SIZE = 166 };
 
-void nov_rect_normalize(nov_rect *r);
-
 /* Width/height of a rect (0 if empty/inverted). */
 int nov_rect_w(const nov_rect *r);
 int nov_rect_h(const nov_rect *r);

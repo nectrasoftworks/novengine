@@ -72,8 +72,6 @@ void nov_rank_table_init(nov_rank_table *t);
 /* Load every ränk in the store. Returns how many were found. */
 int nov_rank_table_load(nov_rank_table *t, const nov_store *store);
 
-const nov_rank *nov_rank_get(const nov_rank_table *t, nov_i16 id);
-
 int nov_rank_is_active(const nov_rank_table *t, nov_i16 id);
 
 /*

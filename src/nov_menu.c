@@ -345,30 +345,6 @@ void nov_menu_layout_buttons6(int view_w,
     }
 }
 
-void nov_menu_layout_buttons(int view_w,
-                             int view_h,
-                             const int (*sizes)[2],
-                             nov_menu_btn_rect out_rects[3])
-{
-    int sizes6[6][2];
-    nov_menu_btn_rect r6[6];
-    int i;
-    if (out_rects == NULL) {
-        return;
-    }
-    memset(sizes6, 0, sizeof(sizes6));
-    if (sizes) {
-        for (i = 0; i < 3; i++) {
-            sizes6[i][0] = sizes[i][0];
-            sizes6[i][1] = sizes[i][1];
-        }
-    }
-    nov_menu_layout_buttons6(view_w, view_h, NULL, (const int (*)[2])sizes6, r6);
-    for (i = 0; i < 3; i++) {
-        out_rects[i] = r6[i];
-    }
-}
-
 int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
 {
     int i;
@@ -376,24 +352,6 @@ int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
         return -1;
     }
     for (i = 0; i < 6; i++) {
-        int x1 = rects[i].x;
-        int y1 = rects[i].y;
-        int x2 = x1 + rects[i].w;
-        int y2 = y1 + rects[i].h;
-        if (mx >= x1 && mx < x2 && my >= y1 && my < y2) {
-            return i;
-        }
-    }
-    return -1;
-}
-
-int nov_menu_hit_button(int mx, int my, const nov_menu_btn_rect rects[3])
-{
-    int i;
-    if (rects == NULL) {
-        return -1;
-    }
-    for (i = 0; i < 3; i++) {
         int x1 = rects[i].x;
         int y1 = rects[i].y;
         int x2 = x1 + rects[i].w;

@@ -5,33 +5,6 @@
 
 #include <string.h>
 
-int nov_ditl_item_hit(const nov_ditl_item *it, int x, int y)
-{
-    if (it == NULL) {
-        return 0;
-    }
-    return x >= (int)it->left && x < (int)it->right && y >= (int)it->top &&
-           y < (int)it->bottom;
-}
-
-int nov_ditl_hit(const nov_ditl *d, int lx, int ly)
-{
-    int i;
-    int hit = 0;
-    if (d == NULL) {
-        return 0;
-    }
-    for (i = 0; i < d->count; i++) {
-        if (!d->items[i].enabled) {
-            continue;
-        }
-        if (nov_ditl_item_hit(&d->items[i], lx, ly)) {
-            hit = i + 1; /* 1-based, last wins */
-        }
-    }
-    return hit;
-}
-
 int nov_ditl_parse(nov_ditl *out, nov_i16 id, const nov_u8 *data, size_t size)
 {
     size_t off;

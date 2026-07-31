@@ -83,21 +83,6 @@ int nov_syst_parse(nov_syst *out,
     return NOV_OK;
 }
 
-int nov_syst_stellar_count(const nov_syst *s)
-{
-    int i;
-    int n = 0;
-    if (s == NULL) {
-        return 0;
-    }
-    for (i = 0; i < NOV_SYST_MAX_STELLARS; i++) {
-        if (s->stellars[i] > 0) {
-            n++;
-        }
-    }
-    return n;
-}
-
 int nov_syst_hyper_count(const nov_syst *s)
 {
     int i;

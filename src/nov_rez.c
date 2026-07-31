@@ -219,24 +219,6 @@ fail:
     return rc;
 }
 
-const nov_u8 *nov_rez_data(const nov_rez *rez, nov_u32 index, nov_u32 *out_len)
-{
-    size_t i;
-
-    if (rez == NULL) {
-        return NULL;
-    }
-    for (i = 0; i < rez->entry_count; i++) {
-        if (rez->entries[i].index == index) {
-            if (out_len != NULL) {
-                *out_len = rez->entries[i].length;
-            }
-            return rez->data + rez->entries[i].offset;
-        }
-    }
-    return NULL;
-}
-
 const nov_rez_entry *nov_rez_find_name(const nov_rez *rez, const char *name)
 {
     size_t i;

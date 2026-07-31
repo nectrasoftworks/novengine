@@ -5,24 +5,6 @@
 
 #include <string.h>
 
-void nov_rect_normalize(nov_rect *r)
-{
-    nov_i16 t;
-    if (r == NULL) {
-        return;
-    }
-    if (r->bottom < r->top) {
-        t = r->top;
-        r->top = r->bottom;
-        r->bottom = t;
-    }
-    if (r->right < r->left) {
-        t = r->left;
-        r->left = r->right;
-        r->right = t;
-    }
-}
-
 int nov_rect_w(const nov_rect *r)
 {
     if (r == NULL || r->right <= r->left) {

@@ -29,9 +29,6 @@ int nov_rez_open(nov_rez *rez, const char *path);
 /* Release heap owned by rez. Safe on zeroed struct. */
 void nov_rez_close(nov_rez *rez);
 
-/* Pointer + length for 1-based index. Returns NULL if missing. */
-const nov_u8 *nov_rez_data(const nov_rez *rez, nov_u32 index, nov_u32 *out_len);
-
 /* Find entry by exact C-string name (e.g. "resource.map"). */
 const nov_rez_entry *nov_rez_find_name(const nov_rez *rez, const char *name);
 

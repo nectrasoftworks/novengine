@@ -21,11 +21,6 @@ nov_i32 nov_read_be32s(const nov_u8 *p)
     return (nov_i32)nov_read_be32(p);
 }
 
-nov_u16 nov_read_le16(const nov_u8 *p)
-{
-    return (nov_u16)((nov_u16)p[0] | ((nov_u16)p[1] << 8));
-}
-
 nov_u32 nov_read_le32(const nov_u8 *p)
 {
     return (nov_u32)p[0] | ((nov_u32)p[1] << 8) |

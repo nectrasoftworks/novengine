@@ -61,15 +61,6 @@ int nov_ditl_load(nov_ditl *out, const nov_store *store, nov_i16 id);
 int nov_dlog_parse(nov_dlog *out, nov_i16 id, const nov_u8 *data, size_t size);
 int nov_dlog_load(nov_dlog *out, const nov_store *store, nov_i16 id);
 
-/* 1 if (x,y) in item local coords is inside item rect. */
-int nov_ditl_item_hit(const nov_ditl_item *it, int x, int y);
-
-/*
- * Hit-test: map dialog-local pixel (lx,ly) → 1-based item index, or 0.
- * Only enabled items. Last matching item wins (front-most).
- */
-int nov_ditl_hit(const nov_ditl *d, int lx, int ly);
-
 #ifdef __cplusplus
 }
 #endif
