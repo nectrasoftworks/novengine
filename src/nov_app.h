@@ -169,4 +169,32 @@ void build_confirm_dialog(nov_dialog *d, const char *msg);
 void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox, int *oy);
 void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h, int hover, const char rows[][64], int row_count);
 
+/* --- shared rule tables (defined in main.c) --- */
+extern nov_rank_table ranks;
+extern nov_cron_table crons;
+extern nov_flet_table flets;
+extern nov_govt_table govts;
+extern nov_legal legal;
+extern nov_legal_map legal_map;
+
+/* --- nov_rules.c --- */
+int scan_pilot_files(const char *root, char names[][64], int max_names);
+nov_i16 hector_ship_id(const nov_store *store, nov_i16 player_ship);
+void ensure_pilots_dir(const char *root);
+void pilot_file_path(char *out, size_t out_sz, const char *root, const char *fname);
+void pilot_file_path_new(char *out, size_t out_sz, const char *root, const char *fname);
+int pilot_save_exists(const char *root);
+float snd_duration(const nov_store *store, nov_i16 id);
+int player_escape_pod(const nov_pilot *pil, const nov_store *store);
+int land_status_ok(const nov_spob *sp, const nov_misn_log *missions, const nov_rank_table *rt, const nov_govt_table *gt, int legal_record);
+void land_status_deny(const nov_store *store, const nov_spob *sp);
+int check_bombs(nov_pilot *pil, const nov_store *store, nov_traffic *tr, nov_player_vitals *vit, float px, float py, float *fuse, float dt);
+int flet_rnd(int n);
+void spawn_fleet(nov_traffic *tr, const nov_store *store, const nov_world *w, const nov_govt_table *gt, const nov_bits *bits, int player_legal, float px, float py);
+int jam_roll(void);
+int cron_rnd100(void);
+void run_cron_day(const nov_calendar *cal, nov_pilot *pilot);
+nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot);
+void demand_tribute(nov_stellar *ws, nov_traffic *tr, const nov_store *store, nov_pilot *pil, nov_legal *lg, const nov_legal_map *lmap, const nov_govt_table *gt, nov_i16 syst_id);
+
 #endif /* NOV_APP_H */

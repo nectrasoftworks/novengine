@@ -1,0 +1,609 @@
+/*
+ * novengine game rules: the app-level rule helpers that sat between
+ * main.c's globals — pilot files, landing clearance, bombs, fleets,
+ * crons, tribute and domination — carved out of main.c. App layer.
+ */
+#include "nov_app.h"
+
+#include "nov_bits.h"
+#include "nov_board.h"
+#include "nov_desc.h"
+#include "nov_dominate.h"
+#include "nov_dude.h"
+#include "nov_hail.h"
+
+#include <dirent.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int scan_pilot_files(const char *root,
+                            char names[][64],
+                            int max_names)
+{
+    char dirpath[512];
+    DIR *dir;
+    struct dirent *ent;
+    int n = 0;
+
+    snprintf(dirpath, sizeof(dirpath), "%s/Pilots",
+             root != NULL ? root : ".");
+    dir = opendir(dirpath);
+    if (dir == NULL) {
+        return 0;
+    }
+    while ((ent = readdir(dir)) != NULL && n < max_names) {
+        const char *dot = strrchr(ent->d_name, '.');
+        /* Engine saves plus CE .plt pilots (docs/re/pilot-file-ce.md). */
+        if (dot == NULL ||
+            (strcmp(dot, ".npil") != 0 && strcmp(dot, ".plt") != 0)) {
+            continue;
+        }
+        snprintf(names[n], 64, "%.63s", ent->d_name);
+        n++;
+    }
+    closedir(dir);
+    return n;
+}
+
+nov_i16 hector_ship_id(const nov_store *store, nov_i16 player_ship)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const char *env = getenv("NOV_HECTOR_SHIP");
+    if (nov_type_parse("pers", &t) == NOV_OK &&
+        (ref = nov_store_find(store, &t, (nov_i16)1151)) != NULL) {
+        nov_u32 len = 0;
+        const nov_u8 *d = nov_store_data(store, ref, &len);
+        if (d != NULL && len >= 12) {
+            nov_i16 ship = (nov_i16)((d[10] << 8) | d[11]);
+            if (ship >= 128) {
+                return ship;
+            }
+        }
+    }
+    if (env != NULL && atoi(env) >= 128) {
+        return (nov_i16)atoi(env);
+    }
+    return player_ship;
+}
+
+/* PE saves pilots under the game dir; create Pilots/ on demand. */
+void ensure_pilots_dir(const char *root)
+{
+    char path[520];
+    snprintf(path, sizeof(path), "%s/Pilots",
+             (root != NULL && root[0] != '\0') ? root : "EV Nova");
+    (void)mkdir(path, 0755);
+}
+
+/*
+ * Sanitize a pilot-file display name into "<name>.npil". PE lets the
+ * name-entry dialog (FUN_00497900) pass anything the OS allows; the
+ * engine strips path separators only.
+ */
+void pilot_file_path(char *out,
+                            size_t out_sz,
+                            const char *root,
+                            const char *fname)
+{
+    char clean[64];
+    size_t i;
+    size_t n = 0;
+    for (i = 0; fname != NULL && fname[i] != '\0' && n + 1 < sizeof(clean);
+         i++) {
+        char c = fname[i];
+        if (c == '/' || c == '\\') {
+            c = '-';
+        }
+        clean[n++] = c;
+    }
+    clean[n] = '\0';
+    if (clean[0] == '\0') {
+        snprintf(clean, sizeof(clean), "pilot");
+    }
+    snprintf(out, out_sz, "%s/Pilots/%s.npil",
+             (root != NULL && root[0] != '\0') ? root : "EV Nova", clean);
+}
+
+/*
+ * As pilot_file_path, but never lands on an existing file: the New Pilot
+ * dialog's default file name is rolled from only three STR# 128 entries,
+ * so confirming the default has a 1-in-3 chance of colliding with an
+ * earlier pilot — and the PE's save dialog would prompt before
+ * replacing, which our dialog cannot. "<name> 2.npil" onward instead.
+ */
+void pilot_file_path_new(char *out,
+                                size_t out_sz,
+                                const char *root,
+                                const char *fname)
+{
+    int k;
+
+    pilot_file_path(out, out_sz, root, fname);
+    for (k = 2; k < 100; k++) {
+        FILE *fp = fopen(out, "rb");
+        char numbered[80];
+
+        if (fp == NULL) {
+            return; /* free slot */
+        }
+        fclose(fp);
+        snprintf(numbered, sizeof(numbered), "%.64s %d", fname, k);
+        pilot_file_path(out, out_sz, root, numbered);
+    }
+}
+
+int pilot_save_exists(const char *root)
+{
+    char names[1][64];
+    /* Any *.npil under Pilots counts (PE: file dialog opens unconditionally). */
+    return scan_pilot_files(root, names, 1) > 0;
+}
+
+/* Duration in seconds of snd `id`, or 0 when the resource is missing. */
+float snd_duration(const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (store == NULL || id < 128) {
+        return 0.0f;
+    }
+    memcpy(t.bytes, "snd ", 4);
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return 0.0f;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return 0.0f;
+    }
+    return nov_sound_duration(blob, (unsigned long)len);
+}
+
+int player_escape_pod(const nov_pilot *pil, const nov_store *store)
+{
+    nov_desc d;
+
+    if (pil == NULL || !pil->has_escape_pod) {
+        return 0;
+    }
+    if (nov_desc_load(&d, store, 13999) == NOV_OK && d.text[0] != '\0') {
+        printf("%s\n", d.text);
+    } else {
+        printf("You eject in your escape pod.\n");
+    }
+    return 1;
+}
+
+/*
+ * PE TryLandOrDock (00457580) landing permission: the player may land
+ * when the current system's legal record reaches the spöb's MinStatus,
+ * with -32767 meaning "always" and +32767 "never". A spöb that is the
+ * travel or return stop of an active mission always clears you, as
+ * does rank flag 0x0200 for the spöb's government (or an ally). The
+ * PE also consults the Require/Contribute gate here; the engine does
+ * not model Contribute bits yet.
+ */
+int land_status_ok(const nov_spob *sp,
+                          const nov_misn_log *missions,
+                          const nov_rank_table *rt,
+                          const nov_govt_table *gt,
+                          int legal_record)
+{
+    int i;
+
+    if (sp->min_status == 32767) {
+        /* fall through to the overrides */
+    } else if (sp->min_status == -32767 ||
+               (int)sp->min_status <= legal_record) {
+        return 1;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_misn_active *a = &missions->active[i];
+
+        if (a->used && (a->travel_spob == sp->id ||
+                        a->return_spob == sp->id)) {
+            return 1;
+        }
+    }
+    if (sp->government >= 0 &&
+        nov_rank_grants(rt, gt, sp->government,
+                        NOV_RANK_F_IGNORE_MINSTATUS)) {
+        return 1;
+    }
+    return 0;
+}
+
+/*
+ * PE TryLandOrDock denial: STR# 2002 line 81 for a hypergate, 82 for a
+ * station dock, 83 for a landing.
+ */
+void land_status_deny(const nov_store *store, const nov_spob *sp)
+{
+    char dl[128];
+    int didx = nov_spob_is_hypergate(sp)               ? 81
+               : (sp->flags1 & NOV_SPOB_STATION) != 0u ? 82
+                                                       : 83;
+
+    if (nov_strl_get_one(store, 2002, didx, dl, sizeof(dl)) == NOV_OK) {
+        printf("%s: %s\n", sp->name, dl);
+    } else {
+        printf("%s refuses your landing request.\n", sp->name);
+    }
+}
+
+/*
+ * Bombs — PE FUN_0046d4b0 (arming) and FUN_0044b120 (the fuse).
+ *
+ * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
+ * ModType 50 arms the nonlethal kind, and a lethal one already aboard
+ * takes precedence. The fuse is NOV_BOMB_FUSE_S of accumulated frame
+ * time and restarts from zero at every stats rebuild — which is exactly
+ * why a plot bomb can be carried between refits without ending the run.
+ *
+ * At the end of it the PE plays a warning sound and then branches on the
+ * kind: the lethal bomb sets the player's vitals to -1 and shows the
+ * dësc named by its ModVal (STR# 2002 idx 38, "A bomb has exploded
+ * onboard your ship!"), while the nonlethal one composes "Your <outfit>
+ * has exploded!" from STR# 2002 idx 39 + the name + idx 40 (singular) or
+ * 41 (plural), removes itself, and damages the player without killing.
+ *
+ * Returns 1 when the lethal bomb went off.
+ */
+#define NOV_BOMB_FUSE_S 300.0f
+
+int check_bombs(nov_pilot *pil,
+                       const nov_store *store,
+                       nov_traffic *tr,
+                       nov_player_vitals *vit,
+                       float px,
+                       float py,
+                       float *fuse,
+                       float dt)
+{
+    char line[220];
+
+    if (pil == NULL || vit == NULL || pil->bomb_kind == 0) {
+        if (fuse != NULL) {
+            *fuse = 0.0f;
+        }
+        return 0;
+    }
+    *fuse += dt;
+    if (*fuse < NOV_BOMB_FUSE_S) {
+        return 0;
+    }
+    *fuse = 0.0f;
+
+    if (pil->bomb_kind == 1) {
+        nov_desc d;
+
+        if (nov_strl_get_one(store, 2002, 38, line, sizeof(line)) == NOV_OK) {
+            printf("%s\n", line);
+        }
+        if (pil->bomb_desc >= 128 &&
+            nov_desc_load(&d, store, pil->bomb_desc) == NOV_OK &&
+            d.text[0] != '\0') {
+            printf("%s\n", d.text);
+        }
+        (void)nov_traffic_spawn_explosion(tr, store, px, py, -1);
+        vit->shields = 0.0f;
+        vit->armor = 0.0f;
+        vit->fuel = 0;
+        vit->alive = 0;
+        vit->deaths++;
+        return 1;
+    }
+
+    /* Nonlethal: "Your <outfit> has exploded!" */
+    {
+        char head[80];
+        char tail[80];
+        const char *name = "cargo";
+        nov_outf o;
+
+        if (pil->bomb_outf >= 128) {
+            nov_type ot;
+            const nov_res_ref *oref;
+
+            if (nov_type_parse("outf", &ot) == NOV_OK &&
+                (oref = nov_store_find(store, &ot, pil->bomb_outf)) != NULL) {
+                nov_u32 olen = 0;
+                const nov_u8 *ob = nov_store_data(store, oref, &olen);
+
+                if (ob != NULL &&
+                    nov_outf_parse(&o, pil->bomb_outf, oref->name, ob,
+                                   (size_t)olen) == NOV_OK) {
+                    name = o.name;
+                }
+            }
+        }
+        head[0] = '\0';
+        tail[0] = '\0';
+        (void)nov_strl_get_one(store, 2002, 39, head, sizeof(head));
+        (void)nov_strl_get_one(store, 2002, 40, tail, sizeof(tail));
+        printf("%s %s %s\n", head[0] ? head : "Your", name,
+               tail[0] ? tail : "has exploded!");
+    }
+    (void)nov_traffic_spawn_explosion(tr, store, px, py,
+                                      pil->nonlethal_boom);
+    vit->armor *= 0.5f;
+    if (vit->armor < 1.0f) {
+        vit->armor = 1.0f;
+    }
+    /* It "randomly destroys itself", so the outfit goes with it. */
+    if (pil->bomb_outf >= 128) {
+        nov_i32 unit = 0;
+
+        (void)nov_pilot_remove_outf(pil, pil->bomb_outf, 1, &unit);
+    }
+    pil->bomb_kind = 0;
+    return 0;
+}
+
+/*
+ * Bring a flët in from hyperspace. Bible: a fleet is "a collection of
+ * ships that can be made to appear randomly throughout the galaxy" — the
+ * flagship and its rolled escorts arrive together, all under the fleet's
+ * government, and the fleet's Quote (with '#' replaced by a random digit)
+ * is announced as they come through.
+ */
+int flet_rnd(int n)
+{
+    return n > 0 ? rand() % n : 0;
+}
+
+void spawn_fleet(nov_traffic *tr,
+                        const nov_store *store,
+                        const nov_world *w,
+                        const nov_govt_table *gt,
+                        const nov_bits *bits,
+                        int player_legal,
+                        float px,
+                        float py)
+{
+    const nov_flet *f;
+    nov_i16 ships[32];
+    int n;
+    int i;
+    int placed = 0;
+
+    f = nov_flet_pick(&flets, w->syst.id, w->syst.government, gt, bits,
+                      flet_rnd);
+    if (f == NULL) {
+        return;
+    }
+    n = nov_flet_roster(f, ships, (int)(sizeof(ships) / sizeof(ships[0])),
+                        flet_rnd);
+    for (i = 0; i < n; i++) {
+        /* Fleets arrive in loose company, not stacked on one point. */
+        float ax = px + (float)(rand() % 600 - 300);
+        float ay = py + (float)(rand() % 600 - 300);
+        int slot = nov_traffic_spawn_special(tr, store, ships[i], ax, ay,
+                                             (float)(rand() % 360),
+                                             NOV_FOF_NEUTRAL, 0);
+
+        if (slot < 0) {
+            break;
+        }
+        tr->npcs[slot].gov = f->govt;
+        placed++;
+    }
+    if (placed < 1) {
+        return;
+    }
+    nov_traffic_refresh_fof(tr, gt, &ranks, (nov_i16)-1, player_legal);
+    if (f->quote >= 128) {
+        char line[220];
+
+        if (nov_strl_get_one(store, f->quote, rand() % 8, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            nov_flet_quote_digits(line, flet_rnd);
+            printf("%s\n", line);
+        }
+    }
+    printf("%s jumps in (%d ships).\n", f->name, placed);
+}
+
+/*
+ * One game day of crön evaluation. The Contribute flags an active cron
+ * publishes feed the next day's Require tests, which is how a chain of
+ * events gates itself.
+ */
+int jam_roll(void)
+{
+    return rand() % 100;
+}
+
+int cron_rnd100(void)
+{
+    return rand() % 100;
+}
+
+void run_cron_day(const nov_calendar *cal, nov_pilot *pilot)
+{
+    nov_u32 lo = 0;
+    nov_u32 hi = 0;
+
+    if (cal == NULL || pilot == NULL || crons.count == 0) {
+        return;
+    }
+    nov_cron_contribute(&crons, &lo, &hi);
+    (void)nov_cron_day_tick(&crons, cal->day, cal->month, cal->year,
+                            &pilot->bits, lo, hi, cron_rnd100);
+}
+
+/*
+ * Tribute for one day. Every stellar the player holds pays its Tribute
+ * (Bible: "the stellar's tribute payout when dominated"; the 1000 x
+ * TechLevel default is already expanded by the spöb parser). Returns the
+ * credits added.
+ */
+nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
+{
+    nov_type t;
+    nov_i32 total = 0;
+    int id;
+
+    if (store == NULL || pilot == NULL || !nov_pilot_dominates_any(pilot)) {
+        return 0;
+    }
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return 0;
+    }
+    for (id = 128; id < 128 + 0x800; id++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_spob sp;
+
+        if (!nov_pilot_spob_dominated(pilot, (nov_i16)id)) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, (nov_i16)id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_spob_parse(&sp, (nov_i16)id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        total += nov_dom_tribute(&sp);
+    }
+    if (total > 0) {
+        pilot->credits += total;
+        printf("  Tribute: %d cr (credits %d)\n", (int)total,
+               pilot->credits);
+    }
+    return total;
+}
+
+/*
+ * Demand tribute from a stellar — PE stellar comm dialog 00480030,
+ * option 3. Every demand lowers your standing whatever the outcome; the
+ * stellar then either laughs, scrambles a wave of its defence fleet, or
+ * surrenders once that fleet is spent and none are left flying.
+ *
+ * STR# 3002 lines, with the station wording one index above the planet
+ * wording throughout: 0x1a/0x1b surrender, 0x24/0x25 release, and index 2
+ * for the refusal.
+ */
+void demand_tribute(nov_stellar *ws,
+                           nov_traffic *tr,
+                           const nov_store *store,
+                           nov_pilot *pil,
+                           nov_legal *lg,
+                           const nov_legal_map *lmap,
+                           const nov_govt_table *gt,
+                           nov_i16 syst_id)
+{
+    const nov_spob *sp = &ws->spob;
+    int station = (sp->flags1 & NOV_SPOB_STATION) != 0u;
+    int wave_out = nov_traffic_defenders_alive(tr, sp->id);
+    int launch = 0;
+    nov_dom_result r;
+    char line[220];
+    int new_legal = 0;
+    int ci;
+
+    /* The demand itself is a crime, and it costs you landing rights. */
+    if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
+                               &new_legal)) {
+        nov_legal_set(lg, syst_id, new_legal);
+    }
+    (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                          NOV_CRIME_KILL);
+
+    r = nov_dom_demand(&ws->dom, sp, pil->combat_rating, wave_out, &launch);
+
+    switch (r) {
+    case NOV_DOM_NONE:
+        printf("%s is already yours.\n", sp->name);
+        break;
+    case NOV_DOM_TOO_WEAK:
+        /* PE shows message class 1 — they do not take you seriously. */
+        if (nov_hail_message(store, 1, rand() % 5, line, sizeof(line)) ==
+                NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        } else {
+            printf("%s does not take your demand seriously.\n", sp->name);
+        }
+        break;
+    case NOV_DOM_WAVE_OUT:
+    case NOV_DOM_DEFIANT:
+        if (nov_hail_message(store, 2, rand() % 5, line, sizeof(line)) ==
+                NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        if (r == NOV_DOM_DEFIANT) {
+            int k;
+            int up = 0;
+
+            /* PE charges the crime five more times when a wave goes up. */
+            for (ci = 0; ci < 5; ci++) {
+                (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                                      NOV_CRIME_KILL);
+            }
+            for (k = 0; k < launch; k++) {
+                if (nov_traffic_launch_defender(tr, store, sp->defense_dude,
+                                                sp->id, sp->government,
+                                                ws->wx, ws->wy,
+                                                rand() % 360) >= 0) {
+                    up++;
+                }
+            }
+            printf("%s launches %d defender%s.\n", sp->name, up,
+                   up == 1 ? "" : "s");
+        }
+        break;
+    case NOV_DOM_SURRENDER:
+        for (ci = 0; ci < 5; ci++) {
+            (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                                  NOV_CRIME_KILL);
+        }
+        if (nov_strl_get_one(store, 3002, station ? 0x1b : 0x1a, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        printf("%s submits to your rule.\n", sp->name);
+        nov_pilot_spob_set_dominated(pil, sp->id, 1);
+        pil->dominated_any = 1;
+        pil->dominated_spob = sp->id;
+        g_dominated_syst = syst_id;
+        if (sp->on_dominate[0] != '\0') {
+            (void)nov_bits_apply(&pil->bits, sp->on_dominate);
+        }
+        break;
+    case NOV_DOM_RELEASED:
+        if (nov_strl_get_one(store, 3002, station ? 0x25 : 0x24, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            printf("%s: %s\n", sp->name, line);
+        }
+        printf("%s is released.\n", sp->name);
+        nov_pilot_spob_set_dominated(pil, sp->id, 0);
+        pil->dominated_any = nov_pilot_dominates_any(pil);
+        if (!pil->dominated_any) {
+            pil->dominated_spob = 0;
+            g_dominated_syst = -1;
+        }
+        if (sp->on_release[0] != '\0') {
+            (void)nov_bits_apply(&pil->bits, sp->on_release);
+        }
+        break;
+    }
+    pil->legal = nov_legal_get(lg, syst_id);
+}
