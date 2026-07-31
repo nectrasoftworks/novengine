@@ -2630,6 +2630,13 @@ mw.legal_map = &legal_map;
             if (mode == MODE_SPACE) {
                 nov_traffic_free(&traffic);
                 nov_traffic_init(&traffic);
+                /*
+                 * A fresh pool knows nothing about this pilot, and its
+                 * counters are read as lifetime totals by the rating, by
+                 * bounty baselines and by how seriously hostiles take you.
+                 */
+                nov_traffic_set_player_record(&traffic, pilot.combat_rating,
+                                              pilot.rating_points);
                 respawn_system_traffic(&traffic, &store, world.syst.id,
                                        player.body.x, player.body.y);
                 respawn_escorts(&escorts, &traffic, &store,

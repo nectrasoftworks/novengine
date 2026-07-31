@@ -32,6 +32,16 @@ void nov_traffic_init(nov_traffic *t)
     t->gate_used = -1; /* 0 is not a valid spöb id, but be explicit */
 }
 
+void nov_traffic_set_player_record(nov_traffic *t, int kills,
+                                   int rating_points)
+{
+    if (t == NULL) {
+        return;
+    }
+    t->kill_count = kills > 0 ? kills : 0;
+    t->rating_points = rating_points > 0 ? rating_points : 0;
+}
+
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,
@@ -1126,11 +1136,38 @@ int nov_traffic_refresh_system(nov_traffic *t,
                                float cy,
                                int count)
 {
+    int kills;
+    int rating;
+    const nov_govt_table *govts;
+    int player_strength;
+    int base_strength;
+
     if (t == NULL || store == NULL) {
         return NOV_ERR_ARG;
     }
+    /*
+     * kill_count and rating_points describe the player, not the system's
+     * traffic, and both are read as lifetime totals — the combat rating,
+     * the kill baselines bounty missions are measured against, and the
+     * factor hostiles scale the player's threat by. Refreshing the pool
+     * used to zero them, which froze the rating after the first system
+     * change and made bounty goals unreachable. Carry them over.
+     */
+    kills = t->kill_count;
+    rating = t->rating_points;
+    govts = t->govts;
+    player_strength = t->player_strength;
+    base_strength = t->base_strength;
+
     nov_traffic_free(t);
     nov_traffic_init(t);
+
+    t->kill_count = kills;
+    t->rating_points = rating;
+    t->govts = govts;
+    t->player_strength = player_strength;
+    t->base_strength = base_strength;
+
     return nov_traffic_spawn_system(t, store, syst_id, cx, cy, count);
 }
 

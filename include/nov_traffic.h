@@ -320,6 +320,14 @@ int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,
 int nov_traffic_take_pickup(nov_traffic *t, int idx);
 
 /* Install the odds context (call after loading govts / changing ship). */
+/*
+ * Seed the player's lifetime kill record. kill_count and rating_points are
+ * carried across a system refresh, but a fresh pool — a loaded pilot, a new
+ * game — starts at zero and has to be told what the pilot already did.
+ */
+void nov_traffic_set_player_record(nov_traffic *t, int kills,
+                                   int rating_points);
+
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,

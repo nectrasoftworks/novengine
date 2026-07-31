@@ -249,6 +249,9 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                 nov_legal_init(&legal, &legal_map, &govts);
                 nov_save_unpack_legal(&blob, &legal);
                 pilot.legal = nov_legal_get(&legal, world.syst.id);
+                /* Carry the pilot's record into the pool it will fly in. */
+                nov_traffic_set_player_record(&traffic, pilot.combat_rating,
+                                              pilot.rating_points);
                 menu_pilot_loaded = 1;
                 menu_sel = NOV_MENU_RESUME;
                 /* F5/F9 keep saving to the opened file (PE). */
@@ -1210,6 +1213,10 @@ void space_tick(float dt, int win_w, int win_h)
                     traffic.kill_count - pilot.combat_rating;
                 pilot.combat_rating = traffic.kill_count;
                 pilot.legal += dk;
+            }
+            /* Keep the lifetime strength sum with the pilot, not the pool. */
+            if (traffic.rating_points > pilot.rating_points) {
+                pilot.rating_points = traffic.rating_points;
             }
             nov_misn_world_init(&mw, &store, world.syst.id, 0, &cal);
             mw.ranks = &ranks;

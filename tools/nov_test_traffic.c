@@ -623,6 +623,32 @@ int main(void)
         nov_traffic_free(&ht);
     }
 
+    /*
+     * The player's record has to outlive the traffic pool. kill_count and
+     * rating_points are read as lifetime totals — the combat rating, the
+     * baselines bounty missions are measured against, and the factor
+     * hostiles scale the player's threat by — but refresh_system rebuilds
+     * the pool on every liftoff, jump and load. It used to zero them, so
+     * the rating froze after the first system change and bounty goals
+     * became unreachable.
+     */
+    {
+        nov_traffic rt;
+
+        nov_traffic_init(&rt);
+        nov_traffic_set_player_record(&rt, 7, 350);
+        expect(rt.kill_count == 7 && rt.rating_points == 350,
+               "the pool takes the pilot's record");
+        expect(nov_traffic_refresh_system(&rt, &store, 128, 0.0f, 0.0f, 4) ==
+                   NOV_OK,
+               "refresh the system under it");
+        expect(rt.kill_count == 7,
+               "a refresh does not forget the player's kills");
+        expect(rt.rating_points == 350,
+               "nor the strength they were worth");
+        nov_traffic_free(&rt);
+    }
+
     printf("nov_test_traffic: ALL PASS\n");
     }
     return fails ? 1 : 0;

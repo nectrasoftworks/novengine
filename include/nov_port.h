@@ -56,6 +56,13 @@ typedef struct nov_pilot {
     int         legal;
     int         combat_rating;
     /*
+     * PE DAT_00735444: the running sum of the Strength of everything the
+     * player has killed. Hostiles scale the threat they assign the player
+     * by it, so it is a lifetime figure and belongs with the pilot rather
+     * than with whichever system's traffic happens to be loaded.
+     */
+    int         rating_points;
+    /*
      * PE RadarDraw 0045d600: colorized blips only with an IFF outfit
      * (ModType 14, PlayerHasIFF 004654b0); density scanner (ModType 13)
      * fattens blips of ships with Mass >= 100. Cached by rebuild.
