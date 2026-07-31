@@ -1,0 +1,262 @@
+/* crön — timed universe events (PE loader block in FUN_004bd3c0). */
+#include "nov_cron.h"
+#include "nov_store.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+static int fails;
+
+static void expect(int cond, const char *msg)
+{
+    if (!cond) {
+        printf("FAIL: %s\n", msg);
+        fails++;
+    } else {
+        printf("ok: %s\n", msg);
+    }
+}
+
+static int rnd_always(void) { return 0; }   /* every roll succeeds */
+static int rnd_never(void) { return 99; }   /* every roll below 100 fails */
+
+/* One cron in slot 0 of an otherwise empty table. */
+static void one(nov_cron_table *t, const nov_cron *c)
+{
+    memset(t, 0, sizeof(*t));
+    t->def[0] = *c;
+    t->loaded[0] = 1;
+    t->count = 1;
+}
+
+int main(void)
+{
+    /* Date windows: 0 and -1 are wildcards on each component. */
+    {
+        nov_cron c;
+
+        memset(&c, 0, sizeof(c));
+        c.first_year = 1180;
+        c.last_year = 1185;
+        c.first_day = -1;
+        c.last_day = -1;
+        c.first_month = -1;
+        c.last_month = -1;
+        expect(nov_cron_date_ok(&c, 5, 3, 1182), "inside the year window");
+        expect(!nov_cron_date_ok(&c, 5, 3, 1179), "before it");
+        expect(!nov_cron_date_ok(&c, 5, 3, 1186), "after it");
+        expect(nov_cron_date_ok(&c, 5, 3, 1180), "the first year counts");
+        expect(nov_cron_date_ok(&c, 5, 3, 1185), "and so does the last");
+
+        /* Month-only window recurs every year. */
+        memset(&c, 0, sizeof(c));
+        c.first_month = 6;
+        c.last_month = 8;
+        expect(nov_cron_date_ok(&c, 1, 7, 1177), "a month-only window matches");
+        expect(nov_cron_date_ok(&c, 1, 7, 3000), "in any year at all");
+        expect(!nov_cron_date_ok(&c, 1, 9, 1177), "but not outside it");
+    }
+
+    /* The full cycle: PreHoldoff, Duration, PostHoldoff. */
+    {
+        nov_cron c;
+        nov_cron_table t;
+        nov_bits bits;
+        int d;
+
+        memset(&c, 0, sizeof(c));
+        c.id = 128;
+        c.random = 100;
+        c.pre_holdoff = 3;
+        c.duration = 2;
+        c.post_holdoff = 4;
+        strcpy(c.on_start, "b100");
+        strcpy(c.on_end, "b101");
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+
+        /* Day 1 activates but holds; OnStart must not have run yet. */
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(t.st[0].phase == NOV_CRON_PRE, "activation enters PreHoldoff");
+        expect(!nov_bits_test(&bits, 100), "and OnStart has not run");
+
+        for (d = 0; d < 3; d++) {
+            (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        }
+        expect(nov_bits_test(&bits, 100), "OnStart runs after the holdoff");
+        expect(t.st[0].phase == NOV_CRON_ACTIVE, "and the event is active");
+        expect(!nov_bits_test(&bits, 101), "OnEnd has not run yet");
+
+        for (d = 0; d < 3; d++) {
+            (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        }
+        expect(nov_bits_test(&bits, 101), "OnEnd runs when Duration expires");
+        expect(t.st[0].phase == NOV_CRON_POST, "then it holds off again");
+    }
+
+    /* Duration 0 runs both scripts on the same day. */
+    {
+        nov_cron c;
+        nov_cron_table t;
+        nov_bits bits;
+
+        memset(&c, 0, sizeof(c));
+        c.random = 100;
+        c.duration = 0;
+        strcpy(c.on_start, "b200");
+        strcpy(c.on_end, "b201");
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(nov_bits_test(&bits, 200) && nov_bits_test(&bits, 201),
+               "Duration 0 starts and ends together");
+    }
+
+    /* Random gates activation. */
+    {
+        nov_cron c;
+        nov_cron_table t;
+        nov_bits bits;
+        int d;
+
+        memset(&c, 0, sizeof(c));
+        c.random = 40;
+        strcpy(c.on_start, "b300");
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+        for (d = 0; d < 50; d++) {
+            (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_never);
+        }
+        expect(!nov_bits_test(&bits, 300),
+               "a failing roll never activates the event");
+
+        one(&t, &c);
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(nov_bits_test(&bits, 300), "a passing roll does");
+    }
+
+    /* EnableOn and Require both gate eligibility. */
+    {
+        nov_cron c;
+        nov_cron_table t;
+        nov_bits bits;
+
+        memset(&c, 0, sizeof(c));
+        c.random = 100;
+        strcpy(c.enable_on, "b7");
+        strcpy(c.on_start, "b400");
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(!nov_bits_test(&bits, 400), "EnableOn false holds it back");
+
+        nov_bits_set(&bits, 7);
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(nov_bits_test(&bits, 400), "and true lets it run");
+
+        /* Require: every bit must be matched by a Contribute bit. */
+        memset(&c, 0, sizeof(c));
+        c.random = 100;
+        c.require_lo = 0x0006u;
+        strcpy(c.on_start, "b500");
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0x0004u, 0,
+                                rnd_always);
+        expect(!nov_bits_test(&bits, 500),
+               "a partly matched Require blocks the event");
+        one(&t, &c);
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0x0007u, 0,
+                                rnd_always);
+        expect(nov_bits_test(&bits, 500), "a fully matched Require lets it go");
+    }
+
+    /* News selection: local beats independent, even when unset. */
+    {
+        nov_cron c;
+        nov_cron_table t;
+        nov_bits bits;
+
+        memset(&c, 0, sizeof(c));
+        c.random = 100;
+        c.duration = 30;
+        c.ind_news_str = 9000;
+        c.news_govt[0] = 150;
+        c.govt_news_str[0] = 9100;
+        c.news_govt[1] = 151;
+        c.govt_news_str[1] = -1; /* silences 151 without falling back */
+        one(&t, &c);
+        memset(&bits, 0, sizeof(bits));
+        (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
+        expect(t.st[0].phase == NOV_CRON_ACTIVE, "the news cron is active");
+        expect(nov_cron_news_str(&t, 150) == 9100, "its government sees local news");
+        expect(nov_cron_news_str(&t, 151) == -1,
+               "a local entry with no string silences that government");
+        expect(nov_cron_news_str(&t, 199) == 9000,
+               "everyone else gets the independent line");
+
+        /* Nothing is reported while the cron is idle. */
+        memset(&t.st[0], 0, sizeof(t.st[0]));
+        expect(nov_cron_news_str(&t, 150) == -1,
+               "an inactive cron reports nothing");
+    }
+
+    /* Real CE data. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store store;
+        static nov_cron_table t;
+
+        memset(&store, 0, sizeof(store));
+        if (nov_store_load_game_dir(&store, "EV Nova") == NOV_OK) {
+            int n = nov_cron_load(&t, &store);
+            int dated = 0;
+            int newsy = 0;
+            int i;
+
+            printf("CE: %d crön resources\n", n);
+            expect(n == 125, "CE ships 125 crön resources");
+            {
+                int bad = 0;
+
+                for (i = 0; i < NOV_CRON_MAX; i++) {
+                    if (!t.loaded[i]) {
+                        continue;
+                    }
+                    if (t.def[i].random < 0 || t.def[i].random > 100) {
+                        bad++;
+                    }
+                    if (t.def[i].first_year > 0) {
+                        dated++;
+                    }
+                    if (t.def[i].ind_news_str > 0) {
+                        newsy++;
+                    }
+                }
+                expect(bad == 0,
+                       "every CE cron's Random is a percentage");
+            }
+            printf("CE: %d dated crons, %d with independent news\n", dated,
+                   newsy);
+            expect(dated > 0, "some CE crons are pinned to a date");
+
+            /* cron 128 "Wraith Change" is the one decoded by hand. */
+            expect(t.loaded[0], "crön 128 loads");
+            expect(t.def[0].first_year == 1183 && t.def[0].last_year == 1200,
+                   "crön 128 runs 1183-1200");
+            expect(t.def[0].random == 100 && t.def[0].duration == 90 &&
+                       t.def[0].pre_holdoff == 200,
+                   "crön 128 has Random 100, Duration 90, PreHoldoff 200");
+            expect(strcmp(t.def[0].enable_on, "b317 & !b1300") == 0,
+                   "crön 128 EnableOn reads back exactly");
+            expect(strcmp(t.def[0].on_start, "b1300") == 0,
+                   "and so does its OnStart");
+        }
+    }
+
+    printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
+    return fails ? 1 : 0;
+}

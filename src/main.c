@@ -1,4 +1,5 @@
 #include "nov_char.h"
+#include "nov_cron.h"
 #include "nov_asteroid.h"
 #include "nov_combat.h"
 #include "nov_desc.h"
@@ -725,6 +726,12 @@ static int pilot_save_exists(const char *root)
 static nov_rank_table ranks;
 
 /*
+ * crön — the timed events that move the universe's story on. Evaluated
+ * once per game day, alongside rank salary and tribute.
+ */
+static nov_cron_table crons;
+
+/*
  * Which system holds the stellar the player has dominated, for the map's
  * green ring. The pilot only records the spöb id, so the map answers this
  * through a lookup the main loop keeps current.
@@ -770,6 +777,29 @@ static int map_dominated_syst(nov_i16 syst_id)
     return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
 }
 
+
+/*
+ * One game day of crön evaluation. The Contribute flags an active cron
+ * publishes feed the next day's Require tests, which is how a chain of
+ * events gates itself.
+ */
+static int cron_rnd100(void)
+{
+    return rand() % 100;
+}
+
+static void run_cron_day(const nov_calendar *cal, nov_pilot *pilot)
+{
+    nov_u32 lo = 0;
+    nov_u32 hi = 0;
+
+    if (cal == NULL || pilot == NULL || crons.count == 0) {
+        return;
+    }
+    nov_cron_contribute(&crons, &lo, &hi);
+    (void)nov_cron_day_tick(&crons, cal->day, cal->month, cal->year,
+                            &pilot->bits, lo, hi, cron_rnd100);
+}
 
 /*
  * Tribute for one day. Every stellar the player holds pays its Tribute
@@ -2642,6 +2672,7 @@ static void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
+        run_cron_day(cal, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -2815,6 +2846,7 @@ static void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
+        run_cron_day(cal, pilot);
         if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
                                    nov_rank_price_mult(
@@ -2844,6 +2876,7 @@ static void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
+                run_cron_day(cal, pilot);
             }
         }
         if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
@@ -4340,6 +4373,10 @@ int main(int argc, char **argv)
     {
         int nr = nov_rank_table_load(&ranks, &store);
         printf("  ränks: %d loaded\n", nr);
+    }
+    {
+        int nc = nov_cron_load(&crons, &store);
+        printf("  cröns: %d timed events\n", nc);
     }
     nov_map_init(&map);
     nov_asteroid_field_init(&roids);
