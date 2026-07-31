@@ -121,7 +121,7 @@ int main(void)
         nov_save_blob v3;
         nov_save_blob got;
         nov_pilot idp;
-        const char *path = "/tmp/novaslop-save-v3.npil";
+        const char *p3 = "/tmp/novaslop-save-v3.npil";
 
         memset(&idp, 0, sizeof(idp));
         idp.credits = 4200;
@@ -139,8 +139,8 @@ int main(void)
         expect(strcmp(v3.ship_name, "Revenge") == 0, "pack ship name");
         expect(v3.gender == 0 && v3.strict == 1, "pack gender/strict");
 
-        expect(nov_save_write(path, &v3) == NOV_OK, "write v3 save");
-        expect(nov_save_read(path, &got) == NOV_OK, "read v3 save");
+        expect(nov_save_write(p3, &v3) == NOV_OK, "write v3 save");
+        expect(nov_save_read(p3, &got) == NOV_OK, "read v3 save");
         expect(strcmp(got.pilot_name, "Ann Bonney") == 0, "v3 name persists");
         expect(strcmp(got.ship_name, "Revenge") == 0, "v3 ship persists");
         expect(got.gender == 0, "v3 gender persists");
@@ -153,7 +153,7 @@ int main(void)
             expect(back.gender == 0 && back.strict == 1,
                    "unpack gender/strict");
         }
-        (void)remove(path);
+        (void)remove(p3);
     }
 
     /* v4: per-system legal records survive a round trip. */

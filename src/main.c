@@ -426,7 +426,7 @@ static int scan_pilot_files(const char *root,
             (strcmp(dot, ".npil") != 0 && strcmp(dot, ".plt") != 0)) {
             continue;
         }
-        snprintf(names[n], 64, "%s", ent->d_name);
+        snprintf(names[n], 64, "%.63s", ent->d_name);
         n++;
     }
     closedir(dir);
@@ -806,7 +806,7 @@ static void pilot_file_path(char *out,
 static int pilot_save_exists(const char *root)
 {
     char names[1][64];
-    /* Any Pilots/*.npil counts (PE: file dialog opens unconditionally). */
+    /* Any *.npil under Pilots counts (PE: file dialog opens unconditionally). */
     return scan_pilot_files(root, names, 1) > 0;
 }
 
@@ -1422,7 +1422,7 @@ static void build_save_blob(nov_save_blob *blob,
                             const nov_calendar *cal,
                             nov_i16 syst_id,
                             const nov_escort_fleet *escorts,
-                            const nov_legal *legal,
+                            const nov_legal *lg,
                             const nov_misn_log *missions)
 {
     int i;
@@ -1440,7 +1440,7 @@ static void build_save_blob(nov_save_blob *blob,
     memcpy(blob->inv, pilot->inv, sizeof(blob->inv));
     blob->escorts = *escorts;
     nov_save_pack_pilot_meta(blob, pilot);
-    nov_save_pack_legal(blob, legal);
+    nov_save_pack_legal(blob, lg);
     nov_save_pack_missions(blob, missions);
 }
 
@@ -1690,12 +1690,11 @@ static void apply_char_start(const nov_char *c,
                              nov_world *world,
                              hyper_dests *hyper,
                              nov_calendar *cal,
-                             nov_legal *legal,
-                             const nov_legal_map *legal_map,
-                             const nov_govt_table *govts)
+                             nov_legal *lg,
+                             const nov_legal_map *lmap,
+                             const nov_govt_table *gt)
 {
     nov_i16 syst_idx;
-    int i;
 
     if (c == NULL) {
         return;
@@ -1722,8 +1721,8 @@ static void apply_char_start(const nov_char *c,
      * government get +Status, enemies get -Status, and anything unrelated
      * keeps the InitialRec that nov_legal_init already applied.
      */
-    nov_legal_init(legal, legal_map, govts);
-    (void)nov_char_apply_legal(c, legal, legal_map, govts);
+    nov_legal_init(lg, lmap, gt);
+    (void)nov_char_apply_legal(c, lg, lmap, gt);
 
     nov_calendar_set_start(cal, c->start_day, c->start_month, c->start_year,
                            c->date_prefix, c->date_suffix);
@@ -1813,7 +1812,7 @@ static void hyper_dests_build(hyper_dests *hd,
         hd->id[hd->count] = id;
         hd->gx[hd->count] = dest.galaxy_x;
         hd->gy[hd->count] = dest.galaxy_y;
-        snprintf(hd->name[hd->count], sizeof(hd->name[0]), "%s", dest.name);
+        snprintf(hd->name[hd->count], sizeof(hd->name[0]), "%.47s", dest.name);
         hd->count++;
     }
     hd->selected = 0;
@@ -3969,12 +3968,12 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                              const nov_galaxy *gal,
                              const nov_nebu_set *nebs,
                              nov_i16 here_id,
-                             const nov_map_state *map,
+                             const nov_map_state *ms,
                              const nov_syst *here,
                              nov_port_ui *pui,
-                             const nov_legal *legal,
+                             const nov_legal *lg,
                              int (*dominated_here)(nov_i16 syst_id),
-                             const nov_govt_table *govts,
+                             const nov_govt_table *gt,
                              const nov_misn_log *missions)
 {
     SDL_Rect canvas;
@@ -3988,7 +3987,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     int dot_r;
     nov_i16 dest;
 
-    if (gal == NULL || gal->count <= 0 || map == NULL) {
+    if (gal == NULL || gal->count <= 0 || ms == NULL) {
         return;
     }
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 255);
@@ -3999,9 +3998,9 @@ static void draw_galaxy_full(SDL_Renderer *ren,
      * window so the map is still usable.
      */
     framed = nov_port_ui_map_frame(
-        ren, pui, win_w, win_h, map->show_borders,
-        map->scale > NOV_MAP_SCALE_MIN, map->scale < NOV_MAP_SCALE_MAX,
-        map->route_len > 0, &canvas, &infobar, &panel);
+        ren, pui, win_w, win_h, ms->show_borders,
+        ms->scale > NOV_MAP_SCALE_MIN, ms->scale < NOV_MAP_SCALE_MAX,
+        ms->route_len > 0, &canvas, &infobar, &panel);
     if (!framed) {
         canvas.x = 0;
         canvas.y = 0;
@@ -4015,8 +4014,8 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     cy = canvas.y + ((canvas.h + 1) >> 1);
     SDL_RenderSetClipRect(ren, &canvas);
     /* PE picks the bigger dot below the 0.5 "big dots" threshold. */
-    dot_r = (map->scale <= NOV_MAP_SCALE_MIN) ? 5 : 4;
-    dest = (here != NULL) ? nov_map_dest_syst(map, here->hyperlinks) : -1;
+    dot_r = (ms->scale <= NOV_MAP_SCALE_MIN) ? 5 : 4;
+    dest = (here != NULL) ? nov_map_dest_syst(ms, here->hyperlinks) : -1;
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
 
@@ -4030,8 +4029,8 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             int x1;
             int y1;
 
-            nov_map_project(map, cx, cy, n->x, n->y, &x0, &y0);
-            nov_map_project(map, cx, cy, n->x + n->w, n->y + n->h, &x1, &y1);
+            nov_map_project(ms, cx, cy, n->x, n->y, &x0, &y0);
+            nov_map_project(ms, cx, cy, n->x + n->w, n->y + n->h, &x1, &y1);
             r.x = x0 < x1 ? x0 : x1;
             r.y = y0 < y1 ? y0 : y1;
             r.w = x1 > x0 ? x1 - x0 : x0 - x1;
@@ -4066,7 +4065,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
      * splats a disc of nov_map_border_radius; each raster cell takes the
      * colour of whichever government has the most influence over it.
      */
-    if (map->show_borders && govts != NULL) {
+    if (ms->show_borders && gt != NULL) {
         int cells_w = (canvas.w + NOV_MAP_BORDER_CELL - 1) /
                       NOV_MAP_BORDER_CELL;
         int cells_h = (canvas.h + NOV_MAP_BORDER_CELL - 1) /
@@ -4103,13 +4102,13 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                 gal->sys[i].govt < 0) {
                 continue;
             }
-            g = nov_govt_get(govts, gal->sys[i].govt);
+            g = nov_govt_get(gt, gal->sys[i].govt);
             if (g == NULL || (g->flags2 & NOV_GOVT2_NO_BORDER) != 0u) {
                 continue;
             }
-            r = nov_map_border_radius(map->scale, g->flags2);
+            r = nov_map_border_radius(ms->scale, g->flags2);
             r2 = (int)r * (int)r;
-            nov_map_project(map, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &sx,
+            nov_map_project(ms, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &sx,
                             &sy);
             c0 = (sx - (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
             c1 = (sx + (int)r - canvas.x) / NOV_MAP_BORDER_CELL;
@@ -4132,7 +4131,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                     int dx = canvas.x + ccx * NOV_MAP_BORDER_CELL - sx;
                     int dy = canvas.y + ccy * NOV_MAP_BORDER_CELL - sy;
                     int w = nov_map_border_weight(dx * dx + dy * dy, r2,
-                                                  map->scale, g->flags2);
+                                                  ms->scale, g->flags2);
                     int base;
                     int sl;
                     int placed = 0;
@@ -4152,7 +4151,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
                         if (slot_w[base + sl] == 0) {
                             continue;
                         }
-                        if (!nov_govt_allied(govts, (nov_i16)gal->sys[i].govt,
+                        if (!nov_govt_allied(gt, (nov_i16)gal->sys[i].govt,
                                              (nov_i16)slot_govt[base + sl])) {
                             continue;
                         }
@@ -4196,7 +4195,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             if (best < 0) {
                 continue;
             }
-            g = nov_govt_get(govts, (nov_i16)slot_govt[base + best]);
+            g = nov_govt_get(gt, (nov_i16)slot_govt[base + best]);
             if (g == NULL) {
                 continue;
             }
@@ -4206,9 +4205,9 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             cell.w = NOV_MAP_BORDER_CELL;
             cell.h = NOV_MAP_BORDER_CELL;
             SDL_SetRenderDrawColor(
-                ren, (Uint8)(((g->color >> 16) & 0xffu) * f),
-                (Uint8)(((g->color >> 8) & 0xffu) * f),
-                (Uint8)((g->color & 0xffu) * f), 255);
+                ren, (Uint8)((float)((g->color >> 16) & 0xffu) * f),
+                (Uint8)((float)((g->color >> 8) & 0xffu) * f),
+                (Uint8)((float)(g->color & 0xffu) * f), 255);
             SDL_RenderFillRect(ren, &cell);
         }
     }
@@ -4225,7 +4224,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         if (!gal->sys[i].visited) {
             continue;
         }
-        nov_map_project(map, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &ax, &ay);
+        nov_map_project(ms, cx, cy, gal->sys[i].gx, gal->sys[i].gy, &ax, &ay);
         for (j = 0; j < gal->sys[i].link_count; j++) {
             int di = nov_galaxy_find(gal, gal->sys[i].links[j]);
             int bx;
@@ -4235,11 +4234,11 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             if (di < 0 || (di < i && gal->sys[di].visited)) {
                 continue; /* already drawn from the other end */
             }
-            nov_map_project(map, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
+            nov_map_project(ms, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
                             &bx, &by);
             is_dest = (dest >= 0 && gal->sys[i].id == here_id &&
                        gal->sys[di].id == dest);
-            if (map->gate_mode) {
+            if (ms->gate_mode) {
                 /* PE draws every link near-black in gate mode. */
                 SDL_SetRenderDrawColor(ren, 24, 24, 24, 255);
             } else if (is_dest) {
@@ -4252,24 +4251,24 @@ static void draw_galaxy_full(SDL_Renderer *ren,
     }
 
     /* Gate targets: a line from here to each, the selection picked out. */
-    if (map->gate_mode && here != NULL) {
+    if (ms->gate_mode && here != NULL) {
         int hx;
         int hy;
         int gi2;
 
-        nov_map_project(map, cx, cy, here->galaxy_x, here->galaxy_y, &hx,
+        nov_map_project(ms, cx, cy, here->galaxy_x, here->galaxy_y, &hx,
                         &hy);
-        for (gi2 = 0; gi2 < map->gate_count; gi2++) {
-            int di = nov_galaxy_find(gal, map->gate_dests[gi2]);
+        for (gi2 = 0; gi2 < ms->gate_count; gi2++) {
+            int di = nov_galaxy_find(gal, ms->gate_dests[gi2]);
             int tx;
             int ty;
 
             if (di < 0) {
                 continue;
             }
-            nov_map_project(map, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
+            nov_map_project(ms, cx, cy, gal->sys[di].gx, gal->sys[di].gy,
                             &tx, &ty);
-            if (map->nav_index == map->gate_dests[gi2]) {
+            if (ms->nav_index == ms->gate_dests[gi2]) {
                 SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
             } else {
                 SDL_SetRenderDrawColor(ren, 0, 220, 255, 255);
@@ -4283,7 +4282,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         int sx;
         int sy;
 
-        nov_map_project(map, cx, cy, s->gx, s->gy, &sx, &sy);
+        nov_map_project(ms, cx, cy, s->gx, s->gy, &sx, &sy);
         if (sx < canvas.x - 20 || sy < canvas.y - 20 ||
             sx > canvas.x + canvas.w + 20 ||
             sy > canvas.y + canvas.h + 20) {
@@ -4302,11 +4301,11 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             SDL_SetRenderDrawColor(ren, 192, 192, 192, 255);
         } else if (dominated_here != NULL && dominated_here(s->id)) {
             SDL_SetRenderDrawColor(ren, 0, 255, 0, 255);
-        } else if (legal != NULL && s->min_status != -32767 &&
-                   nov_legal_get(legal, s->id) < s->min_status) {
+        } else if (lg != NULL && s->min_status != -32767 &&
+                   nov_legal_get(lg, s->id) < s->min_status) {
             /* Every landable stellar here would refuse you clearance. */
             SDL_SetRenderDrawColor(ren, 0, 0, 255, 255);
-        } else if (legal != NULL && nov_legal_get(legal, s->id) < 0) {
+        } else if (lg != NULL && nov_legal_get(lg, s->id) < 0) {
             SDL_SetRenderDrawColor(ren, 255, 0, 0, 255);
         } else {
             SDL_SetRenderDrawColor(ren, 255, 102, 0, 255);
@@ -4325,7 +4324,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
             SDL_RenderFillRect(ren, &b);
         }
         /* The selection gets four green corner brackets. */
-        if (s->id == map->selected) {
+        if (s->id == ms->selected) {
             int k = dot_r + 4;
             int t = 3;
 
@@ -4389,7 +4388,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
 
         /* Names only when zoomed in, or on the selection. */
         if (s->visited &&
-            (nov_map_names_visible(map) || s->id == map->selected)) {
+            (nov_map_names_visible(ms) || s->id == ms->selected)) {
             SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);
             nov_font_draw(ren, sx + 7, sy + 4, s->name, 1);
         }
@@ -4404,17 +4403,17 @@ static void draw_galaxy_full(SDL_Renderer *ren,
 
         SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
         nov_font_draw(ren, panel.x + 6, ty,
-                      map->selected >= 0 ? map_syst_name(gal, map->selected)
+                      ms->selected >= 0 ? map_syst_name(gal, ms->selected)
                                          : "No selection",
                       2);
         ty += 22;
         SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
-        if (here != NULL && map->selected == here->id) {
+        if (here != NULL && ms->selected == here->id) {
             nov_font_draw(ren, panel.x + 6, ty, "You are here", 1);
             ty += 14;
         }
         snprintf(line, sizeof(line), "Zoom  %.0f%%",
-                 nov_map_zoom_percent(map));
+                 nov_map_zoom_percent(ms));
         nov_font_draw(ren, panel.x + 6, ty, line, 1);
         ty += 14;
         snprintf(line, sizeof(line), "Destination");
@@ -4424,16 +4423,16 @@ static void draw_galaxy_full(SDL_Renderer *ren,
         nov_font_draw(ren, panel.x + 6, ty,
                       dest >= 0 ? map_syst_name(gal, dest) : "None", 1);
         ty += 18;
-        if (map->route_len > 0) {
+        if (ms->route_len > 0) {
             SDL_SetRenderDrawColor(ren, 60, 200, 90, 255);
-            snprintf(line, sizeof(line), "Route  %d hop%s", map->route_len,
-                     map->route_len == 1 ? "" : "s");
+            snprintf(line, sizeof(line), "Route  %d hop%s", ms->route_len,
+                     ms->route_len == 1 ? "" : "s");
             nov_font_draw(ren, panel.x + 6, ty, line, 1);
         }
     }
 
     /* Bottom bar: the keys, since we have no mouse-over readout yet. */
-    if (infobar.w > 8 && map->gate_mode) {
+    if (infobar.w > 8 && ms->gate_mode) {
         SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
         nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
                       " - Please select a hypergate destination - ", 2);
@@ -4464,7 +4463,7 @@ static void update_player(player_frame *pf)
     nov_calendar *cal = pf->cal;
     nov_misn_log *missions = pf->missions;
     nov_escort_fleet *escorts = pf->escorts;
-    nov_legal *legal = pf->legal;
+    nov_legal *lg = pf->legal;
     nov_hyper *hyper_state = pf->hyper_state;
     hyper_dests *hyper = pf->hyper;
     nov_galaxy *galaxy = pf->galaxy;
@@ -4534,7 +4533,7 @@ static void update_player(player_frame *pf)
             if (held(keys, km, NOV_KEY_AFTERBURNER) &&
                 player->body.thrust > 0) {
                 int ab_rate = nov_pilot_afterburn_rate(pilot, store);
-                if (ab_rate > 0 && (float)vitals->fuel >= ab_rate * dt) {
+                if (ab_rate > 0 && (float)vitals->fuel >= (float)ab_rate * dt) {
                     (*afterburning) = 1;
                     (*ab_drain) += (float)ab_rate * dt;
                     while ((*ab_drain) >= 1.0f && vitals->fuel > 0) {
@@ -4615,7 +4614,7 @@ static void update_player(player_frame *pf)
                             after_hyper_calendar(missions, cal, pilot,
                                                  store, world->syst.id);
                             pilot->legal =
-                                nov_legal_get(legal, world->syst.id);
+                                nov_legal_get(lg, world->syst.id);
                             respawn_system_traffic(traffic, store,
                                                    world->syst.id,
                                                    player->body.x,
@@ -4978,9 +4977,8 @@ int main(int argc, char **argv)
     float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
     int fuel_tenths = 0;
     float traffic_arrival_accum = 0.0f;
-    const Uint8 *keys;
     Uint32 prev_ticks;
-    char title[240];
+    char title[320];
     const nov_stellar *landed = NULL;
 
     for (i = 1; i < argc; i++) {
@@ -6077,10 +6075,10 @@ int main(int argc, char **argv)
                             nov_dialog_backspace(&menu_dlg);
                             break;
                         case SDLK_TAB: {
-                            int i;
+                            int step;
                             int n = menu_dlg.count;
-                            for (i = 1; i <= n; i++) {
-                                int idx = (menu_dlg.focus + i) % n;
+                            for (step = 1; step <= n; step++) {
+                                int idx = (menu_dlg.focus + step) % n;
                                 if (menu_dlg.items[idx].kind ==
                                         NOV_DLG_ITEM_EDIT ||
                                     menu_dlg.items[idx].kind ==
@@ -6262,7 +6260,7 @@ int main(int argc, char **argv)
                         if (nov_strl_get_one(&store, 128, rand() % 3 + 4,
                                              newp_ship,
                                              sizeof(newp_ship)) != NOV_OK) {
-                            snprintf(newp_ship, sizeof(newp_ship), "%s",
+                            snprintf(newp_ship, sizeof(newp_ship), "%.31s",
                                      player.cls.name[0] != '\0'
                                          ? player.cls.name
                                          : "Starbird");
@@ -6295,7 +6293,7 @@ int main(int argc, char **argv)
                     if (dec.open_save) {
                         /*
                          * PE opens the system file dialog (004c9e90); the
-                         * engine lists Pilots/*.npil in a custom picker.
+                         * engine lists *.npil under Pilots in a custom picker.
                          */
                         open_count = scan_pilot_files(root, open_names, 16);
                         open_sel = 0;
@@ -8000,7 +7998,7 @@ int main(int argc, char **argv)
                 case SDLK_F9: {
                     nov_save_blob blob;
                     char path[512];
-                    int i;
+                    int slot;
                     int saved_fuel;
                     int deaths;
                     snprintf(path, sizeof(path), "%s/Pilots/%s",
@@ -8012,8 +8010,8 @@ int main(int argc, char **argv)
                         break;
                     }
                     pilot.credits = blob.credits;
-                    for (i = 0; i < 6; i++) {
-                        pilot.cargo[i] = blob.cargo[i];
+                    for (slot = 0; slot < 6; slot++) {
+                        pilot.cargo[slot] = blob.cargo[slot];
                     }
                     pilot.bits = blob.bits;
                     pilot.inv_count = blob.inv_count;
@@ -8287,7 +8285,7 @@ int main(int argc, char **argv)
                         ensure_pilots_dir(root);
                         pilot_file_path(path, sizeof(path), root, newp_file);
                         base = strrchr(path, '/');
-                        snprintf(pilot_file, sizeof(pilot_file), "%s",
+                        snprintf(pilot_file, sizeof(pilot_file), "%.79s",
                                  base != NULL ? base + 1 : path);
                         build_save_blob(&blob, &pilot, &player, &vitals,
                                         &cal, world.syst.id, &escorts,
@@ -9536,7 +9534,7 @@ int main(int argc, char **argv)
             if (land_screen == LAND_OUTFIT && outfit_shop.count > 0) {
                 const nov_outf *o = &outfit_shop.items[outfit_shop.selected];
                 snprintf(title, sizeof(title),
-                         "OUTFIT %s [%d/%d] %s  %d cr  mass %d  owned %d | "
+                         "OUTFIT %.60s [%d/%d] %.60s  %d cr  mass %d  owned %d | "
                          "credits %d free %dt | Esc back",
                          landed->spob.name, outfit_shop.selected + 1,
                          outfit_shop.count, o->name, (int)o->cost, (int)o->mass,
@@ -9549,7 +9547,7 @@ int main(int argc, char **argv)
                     net = 0;
                 }
                 snprintf(title, sizeof(title),
-                         "SHIPYARD %s [%d/%d] %s  net %d cr (list %d) | "
+                         "SHIPYARD %.60s [%d/%d] %.60s  net %d cr (list %d) | "
                          "credits %d | Esc back",
                          landed->spob.name, ship_shop.selected + 1,
                          ship_shop.count, c->name, net, (int)c->cost,
@@ -9558,19 +9556,19 @@ int main(int argc, char **argv)
                 if (misn_offer_count > 0) {
                     const nov_misn *m = &misn_offers[misn_offer_sel].def;
                     snprintf(title, sizeof(title),
-                             "MISSIONS %s [%d/%d] %s  pay %d  active %d | "
+                             "MISSIONS %.60s [%d/%d] %.60s  pay %d  active %d | "
                              "Enter accept Esc",
                              landed->spob.name, misn_offer_sel + 1,
                              misn_offer_count, m->name, (int)m->pay_val,
                              missions.active_count);
                 } else {
                     snprintf(title, sizeof(title),
-                             "MISSIONS %s — no offers | Esc",
+                             "MISSIONS %.60s — no offers | Esc",
                              landed->spob.name);
                 }
             } else if (land_screen == LAND_BAR) {
                 snprintf(title, sizeof(title),
-                         "BAR: %s — Done/Gamble/Holovid/Hire/Missions/Info "
+                         "BAR: %.60s — Done/Gamble/Holovid/Hire/Missions/Info "
                          "| credits %d | Esc hub",
                          landed->spob.name, pilot.credits);
             } else if (land_screen == LAND_GAMBLE) {
@@ -9593,7 +9591,7 @@ int main(int argc, char **argv)
                          escorts.count, NOV_ESCORT_MAX);
             } else {
                 snprintf(title, sizeof(title),
-                         "PORT %s — %s  tech %d | credits %d fuel %d | "
+                         "PORT %.60s — %s  tech %d | credits %d fuel %d | "
                          "↑↓ Enter | L leave",
                          landed->spob.name,
                          hub_n > 0 ? hub_name(hub_ids[hub_sel]) : "-",
@@ -9607,7 +9605,7 @@ int main(int argc, char **argv)
             const nov_galaxy_sys *gs = &galaxy.sys[galaxy.selected];
             int linked = nov_galaxy_linked(&galaxy, world.syst.id, gs->id);
             snprintf(title, sizeof(title),
-                     "GALAXY from %s → %s (#%d)%s  fuel %d  "
+                     "GALAXY from %.60s → %s (#%d)%s  fuel %d  "
                      "Tab %s  ↑↓  J jump  Esc",
                      world.syst.name, gs->name, (int)gs->id,
                      linked ? " [LINK]" : "",
@@ -9615,15 +9613,15 @@ int main(int argc, char **argv)
                      map_links_only ? "links" : "all");
         } else if (mode == MODE_HYPER && hyper.count > 0) {
             snprintf(title, sizeof(title),
-                     "HYPER %s → [%d/%d] %s (#%d)  fuel %d/%d  "
+                     "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
                      "↑↓ select  J/Enter jump  Esc cancel",
                      world.syst.name, hyper.selected + 1, hyper.count,
                      hyper.name[hyper.selected], (int)hyper.id[hyper.selected],
                      vitals.fuel, vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
-                     "%s — %s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  misn %d | "
-                     "%s%s  [H hyper]",
+                     "%.60s — %.60s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  "
+                     "misn %d | %.60s%s  [H hyper]",
                      world.syst.name, player.cls.name, cal.day + 1,
                      (double)vitals.shields, (double)vitals.max_shields,
                      (double)vitals.armor, vitals.fuel, pilot.credits,
@@ -9762,10 +9760,10 @@ int main(int argc, char **argv)
                                             0.5f);
                 }
             } else {
-                nov_menu_layout_buttons6(win_w, win_h, NULL,
-                                         menu_btn_loaded ? menu_btn_sizes
-                                                         : NULL,
-                                         menu_btns);
+                nov_menu_layout_buttons6(
+                    win_w, win_h, NULL,
+                    menu_btn_loaded ? (const int (*)[2])menu_btn_sizes : NULL,
+                    menu_btns);
             }
             /*
              * PE buttons (spïn 600–605): frame 0 always; frame 1 only while
@@ -9995,7 +9993,8 @@ int main(int argc, char **argv)
                 dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
                 hov = nov_dialog_hit(&menu_dlg, mx0 - ox, my0 - oy);
                 draw_dialog(ren, &menu_dlg, win_w, win_h, hov,
-                            menu_overlay == 4 ? open_names : NULL,
+                            menu_overlay == 4 ? (const char (*)[64])open_names
+                                              : NULL,
                             menu_overlay == 4 ? open_count : 0);
             } else if (menu_title_tex == NULL) {
                 /* Text-fallback menu only — PE draws no hint bar. */

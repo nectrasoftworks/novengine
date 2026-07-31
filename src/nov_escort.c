@@ -73,7 +73,7 @@ int nov_escort_hire(nov_escort_fleet *f,
             f->slots[i].used = 1;
             f->slots[i].ship_id = ship_id;
             f->slots[i].hire_cost = price;
-            snprintf(f->slots[i].name, sizeof(f->slots[i].name), "%s",
+            snprintf(f->slots[i].name, sizeof(f->slots[i].name), "%.63s",
                      cls.name[0] ? cls.name : "Escort");
             f->count++;
             return i;

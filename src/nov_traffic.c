@@ -356,8 +356,16 @@ static int load_ship_visual(const nov_store *store,
     if (blob == NULL || nov_rle_decode(sp, blob, (size_t)len) != NOV_OK) {
         return NOV_ERR_FORMAT;
     }
-    if (name != NULL && name_sz > 0) {
-        snprintf(name, name_sz, "%s", cls->name);
+    if (name != NULL && name_sz > 0 && name != cls->name) {
+        /* memmove: callers pass sibling members of one nov_npc, and
+         * GCC's -Wrestrict cannot see that they never overlap. */
+        size_t cn = strlen(cls->name);
+
+        if (cn >= name_sz) {
+            cn = name_sz - 1;
+        }
+        memmove(name, cls->name, cn);
+        name[cn] = '\0';
     }
     return NOV_OK;
 }
@@ -417,11 +425,6 @@ nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id)
         }
     }
     return -1;
-}
-
-static nov_i16 dude_first_ship(const nov_store *store, nov_i16 dude_id)
-{
-    return nov_dude_first_ship(store, dude_id);
 }
 
 static float heading_to(float from_x, float from_y, float to_x, float to_y)
@@ -1429,7 +1432,6 @@ void nov_traffic_step_v(nov_traffic *t,
                         const nov_store *store)
 {
     int i;
-    int escort_seq = 0;
 
     if (t == NULL || dt <= 0.0f) {
         return;
@@ -1445,18 +1447,13 @@ void nov_traffic_step_v(nov_traffic *t,
         float ty;
         int wingman;
         int fire_team;
-        int hi;
-        int my_escort_slot = 0;
+        int hi = -1;
 
         if (!n->alive) {
             continue;
         }
 
         wingman = (n->role == 1) ? 1 : 0;
-        if (wingman) {
-            my_escort_slot = escort_seq;
-            escort_seq++;
-        }
         tx = player_x;
         ty = player_y;
         fire_team = NOV_TEAM_ENEMY;
@@ -1855,14 +1852,12 @@ void nov_traffic_step_v(nov_traffic *t,
             float fy = player_y;
             float inner;
             float outer;
-            float hold;
             float spd;
             float approach;
             float tr = 0.0f;
 
             nov_ship_motion_params(&n->cls, NULL, NULL, &tr);
             nov_escort_bands(tr, &inner, &outer);
-            hold = inner;
             dx = fx - n->body.x;
             dy = fy - n->body.y;
             dist = sqrtf(dx * dx + dy * dy);
@@ -2338,16 +2333,16 @@ static int apply_player_team_pool(nov_traffic *t,
                     float ux = sinf(rad);
                     float uy = -cosf(rad);
                     /* Distance along the beam, clamped to its length. */
-                    float t = -dx * ux + -dy * uy;
+                    float along = -dx * ux + -dy * uy;
 
-                    if (t < 0.0f) {
-                        t = 0.0f;
+                    if (along < 0.0f) {
+                        along = 0.0f;
                     }
-                    if (t > (float)s->beam_len) {
-                        t = (float)s->beam_len;
+                    if (along > (float)s->beam_len) {
+                        along = (float)s->beam_len;
                     }
-                    dx = (s->x + ux * t) - n->body.x;
-                    dy = (s->y + uy * t) - n->body.y;
+                    dx = (s->x + ux * along) - n->body.x;
+                    dy = (s->y + uy * along) - n->body.y;
                 }
                 if (fabsf(dx) > reach || fabsf(dy) > reach) {
                     continue;

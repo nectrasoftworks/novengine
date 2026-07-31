@@ -288,14 +288,14 @@ int main(void)
                 nov_type_parse("shan", &ft);
                 for (i = 0; i < fs.ref_count; i++) {
                     const nov_res_ref *r = &fs.refs[i];
-                    nov_u32 len = 0;
+                    nov_u32 rlen = 0;
                     const nov_u8 *d;
                     nov_shan sh2;
                     if (memcmp(r->type.bytes, ft.bytes, 4) != 0) {
                         continue;
                     }
-                    d = nov_store_data(&fs, r, &len);
-                    if (d == NULL || nov_shan_parse(&sh2, d, len) != NOV_OK) {
+                    d = nov_store_data(&fs, r, &rlen);
+                    if (d == NULL || nov_shan_parse(&sh2, d, rlen) != NOV_OK) {
                         continue;
                     }
                     shans++;

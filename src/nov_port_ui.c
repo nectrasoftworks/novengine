@@ -345,10 +345,12 @@ void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n)
     for (i = 0; i < NOV_DITL_MAX_ITEMS; i++) {
         p->item_hub[i] = -1;
     }
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < (int)(sizeof(k_spob_left_items) /
+                          sizeof(k_spob_left_items[0])); i++) {
         slots[nslots++] = k_spob_left_items[i] - 1;
     }
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < (int)(sizeof(k_spob_right_items) /
+                          sizeof(k_spob_right_items[0])); i++) {
         slots[nslots++] = k_spob_right_items[i] - 1;
     }
     for (i = 0; i < hub_n && si < nslots; i++) {
@@ -1125,7 +1127,7 @@ static void draw_port_missions(SDL_Renderer *ren,
             if (text_r.w > 4) {
                 SDL_RenderFillRect(ren, &text_r);
             }
-            snprintf(line, sizeof(line), "%s", offers[offer_sel].def.name);
+            snprintf(line, sizeof(line), "%.95s", offers[offer_sel].def.name);
             SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
             if (title_r.w > 4) {
                 nov_font_draw_clip(ren, title_r.x + 4, title_r.y + 4, line, 1,
@@ -1249,7 +1251,7 @@ static void lookup_spob_name(const nov_store *store,
     (void)nov_type_parse("spob", &t);
     ref = nov_store_find(store, &t, id);
     if (ref != NULL && ref->name[0] != '\0') {
-        snprintf(buf, buf_sz, "%s", ref->name);
+        snprintf(buf, buf_sz, "%.*s", (int)buf_sz - 1, ref->name);
     } else {
         snprintf(buf, buf_sz, "stellar %d", (int)id);
     }
@@ -1295,7 +1297,7 @@ static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
         (void)nov_type_parse("junk", &t);
         ref = store ? nov_store_find(store, &t, m->cargo_type) : NULL;
         if (ref && ref->name[0]) {
-            snprintf(ct, sizeof(ct), "%s", ref->name);
+            snprintf(ct, sizeof(ct), "%.63s", ref->name);
             if (ct[0] == '*') {
                 /* Bible: * = quantityless name */
                 ctx->cargo_type = ct + 1;
@@ -1358,7 +1360,7 @@ static void draw_port_offer(SDL_Renderer *ren,
                           desc.text[0] ? desc.text : "(no briefing)", &ctx);
     {
         char hdr[80];
-        snprintf(hdr, sizeof(hdr), "%s  pay %d", m->name, (int)m->pay_val);
+        snprintf(hdr, sizeof(hdr), "%.60s  pay %d", m->name, (int)m->pay_val);
         SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
         nov_font_draw(ren, text.x + 8, text.y + 8, hdr, 2);
         SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
@@ -1734,12 +1736,12 @@ static void draw_port_player(SDL_Renderer *ren,
         y += NOV_FONT_CELL_H + 4;
     }
     if (st != NULL) {
-        snprintf(line, sizeof(line), "Docked: %s", st->spob.name);
+        snprintf(line, sizeof(line), "Docked: %.100s", st->spob.name);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
     }
     if (syst != NULL) {
-        snprintf(line, sizeof(line), "System: %s", syst->name);
+        snprintf(line, sizeof(line), "System: %.100s", syst->name);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
     }
@@ -1809,7 +1811,7 @@ static void draw_port_mapinfo(SDL_Renderer *ren,
     y += NOV_FONT_CELL_H + 10;
     SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
     if (syst != NULL) {
-        snprintf(line, sizeof(line), "Current system: %s (#%d)", syst->name,
+        snprintf(line, sizeof(line), "Current system: %.80s (#%d)", syst->name,
                  (int)syst->id);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 6;
@@ -1929,7 +1931,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
     if (pui != NULL && pui->spaceport.loaded) {
         char hdr[96];
         const char *ldesc = NULL;
-        snprintf(hdr, sizeof(hdr), "%s  $%d  free %dt", st->spob.name, credits,
+        snprintf(hdr, sizeof(hdr), "%.60s  $%d  free %dt", st->spob.name, credits,
                  free_mass);
         if (store != NULL &&
             nov_desc_load(&desc, store, nov_spob_landing_desc_id(st->spob.id)) ==
@@ -2038,7 +2040,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
         char hdr[96];
         char line[80];
 
-        snprintf(hdr, sizeof(hdr), "%s  $%d  free %dt", st->spob.name, credits,
+        snprintf(hdr, sizeof(hdr), "%.60s  $%d  free %dt", st->spob.name, credits,
                  free_mass);
         SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
         nov_font_draw(ren, panel.x + 28, base_y - 28, hdr, 2);

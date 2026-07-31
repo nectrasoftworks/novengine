@@ -31,7 +31,8 @@ int main(void)
     expect(f.count == 1, "count 1");
 
     for (i = 0; i < 5; i++) {
-        expect(nov_escort_hire(&f, NULL, 128 + i, 1000, &credits) >= 0,
+        expect(nov_escort_hire(&f, NULL, (nov_i16)(128 + i), 1000, &credits) >=
+                   0,
                "hire more");
     }
     expect(f.count == 6, "max 6");

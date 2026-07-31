@@ -47,6 +47,7 @@ int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
 {
     float err;
     float turn_pf;
+    (void)dt;
     if (b == NULL) {
         return 0;
     }

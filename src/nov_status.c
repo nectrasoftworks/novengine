@@ -325,7 +325,8 @@ static void status_draw_radar(SDL_Renderer *ren,
             if (pilot != NULL && pilot->has_iff) {
                 int rr, gg, bb;
                 nov_radar_blip_rgb(n, &rr, &gg, &bb);
-                SDL_SetRenderDrawColor(ren, rr, gg, bb, 255);
+                SDL_SetRenderDrawColor(ren, (Uint8)rr, (Uint8)gg, (Uint8)bb,
+                                       255);
             } else {
                 SDL_SetRenderDrawColor(ren, ui->bright_radar.r,
                                        ui->bright_radar.g, ui->bright_radar.b,
@@ -427,6 +428,7 @@ void nov_status_draw(SDL_Renderer *ren,
     float sh_frac;
     float ar_frac;
 
+    (void)ship_name;
     if (sb == NULL || !sb->loaded || ren == NULL) {
         return;
     }
@@ -474,7 +476,7 @@ void nov_status_draw(SDL_Renderer *ren,
                               nav1, nav2);
     } else {
         snprintf(nav1, sizeof(nav1), "Nav System Off");
-        snprintf(nav2, sizeof(nav2), "%s", world ? world->syst.name : "-");
+        snprintf(nav2, sizeof(nav2), "%.47s", world ? world->syst.name : "-");
         status_draw_text_area(ren, sb, &sb->intf.nav, &sb->intf.dim_text, nav1,
                               nav2);
     }

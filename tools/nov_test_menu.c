@@ -58,7 +58,7 @@ int main(void)
     /* Layout + hit-test: PE cölr positions or fallback 6-button. */
     {
         nov_menu_btn_rect r[6];
-        int sizes[6][2] = {
+        const int sizes[6][2] = {
             {120, 61}, {99, 60}, {100, 60}, {120, 60}, {99, 61}, {98, 60}};
         int hi;
         nov_menu_layout_buttons6(1024, 768, NULL, sizes, r);

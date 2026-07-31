@@ -29,7 +29,6 @@ int main(void)
     /* static: nov_traffic is ~230KB; stack + store load otherwise SEGV. */
     static nov_store store;
     static nov_traffic t;
-    float fx, fy, dist;
     int i;
     int traffic_n = 0;
     int escort_n = 0;

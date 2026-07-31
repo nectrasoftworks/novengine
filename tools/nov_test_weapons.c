@@ -213,21 +213,21 @@ int main(void)
                 const nov_res_ref *r = &st.refs[i];
                 nov_u32 len = 0;
                 const nov_u8 *d;
-                nov_weap w;
+                nov_weap scan_w;
                 if (memcmp(r->type.bytes, tw.bytes, 4) != 0) {
                     continue;
                 }
                 d = nov_store_data(&st, r, &len);
                 if (d == NULL ||
-                    nov_weap_parse(&w, r->id, r->name, d, len) != NOV_OK) {
+                    nov_weap_parse(&scan_w, r->id, r->name, d, len) != NOV_OK) {
                     continue;
                 }
-                if (w.exit_type < -1 || w.exit_type > 3) {
+                if (scan_w.exit_type < -1 || scan_w.exit_type > 3) {
                     range_ok = 0;
                 } else {
-                    classes[w.exit_type + 1]++;
+                    classes[scan_w.exit_type + 1]++;
                 }
-                if (strstr(w.name, "Turret") != NULL) {
+                if (strstr(scan_w.name, "Turret") != NULL) {
                     seen_turret++;
                 }
             }

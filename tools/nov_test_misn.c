@@ -788,27 +788,27 @@ int main(void)
      */
     {
         nov_u8 mb[0x40];
-        nov_misn_log log;
+        nov_misn_log mlog;
         nov_misn_active *a;
 
         memset(mb, 0, sizeof(mb));
         mb[24] = 0x41; mb[25] = 0x00; /* ScanMask 0x4100 */
-        nov_misn_log_init(&log);
-        a = &log.active[2];
+        nov_misn_log_init(&mlog);
+        a = &mlog.active[2];
         a->used = 1;
         expect(nov_misn_parse(&a->def, 200, "t", mb, sizeof(mb)) == NOV_OK,
                "mission with a ScanMask parses");
         expect(a->def.scan_mask == 0x4100u, "ScanMask read from disk +24");
         a->cargo_type = 3;
         a->cargo_picked = 1;
-        expect(nov_misn_contraband_slot(&log, 0x0100u) == 2,
+        expect(nov_misn_contraband_slot(&mlog, 0x0100u) == 2,
                "one shared mask bit makes the cargo contraband");
-        expect(nov_misn_contraband_slot(&log, 0x0200u) == -1,
+        expect(nov_misn_contraband_slot(&mlog, 0x0200u) == -1,
                "no shared bits, no contraband");
-        expect(nov_misn_contraband_slot(&log, 0x0000u) == -1,
+        expect(nov_misn_contraband_slot(&mlog, 0x0000u) == -1,
                "a government that scans for nothing finds nothing");
         a->cargo_dropped = 1;
-        expect(nov_misn_contraband_slot(&log, 0x0100u) == -1,
+        expect(nov_misn_contraband_slot(&mlog, 0x0100u) == -1,
                "delivered cargo can no longer be caught");
     }
 

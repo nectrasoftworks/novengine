@@ -139,7 +139,7 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
         gs->id = s.id;
         gs->gx = s.galaxy_x;
         gs->gy = s.galaxy_y;
-        snprintf(gs->name, sizeof(gs->name), "%s", s.name);
+        snprintf(gs->name, sizeof(gs->name), "%.47s", s.name);
         gs->govt = s.government;
         {
             int q;
