@@ -47,7 +47,12 @@ float nov_sound_duration(const unsigned char *snd, unsigned long size)
     /* The bufferCmd's param2 is the offset of the sampled sound header. */
     off = ((unsigned long)snd[16] << 24) | ((unsigned long)snd[17] << 16) |
           ((unsigned long)snd[18] << 8) | (unsigned long)snd[19];
-    if (off + 22u > size) {
+    /*
+     * Phrased so it cannot wrap: off is read from the file, and on a
+     * build where unsigned long is 32 bits, off + 22 overflows to a small
+     * number and waves the read through.
+     */
+    if (off >= size || (unsigned long)(size - off) < 22u) {
         return 0.0f;
     }
     rate_fixed = ((unsigned long)snd[off + 8] << 24) |

@@ -171,6 +171,15 @@ int nov_rez_open(nov_rez *rez, const char *path)
             e->length = length;
             e->name = NULL;
 
+            /*
+             * Reject the entry before allocating anything for it: the
+             * failure path only frees names for entries already counted,
+             * so a name allocated for a rejected entry leaked.
+             */
+            if ((size_t)e->offset + (size_t)e->length > size) {
+                goto fail;
+            }
+
             if (name_off != 0u && name_off < map_bytes) {
                 size_t nlen = 0;
                 const nov_u8 *ns = map + name_off;
@@ -189,10 +198,6 @@ int nov_rez_open(nov_rez *rez, const char *path)
                 if (strcmp(e->name, "resource.map") == 0) {
                     map_index = entry_count;
                 }
-            }
-
-            if ((size_t)e->offset + (size_t)e->length > size) {
-                goto fail;
             }
 
             entry_count++;

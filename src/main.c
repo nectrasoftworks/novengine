@@ -1231,7 +1231,8 @@ done:
     }
     {
         int bi, fr;
-        for (bi = 0; bi < 3; bi++) {
+        for (bi = 0; bi < (int)(sizeof(menu_btn_sp) / sizeof(menu_btn_sp[0]));
+             bi++) {
             for (fr = 0; fr < 2; fr++) {
                 if (menu_btn_tex[bi][fr] != NULL) {
                     SDL_DestroyTexture(menu_btn_tex[bi][fr]);
