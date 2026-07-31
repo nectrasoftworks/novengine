@@ -137,6 +137,62 @@ int main(void)
         expect(friendly >= 1, "escort specials FRIENDLY");
     }
 
+    /*
+     * A rescue target has to still be disabled once the simulation has run
+     * a tick. `disabled` is recomputed from armour every frame, so setting
+     * the flag at spawn without touching armour lasted exactly one frame:
+     * the ship flew off healthy, never matched find_boardable, and the only
+     * way to finish the mission was to shoot the ship you came to rescue.
+     */
+    {
+        nov_misn rdef;
+        int rslot;
+        int found = 0;
+
+        memset(&rdef, 0, sizeof(rdef));
+        snprintf(rdef.name, sizeof(rdef.name), "Rescue Freighter");
+        rdef.id = 901;
+        rdef.ship_count = 1;
+        rdef.ship_dude = def.ship_dude;
+        rdef.ship_syst = -6;
+        rdef.ship_goal = NOV_MISN_GOAL_RESCUE;
+        rdef.return_stel = 128;
+        rdef.travel_stel = -1;
+        rdef.can_abort = 1;
+
+        nov_traffic_free(&traffic);
+        nov_traffic_init(&traffic);
+        nov_misn_log_init(&log);
+        rslot = nov_misn_accept(
+            &log, &rdef, &pilot,
+            &(nov_misn_world){
+                .store = &store, .syst_id = 130, .spob_id = 128, .cal = &cal});
+        expect(rslot >= 0, "accept rescue specials");
+        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);
+        expect(n >= 1, "spawn rescue specials");
+
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
+                found = 1;
+                expect(nov_npc_is_disabled(&traffic.npcs[i]),
+                       "the rescue target spawns disabled");
+                break;
+            }
+        }
+        expect(found, "a rescue special reached the pool");
+
+        /* One AI tick is all it used to take to clear the flag. */
+        nov_traffic_step(&traffic, 1.0f / 30.0f, 10000.0f, 10000.0f, 0.0f,
+                         0.0f, 0.0f);
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
+                expect(nov_npc_is_disabled(&traffic.npcs[i]),
+                       "and is still disabled after a tick");
+                break;
+            }
+        }
+    }
+
     nov_traffic_free(&traffic);
     nov_store_free(&store);
 

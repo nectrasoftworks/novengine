@@ -1725,9 +1725,20 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                                                  ang * (180.0f / 3.14159265f),
                                                  fof, 2 /* mission role */);
             if (slot >= 0) {
-                /* Bible ShipGoal 5: rescue targets start out disabled. */
+                /*
+                 * Bible ShipGoal 5: rescue targets start out disabled.
+                 * `disabled` is derived from armour every tick, so setting
+                 * the flag alone lasted exactly one frame — take the armour
+                 * below the threshold instead and let the recompute agree.
+                 */
                 if (a->def.ship_goal == NOV_MISN_GOAL_RESCUE) {
-                    traffic->npcs[slot].disabled = 1;
+                    nov_npc *rn = &traffic->npcs[slot];
+                    float thr = nov_ship_disable_armor_frac(&rn->cls);
+                    if (rn->max_armor > 0.0f) {
+                        rn->armor = rn->max_armor * thr * 0.5f;
+                    }
+                    rn->shields = 0.0f;
+                    rn->disabled = 1;
                 }
                 n++;
             }
