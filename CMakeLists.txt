@@ -253,6 +253,7 @@ target_link_libraries(nov-test-campaign PRIVATE novcore)
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_executable(novengine
   src/main.c
+  src/nov_draw.c
   src/nov_font.c
   src/nov_status.c
   src/nov_port_ui.c

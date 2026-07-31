@@ -1,0 +1,146 @@
+/*
+ * novengine app-internal header: the shared state and helpers that used
+ * to be file-scope in main.c, now split across the app modules. This is
+ * NOT part of the public engine API (include/) — novcore must not
+ * include it.
+ */
+#ifndef NOV_APP_H
+#define NOV_APP_H
+
+#include "nov_asteroid.h"
+#include "nov_misn.h"
+#include "nov_char.h"
+#include "nov_combat.h"
+#include "nov_cron.h"
+#include "nov_dialog.h"
+#include "nov_display.h"
+#include "nov_escort.h"
+#include "nov_flet.h"
+#include "nov_galaxy.h"
+#include "nov_govt.h"
+#include "nov_hyper.h"
+#include "nov_keys.h"
+#include "nov_legal.h"
+#include "nov_map.h"
+#include "nov_misn.h"
+#include "nov_nebu.h"
+#include "nov_pict.h"
+#include "nov_pilotlog.h"
+#include "nov_port.h"
+#include "nov_prefs.h"
+#include "nov_profile.h"
+#include "nov_sound.h"
+#include "nov_rank.h"
+#include "nov_rle.h"
+#include "nov_save.h"
+#include "nov_shan.h"
+#include "nov_ship.h"
+#include "nov_spob.h"
+#include "nov_starfield.h"
+#include "nov_store.h"
+#include "nov_strl.h"
+#include "nov_syst.h"
+#include "nov_traffic.h"
+#include "nov_world.h"
+
+#include <SDL.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+
+/* Unique hyperlink destinations from the current sÿst (name-deduped). */
+typedef struct hyper_dests {
+    int    count;
+    int    selected;
+    nov_i16 id[NOV_SYST_MAX_HYPER];
+    nov_i16 gx[NOV_SYST_MAX_HYPER];
+    nov_i16 gy[NOV_SYST_MAX_HYPER];
+    char   name[NOV_SYST_MAX_HYPER][48];
+} hyper_dests;
+
+typedef struct game_ship {
+    nov_i16        id;
+    nov_ship_class cls;
+    nov_shan       shan;
+    nov_sprite     sprite;
+    nov_sprite     glow; /* engine glow; optional */
+    int            has_glow;
+    int            glow_w;
+    int            glow_h;
+    nov_body       body;
+} game_ship;
+
+/*
+ * The player's frame (PE UpdatePlayer 0044aa70). PE keeps this as one
+ * function bracketed by profiler slot 2; ours was spread through the main
+ * loop. Same operations in the same order: input, afterburner, physics,
+ * the hyperspace departure, vitals recharge and fuel regeneration.
+ */
+typedef struct player_frame {
+    const Uint8        *keys;
+    const nov_keymap   *km; /* held controls honour the player's bindings */
+    game_ship          *player;
+    nov_player_vitals  *vitals;
+    nov_pilot          *pilot;
+    nov_combat         *combat;
+    nov_world          *world;
+    nov_traffic        *traffic;
+    const nov_store    *store;
+    float               dt;
+    nov_calendar       *cal;
+    nov_misn_log       *missions;
+    nov_escort_fleet   *escorts;
+    nov_legal          *legal;
+    nov_hyper          *hyper_state;
+    hyper_dests        *hyper;
+    nov_galaxy         *galaxy;
+    const nov_nebu_set *nebulae;
+    const nov_nebu    **active_nebu;
+    SDL_Renderer       *ren;
+    SDL_Texture       **nebu_tex;
+    int                *nebu_w;
+    int                *nebu_h;
+    int                *fire_primary;
+    int                *fire_secondary;
+    int                *afterburning;
+    float              *ab_drain;
+    float              *fuel_regen_accum;
+    int                *fuel_tenths;
+    float              *land_dwell;
+    SDL_Texture       **tex;
+    int                *last_frame;
+} player_frame;
+
+/* --- prefs the render/dialog layers share (defined in main.c) --- */
+extern int g_prefs_glows;
+extern float g_prefs_bright;
+extern int g_prefs_running_lights;
+extern int g_prefs_weapon_fx;
+extern int g_prefs_ambient_snd;
+
+/* --- nov_draw.c --- */
+void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running);
+void present_frame(SDL_Renderer *ren, int win_w, int win_h, int *running);
+SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int frame);
+SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img);
+void draw_nebula(SDL_Renderer *ren, SDL_Texture *nebu_tex, int img_w, int img_h, int win_w, int win_h, float cam_x, float cam_y);
+void draw_engine_glow(SDL_Renderer *ren, const nov_sprite *glow, int glow_w, int glow_h, int frame, float screen_x, float screen_y, int scale);
+int npc_display_frame(const nov_npc *n);
+void draw_npcs(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x, float cam_y, int scale, const nov_disp *disp);
+void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x, float cam_y);
+void play_weapon_sound(const nov_combat *c, int slot);
+void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x, float cam_y);
+void draw_shots(SDL_Renderer *ren, const nov_combat *combat, float cam_x, float cam_y);
+void draw_stars(SDL_Renderer *ren, const nov_starfield *sf, const nov_disp *disp);
+void stellar_color(const nov_spob *s, Uint8 *r, Uint8 *g, Uint8 *b);
+void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius);
+void fill_circle(SDL_Renderer *ren, int cx, int cy, int radius);
+void draw_stellars(SDL_Renderer *ren, const nov_world *world, float cam_x, float cam_y, int win_w, int win_h, const nov_stellar *highlight, const nov_stellar *landable, const nov_disp *disp);
+int load_landscape_tex(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_id, SDL_Texture **out_tex);
+int load_pict_strip_frames(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_id, int frame_h, int max_frames, SDL_Texture **out_tex, int *out_n, int *out_fw, int *out_fh);
+void refresh_nebula_tex(SDL_Renderer *ren, const nov_nebu_set *nebulae, const nov_syst *syst, const nov_nebu **active_nebu, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h);
+void draw_ring(SDL_Renderer *ren, int cx, int cy, int r);
+
+#endif /* NOV_APP_H */
