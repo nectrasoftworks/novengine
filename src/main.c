@@ -14,6 +14,7 @@
 #include "nov_interf.h"
 #include "nov_ion.h"
 #include "nov_jam.h"
+#include "nov_keys.h"
 #include "nov_hyper.h"
 #include "nov_legal.h"
 #include "nov_map.h"
@@ -83,6 +84,69 @@ enum {
  * PE dialog builders (stand-ins for Mac DLOG/DITL; docs/re/main-menu.md).
  * Layout is in dialog-local coordinates; the draw path centers them.
  */
+
+/*
+ * Key Settings (PE DITL 4002 "new key prefs"): three columns of key
+ * slots plus OK, Cancel and Set Default. Clicking a row arms it and the
+ * next key pressed takes the binding; `armed` is the row waiting, or -1.
+ *
+ * The PE's own slot order is not reproducible from the material to hand
+ * — CE's STR# 129 supplies 39 default keys but the labels naming what
+ * each slot does are in neither the Bible, CE's resources nor the
+ * executable — so the rows below are this engine's actions in
+ * nov_keys.h order. The dialog geometry still comes from DITL 4002.
+ */
+static void build_keys_dialog(nov_dialog *d,
+                              const nov_keymap *keys,
+                              const nov_ditl *ditl,
+                              int ditl_ok,
+                              int armed)
+{
+    int i;
+    int col_x[3] = {102, 301, 500};
+    int col_y = 19;
+    int row_h = 24;
+    int slot_w = 81;
+    int slot_h = 22;
+
+    /* DITL 4002's background item is 594x350; match it. */
+    nov_dialog_init(d, "Key Settings", 594, 350);
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        int col = i / 12;
+        int row = i % 12;
+        int x;
+        int y;
+        char label[96];
+        char keyname[32];
+
+        if (col > 2) {
+            col = 2;
+        }
+        x = col_x[col];
+        y = col_y + row * row_h;
+        /* DITL 4002 items 5..32 are the slots, in the same column order. */
+        if (ditl_ok && ditl->count >= 5 + i) {
+            const nov_ditl_item *it = &ditl->items[4 + i];
+
+            x = it->left;
+            y = it->top;
+            slot_w = it->right - it->left;
+            slot_h = it->bottom - it->top;
+        }
+        nov_keys_key_name(keys->key[i], keyname, sizeof(keyname));
+        snprintf(label, sizeof(label), "%s: %s",
+                 nov_keys_action_name((nov_key_action)i),
+                 (armed == i) ? "press a key…" : keyname);
+        (void)nov_dialog_add_button(d, x, y, slot_w, slot_h, label,
+                                    NOV_DLG_ACT_NONE);
+    }
+    /* Items 1-3: OK, Cancel, Set Default. */
+    (void)nov_dialog_add_button(d, 507, 323, 70, 20, "OK", NOV_DLG_ACT_OK);
+    (void)nov_dialog_add_button(d, 425, 323, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+    (void)nov_dialog_add_button(d, 77, 323, 122, 20, "Set Default",
+                                NOV_DLG_ACT_KEYS);
+}
 
 /* Prefs from DITL 4003 rects when the resource is present, else a grid. */
 static void build_prefs_dialog(nov_dialog *d,
@@ -199,7 +263,7 @@ static void build_prefs_dialog(nov_dialog *d,
                                          0, sl[s].max);
         }
     }
-    /* PE item 16 "Key Settings" → FUN_004c7820 (not implemented yet). */
+    /* DITL 4003 item 16 "Key Settings" opens the key dialog (DITL 4002). */
     {
         int x = 49;
         int y = 263;
@@ -212,13 +276,8 @@ static void build_prefs_dialog(nov_dialog *d,
             w = it->right - it->left;
             h = it->bottom - it->top;
         }
-        {
-            int idx = nov_dialog_add_button(d, x, y, w, h, "Key Settings",
-                                            NOV_DLG_ACT_KEYS);
-            if (idx >= 0) {
-                d->items[idx].enabled = 0; /* no remap UI yet */
-            }
-        }
+        (void)nov_dialog_add_button(d, x, y, w, h, "Key Settings",
+                                    NOV_DLG_ACT_KEYS);
     }
     /* OK is DITL item 1; PE has no Cancel here, but we keep one. */
     {
@@ -4613,6 +4672,11 @@ int main(int argc, char **argv)
     nov_prefs prefs;
     nov_ditl prefs_ditl;
     int prefs_ditl_ok = 0;
+    /* Key Settings overlay (5): DITL 4002, plus the row awaiting a key. */
+    nov_ditl keys_ditl;
+    int keys_ditl_ok = 0;
+    int keys_armed = -1;
+    nov_keymap keys_backup;
     char newp_name[32];
     char newp_ship[32];
     char newp_file[48]; /* PE FUN_00497900 file-name entry */
@@ -5075,6 +5139,8 @@ int main(int argc, char **argv)
     (void)nov_prefs_load(&prefs, root);
     prefs_ditl_ok = (nov_ditl_load(&prefs_ditl, &store, 4003) == NOV_OK &&
                      prefs_ditl.count > 0);
+    keys_ditl_ok = (nov_ditl_load(&keys_ditl, &store, 4002) == NOV_OK &&
+                    keys_ditl.count > 0);
     apply_prefs(&prefs, win);
     /* Governments drive FOF, MaxOdds retreats and legal records. */
     nov_govt_table_init(&govts);
@@ -5362,7 +5428,15 @@ int main(int argc, char **argv)
                                                        my - oy,
                                                        DLG_LIST_ROW_H);
                             (void)nov_sound_play("snd-600");
-                            if (act != NOV_DLG_ACT_NONE) {
+                            if (menu_overlay == 5 &&
+                                act == NOV_DLG_ACT_NONE &&
+                                hit < NOV_KEY_COUNT) {
+                                /* Arm this row; the next key binds it. */
+                                keys_armed = hit;
+                                build_keys_dialog(&menu_dlg, &prefs.keys,
+                                                  &keys_ditl, keys_ditl_ok,
+                                                  keys_armed);
+                            } else if (act != NOV_DLG_ACT_NONE) {
                                 menu_dlg_action = act;
                             } else if (menu_overlay == 1) {
                                 /* Prefs labels track stepper values live. */
@@ -5740,6 +5814,21 @@ int main(int argc, char **argv)
                      * (item 1 / OK), Esc = Cancel, Tab cycles fields,
                      * arrows drive lists and steppers, typing edits fields.
                      */
+                    /*
+                     * With a key row armed, the very next keypress is the
+                     * new binding rather than a dialog command — except
+                     * Escape, which cancels the capture.
+                     */
+                    if (menu_overlay == 5 && keys_armed >= 0) {
+                        if (sym != SDLK_ESCAPE) {
+                            nov_keys_bind(&prefs.keys,
+                                          (nov_key_action)keys_armed, sym);
+                        }
+                        keys_armed = -1;
+                        build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                                          keys_ditl_ok, keys_armed);
+                        continue;
+                    }
                     if (menu_overlay != 0) {
                         switch (sym) {
                         case SDLK_RETURN:
@@ -6071,7 +6160,14 @@ int main(int argc, char **argv)
                     }
                     continue;
                 }
-                switch (ev.key.keysym.sym) {
+                /*
+                 * Rebindable controls: a remapped key is translated to
+                 * the action's built-in key, so every case below keeps
+                 * reading naturally while honouring the player's
+                 * bindings. Keys bound to nothing pass through unchanged.
+                 */
+                switch (nov_keys_canonical(&prefs.keys,
+                                           (int)ev.key.keysym.sym)) {
                 case SDLK_ESCAPE:
                     if (mode == MODE_HYPER || mode == MODE_MAP) {
                         /* PE FUN_004a8080: hop 1 becomes the destination. */
@@ -7696,7 +7792,34 @@ int main(int argc, char **argv)
             menu_dlg_action = NOV_DLG_ACT_NONE;
             (void)nov_sound_play("snd-601");
 
-            if (ovl == 1) { /* Preferences */
+            if (ovl == 1 && act == NOV_DLG_ACT_KEYS) {
+                /* "Key Settings" swaps the prefs dialog for DITL 4002. */
+                keys_backup = prefs.keys;
+                keys_armed = -1;
+                build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                                  keys_ditl_ok, keys_armed);
+                menu_overlay = 5;
+            } else if (ovl == 5) { /* Key Settings */
+                if (act == NOV_DLG_ACT_KEYS) {
+                    /* "Set Default" restores the built-in bindings. */
+                    nov_keys_defaults(&prefs.keys);
+                    keys_armed = -1;
+                    build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                                      keys_ditl_ok, keys_armed);
+                } else {
+                    if (act == NOV_DLG_ACT_OK) {
+                        (void)nov_prefs_save(&prefs, root);
+                        printf("Key settings saved.\n");
+                    } else {
+                        prefs.keys = keys_backup;
+                        printf("Key settings cancelled.\n");
+                    }
+                    keys_armed = -1;
+                    build_prefs_dialog(&menu_dlg, &prefs, &prefs_ditl,
+                                       prefs_ditl_ok, &store);
+                    menu_overlay = 1;
+                }
+            } else if (ovl == 1) { /* Preferences */
                 if (act == NOV_DLG_ACT_OK) {
                     (void)nov_prefs_save(&prefs, root);
                     apply_prefs(&prefs, win);

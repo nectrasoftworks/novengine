@@ -1,0 +1,166 @@
+#include "nov_keys.h"
+
+#include "nov_strl.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/*
+ * Keycodes are SDL keycodes, but this file stays free of SDL so novcore
+ * keeps building and testing without it. Printable keys are their ASCII
+ * value; the handful of named keys we default to are spelled out here
+ * with their SDL values.
+ */
+#define NOV_K_TAB 9
+#define NOV_K_SPACE 32
+#define NOV_K_LCTRL 1073742048
+#define NOV_K_LSHIFT 1073742049
+
+/* The keys this engine has always used, in action order. */
+static const int k_defaults[NOV_KEY_COUNT] = {
+    'w',          /* thrust */
+    'x',          /* reverse */
+    'a',          /* left */
+    'd',          /* right */
+    's',          /* brake */
+    NOV_K_SPACE,  /* fire */
+    NOV_K_LSHIFT, /* secondary */
+    NOV_K_TAB,    /* next weapon */
+    NOV_K_LCTRL,  /* afterburner */
+    'l',          /* land */
+    'h',          /* hyper list */
+    'j',          /* jump */
+    'm',          /* map */
+    'y',          /* hail */
+    'b',          /* board */
+    't',          /* target */
+    'o',          /* depart */
+    'i'           /* info */
+};
+
+static const char *const k_names[NOV_KEY_COUNT] = {
+    "thrust", "reverse",  "left",   "right",  "brake",  "fire",
+    "second", "nextweap", "burner", "land",   "hyper",  "jump",
+    "map",    "hail",     "board",  "target", "depart", "info"
+};
+
+void nov_keys_defaults(nov_keymap *m)
+{
+    int i;
+
+    if (m == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        m->key[i] = k_defaults[i];
+    }
+}
+
+nov_key_action nov_keys_action(const nov_keymap *m, int keycode)
+{
+    int i;
+
+    if (m == NULL || keycode == 0) {
+        return NOV_KEY_COUNT;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (m->key[i] == keycode) {
+            return (nov_key_action)i;
+        }
+    }
+    return NOV_KEY_COUNT;
+}
+
+void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode)
+{
+    int i;
+
+    if (m == NULL || (int)action < 0 || (int)action >= NOV_KEY_COUNT) {
+        return;
+    }
+    /* A key drives one action, so taking it frees it from the other. */
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (i != (int)action && m->key[i] == keycode) {
+            m->key[i] = 0;
+        }
+    }
+    m->key[action] = keycode;
+}
+
+int nov_keys_default_for(nov_key_action a)
+{
+    if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
+        return 0;
+    }
+    return k_defaults[a];
+}
+
+int nov_keys_canonical(const nov_keymap *m, int keycode)
+{
+    nov_key_action a = nov_keys_action(m, keycode);
+
+    if (a == NOV_KEY_COUNT) {
+        return keycode; /* not bound to anything we route */
+    }
+    return k_defaults[a];
+}
+
+const char *nov_keys_action_name(nov_key_action a)
+{
+    if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
+        return "?";
+    }
+    return k_names[a];
+}
+
+const char *nov_keys_key_name(int keycode, char *buf, size_t n)
+{
+    if (buf == NULL || n == 0) {
+        return buf;
+    }
+    if (keycode == 0) {
+        snprintf(buf, n, "%s", "unset");
+    } else if (keycode == NOV_K_SPACE) {
+        snprintf(buf, n, "%s", "Space");
+    } else if (keycode == NOV_K_TAB) {
+        snprintf(buf, n, "%s", "Tab");
+    } else if (keycode == NOV_K_LSHIFT) {
+        snprintf(buf, n, "%s", "Shift");
+    } else if (keycode == NOV_K_LCTRL) {
+        snprintf(buf, n, "%s", "Ctrl");
+    } else if (keycode >= 33 && keycode < 127) {
+        char c = (char)keycode;
+
+        if (c >= 'a' && c <= 'z') {
+            c = (char)(c - 'a' + 'A');
+        }
+        snprintf(buf, n, "%c", c);
+    } else {
+        snprintf(buf, n, "key %d", keycode);
+    }
+    return buf;
+}
+
+int nov_keys_ce_default(const nov_store *store, int index)
+{
+    char s[64];
+
+    if (store == NULL || index < 0) {
+        return 0;
+    }
+    if (nov_strl_get_one(store, 129, index, s, sizeof(s)) != NOV_OK ||
+        s[0] == '\0') {
+        return 0;
+    }
+    /* CE spells one key out; every other slot is a single character. */
+    if (strcmp(s, "Backslash") == 0) {
+        return '\\';
+    }
+    if (s[1] != '\0') {
+        return 0;
+    }
+    if (s[0] >= 'A' && s[0] <= 'Z') {
+        return s[0] - 'A' + 'a';
+    }
+    return (int)(unsigned char)s[0];
+}

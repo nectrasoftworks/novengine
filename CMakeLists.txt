@@ -34,6 +34,7 @@ set(NOV_CORE_SOURCES
   src/nov_ion.c
   src/nov_jam.c
   src/nov_interf.c
+  src/nov_keys.c
   src/nov_world.c
   src/nov_weap.c
   src/nov_combat.c
@@ -157,6 +158,9 @@ target_link_libraries(nov-test-interf PRIVATE novcore)
 
 add_executable(nov-test-jam tools/nov_test_jam.c)
 target_link_libraries(nov-test-jam PRIVATE novcore)
+
+add_executable(nov-test-keys tools/nov_test_keys.c)
+target_link_libraries(nov-test-keys PRIVATE novcore)
 
 add_executable(nov-test-beam tools/nov_test_beam.c)
 target_link_libraries(nov-test-beam PRIVATE novcore)

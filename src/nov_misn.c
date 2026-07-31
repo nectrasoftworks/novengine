@@ -557,11 +557,12 @@ static int resolve_cargo_type(const nov_misn *def, unsigned seed)
         return -1;
     }
     t = (int)def->cargo_type;
+    /*
+     * Bible CargoType: "-1 no special cargo for this mission". It is the
+     * type that decides, not the quantity — a quantity alongside -1 is
+     * malformed, and no CE mission does it.
+     */
     if (t == -1) {
-        /* tons without type → still mission cargo as food placeholder */
-        if (def->cargo_qty != -1 && def->cargo_qty != 0) {
-            return NOV_CARGO_FOOD;
-        }
         return -1;
     }
     if (t >= 0 && t < NOV_CARGO_TYPES) {

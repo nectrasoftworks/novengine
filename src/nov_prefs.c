@@ -27,6 +27,7 @@ void nov_prefs_init(nov_prefs *p)
     p->hyper_fx = 1;
     p->volume = 4;     /* STR# 136 idx 5 "Normal" */
     p->brightness = NOV_PREFS_BRIGHT_MAX;
+    nov_keys_defaults(&p->keys);
 }
 
 void nov_prefs_path(char *out, size_t out_sz, const char *game_root)
@@ -112,6 +113,18 @@ int nov_prefs_load(nov_prefs *p, const char *game_root)
                 break;
             }
         }
+        /* Key bindings are written one row per action: key_<name>=<code>. */
+        if (strncmp(key, "key_", 4) == 0) {
+            int a;
+
+            for (a = 0; a < NOV_KEY_COUNT; a++) {
+                if (strcmp(key + 4, nov_keys_action_name((nov_key_action)a)) ==
+                    0) {
+                    p->keys.key[a] = val;
+                    break;
+                }
+            }
+        }
     }
     fclose(f);
     if (p->volume < 0) {
@@ -146,6 +159,14 @@ int nov_prefs_save(const nov_prefs *p, const char *game_root)
     for (i = 0; i < sizeof(k_kv) / sizeof(k_kv[0]); i++) {
         fprintf(f, "%s=%d\n", k_kv[i].key,
                 *(const int *)((const char *)p + k_kv[i].off));
+    }
+    {
+        int a;
+
+        for (a = 0; a < NOV_KEY_COUNT; a++) {
+            fprintf(f, "key_%s=%d\n",
+                    nov_keys_action_name((nov_key_action)a), p->keys.key[a]);
+        }
     }
     fclose(f);
     return NOV_OK;

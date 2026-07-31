@@ -2,6 +2,7 @@
 #define NOV_PREFS_H
 
 #include "nov_ditl.h"
+#include "nov_keys.h"
 #include "nov_store.h"
 
 #ifdef __cplusplus
@@ -71,6 +72,11 @@ typedef struct nov_prefs {
      * unless this flag (or NOV_HECTOR in the env) turns him on.
      */
     int hector;
+    /*
+     * Rebindable controls (DITL 4003 item 16, "Key Settings" → DITL 4002).
+     * Stored alongside the toggles so a remap survives a restart.
+     */
+    nov_keymap keys;
 } nov_prefs;
 
 enum { NOV_PREFS_VOLUME_MAX = 8, NOV_PREFS_BRIGHT_MAX = 6 };
