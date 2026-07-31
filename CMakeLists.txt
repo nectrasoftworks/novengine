@@ -260,6 +260,7 @@ add_executable(novengine
   src/nov_session.c
   src/nov_events.c
   src/nov_player.c
+  src/nov_frame.c
   src/nov_font.c
   src/nov_status.c
   src/nov_port_ui.c

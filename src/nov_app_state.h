@@ -152,6 +152,8 @@ extern Uint32 prev_ticks;
 extern char title[320];
 extern const nov_stellar *landed;
 extern const nov_stellar *land_tgt;
+extern float cam_x;
+extern float cam_y;
 extern nov_map_state map;
 extern int g_multi_jump_left;
 extern float g_reinforce_cooldown;
@@ -164,6 +166,17 @@ int menu_hit_mask6(int mx,
                    int my,
                    const nov_menu_btn_rect rects[6],
                    const nov_sprite sprites[6]);
+
+/* nov_frame.c: per-mode simulation tick and draw frames. */
+void menu_commit_dialogs(void);
+void space_tick(float dt, int win_w, int win_h);
+void menu_frame(int win_w, int win_h);
+void map_frame(int win_w, int win_h,
+               const nov_stellar *nearest,
+               const nov_stellar *land_near);
+void world_frame(int win_w, int win_h, int frame,
+                 const nov_stellar *nearest,
+                 const nov_stellar *land_near);
 
 /* nov_events.c: one handler per SDL event type. */
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h);
