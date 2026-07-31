@@ -38,7 +38,18 @@ void nov_world_clear(nov_world *w)
  * spob Type N → spin 1000+N:
  *   i16 spritesID, maskID, xSize, ySize, … (12 bytes typical)
  */
-static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
+/*
+ * Load spïn 1000+`type` into `sp`. The PE keeps one sprite per Type in a
+ * shared table (DAT_00596300) and the stellar display updater picks
+ * between Type and DeadType each frame; we hold the two a stellar can
+ * actually use.
+ */
+static int load_type_sprite(const nov_store *store,
+                            nov_i16 type,
+                            nov_sprite *sp,
+                            int *out_w,
+                            int *out_h,
+                            int *out_have)
 {
     nov_type t_spin;
     nov_type t_rled;
@@ -52,16 +63,16 @@ static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
     const nov_u8 *blob;
     nov_u32 len = 0;
 
-    st->has_sprite = 0;
-    st->disp_w = 0;
-    st->disp_h = 0;
-    nov_sprite_free(&st->sprite);
-    memset(&st->sprite, 0, sizeof(st->sprite));
+    *out_have = 0;
+    *out_w = 0;
+    *out_h = 0;
+    nov_sprite_free(sp);
+    memset(sp, 0, sizeof(*sp));
 
-    if (st->spob.graphics < 0 || st->spob.graphics > 255) {
+    if (type < 0 || type > 255) {
         return NOV_OK;
     }
-    spin_id = (nov_i16)(NOV_STELLAR_SPIN_BASE + st->spob.graphics);
+    spin_id = (nov_i16)(NOV_STELLAR_SPIN_BASE + type);
     (void)nov_type_parse("spin", &t_spin);
     (void)nov_type_parse("rled", &t_rled);
     (void)nov_type_parse("rle8", &t_rle8);
@@ -92,20 +103,220 @@ static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
     if (blob == NULL) {
         return NOV_OK;
     }
-    if (nov_rle_decode(&st->sprite, blob, (size_t)len) != NOV_OK) {
+    if (nov_rle_decode(sp, blob, (size_t)len) != NOV_OK) {
         return NOV_OK;
     }
-    st->has_sprite = 1;
-    st->disp_w = xsz > 0 ? (int)xsz : st->sprite.width;
-    st->disp_h = ysz > 0 ? (int)ysz : st->sprite.height;
+    *out_have = 1;
+    *out_w = xsz > 0 ? (int)xsz : sp->width;
+    *out_h = ysz > 0 ? (int)ysz : sp->height;
+    return NOV_OK;
+}
+
+/*
+ * Load both the live and the destroyed art. DeadType is already resolved
+ * to Type by the parser when the record says "no different graphic", so
+ * the two are equal for most stellars and only one load happens.
+ */
+static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
+{
+    (void)load_type_sprite(store, st->spob.graphics, &st->sprite,
+                           &st->disp_w, &st->disp_h, &st->has_sprite);
+    if (st->spob.dead_type != st->spob.graphics) {
+        (void)load_type_sprite(store, st->spob.dead_type, &st->dead_sprite,
+                               &st->dead_w, &st->dead_h,
+                               &st->has_dead_sprite);
+    } else {
+        st->has_dead_sprite = 0;
+    }
     st->frame = 0;
     st->anim_t = 0.0f;
     /*
-     * spob AnimDelay is in 30ths of a second (Bible). Default 1 if unset.
-     * Field is after flags2 in EVNEW — optional; use 1/30s if multi-frame.
+     * Bible AnimDelay: "the time to wait between frames, in 30ths of a
+     * second". A stellar with several frames and no delay authored steps
+     * once per tick.
      */
-    st->anim_delay = st->sprite.frame_count > 1 ? (1.0f / 30.0f) : 0.0f;
+    st->anim_delay = 0.0f;
+    if (st->sprite.frame_count > 1 || st->dead_sprite.frame_count > 1) {
+        st->anim_delay = st->spob.anim_delay > 0
+                             ? (float)st->spob.anim_delay / 30.0f
+                             : (1.0f / 30.0f);
+    }
     return NOV_OK;
+}
+
+
+const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
+                                             int *out_w,
+                                             int *out_h)
+{
+    if (st == NULL) {
+        return NULL;
+    }
+    if (st->destroyed && st->has_dead_sprite) {
+        if (out_w != NULL) {
+            *out_w = st->dead_w;
+        }
+        if (out_h != NULL) {
+            *out_h = st->dead_h;
+        }
+        return &st->dead_sprite;
+    }
+    if (!st->has_sprite) {
+        return NULL;
+    }
+    if (out_w != NULL) {
+        *out_w = st->disp_w;
+    }
+    if (out_h != NULL) {
+        *out_h = st->disp_h;
+    }
+    return &st->sprite;
+}
+
+int nov_stellar_animates(const nov_stellar *st)
+{
+    int inverted;
+
+    if (st == NULL) {
+        return 0;
+    }
+    inverted = (st->spob.flags2 & NOV_SPOB2_ANIM_DEAD) != 0u;
+    /* Normally animated while alive; the flag swaps which state moves. */
+    return st->destroyed ? inverted : !inverted;
+}
+
+void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
+{
+    const nov_sprite *sp;
+    float step;
+    int frames;
+
+    if (st == NULL || dt <= 0.0f || st->anim_delay <= 0.0f) {
+        return;
+    }
+    sp = nov_stellar_current_sprite(st, NULL, NULL);
+    if (sp == NULL) {
+        return;
+    }
+    frames = sp->frame_count;
+    if (frames < 2 || !nov_stellar_animates(st)) {
+        return;
+    }
+    if (st->frame < 0 || st->frame >= frames) {
+        st->frame = 0;
+    }
+
+    /*
+     * Bible Frame0Bias: "if greater than 1, this is used as a multiplier
+     * to extend the display time of the first frame". PE applies it only
+     * while frame 0 is showing and only when no return-to-zero flag is
+     * pending.
+     */
+    step = st->anim_delay;
+    if (st->frame == 0 && st->spob.frame0_bias > 1) {
+        step *= (float)st->spob.frame0_bias;
+    }
+
+    st->anim_t += dt;
+    while (st->anim_t >= step) {
+        st->anim_t -= step;
+        if ((st->spob.flags2 & NOV_SPOB2_FRAME0_BETWEEN) != 0u &&
+            st->frame != 0) {
+            /* 0x0001: frame 0 is shown after each subsequent frame. */
+            st->frame = 0;
+        } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
+                   rnd != NULL) {
+            int next = st->frame;
+            int guard = 0;
+
+            /* 0x0002: never the same frame twice in a row. */
+            while (next == st->frame && guard++ < 32) {
+                next = rnd(frames);
+            }
+            st->frame = next;
+        } else {
+            st->frame = (st->frame + 1) % frames;
+        }
+        step = st->anim_delay;
+        if (st->frame == 0 && st->spob.frame0_bias > 1) {
+            step *= (float)st->spob.frame0_bias;
+        }
+    }
+}
+
+
+int nov_stellar_can_fire(const nov_stellar *st)
+{
+    if (st == NULL || !st->valid || !st->has_weapon) {
+        return 0;
+    }
+    /* PE target predicate 004629e0: a dominated stellar never shoots. */
+    if (st->dom.dominated || st->destroyed) {
+        return 0;
+    }
+    /*
+     * Bible Flags2 0x0200: the weapon "will only fire when provoked
+     * (i.e. only when the player is trying to dominate it)".
+     */
+    if ((st->spob.flags2 & NOV_SPOB2_WEAP_PROVOKED) != 0u &&
+        !st->dom.provoked) {
+        return 0;
+    }
+    return 1;
+}
+
+int nov_world_stellar_fire(nov_world *w,
+                           float dt,
+                           float tx,
+                           float ty,
+                           int target_hostile)
+{
+    int i;
+    int fired = 0;
+
+    if (w == NULL) {
+        return 0;
+    }
+    for (i = 0; i < w->stellar_count; i++) {
+        nov_stellar *st = &w->stellars[i];
+        const nov_weap *wd;
+        float dx;
+        float dy;
+        float range;
+        float bearing;
+
+        if (!nov_stellar_can_fire(st)) {
+            continue;
+        }
+        /* PE decrements the stellar's reload each frame before firing. */
+        if (st->dom.reload > 0.0f) {
+            st->dom.reload -= dt;
+            continue;
+        }
+        if (!target_hostile) {
+            continue;
+        }
+        wd = &st->combat.weapons[0].def;
+        dx = tx - st->wx;
+        dy = ty - st->wy;
+        /* PE compares squared distance against the shot's reach. */
+        range = nov_weap_speed_cs(wd) * nov_weap_lifetime_s(wd);
+        if (range <= 0.0f || dx * dx + dy * dy > range * range) {
+            continue;
+        }
+        /* Same screen convention as the ship AI: 0 = up, clockwise. */
+        bearing = atan2f(dx, -dy) * (float)(180.0 / 3.14159265358979323846);
+        while (bearing < 0.0f) {
+            bearing += 360.0f;
+        }
+        if (nov_combat_fire_aimed(&st->combat, NULL, NULL, 0, st->wx, st->wy,
+                                  bearing, 0.0f, 0.0f, NOV_TEAM_ENEMY,
+                                  bearing, 1) > 0) {
+            st->dom.reload = nov_weap_reload_s(wd);
+            fired++;
+        }
+    }
+    return fired;
 }
 
 static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
@@ -212,6 +423,10 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         st->destroyed = 0;
         st->regen_left = 0.0f;
         nov_dom_init(&st->dom, &spob);
+        nov_combat_init(&st->combat);
+        st->has_weapon =
+            spob.weapon >= 128 &&
+            nov_combat_load_one(&st->combat, store, spob.weapon) == NOV_OK;
         /* Bible Flags2 0x0040: "Stellar starts the game destroyed". */
         if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
             st->destroyed = 1;
@@ -310,7 +525,8 @@ const nov_stellar *nov_world_land_target(const nov_world *w,
     }
     for (i = 0; i < w->stellar_count; i++) {
         const nov_stellar *st = &w->stellars[i];
-        if (!st->valid || !nov_spob_can_land(&st->spob)) {
+        if (!st->valid ||
+            !nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
         if (in_aabb(x, y, st, st->radius)) {
@@ -334,7 +550,8 @@ const nov_stellar *nov_world_approach_target(const nov_world *w,
     for (i = 0; i < w->stellar_count; i++) {
         const nov_stellar *st = &w->stellars[i];
         float near_r;
-        if (!st->valid || !nov_spob_can_land(&st->spob)) {
+        if (!st->valid ||
+            !nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
         near_r = st->radius > NOV_LAND_NEAR_R ? st->radius : NOV_LAND_NEAR_R;

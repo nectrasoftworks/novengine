@@ -135,6 +135,13 @@ int nov_spob_parse(nov_spob *out,
 /* Normal port dock: CanLand, not uninhabited, not hypergate/wormhole. */
 int nov_spob_can_land(const nov_spob *s);
 
+/*
+ * The same test plus Flags1 0x00000080, "can only land here if stellar is
+ * destroyed first". Callers that know the stellar's runtime state should
+ * use this one.
+ */
+int nov_spob_can_land_state(const nov_spob *s, int destroyed);
+
 /* Hypergate (flags2) — transit, not outfit port. */
 int nov_spob_is_hypergate(const nov_spob *s);
 /* Wormhole (flags2) — transit. */
@@ -172,6 +179,8 @@ nov_i16 nov_spob_def_fleet(const nov_spob *s);
  */
 nov_i16 nov_spob_def_wave(const nov_spob *s);
 
+/* Has a commodity exchange (flags1 0x02); defined in nov_trade.c. */
+int nov_spob_has_trade(const nov_spob *s);
 int nov_spob_has_outfit(const nov_spob *s);
 int nov_spob_has_shipyard(const nov_spob *s);
 int nov_spob_has_bar(const nov_spob *s);

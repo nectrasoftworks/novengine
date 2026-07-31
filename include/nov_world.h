@@ -1,6 +1,7 @@
 #ifndef NOV_WORLD_H
 #define NOV_WORLD_H
 
+#include "nov_combat.h"
 #include "nov_dominate.h"
 #include "nov_rle.h"
 #include "nov_spob.h"
@@ -61,6 +62,15 @@ typedef struct nov_stellar {
     int        has_sprite;
     int        disp_w; /* preferred display size from spin xSize */
     int        disp_h;
+    /*
+     * spin 1000+DeadType, loaded only when DeadType differs from Type.
+     * PE 0042cd10 swaps to it for the whole time the stellar is
+     * destroyed.
+     */
+    nov_sprite dead_sprite;
+    int        has_dead_sprite;
+    int        dead_w;
+    int        dead_h;
     int        frame;
     float      anim_t;
     float      anim_delay; /* seconds per frame from spob AnimDelay (30ths) */
@@ -74,6 +84,13 @@ typedef struct nov_stellar {
     float      regen_left; /* seconds; only meaningful while destroyed */
     /* Domination: who holds it and what is left of its defence fleet. */
     nov_dom_state dom;
+    /*
+     * The stellar's own weapon (Bible spöb Weapon), in slot 0. PE
+     * 0042d890 fires it at the nearest valid target in range once its
+     * reload has elapsed; a dominated stellar never fires.
+     */
+    nov_combat combat;
+    int        has_weapon;
 } nov_stellar;
 
 
@@ -97,6 +114,53 @@ typedef struct nov_world {
 #define NOV_STELLAR_DESTROY_CRIMES 10
 
 int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage);
+
+/*
+ * The sprite to draw for a stellar right now — PE stellar display updater
+ * 0042cd10, which asks "is it destroyed?" and then picks Type or DeadType.
+ * Returns NULL when there is no art. *out_w / *out_h receive the display
+ * size that goes with it.
+ */
+const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
+                                             int *out_w,
+                                             int *out_h);
+
+/*
+ * Whether the stellar animates in its current state. Bible Flags2 0x0080:
+ * "the stellar's graphic is animated after it's been destroyed and static
+ * when it is not destroyed. The normal behavior is the opposite of this."
+ * The PE reads the flag and the destroyed state and XORs them.
+ */
+int nov_stellar_animates(const nov_stellar *st);
+
+/*
+ * Advance a stellar's animation by `dt` seconds, honouring AnimDelay,
+ * Frame0Bias (Flags2 aside, frame 0 is held Frame0Bias times longer) and
+ * the two frame-order flags: 0x0001 returns to frame 0 between frames,
+ * 0x0002 picks the next frame at random, never twice in a row. `rnd`
+ * takes an exclusive upper bound.
+ */
+void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int));
+
+/*
+ * Whether this stellar's weapon is willing to fire at all right now: it
+ * has one, is not destroyed, is not dominated (PE 004629e0 refuses for a
+ * stellar the player holds), and — with Flags2 0x0200 — has been
+ * provoked by a demand for tribute.
+ */
+int nov_stellar_can_fire(const nov_stellar *st);
+
+/*
+ * Run every armed stellar's weapon for one step against a target at
+ * (tx,ty) — PE 0042d890. Each stellar counts down its own reload, then
+ * fires when the target is hostile and inside the shot's reach. Returns
+ * how many fired this step.
+ */
+int nov_world_stellar_fire(nov_world *w,
+                           float dt,
+                           float tx,
+                           float ty,
+                           int target_hostile);
 
 /*
  * Advance destroyed stellars toward regeneration. Returns the index of one

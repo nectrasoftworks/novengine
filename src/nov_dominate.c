@@ -51,6 +51,9 @@ nov_dom_result nov_dom_demand(nov_dom_state *st,
         return NOV_DOM_TOO_WEAK;
     }
 
+    /* Anything past the rating gate counts as provoking the stellar. */
+    st->provoked = 1;
+
     /* Nothing left to send up and nothing in the air: they give in. */
     if (st->fleet_left < 1 && !st->wave_out) {
         st->dominated = 1;

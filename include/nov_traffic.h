@@ -575,6 +575,26 @@ int nov_traffic_apply_hits(nov_traffic *t,
  * player_max_speed: effective speed cap for the PE post-knockback |v| clamp
  * (GetMaxSpeed incl. player ×1.5 and afterburn ×1.8; 0 = no clamp).
  */
+/*
+ * Apply one combatant's live enemy shots to the player; 1 if the player
+ * died. Used for NPC ships and for stellars, which can mount a weapon of
+ * their own (Bible spöb Weapon).
+ */
+int nov_traffic_apply_combat_hits_player(nov_traffic *t,
+                                         nov_combat *c,
+                                         const char *killer_name,
+                                         int killer_is_hector,
+                                         int killer_hector_mult,
+                                         int killer_disables_only,
+                                         nov_player_vitals *player,
+                                         float player_x,
+                                         float player_y,
+                                         float *player_vx,
+                                         float *player_vy,
+                                         float player_mass_tons,
+                                         float player_max_speed,
+                                         const nov_store *store);
+
 int nov_traffic_apply_hits_player(nov_traffic *t,
                                   nov_player_vitals *player,
                                   float player_x,

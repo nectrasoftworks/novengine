@@ -2209,31 +2209,35 @@ int nov_traffic_apply_hits(nov_traffic *t,
     return hits;
 }
 
-int nov_traffic_apply_hits_player(nov_traffic *t,
-                                  nov_player_vitals *player,
-                                  float player_x,
-                                  float player_y,
-                                  float *player_vx,
-                                  float *player_vy,
-                                  float player_mass_tons,
-                                  float player_max_speed,
-                                  const nov_store *store)
+/*
+ * Apply one combatant's live enemy shots to the player. Split out of
+ * nov_traffic_apply_hits_player so anything that owns a shot pool can use
+ * it — NPC ships and, since stellars can mount a weapon of their own
+ * (Bible spöb Weapon), stellars too. Returns 1 if the player died.
+ */
+int nov_traffic_apply_combat_hits_player(nov_traffic *t,
+                                         nov_combat *c,
+                                         const char *killer_name,
+                                         int killer_is_hector,
+                                         int killer_hector_mult,
+                                         int killer_disables_only,
+                                         nov_player_vitals *player,
+                                         float player_x,
+                                         float player_y,
+                                         float *player_vx,
+                                         float *player_vy,
+                                         float player_mass_tons,
+                                         float player_max_speed,
+                                         const nov_store *store)
 {
-    int ni;
     int si;
     int killed = 0;
 
-    if (t == NULL || player == NULL || !player->alive) {
+    if (c == NULL || player == NULL || !player->alive) {
         return 0;
     }
-
-    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
-        nov_npc *n = &t->npcs[ni];
-        if (!n->alive) {
-            continue;
-        }
         for (si = 0; si < NOV_MAX_SHOTS; si++) {
-            nov_shot *s = &n->combat.shots[si];
+            nov_shot *s = &c->shots[si];
             float dx;
             float dy;
             float spd;
@@ -2250,8 +2254,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
 
             {
                 /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
-                int hm = n->is_hector && n->hector_mult > 1 ? n->hector_mult
-                                                            : 1;
+                int hm = killer_hector_mult > 1 ? killer_hector_mult : 1;
                 nov_damage_apply(&player->shields, &player->armor,
                                   player->max_shields,
                                   (nov_i16)(s->energy_damage * hm),
@@ -2259,7 +2262,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                                   s->shield_pierce,
                                   /* PE param_9: boarders shoot to
                                    * disable, never to kill. */
-                                  n->booty != 0u && !n->is_hector);
+                                  killer_disables_only);
             }
 
             /*
@@ -2306,7 +2309,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             s->alive = 0;
 
             if (player->armor <= 0.0f) {
-                if (n->is_hector && store != NULL) {
+                if (killer_is_hector && store != NULL) {
                     /* PE 004192d0: kill taunt STR# 30000 idx 8+rand(6). */
                     char taunt[200];
                     if (nov_strl_get_one(store, 30000, 8 + rand() % 6, taunt,
@@ -2314,13 +2317,46 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
                         printf("%s\n", taunt);
                     }
                 }
-                printf("*** You were destroyed by %s ***\n", n->name);
+                printf("*** You were destroyed by %s ***\n",
+                       killer_name != NULL ? killer_name : "an unknown attacker");
                 (void)spawn_boom_id(t, store, player_x, player_y, 133);
                 player->alive = 0;
                 player->deaths++;
                 killed = 1;
                 return killed;
             }
+    }
+    return killed;
+}
+
+int nov_traffic_apply_hits_player(nov_traffic *t,
+                                  nov_player_vitals *player,
+                                  float player_x,
+                                  float player_y,
+                                  float *player_vx,
+                                  float *player_vy,
+                                  float player_mass_tons,
+                                  float player_max_speed,
+                                  const nov_store *store)
+{
+    int ni;
+    int killed = 0;
+
+    if (t == NULL || player == NULL || !player->alive) {
+        return 0;
+    }
+    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+        nov_npc *n = &t->npcs[ni];
+
+        if (!n->alive) {
+            continue;
+        }
+        if (nov_traffic_apply_combat_hits_player(
+                t, &n->combat, n->name, n->is_hector, n->hector_mult,
+                n->booty != 0u && !n->is_hector, player, player_x,
+                player_y, player_vx, player_vy, player_mass_tons,
+                player_max_speed, store)) {
+            return 1;
         }
     }
     return killed;

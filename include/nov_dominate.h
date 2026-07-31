@@ -60,6 +60,13 @@ typedef struct nov_dom_state {
      * it from the live NPC list instead, which cannot desync.
      */
     int     wave_out;
+    /*
+     * The player has demanded tribute and been refused. Bible Flags2
+     * 0x0200: a stellar weapon so flagged "will only fire when provoked
+     * (i.e. only when the player is trying to dominate it)".
+     */
+    int     provoked;
+    float   reload;     /* seconds until the stellar weapon can fire again */
 } nov_dom_state;
 
 /* Reset a stellar to its authored state (Flags2 0x0020 starts dominated). */

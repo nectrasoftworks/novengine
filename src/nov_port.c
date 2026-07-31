@@ -306,6 +306,18 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
                            const nov_bits *bits,
                            float price_mult)
 {
+    return nov_port_build_outfits_for(list, store, spob, stats_only, bits,
+                                      price_mult, NULL);
+}
+
+int nov_port_build_outfits_for(nov_port_outfit_list *list,
+                               const nov_store *store,
+                               const nov_spob *spob,
+                               int stats_only,
+                               const nov_bits *bits,
+                               float price_mult,
+                               const nov_pilot *owned)
+{
     nov_type t;
     int id;
 
@@ -334,7 +346,23 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
             continue;
         }
         if (!nov_spob_offers_tech(spob, item.tech_level)) {
-            continue;
+            /*
+             * Two Bible rules put an out-of-tech item on the counter
+             * anyway, so the player can sell it back: oütf Flags 0x0800
+             * ("can be sold anywhere, regardless of tech level"), and
+             * spöb Flags2 0x0400 ("the outfit shop can buy any
+             * nonpermanent outfits the player owns"). Both only apply to
+             * something already owned — neither puts new stock on sale.
+             */
+            int sellable_here =
+                (item.flags & NOV_OUTF_FLAG_SELL_ANYWHERE) != 0 ||
+                ((spob->flags2 & NOV_SPOB2_BUYS_ANY) != 0u &&
+                 (item.flags & NOV_OUTF_FLAG_CANT_SELL) == 0);
+
+            if (!sellable_here || owned == NULL ||
+                nov_pilot_owned(owned, (nov_i16)id) < 1) {
+                continue;
+            }
         }
         /* Bible Availability: blank true; false → cannot purchase (omit). */
         if (bits != NULL && item.availability[0] != '\0' &&

@@ -26,7 +26,7 @@ things in the same order?*
 | 14 | `0041d6e0` | mission ship spawn tick — walks the mïsn runtime (`DAT_005914b4`/`b8`), calls MisnShipSpawn `0041cf40` and Hector `0046ac50` | `respawn_mission_specials` + `nov_traffic_spawn_hector` |
 | 15 | `00421830` | asteroid spawn | `nov_asteroid_spawn` — ported |
 | 16 | `0042cd10` | **stellar** display updater (spöb table + `DAT_00596300` sprites) | display pass fills `disp_stellar` |
-| 17 | `0042d890` | **ship** display updater (AddPolar/Dist2, weapon mounts) | `npc_display_frame` + `disp_ship` |
+| 17 | `0042d890` | **stellar weapon fire** — walks the system's stellars, picks the nearest valid target in range and fires spöb `Weapon` from the stellar's own reload timer (+0x494) | `nov_world_stellar_fire` — ported |
 | 18 | `0042cbb0` | small display updater, honours the double-motion flag | inline |
 | 19 | `0042e160` | explosion updater | `draw_fx` |
 | 20 | `0042e590` | starfield wrap + draw | `nov_starfield_wrap` + `disp_star` (murk shade included) |
@@ -48,7 +48,13 @@ frame, so the relative order is the same.
 2. ~~Stellar destruction~~ — **done** (slot 6): Strength, DeadType,
    DeadTime, ExplodType, OnDestroy and OnRegen all parse, stellars take
    shot damage, destruction runs OnDestroy and charges the destroy crime
-   ten times, and timed regeneration runs OnRegen.
+   ten times, and timed regeneration runs OnRegen. Corrected since:
+   only a **planet-type** weapon (wëap Flags2 0x0400, disk +0x48) may
+   damage a stellar at all, and it subtracts the shot's real mass +
+   energy damage rather than a flat 20. CE ships no planet-type weapon,
+   so in the shipping scenario worlds cannot be shot down — we used to
+   let a blaster destroy Earth. DeadType now actually swaps the drawn
+   sprite, and Flags2 0x0080 inverts which state animates.
 3. ~~Nine slots unidentified~~ — **all read** (table above). Four are
    stubs or predicates with nothing to port; `004311f0`, `00422210` and
    `0041d6e0` have counterparts; the rest are the display pass, which is

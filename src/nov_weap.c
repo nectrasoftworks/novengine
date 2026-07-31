@@ -46,6 +46,9 @@ int nov_weap_parse(nov_weap *out,
         out->flags = nov_read_be16(data + 28);
     }
     /* ExitType: disk +0x58 → PE weap mem+0x6c (spawner 0041fd30). */
+    if (size >= 0x4au) {
+        out->flags2 = nov_read_be16(data + 0x48);
+    }
     if (size >= 0x5au) {
         nov_i16 et = nov_read_be16s(data + 0x58);
         out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;
@@ -254,4 +257,9 @@ int nov_weap_is_projectile(const nov_weap *w)
         return 0;
     }
     return 1;
+}
+
+int nov_weap_is_planet_type(const nov_weap *w)
+{
+    return w != NULL && (w->flags2 & NOV_WEAP2_PLANET_TYPE) != 0u;
 }

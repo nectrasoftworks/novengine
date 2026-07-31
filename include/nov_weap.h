@@ -36,6 +36,11 @@ typedef struct nov_weap {
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
     /*
+     * Bible wëap Flags2, disk +0x48 (PE loader maps it to runtime +0x22).
+     * Only the bits the engine acts on are named.
+     */
+    nov_u16 flags2;
+    /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
      * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,
@@ -107,6 +112,20 @@ int nov_weap_is_beam(const nov_weap *w);
 int nov_weap_is_turret(const nov_weap *w);
 /* Modes 9/10: fire themselves at incoming missiles and nearby ships. */
 int nov_weap_is_point_defense(const nov_weap *w);
+
+/*
+ * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit
+ * planet-type ships or destroyable stellars". PE 00437e20 tests this
+ * before letting a shot touch a stellar's Strength — CE ships no such
+ * weapon, so in the shipping scenario no stellar can be shot down.
+ */
+#define NOV_WEAP2_PLANET_TYPE  0x0400u
+/* "Weapon can disable but not destroy." */
+#define NOV_WEAP2_DISABLE_ONLY 0x1000u
+/* "Weapon does x10 mass damage to asteroids." */
+#define NOV_WEAP2_X10_ASTEROID 0x8000u
+
+int nov_weap_is_planet_type(const nov_weap *w);
 int nov_weap_is_fighter_bay(const nov_weap *w);
 
 /*

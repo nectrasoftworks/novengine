@@ -168,6 +168,20 @@ int nov_port_build_outfits(nov_port_outfit_list *list,
                            float price_mult);
 
 /*
+ * As nov_port_build_outfits, but with the player's inventory so the two
+ * sell-back rules can widen the list: oütf Flags 0x0800 (sellable
+ * anywhere) and spöb Flags2 0x0400 (this shop buys any nonpermanent
+ * outfit). Both only surface items the player already owns.
+ */
+int nov_port_build_outfits_for(nov_port_outfit_list *list,
+                               const nov_store *store,
+                               const nov_spob *spob,
+                               int stats_only,
+                               const nov_bits *bits,
+                               float price_mult,
+                               const nov_pilot *owned);
+
+/*
  * Build shipyard catalog (tech + optional Availability bits).
  * When bits != NULL, blank Availability is true; failed test omits hull
  * (Bible + Flags3 0x0100 spirit; matches outfit list policy).

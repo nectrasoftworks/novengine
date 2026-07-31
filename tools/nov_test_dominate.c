@@ -4,6 +4,7 @@
  */
 #include "nov_dominate.h"
 #include "nov_store.h"
+#include "nov_world.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -189,6 +190,80 @@ int main(void)
         expect(nov_dom_tribute(&sp) == 2500, "tribute is the authored value");
         sp.tribute = -5;
         expect(nov_dom_tribute(&sp) == 0, "a negative payout is nothing");
+    }
+
+
+    /* Stellar weapon gating — PE 0042d890 plus the predicate 004629e0. */
+    {
+        nov_stellar st;
+
+        memset(&st, 0, sizeof(st));
+        st.valid = 1;
+        st.has_weapon = 1;
+        plain(&st.spob, 4);
+        nov_dom_init(&st.dom, &st.spob);
+
+        expect(nov_stellar_can_fire(&st),
+               "an armed, undominated stellar will fire");
+
+        st.dom.dominated = 1;
+        expect(!nov_stellar_can_fire(&st),
+               "a stellar you hold never fires on you");
+        st.dom.dominated = 0;
+
+        st.destroyed = 1;
+        expect(!nov_stellar_can_fire(&st), "nor does a destroyed one");
+        st.destroyed = 0;
+
+        st.has_weapon = 0;
+        expect(!nov_stellar_can_fire(&st), "nor one with no weapon");
+        st.has_weapon = 1;
+
+        /* Flags2 0x0200 holds fire until a demand provokes it. */
+        st.spob.flags2 |= NOV_SPOB2_WEAP_PROVOKED;
+        expect(!nov_stellar_can_fire(&st),
+               "a provoked-only weapon holds fire until challenged");
+        {
+            int launch = 0;
+            (void)nov_dom_demand(&st.dom, &st.spob, NOV_DOM_MIN_RATING, 0,
+                                 &launch);
+        }
+        expect(st.dom.provoked, "demanding tribute provokes the stellar");
+        expect(nov_stellar_can_fire(&st), "and then it opens fire");
+    }
+
+    /* Flags2 0x0080 inverts which state animates. */
+    {
+        nov_stellar st;
+
+        memset(&st, 0, sizeof(st));
+        st.valid = 1;
+        expect(nov_stellar_animates(&st),
+               "a live stellar animates by default");
+        st.destroyed = 1;
+        expect(!nov_stellar_animates(&st), "and a destroyed one is static");
+
+        st.spob.flags2 |= NOV_SPOB2_ANIM_DEAD;
+        expect(nov_stellar_animates(&st),
+               "Flags2 0x0080 animates it while destroyed");
+        st.destroyed = 0;
+        expect(!nov_stellar_animates(&st), "and freezes it while alive");
+    }
+
+    /* Flags1 0x80 — landable only once destroyed. */
+    {
+        nov_spob sp;
+
+        memset(&sp, 0, sizeof(sp));
+        sp.flags1 = NOV_SPOB_CAN_LAND;
+        expect(nov_spob_can_land_state(&sp, 0),
+               "an ordinary stellar is landable intact");
+
+        sp.flags1 |= NOV_SPOB_LAND_IF_DEAD;
+        expect(!nov_spob_can_land_state(&sp, 0),
+               "Flags1 0x80 refuses landing while it stands");
+        expect(nov_spob_can_land_state(&sp, 1),
+               "and allows it once destroyed");
     }
 
     /* Real CE data: the tribute default must have been expanded at parse. */

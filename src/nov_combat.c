@@ -100,6 +100,49 @@ static int load_weap_sprite(nov_weapon_runtime *wr, const nov_store *store)
     return NOV_OK;
 }
 
+
+/*
+ * Load a single wëap into slot 0 of a fresh combat — used by stellars,
+ * which mount exactly one weapon with unlimited ammunition (Bible spöb
+ * Weapon: "a single projectile or missile type weapon, with unlimited
+ * ammunition").
+ */
+int nov_combat_load_one(nov_combat *c,
+                        const nov_store *store,
+                        nov_i16 weap_id)
+{
+    nov_type t_weap;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_weapon_runtime *wr;
+
+    if (c == NULL || store == NULL || weap_id < 128) {
+        return NOV_ERR_ARG;
+    }
+    nov_combat_free(c);
+    nov_combat_init(c);
+    (void)nov_type_parse("weap", &t_weap);
+    ref = nov_store_find(store, &t_weap, weap_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    wr = &c->weapons[0];
+    if (nov_weap_parse(&wr->def, weap_id, ref->name, blob, (size_t)len) !=
+        NOV_OK) {
+        return NOV_ERR_FORMAT;
+    }
+    wr->loaded = 1;
+    wr->ammo = -1;
+    wr->cooldown = 0.0f;
+    (void)load_weap_sprite(wr, store);
+    return NOV_OK;
+}
+
 int nov_combat_load_ship(nov_combat *c,
                          const nov_store *store,
                          const nov_ship_class *ship)
@@ -400,6 +443,7 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->impact = (float)(wr->def.impact > 0 ? wr->def.impact : 0);
         s->shield_pierce =
             (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
+        s->planet_type = nov_weap_is_planet_type(&wr->def);
         s->frame = 0;
         n++;
     }

@@ -74,6 +74,9 @@ enum {
 /* PE outfit flags (runtime +0x16 / disk Flags) — GHIDRA-BIBLE §12.4 */
 #define NOV_OUTF_FLAG_GUN          0x0001
 #define NOV_OUTF_FLAG_TURRET       0x0002
+#define NOV_OUTF_FLAG_PERSISTENT   0x0004 /* stays with you across ships */
+#define NOV_OUTF_FLAG_CANT_SELL    0x0008 /* Bible: "can't be sold" */
+#define NOV_OUTF_FLAG_SELL_ANYWHERE 0x0800 /* sellable regardless of tech */
 #define NOV_OUTF_FLAG_PRICE_X_SHIP 0x0200 /* cost *= ship mass field */
 #define NOV_OUTF_FLAG_MASS_X_SHIP  0x0400 /* mass *= ship*0.01 */
 

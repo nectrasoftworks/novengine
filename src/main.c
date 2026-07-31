@@ -2272,17 +2272,28 @@ static void draw_stellars(SDL_Renderer *ren,
             continue;
         }
 
-        if (st->has_sprite && st->sprite.pixels != NULL) {
+        /*
+         * PE 0042cd10 picks Type or DeadType by the destroyed state; a
+         * stellar whose DeadType differs really does change shape while
+         * it is rubble.
+         */
+        {
+        int cur_w = 0;
+        int cur_h = 0;
+        const nov_sprite *cur =
+            nov_stellar_current_sprite(st, &cur_w, &cur_h);
+
+        if (cur != NULL && cur->pixels != NULL) {
             int fr = (disp != NULL) ? disp[i].frame : st->frame;
             SDL_Texture *tex;
-            if (fr < 0 || fr >= st->sprite.frame_count) {
+            if (fr < 0 || fr >= cur->frame_count) {
                 fr = 0;
             }
-            tex = frame_texture(ren, &st->sprite, fr);
+            tex = frame_texture(ren, (nov_sprite *)cur, fr);
             if (tex != NULL) {
                 SDL_Rect dst;
-                dst.w = st->disp_w > 0 ? st->disp_w : st->sprite.width;
-                dst.h = st->disp_h > 0 ? st->disp_h : st->sprite.height;
+                dst.w = cur_w > 0 ? cur_w : cur->width;
+                dst.h = cur_h > 0 ? cur_h : cur->height;
                 dst.x = sx - dst.w / 2;
                 dst.y = sy - dst.h / 2;
                 SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
@@ -2304,6 +2315,7 @@ static void draw_stellars(SDL_Renderer *ren,
                 fill_circle(ren, sx, sy, body_r);
                 draw_circle(ren, sx, sy, body_r);
             }
+        }
         }
 
         /* Land AABB outline (original uses box, not circle). */
@@ -2803,11 +2815,12 @@ static void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        if (nov_port_build_outfits(outfit_shop, store, &(*landed)->spob, 0,
+        if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
                                    nov_rank_price_mult(
                                        &ranks, &govts,
-                                       (*landed)->spob.government)) ==
+                                       (*landed)->spob.government),
+                                   pilot) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
             printf("Outfitter: %d items  free mass %d  credits %d\n",
@@ -6141,7 +6154,14 @@ int main(int argc, char **argv)
                         const nov_outf *o =
                             &outfit_shop.items[outfit_shop.selected];
                         nov_i32 unit = 0;
-                        int removed = nov_pilot_remove_outf(&pilot, o->id, 1, &unit);
+                        int removed;
+
+                        /* Bible oütf Flags 0x0008: "this item can't be sold". */
+                        if ((o->flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
+                            printf("Sell: %s cannot be sold.\n", o->name);
+                            break;
+                        }
+                        removed = nov_pilot_remove_outf(&pilot, o->id, 1, &unit);
                         if (removed <= 0) {
                             printf("Sell: not owned: %s\n", o->name);
                         } else {
@@ -7505,6 +7525,53 @@ int main(int argc, char **argv)
                                nov_status_view_w(&sbar, win_w), win_h,
                                star_rnd);
             nov_asteroid_step(&roids, dt);
+            /*
+             * PE 0042cd10 also owns stellar animation: AnimDelay paces
+             * it, Frame0Bias holds frame 0, and Flags2 0x0080 flips
+             * which state moves.
+             */
+            {
+                int si2;
+
+                for (si2 = 0; si2 < world.stellar_count; si2++) {
+                    nov_stellar_anim_step(&world.stellars[si2], dt,
+                                          star_rnd);
+                }
+            }
+            /*
+             * Bible Flags2 0x0100: "stellar is deadly - all ships that
+             * touch it are destroyed immediately."
+             */
+            if (vitals.alive) {
+                int si2;
+
+                for (si2 = 0; si2 < world.stellar_count; si2++) {
+                    const nov_stellar *ws = &world.stellars[si2];
+                    float ddx;
+                    float ddy;
+
+                    if (!ws->valid ||
+                        (ws->spob.flags2 & NOV_SPOB2_DEADLY) == 0u) {
+                        continue;
+                    }
+                    ddx = player.body.x - ws->wx;
+                    ddy = player.body.y - ws->wy;
+                    if (ddx * ddx + ddy * ddy >
+                        ws->radius * ws->radius) {
+                        continue;
+                    }
+                    printf("*** %s consumed your ship ***\n",
+                           ws->spob.name);
+                    (void)nov_traffic_spawn_explosion(&traffic, &store,
+                                                      player.body.x,
+                                                      player.body.y, 5);
+                    vitals.shields = 0.0f;
+                    vitals.armor = 0.0f;
+                    vitals.alive = 0;
+                    vitals.deaths++;
+                    break;
+                }
+            }
             {
                 int rg = nov_world_regen_step(&world, dt);
 
@@ -7532,7 +7599,14 @@ int main(int argc, char **argv)
                      * Stellars take damage too (PE 00437e20). A destroyed
                      * one runs its OnDestroy bit string and costs the
                      * player the destroy crime TEN times over.
+                     *
+                     * Only a planet-type weapon (wëap Flags2 0x0400) can
+                     * touch a stellar at all — CE ships none, so in the
+                     * shipping scenario worlds are simply not shootable.
                      */
+                    if (!sh->planet_type) {
+                        continue;
+                    }
                     for (si = 0; si < world.stellar_count; si++) {
                         const nov_stellar *ws = &world.stellars[si];
                         float sdx;
@@ -7548,7 +7622,14 @@ int main(int argc, char **argv)
                             ws->radius * ws->radius) {
                             continue;
                         }
-                        if (nov_world_damage_stellar(&world, si, 20)) {
+                        /*
+                         * Bible Strength: "combined mass and energy
+                         * damage"; PE subtracts exactly that sum.
+                         */
+                        if (nov_world_damage_stellar(
+                                &world, si,
+                                (nov_i32)sh->mass_damage +
+                                    (nov_i32)sh->energy_damage)) {
                             int ci;
 
                             printf("%s destroyed.\n", ws->spob.name);
@@ -7648,8 +7729,15 @@ int main(int argc, char **argv)
                     if (!ws->valid) {
                         continue;
                     }
-                    sw = ws->disp_w > 0 ? ws->disp_w : 32;
-                    sh = ws->disp_h > 0 ? ws->disp_h : 32;
+                    sw = 0;
+                    sh = 0;
+                    (void)nov_stellar_current_sprite(ws, &sw, &sh);
+                    if (sw <= 0) {
+                        sw = 32;
+                    }
+                    if (sh <= 0) {
+                        sh = 32;
+                    }
                     nov_disp_place(&disp_stellar[di], ws->wx, ws->wy, cam_x,
                                    cam_y, sw, sh, ws->frame);
                 }
@@ -7857,6 +7945,37 @@ int main(int argc, char **argv)
                 nov_ship_motion_params(&player.cls, &knock_cap, NULL, NULL);
                 knock_cap *= NOV_PLAYER_SPEED_BONUS *
                              (afterburning ? NOV_AFTERBURN_SPEED_MULT : 1.0f);
+                /*
+                 * Stellars with a Weapon shoot back (PE 0042d890). They
+                 * only bother when the player's standing makes them
+                 * hostile — or, with Flags2 0x0200, once a demand for
+                 * tribute has provoked them.
+                 */
+                {
+                    int si3;
+
+                    (void)nov_world_stellar_fire(
+                        &world, dt, player.body.x, player.body.y,
+                        vitals.alive && pilot.legal < 0);
+                    for (si3 = 0; si3 < world.stellar_count; si3++) {
+                        nov_stellar *ws = &world.stellars[si3];
+
+                        if (!ws->has_weapon) {
+                            continue;
+                        }
+                        nov_combat_step(&ws->combat, dt);
+                        if (nov_traffic_apply_combat_hits_player(
+                                &traffic, &ws->combat, ws->spob.name, 0, 1, 0,
+                                &vitals, player.body.x, player.body.y,
+                                &player.body.vx, &player.body.vy,
+                                (float)player.cls.mass, knock_cap, &store)) {
+                            place_at_first_stellar(&player, &world);
+                            nov_player_vitals_refill(&vitals);
+                            printf("Respawned (deaths=%d).\n",
+                                   vitals.deaths);
+                        }
+                    }
+                }
                 if (nov_traffic_apply_hits_player(
                         &traffic, &vitals, player.body.x, player.body.y,
                         &player.body.vx, &player.body.vy,
@@ -8572,6 +8691,13 @@ int main(int argc, char **argv)
                             if (traffic.npcs[ni].alive) {
                                 draw_shots(ren, &traffic.npcs[ni].combat, cam_x,
                                            cam_y);
+                            }
+                        }
+                        /* Stellar weapons shoot from their own pools. */
+                        for (ni = 0; ni < world.stellar_count; ni++) {
+                            if (world.stellars[ni].has_weapon) {
+                                draw_shots(ren, &world.stellars[ni].combat,
+                                           cam_x, cam_y);
                             }
                         }
                         draw_fx(ren, &traffic, cam_x, cam_y);

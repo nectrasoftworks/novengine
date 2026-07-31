@@ -211,7 +211,7 @@ PE: bar Hire → can-hire check `FUN_00468920` → shipyard-like hire; escort di
 | T7.2 | Disabled ship → board dialog | Greetings / bribe / mercy STR# | [ ] |
 | T7.3 | Capture ship → escort or swap hull | “Use As Escort” / “Use As My Ship” | [ ] |
 | T7.4 | Plunder cargo | — | [ ] |
-| T7.5 | Demand tribute / dominate stellar | `dominating stellar` log | [?] |
+| T7.5 | Demand tribute / dominate stellar | `dominating stellar` log | [x] `nov_dominate` + defence fleets + daily tribute |
 | T7.6 | Release stellar | `releasing stellar` | [?] |
 
 ---

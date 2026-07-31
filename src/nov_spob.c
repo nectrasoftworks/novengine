@@ -261,6 +261,21 @@ int nov_spob_is_transit(const nov_spob *s)
     return nov_spob_is_hypergate(s) || nov_spob_is_wormhole(s);
 }
 
+int nov_spob_can_land_state(const nov_spob *s, int destroyed)
+{
+    if (s == NULL) {
+        return 0;
+    }
+    /*
+     * Bible Flags1 0x00000080: "can only land here if stellar is
+     * destroyed first" — the base can_land test still has to pass.
+     */
+    if ((s->flags1 & NOV_SPOB_LAND_IF_DEAD) != 0u && !destroyed) {
+        return 0;
+    }
+    return nov_spob_can_land(s);
+}
+
 int nov_spob_can_land(const nov_spob *s)
 {
     if (s == NULL) {

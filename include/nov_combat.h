@@ -32,6 +32,11 @@ typedef struct nov_shot {
     nov_i16   explode_type; /* for hit FX */
     float     impact;       /* knockback magnitude (Bible Impact) */
     int       shield_pierce; /* weap flag 0x20: mass damage bypasses shields */
+    /*
+     * wëap Flags2 0x0400. PE 00437e20 only lets a planet-type shot touch
+     * a stellar's Strength, so a normal gun cannot destroy a world.
+     */
+    int       planet_type;
     int       frame; /* sprite frame */
 } nov_shot;
 
@@ -64,6 +69,14 @@ void nov_combat_free(nov_combat *c);
 void nov_combat_clear_shots(nov_combat *c);
 
 /* Load weapon defs + optional rleD for a ship's stock loadout. */
+/*
+ * Load one wëap into slot 0 (stellars mount a single weapon with
+ * unlimited ammunition — Bible spöb Weapon).
+ */
+int nov_combat_load_one(nov_combat *c,
+                        const nov_store *store,
+                        nov_i16 weap_id);
+
 int nov_combat_load_ship(nov_combat *c,
                          const nov_store *store,
                          const nov_ship_class *ship);
