@@ -1,12 +1,27 @@
 # Plan: bringing the app layer under test
 
-## Status: phases 0-5 done
+## Status: phases 0-6 done
 
-Landed across 8 commits. `nov_rules.c` is in novcore with its first tests;
+Landed across 13 commits. `nov_rules.c` is in novcore with its first tests;
 the app-layer globals live in `src/nov_app_state.c` behind a `novapp`
-library; `nov_frame.c` is split into sim and draw; and `space_tick` runs
-under `nov-test-app`. The suite is 58 binaries, warning-clean on a clean
-build.
+library; `nov_frame.c` is split into sim and draw; `space_tick` runs under
+`nov-test-app`; and the globals are grouped into five structures —
+`player_accum`, `player_render`, `menu_art`, `display_pass`, `tick_scratch`
+and `sim_state`. The extern sheet is **79 entries, down from 149**. The
+suite is 58 binaries, warning-clean on a clean build.
+
+**Both of phase 5's open questions are closed**, and phase 6 is what closed
+them. Naming the simulation let the harness reset it with one memset
+instead of a field list, which ruled out simulation state as the cause of
+the tick's non-reproducibility; the mutable tables ruled themselves out
+next; and what remained turned out to be four `rand()` calls in
+`nov_session.c` that had never been routed through `nov_rnd`, two of them
+on the per-frame path. Routing them takes the divergence to exactly zero.
+NPC positions are now asserted, and they double as the discriminator
+proving the random source is load-bearing.
+
+That is the argument for the phase ordering in miniature: the restructuring
+was not tidiness, it was the instrument that found the bug.
 
 Deviations from the plan below, and what it got wrong:
 
