@@ -293,5 +293,16 @@ int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
     out->frame_count = nframes;
     out->pixels = pixels;
     out->pixels_size = total;
+    /*
+     * Fresh identity per decode; 0 is reserved for "not decoded", which is
+     * what nov_sprite_free leaves behind.
+     */
+    {
+        static unsigned next_serial = 1u;
+        out->serial = next_serial++;
+        if (next_serial == 0u) {
+            next_serial = 1u;
+        }
+    }
     return NOV_OK;
 }

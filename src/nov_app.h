@@ -139,6 +139,15 @@ extern int g_prefs_ambient_snd;
 void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running);
 void present_frame(SDL_Renderer *ren, int win_w, int win_h, int *running);
 SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int frame);
+/*
+ * As frame_texture, but the texture is owned by the draw layer's cache and
+ * must not be destroyed by the caller. For the per-frame draw path, where
+ * building and tearing down a texture per visible object dominated the
+ * frame. Cleared by nov_draw_texcache_clear at shutdown.
+ */
+SDL_Texture *frame_texture_cached(SDL_Renderer *ren, const nov_sprite *sp,
+                                  int frame);
+void nov_draw_texcache_clear(void);
 SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img);
 void draw_nebula(SDL_Renderer *ren, SDL_Texture *nebu_tex, int img_w, int img_h, int win_w, int win_h, float cam_x, float cam_y);
 void draw_engine_glow(SDL_Renderer *ren, const nov_sprite *glow, int glow_w, int glow_h, int frame, float screen_x, float screen_y, int scale);

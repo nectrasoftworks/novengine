@@ -19,6 +19,13 @@ typedef struct nov_sprite {
     int       frame_count;
     nov_u8   *pixels;       /* heap; free with nov_sprite_free */
     size_t    pixels_size;
+    /*
+     * Identifies this decode. Every successful decode gets a fresh value,
+     * so a renderer can key a texture cache on it without the pixel
+     * address alone fooling it: a freed sprite's block can be handed
+     * straight back for the next decode.
+     */
+    unsigned  serial;
 } nov_sprite;
 
 void nov_sprite_free(nov_sprite *sp);

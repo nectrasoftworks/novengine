@@ -1229,6 +1229,7 @@ done:
     if (menu_splash_tex != NULL) {
         SDL_DestroyTexture(menu_splash_tex);
     }
+    nov_draw_texcache_clear();
     {
         int bi, fr;
         for (bi = 0; bi < (int)(sizeof(menu_btn_sp) / sizeof(menu_btn_sp[0]));

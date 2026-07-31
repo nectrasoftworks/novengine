@@ -63,9 +63,81 @@ void present_frame(SDL_Renderer *ren, int win_w, int win_h,
  */
 
 SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img);
-SDL_Texture *frame_texture(SDL_Renderer *ren,
+
+/*
+ * Every visible sprite used to build a GPU texture, upload a frame's worth
+ * of pixels and destroy it again, once per object per frame — a dozen ships
+ * at up to four layers each, plus shots, explosions, stellars, asteroids
+ * and the starfield. That is on the order of a hundred texture
+ * allocate/upload/free cycles per frame, and it scales with how busy the
+ * fight is.
+ *
+ * Sprite pixels never change after nov_rle_decode, so the per-frame draw
+ * path takes its textures from frame_texture_cached instead and the cache
+ * owns them. Callers that build a texture once and keep it — menu art, the
+ * player hull in main's own slot — still use frame_texture and still own
+ * what they get.
+ *
+ * Direct-mapped, keyed by the sprite's decode serial and frame index; a
+ * collision evicts. The serial is what makes the key safe: a freed
+ * sprite's pixel block can be handed straight back to the next decode, so
+ * the address alone would not tell the two apart.
+ */
+enum { FRAME_TEX_CACHE = 512 };
+
+static struct {
+    SDL_Texture *tex;
+    unsigned     serial;
+    int          frame;
+} g_frame_tex[FRAME_TEX_CACHE];
+
+void nov_draw_texcache_clear(void)
+{
+    int i;
+
+    for (i = 0; i < FRAME_TEX_CACHE; i++) {
+        if (g_frame_tex[i].tex != NULL) {
+            SDL_DestroyTexture(g_frame_tex[i].tex);
+        }
+        g_frame_tex[i].tex = NULL;
+        g_frame_tex[i].serial = 0u;
+        g_frame_tex[i].frame = 0;
+    }
+}
+
+/*
+ * Borrowed, not owned: valid until the same cache slot is reused, which
+ * cannot happen before the next call. Never destroy the result.
+ */
+SDL_Texture *frame_texture_cached(SDL_Renderer *ren,
                                   const nov_sprite *sp,
                                   int frame)
+{
+    unsigned slot;
+
+    if (sp == NULL || sp->serial == 0u) {
+        return NULL; /* not a decoded sheet — nothing stable to key on */
+    }
+    slot = (sp->serial * 2654435761u + (unsigned)frame * 40503u) %
+           (unsigned)FRAME_TEX_CACHE;
+    if (g_frame_tex[slot].tex != NULL &&
+        g_frame_tex[slot].serial == sp->serial &&
+        g_frame_tex[slot].frame == frame) {
+        return g_frame_tex[slot].tex;
+    }
+    if (g_frame_tex[slot].tex != NULL) {
+        SDL_DestroyTexture(g_frame_tex[slot].tex);
+        g_frame_tex[slot].tex = NULL;
+    }
+    g_frame_tex[slot].tex = frame_texture(ren, sp, frame);
+    g_frame_tex[slot].serial = sp->serial;
+    g_frame_tex[slot].frame = frame;
+    return g_frame_tex[slot].tex;
+}
+
+SDL_Texture *frame_texture(SDL_Renderer *ren,
+                           const nov_sprite *sp,
+                           int frame)
 {
     const nov_u8 *px = nov_sprite_frame(sp, frame);
     SDL_Surface *surf;
@@ -214,7 +286,7 @@ void draw_engine_glow(SDL_Renderer *ren,
         fr = 0;
     }
     fr %= glow->frame_count;
-    tex = frame_texture(ren, glow, fr);
+    tex = frame_texture_cached(ren, glow, fr);
     if (tex == NULL) {
         return;
     }
@@ -226,7 +298,6 @@ void draw_engine_glow(SDL_Renderer *ren,
     SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
     SDL_SetTextureAlphaMod(tex, 230);
     SDL_RenderCopy(ren, tex, NULL, &dst);
-    SDL_DestroyTexture(tex);
 }
 
 /*
@@ -341,7 +412,7 @@ void draw_npcs(SDL_Renderer *ren,
                 &n->shan, (float)SDL_GetTicks() / 1000.0f,
                 (unsigned)(n - traffic->npcs + 1));
             if (lv > 0.01f) {
-                SDL_Texture *ltex = frame_texture(ren, &n->lights, frame);
+                SDL_Texture *ltex = frame_texture_cached(ren, &n->lights, frame);
                 if (ltex != NULL) {
                     SDL_Rect ldst;
                     ldst.w = n->lights.width * scale;
@@ -351,12 +422,11 @@ void draw_npcs(SDL_Renderer *ren,
                     SDL_SetTextureBlendMode(ltex, SDL_BLENDMODE_ADD);
                     SDL_SetTextureAlphaMod(ltex, (Uint8)(lv * 255.0f));
                     SDL_RenderCopy(ren, ltex, NULL, &ldst);
-                    SDL_DestroyTexture(ltex);
                 }
             }
         }
 
-        tex = frame_texture(ren, &n->sprite, frame);
+        tex = frame_texture_cached(ren, &n->sprite, frame);
         if (tex == NULL) {
             continue;
         }
@@ -393,7 +463,7 @@ void draw_npcs(SDL_Renderer *ren,
             if (aset >= 0) {
                 int aframe = frame % frames_per + aset * frames_per;
                 if (aframe < n->alt.frame_count) {
-                    SDL_Texture *atex = frame_texture(ren, &n->alt, aframe);
+                    SDL_Texture *atex = frame_texture_cached(ren, &n->alt, aframe);
                     if (atex != NULL) {
                         SDL_Rect adst;
                         adst.w = n->alt.width * scale;
@@ -402,7 +472,6 @@ void draw_npcs(SDL_Renderer *ren,
                         adst.y = (int)sy - adst.h / 2;
                         SDL_SetTextureBlendMode(atex, SDL_BLENDMODE_BLEND);
                         SDL_RenderCopy(ren, atex, NULL, &adst);
-                        SDL_DestroyTexture(atex);
                     }
                 }
             }
@@ -417,7 +486,6 @@ void draw_npcs(SDL_Renderer *ren,
             SDL_SetTextureAlphaMod(tex, (Uint8)(a * 255.0f));
         }
         SDL_RenderCopy(ren, tex, NULL, &dst);
-        SDL_DestroyTexture(tex);
 
         /* Tiny shield/armor pip */
         {
@@ -462,14 +530,13 @@ void draw_fx(SDL_Renderer *ren,
             if (fr < 0) {
                 fr = 0;
             }
-            tex = frame_texture(ren, &f->sprite, fr);
+            tex = frame_texture_cached(ren, &f->sprite, fr);
             if (tex != NULL) {
                 dst.w = f->sprite.width;
                 dst.h = f->sprite.height;
                 dst.x = (int)(f->x - cam_x) - dst.w / 2;
                 dst.y = (int)(f->y - cam_y) - dst.h / 2;
                 SDL_RenderCopy(ren, tex, NULL, &dst);
-                SDL_DestroyTexture(tex);
             }
         } else {
             SDL_Rect r;
@@ -635,7 +702,7 @@ void draw_shots(SDL_Renderer *ren,
                     fr = 0;
                 }
             }
-            tex = frame_texture(ren, &wr->sprite, fr);
+            tex = frame_texture_cached(ren, &wr->sprite, fr);
             if (tex != NULL) {
                 SDL_Rect dst;
                 dst.w = wr->sprite.width;
@@ -647,7 +714,6 @@ void draw_shots(SDL_Renderer *ren,
                 dst.x = sx - dst.w / 2;
                 dst.y = sy - dst.h / 2;
                 SDL_RenderCopy(ren, tex, NULL, &dst);
-                SDL_DestroyTexture(tex);
             }
         } else {
             SDL_Rect r;
@@ -694,7 +760,7 @@ void draw_stars(SDL_Renderer *ren,
         if (fr < 0 || fr >= sf->sprite.frame_count) {
             fr = 0;
         }
-        tex = frame_texture(ren, (nov_sprite *)&sf->sprite, fr);
+        tex = frame_texture_cached(ren, (nov_sprite *)&sf->sprite, fr);
         if (tex == NULL) {
             continue;
         }
@@ -707,7 +773,6 @@ void draw_stars(SDL_Renderer *ren,
         dst.x = disp[i].x;
         dst.y = disp[i].y;
         SDL_RenderCopy(ren, tex, NULL, &dst);
-        SDL_DestroyTexture(tex);
     }
 }
 
@@ -834,7 +899,7 @@ void draw_stellars(SDL_Renderer *ren,
             if (fr < 0 || fr >= cur->frame_count) {
                 fr = 0;
             }
-            tex = frame_texture(ren, (nov_sprite *)cur, fr);
+            tex = frame_texture_cached(ren, (nov_sprite *)cur, fr);
             if (tex != NULL) {
                 SDL_Rect dst;
                 dst.w = cur_w > 0 ? cur_w : cur->width;
@@ -843,7 +908,6 @@ void draw_stellars(SDL_Renderer *ren,
                 dst.y = sy - dst.h / 2;
                 SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
                 SDL_RenderCopy(ren, tex, NULL, &dst);
-                SDL_DestroyTexture(tex);
             }
         } else {
             /* Fallback if art missing */

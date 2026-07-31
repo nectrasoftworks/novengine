@@ -1500,7 +1500,7 @@ void menu_frame(int win_w, int win_h)
             SDL_Texture *stex;
 
             if (player.sprite.frame_count > 0) {
-                stex = frame_texture(ren, &player.sprite, fr);
+                stex = frame_texture_cached(ren, &player.sprite, fr);
                 if (stex != NULL) {
                     SDL_Rect dst;
                     int lw = 0;
@@ -1544,7 +1544,6 @@ void menu_frame(int win_w, int win_h)
                     dst.y = ty - dst.h / 2;
                     SDL_SetTextureBlendMode(stex, SDL_BLENDMODE_BLEND);
                     SDL_RenderCopy(ren, stex, NULL, &dst);
-                    SDL_DestroyTexture(stex);
                 }
             }
         }
@@ -1722,9 +1721,9 @@ void world_frame(int win_w, int win_h, int frame,
                 if (!disp_roid[ai].visible) {
                     continue;
                 }
-                at = frame_texture(ren,
-                                   (nov_sprite *)&roids.sprite[a->type],
-                                   disp_roid[ai].frame);
+                at = frame_texture_cached(
+                    ren, (nov_sprite *)&roids.sprite[a->type],
+                    disp_roid[ai].frame);
                 if (at == NULL) {
                     continue;
                 }
@@ -1734,7 +1733,6 @@ void world_frame(int win_w, int win_h, int frame,
                 ad.y = disp_roid[ai].y;
                 SDL_SetTextureBlendMode(at, SDL_BLENDMODE_BLEND);
                 SDL_RenderCopy(ren, at, NULL, &ad);
-                SDL_DestroyTexture(at);
             }
         }
         draw_stellars(ren, &world, cam_x, cam_y, view_w, win_h,
