@@ -690,7 +690,19 @@ int nov_ai_should_flee(float armor, float max_armor, float courage, float odds);
 /* Heading error deg in [-180,180] toward target point. */
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty);
 
-/* Index of nearest HOSTILE non-escort NPC, or -1. */
+/*
+ * Index of the nearest HOSTILE non-escort NPC to (x,y), or -1.
+ * `exclude_index` drops one slot from the search — an NPC asking about its own
+ * surroundings passes its slot; the player passes -1, since the player flies
+ * outside the NPC pool and so has no slot to exclude.
+ */
+int nov_traffic_nearest_hostile_at(const nov_traffic *t,
+                                   float x,
+                                   float y,
+                                   int exclude_index,
+                                   float *out_dist);
+
+/* Index of the nearest HOSTILE non-escort NPC to NPC `self_index`, or -1. */
 int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 int self_index,
                                 float *out_dist);

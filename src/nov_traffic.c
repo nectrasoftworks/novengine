@@ -906,19 +906,16 @@ float nov_npc_heading_err(const nov_npc *n, float tx, float ty)
     return angle_delta(n->body.heading_deg, want);
 }
 
-int nov_traffic_nearest_hostile(const nov_traffic *t,
-                                int self_index,
-                                float *out_dist)
+int nov_traffic_nearest_hostile_at(const nov_traffic *t,
+                                   float x,
+                                   float y,
+                                   int exclude_index,
+                                   float *out_dist)
 {
     int i;
     int best = -1;
     float best_d = 1.0e12f;
-    const nov_npc *self;
-    if (t == NULL || self_index < 0 || self_index >= NOV_MAX_NPCS) {
-        return -1;
-    }
-    self = &t->npcs[self_index];
-    if (!self->alive) {
+    if (t == NULL) {
         return -1;
     }
     for (i = 0; i < NOV_MAX_NPCS; i++) {
@@ -926,7 +923,7 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
         float dx;
         float dy;
         float d;
-        if (i == self_index || !o->alive) {
+        if (i == exclude_index || !o->alive) {
             continue;
         }
         if (o->role == 1) {
@@ -938,8 +935,8 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
         if (nov_npc_cloaked(o)) {
             continue; /* PE: cloaked ships cannot be targeted */
         }
-        dx = o->body.x - self->body.x;
-        dy = o->body.y - self->body.y;
+        dx = o->body.x - x;
+        dy = o->body.y - y;
         d = sqrtf(dx * dx + dy * dy);
         if (d < best_d) {
             best_d = d;
@@ -950,6 +947,22 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
         *out_dist = best_d;
     }
     return best;
+}
+
+int nov_traffic_nearest_hostile(const nov_traffic *t,
+                                int self_index,
+                                float *out_dist)
+{
+    const nov_npc *self;
+    if (t == NULL || self_index < 0 || self_index >= NOV_MAX_NPCS) {
+        return -1;
+    }
+    self = &t->npcs[self_index];
+    if (!self->alive) {
+        return -1;
+    }
+    return nov_traffic_nearest_hostile_at(t, self->body.x, self->body.y,
+                                          self_index, out_dist);
 }
 
 int nov_traffic_spawn_system(nov_traffic *t,

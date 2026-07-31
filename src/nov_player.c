@@ -305,7 +305,8 @@ void update_player(player_frame *pf)
             {
                 float aim_bearing = 0.0f;
                 int aim_have = 0;
-                int ti = nov_traffic_nearest_hostile(traffic, -1, NULL);
+                int ti = nov_traffic_nearest_hostile_at(
+                    traffic, player->body.x, player->body.y, -1, NULL);
                 if (ti >= 0) {
                     float adx = traffic->npcs[ti].body.x - player->body.x;
                     float ady = traffic->npcs[ti].body.y - player->body.y;

@@ -1717,8 +1717,8 @@ mw.legal_map = &legal_map;
         if (mode == MODE_SPACE) {
             nov_hail_in hin;
             nov_hail_out hout;
-            int ti = nov_traffic_nearest_hostile(&traffic, -1,
-                                                 NULL);
+            int ti = nov_traffic_nearest_hostile_at(
+                &traffic, player.body.x, player.body.y, -1, NULL);
             memset(&hin, 0, sizeof(hin));
             hin.self_cloaked = 0;
             hin.self_disabled = !vitals.alive;

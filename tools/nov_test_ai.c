@@ -128,6 +128,28 @@ int main(void)
     expect(hi == 1, "nearest hostile is index 1");
     expect(d > 10.0f && d < 15.0f, "hostile dist ~12");
 
+    /*
+     * The player flies outside the NPC pool, so its queries come in by
+     * position with no slot to exclude. Hails, turret aim and seeker
+     * lock-on all ride this path.
+     */
+    {
+        float pd = 0.0f;
+        int pi = nov_traffic_nearest_hostile_at(&t, 0.0f, 0.0f, -1, &pd);
+        expect(pi == 1, "player-position query finds the hostile");
+        expect(pd > 10.0f && pd < 15.0f, "player-position dist ~12");
+
+        /* Cloaked ships stay untargetable on the position path too. */
+        t.npcs[1].has_cloak = 1;
+        t.npcs[1].cloak = 32.0f;
+        t.npcs[1].cloak_dir = 1;
+        expect(nov_traffic_nearest_hostile_at(&t, 0.0f, 0.0f, -1, NULL) == -1,
+               "cloaked hostile is not targetable from a position");
+        t.npcs[1].has_cloak = 0;
+        t.npcs[1].cloak = 0.0f;
+        t.npcs[1].cloak_dir = 0;
+    }
+
     nov_npc_ai_think(&t.npcs[0], d, 1, 1);
     expect(t.npcs[0].ai_state == NOV_AI_ENGAGE, "escort AI ENGAGE on hostile");
 

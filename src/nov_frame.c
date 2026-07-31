@@ -636,7 +636,8 @@ void space_tick(float dt, int win_w, int win_h)
     /* Publish the player's own jamming for incoming seekers. */
     nov_traffic_set_player_jam(&traffic, pilot.jam, jam_roll);
     {
-        int ti2 = nov_traffic_nearest_hostile(&traffic, -1, NULL);
+        int ti2 = nov_traffic_nearest_hostile_at(
+            &traffic, player.body.x, player.body.y, -1, NULL);
 
         if (ti2 >= 0 && traffic.npcs[ti2].alive) {
             const nov_npc *tn2 = &traffic.npcs[ti2];
