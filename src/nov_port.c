@@ -47,6 +47,47 @@ int nov_pilot_cargo_free(const nov_pilot *p)
     return free > 0 ? free : 0;
 }
 
+int nov_pilot_effective_max(const nov_pilot *p,
+                            const nov_store *store,
+                            nov_i16 outf_id,
+                            int base_max)
+{
+    nov_type t;
+    int mult = 0;
+    int i;
+
+    if (p == NULL || store == NULL || base_max <= 0) {
+        return base_max;
+    }
+    if (nov_type_parse("outf", &t) != NOV_OK) {
+        return base_max;
+    }
+    for (i = 0; i < NOV_PORT_INV_MAX; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf o;
+
+        if (p->inv[i].id < 128 || p->inv[i].count < 1) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, p->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&o, p->inv[i].id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        if (o.mod_type == NOV_MOD_RAISE_MAX && o.mod_val == (int)outf_id) {
+            mult += (int)p->inv[i].count;
+        }
+    }
+    return mult > 0 ? base_max * mult : base_max;
+}
+
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
 {
     int i;

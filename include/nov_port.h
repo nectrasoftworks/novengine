@@ -147,6 +147,21 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id);
 
 /*
+ * Bible ModType 27 "increase maximum": "the ID number of another outfit
+ * item (call it B) whose maximum value is to be increased. Item B's
+ * standard maximum will be multiplied by the number of items the player
+ * has that have a ModType of 27 and point to B."
+ *
+ * Returns the effective Max for `outf_id`, which is `base_max` times the
+ * count of such outfits, or `base_max` when there are none. CE authors no
+ * ModType 27, so this only ever fires for a plug-in.
+ */
+int nov_pilot_effective_max(const nov_pilot *p,
+                            const nov_store *store,
+                            nov_i16 outf_id,
+                            int base_max);
+
+/*
  * Afterburner fuel rate in units/sec: ModVal of the first owned ModType-15
  * outfit (PE PlayerHasAfterburner 00464760 + GetAfterburnerFuelRate 0046e060;
  * rate on disk is units/sec, PE stores ModVal/30 per tick). 0 = no burner.

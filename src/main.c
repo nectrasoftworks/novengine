@@ -747,6 +747,13 @@ static nov_flet_table flets;
  * and the legal tables live here.
  */
 static nov_map_state map;
+
+/*
+ * Jumps still owed by oütf ModType 32 after the current one lands. The
+ * main loop chains into the next hop of the plotted course while this is
+ * positive.
+ */
+static int g_multi_jump_left;
 static float          flet_accum;
 
 /*
@@ -4158,6 +4165,17 @@ static void update_player(player_frame *pf)
                                                      player->body.x,
                                                      player->body.y);
                             nov_galaxy_visit(galaxy, world->syst.id);
+                            /*
+                             * Bible ModType 32 "multi-jump": "number of
+                             * extra jumps to perform when the user
+                             * initiates a hyperspace jump". Consume one
+                             * of the allowance; the main loop chains
+                             * straight into the next hop while any
+                             * remain and a course is still plotted.
+                             */
+                            if (g_multi_jump_left > 0) {
+                                g_multi_jump_left--;
+                            }
                             /* ModType 16 keeps the chart current. */
                             if (pilot->map_jumps > 0) {
                                 (void)nov_galaxy_reveal(galaxy,
@@ -6199,10 +6217,10 @@ int main(int argc, char **argv)
                         if (dest < 0) {
                             printf("No hyperspace destination set — open the "
                                    "map (M) and pick one.\n");
-                        } else {
-                            (void)begin_hyper_jump(&hyper_state, &player,
-                                                   &vitals, &world, &pilot,
-                                                   &store, dest);
+                        } else if (begin_hyper_jump(&hyper_state, &player,
+                                                    &vitals, &world, &pilot,
+                                                    &store, dest) == NOV_OK) {
+                            g_multi_jump_left = pilot.multi_jump;
                         }
                     }
                     break;
@@ -6991,9 +7009,12 @@ int main(int argc, char **argv)
                                                                 : player.cls.free_mass;
                             int mass = nov_outf_mass_tons(o, smass);
                             nov_i32 price = nov_outf_price(o, smass);
-                            if (o->max > 0 && owned >= (int)o->max) {
+                            {
+                            int emax = nov_pilot_effective_max(
+                                &pilot, &store, o->id, (int)o->max);
+                            if (o->max > 0 && owned >= emax) {
                                 printf("Buy: already at max (%d) of %s.\n",
-                                       (int)o->max, o->name);
+                                       emax, o->name);
                             } else if (pilot.credits < (int)price) {
                                 printf("Buy: need %d cr (have %d).\n",
                                        (int)price, pilot.credits);
@@ -7117,6 +7138,7 @@ int main(int argc, char **argv)
                                     NOV_OK) {
                                     print_desc_preview("  ", d.text);
                                 }
+                            }
                             }
                         } else if (land_screen == LAND_SHIPYARD &&
                                    ship_shop.count > 0) {
@@ -7860,6 +7882,21 @@ int main(int argc, char **argv)
             sbar.radar_blank = nov_interf_blank(
                 (int)world.syst.interference, pilot.interference_mod,
                 jam_roll);
+            /*
+             * ModType 32: chain into the next hop of the course while the
+             * multi-jump allowance lasts.
+             */
+            if (g_multi_jump_left > 0 && !hyper_state.active &&
+                mode == MODE_SPACE) {
+                nov_i16 nxt =
+                    nov_map_dest_syst(&map, world.syst.hyperlinks);
+
+                if (nxt < 0 ||
+                    begin_hyper_jump(&hyper_state, &player, &vitals, &world,
+                                     &pilot, &store, nxt) != NOV_OK) {
+                    g_multi_jump_left = 0;
+                }
+            }
             /* Seeker 0x0008: static confuses guided weapons too. */
             (void)nov_combat_apply_interference(
                 &combat,

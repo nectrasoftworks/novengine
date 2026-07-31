@@ -19,7 +19,7 @@ absorber** · **41 gravity resistance** · **42 resist deadly stellars** ·
 **45/46 modify max guns/turrets** · **48 IFF scrambler** · **49 repair
 system** · **50 nonlethal bomb** · **16 map** · **21 clean legal
 record** · **22 hyperspace speed** · **28 murk modifier** · **30 cloak
-scanner**
+scanner** · **27 increase another outfit's Max** · **32 multi-jump**
 
 ModType 22 needed the per-jump day cost, which did not exist either:
 Bible shïp Mass gives 1, 2 or 3 days per jump below 100 / below 200 /
@@ -40,8 +40,6 @@ the engine does not have.
 |---|-------|-----------|
 | 20 | auto-eject | needs branches in the escape-pod flow |
 
-| 27 | increase another outfit's Max | shop Max plumbing |
-| 32 | multi-jump | multi-hop hyperspace entry |
 
 
 | 44 | reinforcement inhibitor | no reinforcement-calling AI |
