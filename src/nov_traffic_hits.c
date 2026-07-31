@@ -8,6 +8,7 @@
 #include "nov_rank.h"
 
 #include "nov_ion.h"
+#include "nov_rnd.h"
 
 #include "nov_dude.h"
 #include "nov_outf.h"
@@ -585,7 +586,7 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                 if (killer_is_hector && store != NULL) {
                     /* PE 004192d0: kill taunt STR# 30000 idx 8+rand(6). */
                     char taunt[200];
-                    if (nov_strl_get_one(store, 30000, 8 + rand() % 6, taunt,
+                    if (nov_strl_get_one(store, 30000, 8 + nov_rnd(6), taunt,
                                          sizeof(taunt)) == NOV_OK) {
                         printf("%s\n", taunt);
                     }

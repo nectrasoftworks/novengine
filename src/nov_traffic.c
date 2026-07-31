@@ -3,6 +3,7 @@
 #include "nov_rank.h"
 
 #include "nov_ion.h"
+#include "nov_rnd.h"
 
 #include "nov_dude.h"
 #include "nov_outf.h"
@@ -628,7 +629,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
             v = 50;
         }
         n->speed_mult =
-            (float)((rand() % (2 * v + 1)) + 100 - v) * 0.01f;
+            (float)(nov_rnd(2 * v + 1) + 100 - v) * 0.01f;
     }
     n->alive = 1;
     return i;

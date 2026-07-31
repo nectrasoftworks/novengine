@@ -17,6 +17,7 @@
 #include "nov_app_state.h"
 
 #include "nov_font.h"
+#include "nov_log.h"
 #include "nov_rnd.h"
 #include "nov_bits.h"
 #include "nov_board.h"
@@ -74,7 +75,7 @@ void space_tick(float dt, int win_w, int win_h)
      * Destinations first: an idle ship must see "a stellar is
      * available" so it picks GoStel instead of leaving the system.
      */
-    assign_traffic_destinations(&traffic, &world);
+    assign_traffic_destinations(&traffic, &world, &govts);
     /* PE: the player has no govt; hostility is legal-record based. */
     nov_traffic_refresh_fof(&traffic, &govts, &ranks, (nov_i16)-1,
                             pilot.legal);
@@ -152,7 +153,7 @@ void space_tick(float dt, int win_w, int win_h)
 
                 if (nov_strl_get_one(&store, 2002, 286, sl,
                                      sizeof(sl)) == NOV_OK) {
-                    printf("%s: %s\n", sn->name, sl);
+                    nov_log("%s: %s\n", sn->name, sl);
                 }
                 nov_misn_world_init(&mw, &store, world.syst.id, 0,
                                     &cal);
@@ -164,7 +165,7 @@ void space_tick(float dt, int win_w, int win_h)
                 nov_traffic_push_crime(&traffic, sn->gov,
                                        NOV_CRIME_SMUGGLE);
                 if (fine > 0) {
-                    printf("You have been fined %d credits.\n",
+                    nov_log("You have been fined %d credits.\n",
                            fine);
                     pilot.credits -= fine;
                 }
@@ -187,7 +188,7 @@ void space_tick(float dt, int win_w, int win_h)
                     sn->ai_state = NOV_AI_ENGAGE;
                     sn->took_damage = 1;
                 } else {
-                    printf("%s scans your ship and moves on.\n",
+                    nov_log("%s scans your ship and moves on.\n",
                            sn->name);
                 }
             }
@@ -356,7 +357,7 @@ void space_tick(float dt, int win_w, int win_h)
                     up++;
                 }
                 if (up > 0) {
-                    printf("Sensors detect a %s reinforcement fleet "
+                    nov_log("Sensors detect a %s reinforcement fleet "
                            "approaching.\n",
                            rf->name);
                 }
@@ -399,14 +400,14 @@ void space_tick(float dt, int win_w, int win_h)
             vitals.armor = need + 1.0f;
         }
         vitals.alive = 1;
-        printf("Repair droids bring the ship back online.\n");
+        nov_log("Repair droids bring the ship back online.\n");
     }
     if (check_bombs(&pilot, &store, &traffic, &vitals,
                     player.body.x, player.body.y, &bomb_accum, dt)) {
         (void)player_escape_pod(&pilot, &store);
         place_at_first_stellar(&player, &world);
         nov_player_vitals_refill(&vitals);
-        printf("Respawned (deaths=%d).\n", vitals.deaths);
+        nov_log("Respawned (deaths=%d).\n", vitals.deaths);
     }
     /*
      * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
@@ -454,7 +455,7 @@ void space_tick(float dt, int win_w, int win_h)
                 ws->radius * ws->radius) {
                 continue;
             }
-            printf("*** %s consumed your ship ***\n",
+            nov_log("*** %s consumed your ship ***\n",
                    ws->spob.name);
             (void)nov_traffic_spawn_explosion(&traffic, &store,
                                               player.body.x,
@@ -470,7 +471,7 @@ void space_tick(float dt, int win_w, int win_h)
         int rg = nov_world_regen_step(&world, dt);
 
         if (rg >= 0) {
-            printf("%s has regenerated.\n",
+            nov_log("%s has regenerated.\n",
                    world.stellars[rg].spob.name);
             if (world.stellars[rg].spob.on_regen[0] != '\0') {
                 (void)nov_bits_apply(
@@ -524,7 +525,7 @@ void space_tick(float dt, int win_w, int win_h)
                             (nov_i32)sh->energy_damage)) {
                     int ci;
 
-                    printf("%s destroyed.\n", ws->spob.name);
+                    nov_log("%s destroyed.\n", ws->spob.name);
                     if (ws->spob.on_destroy[0] != '\0') {
                         (void)nov_bits_apply(&pilot.bits,
                                              ws->spob.on_destroy);
@@ -568,7 +569,7 @@ void space_tick(float dt, int win_w, int win_h)
                             &traffic, &store, deb.x, deb.y,
                             deb.explode_type);
                     }
-                    printf("Asteroid destroyed%s%s\n",
+                    nov_log("Asteroid destroyed%s%s\n",
                            deb.yield_qty > 0 ? " — ore scattered" : "",
                            deb.frag_count > 0 ? " — it breaks up" : "");
                 }
@@ -725,7 +726,7 @@ void space_tick(float dt, int win_w, int win_h)
 
                 (void)nov_traffic_take_pickup(&traffic, pi);
                 pilot.cargo[slot] += got;
-                printf("Scooped %d tons of %s.\n", got,
+                nov_log("Scooped %d tons of %s.\n", got,
                        nov_trade_name(slot));
             }
         }
@@ -760,13 +761,13 @@ void space_tick(float dt, int win_w, int win_h)
                 vitals.alive = 1;
                 if (nov_strl_get_one(&store, 2002, 0x180, msg,
                                      sizeof(msg)) == NOV_OK) {
-                    printf("%s: %s\n", an->name, msg);
+                    nov_log("%s: %s\n", an->name, msg);
                 }
             } else {
                 int add = vitals.max_fuel - vitals.fuel;
                 if (add > 0) {
                     vitals.fuel = vitals.max_fuel;
-                    printf("%s transferred %d fuel.\n", an->name,
+                    nov_log("%s transferred %d fuel.\n", an->name,
                            add);
                 }
             }
@@ -847,10 +848,10 @@ void space_tick(float dt, int win_w, int win_h)
                                              5 + nov_rnd(3), taunt,
                                              sizeof(taunt)) ==
                             NOV_OK) {
-                            printf("%s\n", taunt);
+                            nov_log("%s\n", taunt);
                         }
                     }
-                    printf("Captain Hector has arrived!\n");
+                    nov_log("Captain Hector has arrived!\n");
                 }
             }
         }
@@ -872,7 +873,7 @@ void space_tick(float dt, int win_w, int win_h)
         nov_traffic_clear_crimes(&traffic);
         /* Existing gates read pilot.legal for the current system. */
         pilot.legal = nov_legal_get(&legal, world.syst.id);
-        printf("Legal record in %s: %d\n", world.syst.name,
+        nov_log("Legal record in %s: %d\n", world.syst.name,
                pilot.legal);
     }
     {
@@ -908,7 +909,7 @@ void space_tick(float dt, int win_w, int win_h)
                     (void)player_escape_pod(&pilot, &store);
                     place_at_first_stellar(&player, &world);
                     nov_player_vitals_refill(&vitals);
-                    printf("Respawned (deaths=%d).\n",
+                    nov_log("Respawned (deaths=%d).\n",
                            vitals.deaths);
                 }
             }
@@ -921,7 +922,7 @@ void space_tick(float dt, int win_w, int win_h)
             (void)player_escape_pod(&pilot, &store);
             place_at_first_stellar(&player, &world);
             nov_player_vitals_refill(&vitals);
-            printf("Respawned (deaths=%d). "
+            nov_log("Respawned (deaths=%d). "
                    "Shields/armor/fuel restored.\n",
                    vitals.deaths);
         }

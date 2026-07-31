@@ -1,6 +1,8 @@
 #include "nov_ai_move.h"
 
 #include <math.h>
+#include "nov_rnd.h"
+
 #include <stdlib.h>
 
 #ifndef M_PI
@@ -148,7 +150,7 @@ void nov_ai_move_attack(nov_ai_move *m,
             m->ab_roll += dt * 30.0f;
             while (m->ab_roll >= 1.0f) {
                 m->ab_roll -= 1.0f;
-                if (rand() % 100 == 0) {
+                if (nov_rnd(100) == 0) {
                     m->state = NOV_MS_TNF;
                 }
             }
@@ -185,7 +187,7 @@ void nov_ai_move_attack(nov_ai_move *m,
     /* Veer-off: close per-axis + head-on pass + light hull → break away
      * at heading ±135° by ship-index parity (PE 00408150). */
     if (adx < NOV_AIM_VEER_NEAR && ady < NOV_AIM_VEER_NEAR &&
-        (cls == NULL || cls->mass < 200) && rand() % 2 == 0) {
+        (cls == NULL || cls->mass < 200) && nov_rnd(2) == 0) {
         float to_t = nov_ai_angle_to(b->x, b->y, tx, ty);
         float head_err = fabsf(nov_ai_angdiff(b->heading_deg, to_t));
         float recip = to_t + 180.0f;
@@ -317,7 +319,7 @@ int nov_ai_move_board(nov_ai_move *m,
 
     /* Phase 3: hold random(80)+100 frames (PE FUN_004683b0(0x50)+100). */
     if (m->board_timer < 0.0f) {
-        m->board_timer = (float)(rand() % 80 + 100) / 30.0f;
+        m->board_timer = (float)(nov_rnd(80) + 100) / 30.0f;
         return 0;
     }
     m->board_timer -= dt;

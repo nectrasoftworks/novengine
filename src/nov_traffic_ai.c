@@ -9,6 +9,7 @@
 #include "nov_rank.h"
 
 #include "nov_ion.h"
+#include "nov_rnd.h"
 
 #include "nov_dude.h"
 #include "nov_outf.h"
@@ -567,7 +568,7 @@ void nov_traffic_step_v(nov_traffic *t,
                  * forever, so the hyper-out arm of that choice is
                  * rolled here: half the departures leave the system.
                  */
-                n->ai_order = (rand() % 2 == 0) ? NOV_AIO_HYPOUT
+                n->ai_order = (nov_rnd(2) == 0) ? NOV_AIO_HYPOUT
                                                 : NOV_AIO_HIJACK;
                 n->docked_at = -1;
             }
@@ -926,8 +927,8 @@ void nov_traffic_step_v(nov_traffic *t,
                     continue;
                 }
                 frames = (n->cls.flags2 & 0x0002u) != 0u
-                             ? (rand() % 75 + 100)
-                             : (rand() % 200 + 300);
+                             ? (nov_rnd(75) + 100)
+                             : (nov_rnd(200) + 300);
                 n->has_dest = 0;
                 n->ai_order = NOV_AIO_HIJACK;
                 n->body.vx = 0.0f;

@@ -224,7 +224,12 @@ int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat, nov_t
 void after_hyper_calendar(nov_misn_log *missions, nov_calendar *cal, nov_pilot *pilot, const nov_store *store, nov_i16 syst_id);
 void respawn_mission_specials(nov_misn_log *missions, nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float px, float py);
 void respawn_escorts(nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, float px, float py, int strict_play);
-void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world);
+/*
+ * Give idle traffic somewhere to be. Takes the government table rather
+ * than reading the global, so a harness can control what the ships see.
+ */
+void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world,
+                                 const nov_govt_table *gt);
 void respawn_system_traffic(nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float cx, float cy);
 void apply_prefs(const nov_prefs *p, SDL_Window *w);
 void apply_save_blob(const nov_save_blob *blob, nov_pilot *pilot, game_ship *player, nov_player_vitals *vitals, nov_combat *combat, nov_misn_log *missions, nov_escort_fleet *escorts, nov_calendar *cal, nov_world *world, const nov_store *store, hyper_dests *hyper);

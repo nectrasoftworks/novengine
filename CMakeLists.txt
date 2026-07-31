@@ -74,6 +74,7 @@ set(NOV_CORE_SOURCES
   src/nov_display.c
   src/nov_map.c
   src/nov_rank.c
+  src/nov_log.c
   src/nov_rnd.c
   src/nov_rules.c
   src/nov_starfield.c

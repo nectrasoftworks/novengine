@@ -940,7 +940,8 @@ void respawn_escorts(nov_escort_fleet *fleet,
  * somewhere. Called after spawns and as ships finish their business.
  */
 void assign_traffic_destinations(nov_traffic *traffic,
-                                       const nov_world *world)
+                                 const nov_world *world,
+                                 const nov_govt_table *gt)
 {
     int i;
     int n_stel;
@@ -965,7 +966,7 @@ void assign_traffic_destinations(nov_traffic *traffic,
          * rather than parking on top.
          */
         {
-            const nov_govt *g = nov_govt_get(&govts, traffic->npcs[i].gov);
+            const nov_govt *g = nov_govt_get(gt, traffic->npcs[i].gov);
             nov_u16 gf2 = (g != NULL) ? g->flags2 : 0u;
             int want_worm = (gf2 & NOV_GOVT2_PREF_WORMHOLE) != 0u;
             int want_gate = (gf2 & NOV_GOVT2_PREF_GATE) != 0u;

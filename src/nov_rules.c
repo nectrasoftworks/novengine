@@ -12,6 +12,7 @@
 #include "nov_dude.h"
 #include "nov_hail.h"
 #include "nov_outf.h"
+#include "nov_log.h"
 #include "nov_rnd.h"
 #include "nov_sound.h"
 #include "nov_strl.h"
@@ -179,9 +180,9 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store)
         return 0;
     }
     if (nov_desc_load(&d, store, 13999) == NOV_OK && d.text[0] != '\0') {
-        printf("%s\n", d.text);
+        nov_log("%s\n", d.text);
     } else {
-        printf("You eject in your escape pod.\n");
+        nov_log("You eject in your escape pod.\n");
     }
     return 1;
 }
@@ -237,9 +238,9 @@ void land_status_deny(const nov_store *store, const nov_spob *sp)
                                                        : 83;
 
     if (nov_strl_get_one(store, 2002, didx, dl, sizeof(dl)) == NOV_OK) {
-        printf("%s: %s\n", sp->name, dl);
+        nov_log("%s: %s\n", sp->name, dl);
     } else {
-        printf("%s refuses your landing request.\n", sp->name);
+        nov_log("%s refuses your landing request.\n", sp->name);
     }
 }
 
@@ -290,12 +291,12 @@ int check_bombs(nov_pilot *pil,
         nov_desc d;
 
         if (nov_strl_get_one(store, 2002, 38, line, sizeof(line)) == NOV_OK) {
-            printf("%s\n", line);
+            nov_log("%s\n", line);
         }
         if (pil->bomb_desc >= 128 &&
             nov_desc_load(&d, store, pil->bomb_desc) == NOV_OK &&
             d.text[0] != '\0') {
-            printf("%s\n", d.text);
+            nov_log("%s\n", d.text);
         }
         (void)nov_traffic_spawn_explosion(tr, store, px, py, -1);
         vit->shields = 0.0f;
@@ -333,7 +334,7 @@ int check_bombs(nov_pilot *pil,
         tail[0] = '\0';
         (void)nov_strl_get_one(store, 2002, 39, head, sizeof(head));
         (void)nov_strl_get_one(store, 2002, 40, tail, sizeof(tail));
-        printf("%s %s %s\n", head[0] ? head : "Your", name,
+        nov_log("%s %s %s\n", head[0] ? head : "Your", name,
                tail[0] ? tail : "has exploded!");
     }
     (void)nov_traffic_spawn_explosion(tr, store, px, py,
@@ -413,10 +414,10 @@ void spawn_fleet(nov_traffic *tr,
                              sizeof(line)) == NOV_OK &&
             line[0] != '\0') {
             nov_flet_quote_digits(line, flet_rnd);
-            printf("%s\n", line);
+            nov_log("%s\n", line);
         }
     }
-    printf("%s jumps in (%d ships).\n", f->name, placed);
+    nov_log("%s jumps in (%d ships).\n", f->name, placed);
 }
 
 /*
@@ -489,7 +490,7 @@ nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
     }
     if (total > 0) {
         pilot->credits += total;
-        printf("  Tribute: %d cr (credits %d)\n", (int)total,
+        nov_log("  Tribute: %d cr (credits %d)\n", (int)total,
                pilot->credits);
     }
     return total;
@@ -536,16 +537,16 @@ void demand_tribute(nov_stellar *ws,
 
     switch (r) {
     case NOV_DOM_NONE:
-        printf("%s is already yours.\n", sp->name);
+        nov_log("%s is already yours.\n", sp->name);
         break;
     case NOV_DOM_TOO_WEAK:
         /* PE shows message class 1 — they do not take you seriously. */
         if (nov_hail_message(store, 1, nov_rnd(5), line, sizeof(line)) ==
                 NOV_OK &&
             line[0] != '\0') {
-            printf("%s: %s\n", sp->name, line);
+            nov_log("%s: %s\n", sp->name, line);
         } else {
-            printf("%s does not take your demand seriously.\n", sp->name);
+            nov_log("%s does not take your demand seriously.\n", sp->name);
         }
         break;
     case NOV_DOM_WAVE_OUT:
@@ -553,7 +554,7 @@ void demand_tribute(nov_stellar *ws,
         if (nov_hail_message(store, 2, nov_rnd(5), line, sizeof(line)) ==
                 NOV_OK &&
             line[0] != '\0') {
-            printf("%s: %s\n", sp->name, line);
+            nov_log("%s: %s\n", sp->name, line);
         }
         if (r == NOV_DOM_DEFIANT) {
             int k;
@@ -572,7 +573,7 @@ void demand_tribute(nov_stellar *ws,
                     up++;
                 }
             }
-            printf("%s launches %d defender%s.\n", sp->name, up,
+            nov_log("%s launches %d defender%s.\n", sp->name, up,
                    up == 1 ? "" : "s");
         }
         break;
@@ -584,9 +585,9 @@ void demand_tribute(nov_stellar *ws,
         if (nov_strl_get_one(store, 3002, station ? 0x1b : 0x1a, line,
                              sizeof(line)) == NOV_OK &&
             line[0] != '\0') {
-            printf("%s: %s\n", sp->name, line);
+            nov_log("%s: %s\n", sp->name, line);
         }
-        printf("%s submits to your rule.\n", sp->name);
+        nov_log("%s submits to your rule.\n", sp->name);
         nov_pilot_spob_set_dominated(pil, sp->id, 1);
         pil->dominated_any = 1;
         pil->dominated_spob = sp->id;
@@ -601,9 +602,9 @@ void demand_tribute(nov_stellar *ws,
         if (nov_strl_get_one(store, 3002, station ? 0x25 : 0x24, line,
                              sizeof(line)) == NOV_OK &&
             line[0] != '\0') {
-            printf("%s: %s\n", sp->name, line);
+            nov_log("%s: %s\n", sp->name, line);
         }
-        printf("%s is released.\n", sp->name);
+        nov_log("%s is released.\n", sp->name);
         nov_pilot_spob_set_dominated(pil, sp->id, 0);
         pil->dominated_any = nov_pilot_dominates_any(pil);
         if (!pil->dominated_any) {
