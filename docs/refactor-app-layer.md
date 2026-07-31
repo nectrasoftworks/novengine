@@ -1,5 +1,36 @@
 # Plan: bringing the app layer under test
 
+## Status: phases 0-5 done
+
+Landed across 8 commits. `nov_rules.c` is in novcore with its first tests;
+the app-layer globals live in `src/nov_app_state.c` behind a `novapp`
+library; `nov_frame.c` is split into sim and draw; and `space_tick` runs
+under `nov-test-app`. The suite is 58 binaries, warning-clean on a clean
+build.
+
+Deviations from the plan below, and what it got wrong:
+
+- **Phases 1 and 2 merged.** Splitting the four global-reading functions
+  into `nov_rules_app.c` only to rejoin them was pure churn; they were
+  parameterized in the same move.
+- **`npc_display_frame` did not move** (phase 4). The plan called it pure;
+  it is not — it paces sprite sets off `SDL_GetTicks`.
+- **Phase 5.1 was bigger than described.** Routing `space_tick` and the
+  rules through `nov_rnd` left the traffic simulation still drawing
+  directly, in four more files. The plan missed that.
+- **Two questions are open**, written up in `tools/nov_test_app.c`: NPC
+  positions diverge between identically-seeded runs for a reason I could not
+  isolate, and I could not construct a value that demonstrably changes with
+  the seed. The reproducibility tests are therefore weaker than they look.
+
+Also worth knowing: three commits in this sequence claimed warning-clean and
+were not. `run_tests.sh` builds incrementally, so the warning grep reports
+zero when nothing recompiled. Run `make clean` first when the claim matters.
+
+Phases 6 and 7 remain, unchanged in intent — and phase 7's hazard list is
+the reason to think hard before starting it.
+
+
 Fixes 26, 27 and 28 of [code-review-2026-07-31.md](code-review-2026-07-31.md) —
 the app-layer globals, the 15-to-24-parameter functions, and the `land_screen`
 dispatch. This is the plan those items were deferred for.
