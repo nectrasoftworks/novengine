@@ -4564,9 +4564,9 @@ static void update_player(player_frame *pf)
                                                        world->syst.hyperlinks);
                             hyper_dests_build(hyper, store, &world->syst);
                             (*land_dwell) = 0.0f;
-                            if (tex != NULL) {
-                                SDL_DestroyTexture(tex);
-                                tex = NULL;
+                            if (*tex != NULL) {
+                                SDL_DestroyTexture(*tex);
+                                *tex = NULL;
                             }
                             (*last_frame) = -1;
                         }
@@ -8717,6 +8717,15 @@ int main(int argc, char **argv)
                 int di;
                 int vw = nov_status_view_w(&sbar, win_w);
                 int level = nov_starfield_brightness(world.syst.murk + pilot.murk_mod);
+
+                /*
+                 * The camera for this frame's placements. The draw pass
+                 * recomputes it after SDL_GetWindowSize; without this the
+                 * placements read an uninitialized (in practice one frame
+                 * stale) camera.
+                 */
+                cam_x = player.body.x - (float)vw * 0.5f;
+                cam_y = player.body.y - (float)win_h * 0.5f;
 
                 nov_disp_clear(disp_stellar, NOV_WORLD_MAX_STELLARS);
                 nov_disp_clear(disp_roid, NOV_ROID_MAX);
