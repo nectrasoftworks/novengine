@@ -15,17 +15,17 @@ through the bits VM and crön clock). Full assessment:
 
 **Done (high level):** BRGR/`resource.map`, rleD, PE-aligned flight/land/combat,
 control-bit VM, crön timed events, flët fleets, full mission lifecycle
-(delivery / goto / kill / disable / board / escort, On* hooks, time limits,
-special ships), NPC AI (FOF, flee, hyper churn, reinforcements), escorts,
+(delivery / goto / kill / disable / board / escort / observe / rescue /
+chase, On* hooks, time limits, special ships), NPC AI (FOF, flee, hyper
+churn, reinforcements), escorts,
 boarding/plunder, planetary domination + tribute, police scans & legal records,
 ranks (price multiplier, privileges, assist fee), landing clearance
 (MinStatus), hyper + galaxy map, PE-chrome port dialogs, main menu + New Pilot,
 rebindable keys, ionization/jamming/guided homing, nebulae, NOVP pilot save.
 
-**Open:** observe/rescue/chase mission goals, mission offers in
-trade/shipyard/outfitter screens, jünk commodity names, real audio playback
-(silent cue counter today), smoke trails, a few port dialogs (player info
-DLOG 2000, gamble card art, escort management).
+**Open:** jünk commodity names, AvailShipType / DatePostInc fidelity, real
+audio playback (silent cue counter today), smoke trails, a few port dialogs
+(player info DLOG 2000, gamble card art, escort management).
 
 Full breakdown, PE anchors, and sprint order: **[docs/TASKS.md](docs/TASKS.md)**.  
 Physics scorecard: [docs/re/engine-vs-ghidra.md](docs/re/engine-vs-ghidra.md).  

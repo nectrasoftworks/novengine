@@ -132,8 +132,9 @@ typedef struct nov_misn_active {
     int     ship_done_fired;  /* OnShipDone applied (once, at goal met) */
     int     escort_required; /* 1 if escort mission goal */
     int     special_quota;   /* ShipCount for DISABLE/BOARD goals; 0 none */
-    int     special_prog;    /* boarded specials (BOARD); DISABLE scans traffic */
+    int     special_prog;    /* boarded specials (BOARD/RESCUE); DISABLE scans traffic */
     int     specials_spawned; /* 1 after special ships placed this system visit */
+    int     specials_seen;   /* CHASE: a live special was in-system this visit */
     nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
 } nov_misn_active;
 
@@ -340,8 +341,14 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
                                   const nov_misn_world *world);
 
 /*
- * ShipGoal DISABLE (1): count living role=2 specials with armor below PE
- * disable threshold; set combat_goal_done when count >= special_quota.
+ * Per-frame special-ship goal progress over the live traffic:
+ * - DISABLE (1): living role=2 specials with armor below the PE disable
+ *   threshold; combat_goal_done when count >= special_quota.
+ * - BOARD (2): quota met via nov_misn_note_boarded.
+ * - OBSERVE (4): done once a living special shares the system (cloak is
+ *   not modeled, so presence stands in for "onscreen").
+ * - CHASE (6): done when the specials seen alive this system visit are
+ *   all destroyed or have hypered out.
  */
 void nov_misn_update_special_goals(nov_misn_log *log,
                                    const struct nov_traffic *traffic,
@@ -350,7 +357,8 @@ void nov_misn_update_special_goals(nov_misn_log *log,
 
 /*
  * After successful board (capture or plunder):
- * - ShipGoal BOARD (2): role==2 advances special_prog toward quota
+ * - ShipGoal BOARD (2) / RESCUE (5): role==2 advances special_prog toward
+ *   quota (rescue targets spawn disabled and need one board)
  * - PickupMode BOARD (2): try_add mission cargo once (PICK_BOARD storyline path)
  * pilot may be NULL only if no cargo pickup is needed.
  */

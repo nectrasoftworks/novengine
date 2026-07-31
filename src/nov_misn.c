@@ -949,6 +949,7 @@ int nov_misn_accept(nov_misn_log *log,
     a->special_quota = 0;
     a->special_prog = 0;
     a->specials_spawned = 0;
+    a->specials_seen = 0;
     a->accept_syst = current_syst_id;
     /*
      * Special-ship goals (Bible ShipGoal @38):
@@ -956,6 +957,10 @@ int nov_misn_accept(nov_misn_log *log,
      *  1 Disable → special_quota (role=2 disabled)
      *  2 Board   → special_quota (successful board of role=2)
      *  3 Escort  → keep hired wingman alive until return
+     *  4 Observe → be in-system with the living specials (no cloak
+     *              modeled, so presence stands in for "onscreen")
+     *  5 Rescue  → specials start disabled; board one
+     *  6 Chase   → all specials destroyed or driven to jump out
      * Name "Escort" remains a fallback for hand-built test defs.
      */
     if (def->ship_goal == NOV_MISN_GOAL_ESCORT) {
@@ -977,13 +982,24 @@ int nov_misn_accept(nov_misn_log *log,
         }
     }
     if (def->ship_goal == NOV_MISN_GOAL_DISABLE ||
-        def->ship_goal == NOV_MISN_GOAL_BOARD) {
+        def->ship_goal == NOV_MISN_GOAL_BOARD ||
+        def->ship_goal == NOV_MISN_GOAL_OBSERVE ||
+        def->ship_goal == NOV_MISN_GOAL_RESCUE ||
+        def->ship_goal == NOV_MISN_GOAL_CHASE) {
         a->special_quota = (int)def->ship_count;
         if (a->special_quota < 1) {
             a->special_quota = 1;
         }
         if (a->special_quota > 20) {
             a->special_quota = 20;
+        }
+        /*
+         * However many specials spawn, an observation is met by
+         * presence and a rescue by boarding a single ship.
+         */
+        if (def->ship_goal == NOV_MISN_GOAL_OBSERVE ||
+            def->ship_goal == NOV_MISN_GOAL_RESCUE) {
+            a->special_quota = 1;
         }
     }
     if (cal != NULL && def->time_limit > 0) {
@@ -1291,15 +1307,20 @@ void nov_misn_update_special_goals(nov_misn_log *log,
     int i;
     int ni;
     int disabled_n;
+    int alive_n;
 
     if (log == NULL || traffic == NULL) {
         return;
     }
     disabled_n = 0;
+    alive_n = 0;
     for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
         const nov_npc *n = &traffic->npcs[ni];
-        if (n->alive && n->role == 2 && nov_npc_is_disabled(n)) {
-            disabled_n++;
+        if (n->alive && n->role == 2) {
+            alive_n++;
+            if (nov_npc_is_disabled(n)) {
+                disabled_n++;
+            }
         }
     }
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
@@ -1321,6 +1342,35 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                 a->combat_goal_done = 1;
                 apply_ship_done(log, i, pilot, world);
             }
+        } else if (a->def.ship_goal == NOV_MISN_GOAL_OBSERVE &&
+                   a->special_quota > 0) {
+            /*
+             * Bible ShipGoal 4: observe the ships. Cloak is not
+             * modeled, so sharing the system with a living special
+             * counts as having them onscreen.
+             */
+            if (a->specials_spawned && alive_n > 0) {
+                a->combat_goal_done = 1;
+                a->special_prog = a->special_quota;
+                printf("Mission \"%s\": observation complete\n", a->def.name);
+                apply_ship_done(log, i, pilot, world);
+            }
+        } else if (a->def.ship_goal == NOV_MISN_GOAL_CHASE &&
+                   a->special_quota > 0) {
+            /*
+             * Bible ShipGoal 6: the specials must all be destroyed or
+             * driven to hyper out. specials_seen keeps a system entry
+             * where the spawn failed (pool pressure) from counting as
+             * an empty battlefield.
+             */
+            if (alive_n > 0) {
+                a->specials_seen = 1;
+            } else if (a->specials_spawned && a->specials_seen) {
+                a->combat_goal_done = 1;
+                a->special_prog = a->special_quota;
+                printf("Mission \"%s\": chase complete\n", a->def.name);
+                apply_ship_done(log, i, pilot, world);
+            }
         }
     }
 }
@@ -1334,14 +1384,15 @@ void nov_misn_note_boarded(nov_misn_log *log,
     if (log == NULL) {
         return;
     }
-    /* ShipGoal BOARD: mission specials only (role==2). */
+    /* ShipGoal BOARD / RESCUE: mission specials only (role==2). */
     if (npc_role == 2) {
         for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             nov_misn_active *a = &log->active[i];
             if (!a->used || a->combat_goal_done) {
                 continue;
             }
-            if (a->def.ship_goal != NOV_MISN_GOAL_BOARD ||
+            if ((a->def.ship_goal != NOV_MISN_GOAL_BOARD &&
+                 a->def.ship_goal != NOV_MISN_GOAL_RESCUE) ||
                 a->special_quota <= 0) {
                 continue;
             }
@@ -1487,7 +1538,7 @@ int nov_misn_on_land(nov_misn_log *log,
             continue;
         }
         if (a->special_quota > 0 && !a->combat_goal_done) {
-            continue; /* DISABLE / BOARD not yet met */
+            continue; /* DISABLE/BOARD/OBSERVE/RESCUE/CHASE not yet met */
         }
         if (a->escort_required) {
             /* Campaign escort goals need a hired wingman still on the roster. */
@@ -1557,6 +1608,7 @@ void nov_misn_clear_specials_flags(nov_misn_log *log)
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         if (log->active[i].used) {
             log->active[i].specials_spawned = 0;
+            log->active[i].specials_seen = 0;
         }
     }
 }
@@ -1666,6 +1718,10 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                                                  ang * (180.0f / 3.14159265f),
                                                  fof, 2 /* mission role */);
             if (slot >= 0) {
+                /* Bible ShipGoal 5: rescue targets start out disabled. */
+                if (a->def.ship_goal == NOV_MISN_GOAL_RESCUE) {
+                    traffic->npcs[slot].disabled = 1;
+                }
                 n++;
             }
         }

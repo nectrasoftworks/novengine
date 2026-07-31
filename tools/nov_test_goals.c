@@ -185,6 +185,149 @@ int main(void)
         }
     }
 
+    /* ShipGoal OBSERVE (4): presence with a living special completes. */
+    {
+        nov_traffic traffic;
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Observe Fleet");
+        def.id = 312;
+        def.ship_goal = NOV_MISN_GOAL_OBSERVE;
+        def.ship_count = 3;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 400;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 1,
+               "observe quota is 1 whatever ShipCount");
+
+        nov_traffic_init(&traffic);
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0,
+               "observe: nothing to see yet");
+
+        memset(&traffic.npcs[0], 0, sizeof(traffic.npcs[0]));
+        traffic.npcs[0].alive = 1;
+        traffic.npcs[0].role = 2;
+        traffic.npcs[0].armor = 100.0f;
+        traffic.npcs[0].max_armor = 100.0f;
+        log.active[slot].specials_spawned = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 1,
+               "observe: presence with living special completes");
+        log.active[slot].visited_travel = 1;
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(
+                &log, &pilot, 0,
+                &(nov_misn_world){.store = NULL,
+                                  .syst_id = 0,
+                                  .spob_id = 128,
+                                  .cal = &cal},
+                &done);
+            expect(done == 1 && pay == 400, "observe completes on land");
+        }
+    }
+
+    /* ShipGoal RESCUE (5): specials spawn disabled; one board completes. */
+    {
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Rescue Raczak");
+        def.id = 313;
+        def.ship_goal = NOV_MISN_GOAL_RESCUE;
+        def.ship_count = 2;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 500;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 1,
+               "rescue quota is 1 whatever ShipCount");
+        nov_misn_note_boarded(&log, &pilot, 0, NULL);
+        expect(log.active[slot].special_prog == 0,
+               "rescue: boarding traffic does nothing");
+        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        expect(log.active[slot].combat_goal_done == 1,
+               "rescue: boarding a special completes");
+        log.active[slot].visited_travel = 1;
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(
+                &log, &pilot, 0,
+                &(nov_misn_world){.store = NULL,
+                                  .syst_id = 0,
+                                  .spob_id = 128,
+                                  .cal = &cal},
+                &done);
+            expect(done == 1 && pay == 500, "rescue completes on land");
+        }
+    }
+
+    /* ShipGoal CHASE (6): specials seen alive, then all gone. */
+    {
+        nov_traffic traffic;
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Drive Them Out");
+        def.id = 314;
+        def.ship_goal = NOV_MISN_GOAL_CHASE;
+        def.ship_count = 1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 600;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 1,
+               "accept chase goal");
+
+        nov_traffic_init(&traffic);
+        log.active[slot].specials_spawned = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0,
+               "chase: empty system without a sighting is not a win");
+
+        memset(&traffic.npcs[0], 0, sizeof(traffic.npcs[0]));
+        traffic.npcs[0].alive = 1;
+        traffic.npcs[0].role = 2;
+        traffic.npcs[0].armor = 100.0f;
+        traffic.npcs[0].max_armor = 100.0f;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0 &&
+                   log.active[slot].specials_seen == 1,
+               "chase: living special marks seen, no win yet");
+
+        traffic.npcs[0].alive = 0; /* destroyed or hypered out */
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 1,
+               "chase: seen then gone completes");
+        log.active[slot].visited_travel = 1;
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(
+                &log, &pilot, 0,
+                &(nov_misn_world){.store = NULL,
+                                  .syst_id = 0,
+                                  .spob_id = 128,
+                                  .cal = &cal},
+                &done);
+            expect(done == 1 && pay == 600, "chase completes on land");
+        }
+    }
+
     /*
      * PickupMode BOARD + DROP_RETURN + ReturnStel=-1 (CE shape):
      * must complete on any land after board without hand-setting return_spob.

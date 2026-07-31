@@ -23,16 +23,14 @@ Full table: [pe-engine-map.md](re/pe-engine-map.md).
 From [playthrough-readiness.md](../playthrough-readiness.md) and the
 post-session code review:
 
-1. **Offer surfaces** — build mission offers on entering trade / shipyard /
-   outfitter (21 campaign missions can currently never be offered).
-2. **OBSERVE / RESCUE / CHASE goals** (types 4/5/6) — 25 story-critical
-   missions across every major string.
-3. **Review findings** — scan-hostility clobbered by the per-frame FOF
-   refresh (no grudge flag is ever set); hypergate MinStatus denial is
-   unreachable (gate/wormhole paths bypass `land_status_ok`); CrimeTol guard
-   divergence between `nov_legal_scan_fine` and `nov_govt_hostile_to_player`.
+1. ~~Offer surfaces~~ — **done 2026-07-31** (trade/shipyard/outfitter
+   run the offer chain on entry).
+2. ~~OBSERVE / RESCUE / CHASE goals~~ — **done 2026-07-31** (T3.b5).
+3. ~~Review findings~~ — **done 2026-07-31** (grudge flag wired; gate
+   MinStatus gate reachable; CrimeTol guards agree).
 4. **Fidelity polish** — AvailShipType (8 missions offer too readily),
    DatePostInc (41 missions), jünk cargo names.
+5. **Warning hygiene** — restore the warning-clean build (~29 sites).
 
 ---
 
@@ -58,7 +56,7 @@ post-session code review:
 | crön timed events, flët fleets, planetary domination + tribute | Done |
 | Hyper + full galaxy map, nebulae, radar interference | Done |
 | Port chrome (spaceport, trade, outfit, shipyard, missions, bar 2×2) | Done (player-info 2000, gamble art, escort dialog open) |
-| Missions: delivery/goto/kill/disable/board/escort, On* hooks, specials, time limits | Done (observe/rescue/chase open) |
+| Missions: delivery/goto/kill/disable/board/escort/observe/rescue/chase, On* hooks, specials, time limits | Done |
 | Control bits VM + availability gating (bits, record, rating, random) | Done (two harnesses pin it) |
 | Police scans, legal records, ranks (price mult, privileges, assist fee) | Done |
 | Escorts (hire, form-up, hyper, respawn), boarding + plunder | Done (management dialog open) |
@@ -137,7 +135,7 @@ Current: build offers by loc/spob/random; accept; pay on land. Missing most mïs
 | T3.b2 | Go-to stellar / system (no cargo) | TravelStel | [~] | Complete on land at target |
 | T3.b3 | Time limit fail | Day clock T2.1 | [x] | TimeLimit@68; day-pass + land fail |
 | T3.b4 | Kill ships (bounty / destroy count) | ShipCount + dudes | [x] | ShipGoal DESTROY + kills_needed |
-| T3.b5 | Observe / scan | ScanMask fields | [?] | PE RE then implement |
+| T3.b5 | Observe / rescue / chase (ShipGoal 4/5/6) | Bible semantics | [x] | 2026-07-31; nov-test-goals; cargo-scan side lives in police scans |
 | T3.b6 | Escort mission (protect AI ship) | Needs T5 escorts + AI | [x] | ShipGoal ESCORT; fail if wingman dead |
 | T3.b7 | Disable / board special ship | Boarding T6 | [x] | ShipGoal 1/2 + special_quota; update_special_goals / note_boarded |
 | T3.b8 | Special ship appear in system | SpecialShip fields | [x] | `nov_misn_spawn_specials` role=2 |
