@@ -80,7 +80,13 @@ int nov_govt_parse(nov_govt *out,
      * GetMaxSpeed multiplies NPC top speed by it (audit A1).
      */
     out->skill_mult = nov_read_be16s(data + 0x30);
-    out->news_pic = nov_read_be16s(data + 0x34);
+    /*
+     * +0x34 runs to 0x36, past the 0x34 minimum this function accepts.
+     * The color field at the same offset above is gated; this was not.
+     */
+    if (size >= 0x36u) {
+        out->news_pic = nov_read_be16s(data + 0x34);
+    }
     if (out->name[0] == '\0') {
         /* Bible: govt name string follows the fields at +0x34. */
         size_t j;

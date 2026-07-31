@@ -72,6 +72,9 @@ int nov_syst_parse(nov_syst *out,
     if (size >= 148u) {
         out->bkgnd_color = nov_read_be32(data + 142) & 0x00ffffffu;
         out->murk = nov_read_be16s(data + 146);
+    }
+    /* ast_types ends at 150, not 148: its own guard, not murk's. */
+    if (size >= 150u) {
         out->ast_types = nov_read_be16(data + 148);
     }
 

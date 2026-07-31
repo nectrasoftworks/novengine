@@ -6,6 +6,7 @@
 #include "nov_store.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -95,6 +96,22 @@ int main(void)
         /* Short blob must be rejected, not half-parsed. */
         expect(nov_govt_parse(&g, 200, "x", blob, 8) == NOV_ERR_FORMAT,
                "short govt blob rejected");
+
+        /*
+         * A gövt of exactly the 0x34 minimum must not read the field that
+         * ends at 0x36. Parse out of an exactly-sized heap block so a
+         * sanitizer build catches the overread rather than silently
+         * picking up whatever follows.
+         */
+        {
+            unsigned char *tight = (unsigned char *)malloc(0x34);
+            if (tight != NULL) {
+                memcpy(tight, blob, 0x34);
+                expect(nov_govt_parse(&g, 200, "x", tight, 0x34) == NOV_OK,
+                       "a minimum-size govt still parses");
+                free(tight);
+            }
+        }
     }
 
     /* Relations: ally/enemy are matched list-vs-class in either direction. */

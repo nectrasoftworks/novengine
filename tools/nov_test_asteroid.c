@@ -6,6 +6,7 @@
 #include "nov_ship.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -294,6 +295,27 @@ int main(void)
                    "CE system 128 parses");
             expect(sy.asteroids > 0, "Kania has asteroids");
             expect(sy.ast_types != 0, "and names asteroid types");
+
+            /*
+             * ast_types sits at +148 and ends at 150, but the guard around
+             * it only asked for 148. Parse a truncated copy out of an
+             * exactly-sized heap block so a sanitizer build catches the
+             * overread; a resource laid out last in its file puts those two
+             * bytes past the end of the mapping.
+             */
+            if (d != NULL && len >= 148u) {
+                nov_syst tight_sy;
+                nov_u8 *tight = (nov_u8 *)malloc(148);
+                if (tight != NULL) {
+                    memcpy(tight, d, 148);
+                    expect(nov_syst_parse(&tight_sy, 128, "tight", tight,
+                                          148) == NOV_OK,
+                           "a 148-byte syst parses without reading 149");
+                    expect(tight_sy.ast_types == 0,
+                           "and leaves ast_types unset rather than guessing");
+                    free(tight);
+                }
+            }
 
             nov_asteroid_field_enter(&f, &st, &sy);
             expect(f.have_type[0] && f.types[0].strength == 100,
