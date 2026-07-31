@@ -120,7 +120,18 @@ on takeoff" reading I ruled out earlier:
 
 So a bomb detonates on a **fuse that starts when you acquire it and
 restarts whenever your loadout changes**, which is exactly why the
-Bureau storyline stays playable. The one piece still unread is the fuse
-length: the comparison at `0044b3f6` is against `_DAT_00575538`, which
-is zero in the file image and therefore written at runtime. Finding
-where that is initialised is all that remains to finish ModType 47.
+Bureau storyline stays playable.
+
+What is still missing is the detonation *condition*. The comparison at
+`0044b3f6` is against `_DAT_00575538`, which I first took for a fuse
+length; it is not. Every one of its fourteen cross-references is a READ
+and its eight bytes in the image are zero, so it is simply the engine's
+shared float **0.0** — the same constant the hyperspace-countdown checks
+compare against. The test at that site is therefore `timer < 0`, and
+since the timer starts at zero and accumulates it is normally false.
+
+So the fuse accumulates, but the branch that consumes it is still
+unidentified. `FUN_0044b120` reads the zero constant at nine separate
+sites; the detonation is one of those branches. That function is where
+ModType 47 gets finished — the remaining work is bounded and named,
+rather than a guess about game design.
