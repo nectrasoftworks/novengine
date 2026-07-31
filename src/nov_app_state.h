@@ -68,6 +68,20 @@ extern int menu_sel;
 extern int menu_pilot_loaded;
 extern int menu_confirm_new;
 extern int menu_phase;
+/*
+ * Which modal is up over the main menu. These were bare literals spread
+ * across nov_events.c and nov_frame.c until Confirm and Key Settings were
+ * found sharing the value 5, which left the Confirm branch unreachable.
+ */
+enum {
+    MENU_OVL_NONE = 0,
+    MENU_OVL_PREFS = 1,
+    MENU_OVL_ABOUT = 2,
+    MENU_OVL_NEW_PILOT = 3,
+    MENU_OVL_OPEN_PILOT = 4,
+    MENU_OVL_KEYS = 5,
+    MENU_OVL_CONFIRM = 6
+};
 extern int menu_overlay;
 extern nov_dialog menu_dlg;
 extern nov_prefs prefs;

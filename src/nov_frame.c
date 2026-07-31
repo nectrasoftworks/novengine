@@ -33,21 +33,21 @@
  */
 void menu_commit_dialogs(void)
 {
-if (mode == MODE_MENU && menu_overlay != 0 &&
+if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
     menu_dlg_action != NOV_DLG_ACT_NONE) {
     int act = menu_dlg_action;
     int ovl = menu_overlay;
     menu_dlg_action = NOV_DLG_ACT_NONE;
     (void)nov_sound_play("snd-601");
 
-    if (ovl == 1 && act == NOV_DLG_ACT_KEYS) {
+    if (ovl == MENU_OVL_PREFS && act == NOV_DLG_ACT_KEYS) {
         /* "Key Settings" swaps the prefs dialog for DITL 4002. */
         keys_backup = prefs.keys;
         keys_armed = -1;
         build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
                           keys_ditl_ok, keys_armed);
-        menu_overlay = 5;
-    } else if (ovl == 5) { /* Key Settings */
+        menu_overlay = MENU_OVL_KEYS;
+    } else if (ovl == MENU_OVL_KEYS) { /* Key Settings */
         if (act == NOV_DLG_ACT_KEYS) {
             /* "Set Default" restores the built-in bindings. */
             nov_keys_defaults(&prefs.keys);
@@ -65,9 +65,9 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
             keys_armed = -1;
             build_prefs_dialog(&menu_dlg, &prefs, &prefs_ditl,
                                prefs_ditl_ok, &store);
-            menu_overlay = 1;
+            menu_overlay = MENU_OVL_PREFS;
         }
-    } else if (ovl == 1) { /* Preferences */
+    } else if (ovl == MENU_OVL_PREFS) { /* Preferences */
         if (act == NOV_DLG_ACT_OK) {
             (void)nov_prefs_save(&prefs, root);
             apply_prefs(&prefs, win);
@@ -81,11 +81,11 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
             apply_prefs(&prefs, win);
             printf("Preferences cancelled.\n");
         }
-        menu_overlay = 0;
+        menu_overlay = MENU_OVL_NONE;
         SDL_StopTextInput();
-    } else if (ovl == 2) { /* About */
-        menu_overlay = 0;
-    } else if (ovl == 3) { /* New pilot */
+    } else if (ovl == MENU_OVL_ABOUT) { /* About */
+        menu_overlay = MENU_OVL_NONE;
+    } else if (ovl == MENU_OVL_NEW_PILOT) { /* New pilot */
         if (act == NOV_DLG_ACT_OK) {
             nov_char start_char;
             nov_pilot_init(&pilot, &player.cls, 0);
@@ -171,9 +171,9 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
         } else {
             printf("New pilot cancelled.\n");
         }
-        menu_overlay = 0;
+        menu_overlay = MENU_OVL_NONE;
         SDL_StopTextInput();
-    } else if (ovl == 4) { /* Open pilot */
+    } else if (ovl == MENU_OVL_OPEN_PILOT) { /* Open pilot */
         if (act == NOV_DLG_ACT_OK && open_count > 0 &&
             open_sel >= 0 && open_sel < open_count &&
             strstr(open_names[open_sel], ".plt") != NULL) {
@@ -235,7 +235,7 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
             } else {
                 printf("CE pilot import failed: %s\n", path);
             }
-            menu_overlay = 0;
+            menu_overlay = MENU_OVL_NONE;
         } else if (act == NOV_DLG_ACT_OK && open_count > 0 &&
             open_sel >= 0 && open_sel < open_count) {
             char path[600];
@@ -264,9 +264,9 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
         } else if (act == NOV_DLG_ACT_OK) {
             printf("Open pilot: no file selected.\n");
         }
-        menu_overlay = 0;
-    } else if (ovl == 5) { /* Confirm (ALRT STR# 140) */
-        menu_overlay = 0;
+        menu_overlay = MENU_OVL_NONE;
+    } else if (ovl == MENU_OVL_CONFIRM) { /* Confirm (ALRT STR# 140) */
+        menu_overlay = MENU_OVL_NONE;
         if (act == NOV_DLG_ACT_OK && confirm_kind == 1) {
             menu_confirm_new = 1; /* next N press starts fresh */
             /* PE re-rolls STR# 128 defaults on every entry. */
@@ -295,7 +295,7 @@ if (mode == MODE_MENU && menu_overlay != 0 &&
                                    sizeof(newp_ship), newp_file,
                                    sizeof(newp_file), &newp_gender,
                                    &newp_strict);
-            menu_overlay = 3;
+            menu_overlay = MENU_OVL_NEW_PILOT;
             SDL_StartTextInput();
         } else if (act == NOV_DLG_ACT_OK && confirm_kind == 2) {
             running = 0;
@@ -1420,7 +1420,7 @@ void menu_frame(int win_w, int win_h)
          * hover), neutral last frame otherwise; alpha = level/32.
          */
         if (menu_roll_n > 0 && menu_anim.slide_done &&
-            menu_overlay == 0) {
+            menu_overlay == MENU_OVL_NONE) {
             int neutral = menu_roll_n - 1;
             /*
              * PE: no mouse hit → neutral glyph frame. Arrow-key
@@ -1577,7 +1577,7 @@ nov_font_draw(ren, px, py, (s), 1);                              \
                                NOV_FONT_CELL_W / 2,
                       py, menu_pnl_nopilot, 1);
     }
-    if (menu_overlay != 0) {
+    if (menu_overlay != MENU_OVL_NONE) {
         int ox;
         int oy;
         int mx0;
@@ -1587,9 +1587,9 @@ nov_font_draw(ren, px, py, (s), 1);                              \
         dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
         hov = nov_dialog_hit(&menu_dlg, mx0 - ox, my0 - oy);
         draw_dialog(ren, &menu_dlg, win_w, win_h, hov,
-                    menu_overlay == 4 ? (const char (*)[64])open_names
+                    menu_overlay == MENU_OVL_OPEN_PILOT ? (const char (*)[64])open_names
                                       : NULL,
-                    menu_overlay == 4 ? open_count : 0);
+                    menu_overlay == MENU_OVL_OPEN_PILOT ? open_count : 0);
     } else if (menu_title_tex == NULL) {
         /* Text-fallback menu only — PE draws no hint bar. */
         SDL_SetRenderDrawColor(ren, 200, 210, 230, 255);

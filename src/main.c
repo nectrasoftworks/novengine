@@ -286,7 +286,7 @@ int menu_phase = 0; /* 0=splash PICT 131, 1=main screen (PE boot order) */
  * 2=about (00486120), 3=new pilot (0048a7e0), 4=open pilot
  * (004c9e90 file dialog), 5=confirm (ALRT STR# 140).
  */
-int menu_overlay = 0;
+int menu_overlay = MENU_OVL_NONE;
 nov_dialog menu_dlg;
 nov_prefs prefs;
 nov_ditl prefs_ditl;
@@ -847,7 +847,7 @@ int main(int argc, char **argv)
     }
     menu_pilot_loaded = 0;
     menu_confirm_new = 0;
-    menu_overlay = 0;
+    menu_overlay = MENU_OVL_NONE;
     /* Traffic spawns when leaving menu into space (not at boot). */
     prev_ticks = SDL_GetTicks();
 

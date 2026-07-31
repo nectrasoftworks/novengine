@@ -206,7 +206,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             menu_phase = 1;
             menu_splash_until = 0;
             printf("  main screen (splash dismissed)\n");
-        } else if (menu_overlay != 0) {
+        } else if (menu_overlay != MENU_OVL_NONE) {
             int ox;
             int oy;
             int hit;
@@ -217,7 +217,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                            my - oy,
                                            DLG_LIST_ROW_H);
                 (void)nov_sound_play("snd-600");
-                if (menu_overlay == 5 &&
+                if (menu_overlay == MENU_OVL_KEYS &&
                     act == NOV_DLG_ACT_NONE &&
                     hit < NOV_KEY_COUNT) {
                     /* Arm this row; the next key binds it. */
@@ -227,7 +227,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                       keys_armed);
                 } else if (act != NOV_DLG_ACT_NONE) {
                     menu_dlg_action = act;
-                } else if (menu_overlay == 1) {
+                } else if (menu_overlay == MENU_OVL_PREFS) {
                     /* Prefs labels track stepper values live. */
                     build_prefs_dialog(&menu_dlg, &prefs,
                                        &prefs_ditl, prefs_ditl_ok,
@@ -575,7 +575,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 
 void app_on_text_input(SDL_Event ev)
 {
-    if (mode == MODE_MENU && menu_overlay != 0) {
+    if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE) {
         nov_dialog_text_input(&menu_dlg, ev.text.text);
     } else if (mode == MODE_MAP && map_find_open) {
         nov_dialog_text_input(&map_find_dlg, ev.text.text);
@@ -638,7 +638,7 @@ static void menu_keydown(SDL_Event ev)
          * new binding rather than a dialog command — except
          * Escape, which cancels the capture.
          */
-        if (menu_overlay == 5 && keys_armed >= 0) {
+        if (menu_overlay == MENU_OVL_KEYS && keys_armed >= 0) {
             if (sym != SDLK_ESCAPE) {
                 nov_keys_bind(&prefs.keys,
                               (nov_key_action)keys_armed, sym);
@@ -648,7 +648,7 @@ static void menu_keydown(SDL_Event ev)
                               keys_ditl_ok, keys_armed);
             return;
         }
-        if (menu_overlay != 0) {
+        if (menu_overlay != MENU_OVL_NONE) {
             switch (sym) {
             case SDLK_RETURN:
             case SDLK_KP_ENTER:
@@ -678,7 +678,7 @@ static void menu_keydown(SDL_Event ev)
             case SDLK_UP:
             case SDLK_DOWN: {
                 int delta = (sym == SDLK_DOWN) ? 1 : -1;
-                if (menu_overlay == 4) {
+                if (menu_overlay == MENU_OVL_OPEN_PILOT) {
                     nov_dialog_list_move(&menu_dlg, delta,
                                          open_count, 8);
                 }
@@ -686,7 +686,7 @@ static void menu_keydown(SDL_Event ev)
             }
             case SDLK_LEFT:
             case SDLK_RIGHT:
-                if (menu_overlay == 1) {
+                if (menu_overlay == MENU_OVL_PREFS) {
                     /* Adjust volume with ←/→ (PE arrow items). */
                     int step = (sym == SDLK_RIGHT) ? 1 : -1;
                     prefs.volume += step;
@@ -788,7 +788,7 @@ static void menu_keydown(SDL_Event ev)
                          "Create a new one?");
             }
             build_confirm_dialog(&menu_dlg, confirm_msg);
-            menu_overlay = 5;
+            menu_overlay = MENU_OVL_CONFIRM;
             menu_dlg_action = NOV_DLG_ACT_NONE;
             return;
         }
@@ -815,7 +815,7 @@ static void menu_keydown(SDL_Event ev)
             /* PE param 4 → 00488650 (DLOG/DITL 4003). */
             build_prefs_dialog(&menu_dlg, &prefs, &prefs_ditl,
                                prefs_ditl_ok, &store);
-            menu_overlay = 1;
+            menu_overlay = MENU_OVL_PREFS;
             menu_dlg_action = NOV_DLG_ACT_NONE;
             SDL_StartTextInput();
             return;
@@ -823,7 +823,7 @@ static void menu_keydown(SDL_Event ev)
 
         if (dec.open_about) {
             build_about_dialog(&menu_dlg);
-            menu_overlay = 2;
+            menu_overlay = MENU_OVL_ABOUT;
             menu_dlg_action = NOV_DLG_ACT_NONE;
             return;
         }
@@ -865,7 +865,7 @@ static void menu_keydown(SDL_Event ev)
                                    sizeof(newp_ship), newp_file,
                                    sizeof(newp_file),
                                    &newp_gender, &newp_strict);
-            menu_overlay = 3;
+            menu_overlay = MENU_OVL_NEW_PILOT;
             menu_dlg_action = NOV_DLG_ACT_NONE;
             SDL_StartTextInput();
             return;
@@ -885,7 +885,7 @@ static void menu_keydown(SDL_Event ev)
             open_sel = 0;
             build_open_pilot_dialog(&menu_dlg, &open_sel,
                                     open_count);
-            menu_overlay = 4;
+            menu_overlay = MENU_OVL_OPEN_PILOT;
             menu_dlg_action = NOV_DLG_ACT_NONE;
             printf("Open pilot: %d file(s) in Pilots/\n",
                    open_count);
