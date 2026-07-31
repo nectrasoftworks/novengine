@@ -929,6 +929,45 @@ static int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 }
 
 /*
+ * PE TryLandOrDock (00457580) landing permission: the player may land
+ * when the current system's legal record reaches the spöb's MinStatus,
+ * with -32767 meaning "always" and +32767 "never". A spöb that is the
+ * travel or return stop of an active mission always clears you, as
+ * does rank flag 0x0200 for the spöb's government (or an ally). The
+ * PE also consults the Require/Contribute gate here; the engine does
+ * not model Contribute bits yet.
+ */
+static int land_status_ok(const nov_spob *sp,
+                          const nov_misn_log *missions,
+                          const nov_rank_table *rt,
+                          const nov_govt_table *gt,
+                          int legal_record)
+{
+    int i;
+
+    if (sp->min_status == 32767) {
+        /* fall through to the overrides */
+    } else if (sp->min_status == -32767 ||
+               (int)sp->min_status <= legal_record) {
+        return 1;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_misn_active *a = &missions->active[i];
+
+        if (a->used && (a->travel_spob == sp->id ||
+                        a->return_spob == sp->id)) {
+            return 1;
+        }
+    }
+    if (sp->government >= 0 &&
+        nov_rank_grants(rt, gt, sp->government,
+                        NOV_RANK_F_IGNORE_MINSTATUS)) {
+        return 1;
+    }
+    return 0;
+}
+
+/*
  * Bombs — PE FUN_0046d4b0 (arming) and FUN_0044b120 (the fuse).
  *
  * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
@@ -6771,6 +6810,28 @@ int main(int argc, char **argv)
                             } else {
                                 printf("Wormhole: no exit links from %s.\n",
                                        world.syst.name);
+                            }
+                        } else if (land_tgt != NULL &&
+                                   !land_status_ok(&land_tgt->spob, &missions,
+                                                   &ranks, &govts,
+                                                   pilot.legal)) {
+                            /*
+                             * PE TryLandOrDock: status below MinStatus →
+                             * STR# 2002 81 (hypergate) / 82 (docking) /
+                             * 83 (landing) and no approach.
+                             */
+                            char dl[128];
+                            int didx =
+                                nov_spob_is_hypergate(&land_tgt->spob) ? 81
+                                : (land_tgt->spob.flags1 &
+                                   NOV_SPOB_STATION) != 0u ? 82
+                                                           : 83;
+                            if (nov_strl_get_one(&store, 2002, didx, dl,
+                                                 sizeof(dl)) == NOV_OK) {
+                                printf("%s: %s\n", land_tgt->spob.name, dl);
+                            } else {
+                                printf("%s refuses your landing request.\n",
+                                       land_tgt->spob.name);
                             }
                         } else if (land_tgt != NULL &&
                                    land_tgt->spob.land_fee > 0 &&
