@@ -95,7 +95,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     nov_galaxy_visit(&galaxy, world.syst.id);
                     hyper_dests_build(&hyper, &store,
                                       &world.syst);
-                    land_dwell = 0.0f;
+                    g_player_acc.land_dwell = 0.0f;
                 }
                 break;
             }
@@ -1363,17 +1363,17 @@ static void game_keydown(SDL_Event ev)
                 player.body.vx, player.body.vy, 0.0f);
             land_tgt = nov_world_land_update(
                 &world, player.body.x, player.body.y,
-                player.body.vx, player.body.vy, 0.0f, &land_dwell);
+                player.body.vx, player.body.vy, 0.0f, &g_player_acc.land_dwell);
             /* Require dwell already satisfied (updated each frame). */
             if (land_tgt == NULL) {
                 land_tgt = nov_world_land_target(
                     &world, player.body.x, player.body.y,
                     player.body.vx, player.body.vy, 0.0f);
                 if (land_tgt != NULL &&
-                    land_dwell < NOV_LAND_DWELL_S) {
+                    g_player_acc.land_dwell < NOV_LAND_DWELL_S) {
                     printf("Land: hold approach over %s "
                            "(%.2fs / %.2fs).\n",
-                           land_tgt->spob.name, (double)land_dwell,
+                           land_tgt->spob.name, (double)g_player_acc.land_dwell,
                            (double)NOV_LAND_DWELL_S);
                     land_tgt = NULL;
                 }
@@ -1466,7 +1466,7 @@ static void game_keydown(SDL_Event ev)
                         nov_galaxy_visit(&galaxy, world.syst.id);
                         hyper_dests_build(&hyper, &store,
                                           &world.syst);
-                        land_dwell = 0.0f;
+                        g_player_acc.land_dwell = 0.0f;
                         if (tex != NULL) {
                             SDL_DestroyTexture(tex);
                             tex = NULL;
@@ -1508,7 +1508,7 @@ static void game_keydown(SDL_Event ev)
                 landed = land_tgt;
                 player.body.vx = 0.0f;
                 player.body.vy = 0.0f;
-                land_dwell = 0.0f;
+                g_player_acc.land_dwell = 0.0f;
                 /* PE charges the fee once, on first landing. */
                 if (land_tgt->spob.land_fee > 0 &&
                     !nov_pilot_spob_visited(&pilot,
@@ -2547,7 +2547,7 @@ mw.legal_map = &legal_map;
             }
         } else if (mode == MODE_SPACE &&
                    ev.key.keysym.sym == SDLK_RETURN) {
-            if (land_dwell >= NOV_LAND_DWELL_S) {
+            if (g_player_acc.land_dwell >= NOV_LAND_DWELL_S) {
                 land_tgt = nov_world_land_target(
                     &world, player.body.x, player.body.y,
                     player.body.vx, player.body.vy, 0.0f);
@@ -2556,7 +2556,7 @@ mw.legal_map = &legal_map;
                     landed = land_tgt;
                     player.body.vx = 0.0f;
                     player.body.vy = 0.0f;
-                    land_dwell = 0.0f;
+                    g_player_acc.land_dwell = 0.0f;
                     enter_landed(land_tgt, &store, ren, &land_tex,
                                  &land_screen, hub_ids, &hub_n,
                                  &hub_sel, &vitals, &missions,
@@ -2749,12 +2749,12 @@ mw.legal_map = &legal_map;
         break;
     case SDLK_SPACE:
         if (mode == MODE_SPACE) {
-            fire_primary = 1;
+            g_player_acc.fire_primary = 1;
         }
         break;
     case SDLK_x:
         if (mode == MODE_SPACE) {
-            fire_secondary = 1;
+            g_player_acc.fire_secondary = 1;
         }
         break;
     default:

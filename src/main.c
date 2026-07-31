@@ -679,8 +679,8 @@ int main(int argc, char **argv)
             /* Freeze flight; still tick stellar animations for backdrop. */
             player.body.thrust = 0;
             player.body.turn = 0;
-            fire_primary = 0;
-            fire_secondary = 0;
+            g_player_acc.fire_primary = 0;
+            g_player_acc.fire_secondary = 0;
             nov_world_step(&world, dt);
         }
 
@@ -780,7 +780,7 @@ int main(int argc, char **argv)
             land_near = nov_world_approach_target(
                 &world, player.body.x, player.body.y, player.body.vx,
                 player.body.vy, 0.0f);
-            if (land_dwell >= NOV_LAND_DWELL_S) {
+            if (g_player_acc.land_dwell >= NOV_LAND_DWELL_S) {
                 land_tgt = nov_world_land_target(
                     &world, player.body.x, player.body.y, player.body.vx,
                     player.body.vy, 0.0f);

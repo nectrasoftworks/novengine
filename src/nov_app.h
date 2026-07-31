@@ -79,6 +79,41 @@ typedef struct game_ship {
  * loop. Same operations in the same order: input, afterburner, physics,
  * the hyperspace departure, vitals recharge and fuel regeneration.
  */
+/*
+ * The player's per-frame carry-over: input intents the event handlers set,
+ * and the counters the frame accumulates between ticks. Nine loose globals
+ * threaded in one at a time until they were recognised as one thing. A
+ * test can zero this and assert on it directly.
+ */
+typedef struct player_accum {
+    int   fire_primary;   /* set by the fire key, consumed by the frame */
+    int   fire_secondary;
+    int   afterburning;   /* recomputed each frame from the held key */
+    float ab_drain;       /* fuel owed by the afterburner, sub-unit */
+    float fuel_regen_accum;
+    int   fuel_tenths;
+    float land_dwell;     /* seconds held steady over a landing target */
+} player_accum;
+
+/*
+ * What the player's frame needs to reach the screen. Separated from the
+ * simulation fields so a headless caller can see what it is leaving out:
+ * pass a zeroed one and the hyperspace-arrival branch simply skips its
+ * texture work.
+ */
+typedef struct player_render {
+    SDL_Renderer *ren;
+    SDL_Texture **nebu_tex;
+    int          *nebu_w;
+    int          *nebu_h;
+    SDL_Texture **tex;
+    int          *last_frame;
+} player_render;
+
+/*
+ * Build with a designated initialiser, never field-by-field: an omission
+ * then reads as NULL rather than as whatever was on the stack.
+ */
 typedef struct player_frame {
     const Uint8        *keys;
     const nov_keymap   *km; /* held controls honour the player's bindings */
@@ -99,19 +134,17 @@ typedef struct player_frame {
     nov_galaxy         *galaxy;
     const nov_nebu_set *nebulae;
     const nov_nebu    **active_nebu;
-    SDL_Renderer       *ren;
-    SDL_Texture       **nebu_tex;
-    int                *nebu_w;
-    int                *nebu_h;
-    int                *fire_primary;
-    int                *fire_secondary;
-    int                *afterburning;
-    float              *ab_drain;
-    float              *fuel_regen_accum;
-    int                *fuel_tenths;
-    float              *land_dwell;
-    SDL_Texture       **tex;
-    int                *last_frame;
+    /* Salary on a day boundary; read-only. */
+    const nov_rank_table *ranks;
+    /* Timed events on a day boundary; firing records into the table. */
+    nov_cron_table       *crons;
+    nov_map_state        *map;
+    /* Jumps still owed by a plotted course, and reinforcement state. */
+    int                *multi_jump_left;
+    float              *reinforce_cooldown;
+    int                *reinforce_blocked;
+    player_accum       *acc;
+    player_render       render;
 } player_frame;
 
 enum {
@@ -169,6 +202,7 @@ void draw_ring(SDL_Renderer *ren, int cx, int cy, int r);
 
 /* --- shared runtime state (defined in main.c) --- */
 extern nov_i16 g_dominated_syst;
+extern player_accum g_player_acc;
 
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);

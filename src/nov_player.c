@@ -1,21 +1,22 @@
 /*
  * The player's frame (PE UpdatePlayer 0044aa70): input, afterburner,
  * physics, hyperspace departure, vitals recharge and fuel regeneration,
- * in the PE's order. Works through the player_frame bundle on purpose —
- * this file does NOT see the app globals, so the bundle's aliases stay
- * shadow-free. App layer only.
+ * in the PE's order. Works through the player_frame bundle on purpose: it
+ * takes what it needs as arguments, so a caller other than the game can
+ * supply them.
+ *
+ * The bundle is now the whole story. This header used to say the file did
+ * not see the app globals — it did, through four hand-written externs and
+ * one reach into the rank table via nov_app.h, all of which bypassed the
+ * bundle entirely. Those come through pf now. The file still includes
+ * nov_app.h for the types, so aliases of state that is also global are
+ * named apart from it rather than shadowing. App layer only.
  */
 #include "nov_app.h"
 #include "nov_ion.h"
 
 #include <stdio.h>
 #include <math.h>
-
-/* The two counters the jump path owns (defined in main.c). */
-extern int g_multi_jump_left;
-extern float g_reinforce_cooldown;
-extern int g_reinforce_blocked;
-extern nov_map_state map;
 
 /*
  * Is the key bound to `a` held down? The binding table stores keycodes;
@@ -60,19 +61,31 @@ void update_player(player_frame *pf)
     nov_galaxy *galaxy = pf->galaxy;
     const nov_nebu_set *nebulae = pf->nebulae;
     const nov_nebu **active_nebu = pf->active_nebu;
-    SDL_Renderer *ren = pf->ren;
-    SDL_Texture **nebu_tex = pf->nebu_tex;
-    int *nebu_w = pf->nebu_w;
-    int *nebu_h = pf->nebu_h;
-    int *fire_primary = pf->fire_primary;
-    int *fire_secondary = pf->fire_secondary;
-    int *afterburning = pf->afterburning;
-    float *ab_drain = pf->ab_drain;
-    float *fuel_regen_accum = pf->fuel_regen_accum;
-    int *fuel_tenths = pf->fuel_tenths;
-    float *land_dwell = pf->land_dwell;
-    SDL_Texture **tex = pf->tex;
-    int *last_frame = pf->last_frame;
+    SDL_Renderer *ren = pf->render.ren;
+    SDL_Texture **nebu_tex = pf->render.nebu_tex;
+    int *nebu_w = pf->render.nebu_w;
+    int *nebu_h = pf->render.nebu_h;
+    SDL_Texture **tex = pf->render.tex;
+    int *last_frame = pf->render.last_frame;
+    int *fire_primary = &pf->acc->fire_primary;
+    int *fire_secondary = &pf->acc->fire_secondary;
+    int *afterburning = &pf->acc->afterburning;
+    float *ab_drain = &pf->acc->ab_drain;
+    float *fuel_regen_accum = &pf->acc->fuel_regen_accum;
+    int *fuel_tenths = &pf->acc->fuel_tenths;
+    float *land_dwell = &pf->acc->land_dwell;
+    /*
+     * These came through hand-written externs until the bundle carried
+     * them. Named apart from the globals they replace, because this file
+     * does include the app header and an alias of the same name would
+     * shadow — which is the trap the aliases below were meant to avoid.
+     */
+    const nov_rank_table *rank_tbl = pf->ranks;
+    nov_cron_table *cron_tbl = pf->crons;
+    nov_map_state *map = pf->map;
+    int *multi_jump_left = pf->multi_jump_left;
+    float *reinforce_cooldown = pf->reinforce_cooldown;
+    int *reinforce_blocked = pf->reinforce_blocked;
 
             keys = SDL_GetKeyboardState(NULL);
             player->body.turn = 0;
@@ -226,12 +239,12 @@ void update_player(player_frame *pf)
                              * straight into the next hop while any
                              * remain and a course is still plotted.
                              */
-                            if (g_multi_jump_left > 0) {
-                                g_multi_jump_left--;
+                            if ((*multi_jump_left) > 0) {
+                                (*multi_jump_left)--;
                             }
                             /* Reinforcement state is per system. */
-                            g_reinforce_cooldown = 0.0f;
-                            g_reinforce_blocked = 0;
+                            (*reinforce_cooldown) = 0.0f;
+                            (*reinforce_blocked) = 0;
                             /* ModType 16 keeps the chart current. */
                             if (pilot->map_jumps > 0) {
                                 (void)nov_galaxy_reveal(galaxy,
@@ -253,12 +266,12 @@ void update_player(player_frame *pf)
                                 for (k = 0; k < jd; k++) {
                                     nov_calendar_add_days(cal, 1);
                                     pilot->credits += nov_rank_daily_salary(
-                                        &ranks, pilot->credits);
+                                        rank_tbl, pilot->credits);
                                     if (pilot->credits < 0) {
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(&crons, cal, pilot);
+                                    run_cron_day(cron_tbl, cal, pilot);
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");
@@ -267,15 +280,22 @@ void update_player(player_frame *pf)
                              * Consume this hop so the next J continues the
                              * plotted course instead of stopping here.
                              */
-                            (void)nov_map_route_arrive(&map, world->syst.id,
+                            (void)nov_map_route_arrive(map, world->syst.id,
                                                        world->syst.hyperlinks);
                             hyper_dests_build(hyper, store, &world->syst);
                             (*land_dwell) = 0.0f;
-                            if (*tex != NULL) {
+                            /*
+                             * A headless caller passes a zeroed render
+                             * bundle; there is no texture to retire and
+                             * no cached frame index to invalidate.
+                             */
+                            if (tex != NULL && *tex != NULL) {
                                 SDL_DestroyTexture(*tex);
                                 *tex = NULL;
                             }
-                            (*last_frame) = -1;
+                            if (last_frame != NULL) {
+                                (*last_frame) = -1;
+                            }
                         }
                     }
                 }

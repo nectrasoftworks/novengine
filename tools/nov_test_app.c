@@ -80,7 +80,7 @@ static void reset_sim(unsigned seed)
     roid_syst = -1;
     g_reinforce_cooldown = 0.0f;
     g_reinforce_blocked = 0;
-    land_dwell = 0.0f;
+    memset(&g_player_acc, 0, sizeof(g_player_acc));
     bomb_accum = 0.0f;
     cam_x = 0.0f;
     cam_y = 0.0f;
@@ -183,6 +183,74 @@ int main(void)
         n = 0;
         nov_port_ui_bind_hub(&p, ids, n, &sel);
         expect(sel == 0, "an empty hub leaves the selection at 0");
+    }
+
+    /*
+     * The player's per-frame carry-over is one struct, so a harness can
+     * zero it and read it back. It used to be seven loose globals threaded
+     * into the frame bundle one pointer at a time.
+     */
+    {
+        memset(&g_player_acc, 0, sizeof(g_player_acc));
+        expect(g_player_acc.fire_primary == 0 &&
+                   g_player_acc.land_dwell == 0.0f,
+               "the player accumulators zero as one thing");
+
+        g_player_acc.fire_primary = 1;
+        g_player_acc.land_dwell = 2.5f;
+        expect(g_player_acc.fire_primary == 1 &&
+                   g_player_acc.land_dwell == 2.5f,
+               "and carry what is written to them");
+        memset(&g_player_acc, 0, sizeof(g_player_acc));
+    }
+
+    /*
+     * A caller with no renderer. The render fields were mixed in with the
+     * simulation ones, so a headless caller had to pass six of them and
+     * hope; they are their own bundle now, and a zeroed one has to be
+     * safe or the separation buys nothing. The hyperspace-arrival branch
+     * is the path that reaches for a texture.
+     */
+    {
+        static player_accum acc;
+        player_frame pf = {
+            .keys = NULL,
+            .km = &prefs.keys,
+            .player = &player,
+            .vitals = &vitals,
+            .pilot = &pilot,
+            .combat = &combat,
+            .world = &world,
+            .traffic = &traffic,
+            .store = &store,
+            .dt = 1.0f / 30.0f,
+            .cal = &cal,
+            .missions = &missions,
+            .escorts = &escorts,
+            .legal = &legal,
+            .hyper_state = &hyper_state,
+            .hyper = &hyper,
+            .galaxy = &galaxy,
+            .nebulae = &nebulae,
+            .active_nebu = &active_nebu,
+            .ranks = &ranks,
+            .crons = &crons,
+            .map = &map,
+            .multi_jump_left = &g_multi_jump_left,
+            .reinforce_cooldown = &g_reinforce_cooldown,
+            .reinforce_blocked = &g_reinforce_blocked,
+            .acc = &acc,
+            .render = { 0 } /* no renderer, no textures */
+        };
+        int t;
+
+        memset(&acc, 0, sizeof(acc));
+        vitals.alive = 1;
+        for (t = 0; t < 5; t++) {
+            update_player(&pf);
+        }
+        expect(vitals.alive == 1,
+               "update_player runs with a zeroed render bundle");
     }
 
     /* The app state links and is zero-initialised as a harness expects. */

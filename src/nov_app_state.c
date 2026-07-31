@@ -154,6 +154,9 @@ int g_assist_refusals;
  */
 nov_i16 g_dominated_syst = -1;
 
+/* The player's per-frame intents and counters, as one thing. */
+player_accum g_player_acc;
+
 nov_govt_table govts;
 
 /*
@@ -369,7 +372,6 @@ char menu_pnl_nopilot[128]; /* STR# 2002 idx 0x114 no-pilot notice */
  * addOver) centered on art cx, top at cy+280 (004873b0).
  */
 int land_screen = LAND_HUB;
-float land_dwell = 0.0f;
 /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
 float ambient_timer = 0.0f;
 int hub_ids[HUB_MAX];
@@ -377,12 +379,6 @@ int hub_n = 0;
 int hub_sel = 0;
 int trade_sel = 0;
 int running = 1;
-int fire_primary = 0;
-int fire_secondary = 0;
-int afterburning = 0;
-float ab_drain = 0.0f;
-float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
-int fuel_tenths = 0;
 float traffic_arrival_accum = 0.0f;
 const nov_stellar *landed = NULL;
 const nov_stellar *land_tgt;

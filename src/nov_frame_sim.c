@@ -39,25 +39,43 @@
 #include <math.h>
 void space_tick(float dt, int win_w, int win_h)
 {
-    player_frame pf;
+    /*
+     * Designated, not field-by-field: an omission reads as NULL rather
+     * than as whatever the stack held, which is the difference between a
+     * crash at the right line and a wild pointer.
+     */
+    player_frame pf = {
+        .keys = NULL, /* filled below, once SDL has been asked */
+        .km = &prefs.keys,
+        .player = &player,
+        .vitals = &vitals,
+        .pilot = &pilot,
+        .combat = &combat,
+        .world = &world,
+        .traffic = &traffic,
+        .store = &store,
+        .dt = dt,
+        .cal = &cal,
+        .missions = &missions,
+        .escorts = &escorts,
+        .legal = &legal,
+        .hyper_state = &hyper_state,
+        .hyper = &hyper,
+        .galaxy = &galaxy,
+        .nebulae = &nebulae,
+        .active_nebu = &active_nebu,
+        .ranks = &ranks,
+        .crons = &crons,
+        .map = &map,
+        .multi_jump_left = &g_multi_jump_left,
+        .reinforce_cooldown = &g_reinforce_cooldown,
+        .reinforce_blocked = &g_reinforce_blocked,
+        .acc = &g_player_acc,
+        .render = { ren, &nebu_tex, &nebu_w, &nebu_h, &tex, &last_frame }
+    };
 
     nov_profile_begin(2); /* UpdatePlayer */
     pf.keys = SDL_GetKeyboardState(NULL);
-    pf.km = &prefs.keys;
-    pf.player = &player; pf.vitals = &vitals; pf.pilot = &pilot;
-    pf.combat = &combat; pf.world = &world; pf.traffic = &traffic;
-    pf.store = &store; pf.dt = dt; pf.cal = &cal;
-    pf.missions = &missions; pf.escorts = &escorts; pf.legal = &legal;
-    pf.hyper_state = &hyper_state; pf.hyper = &hyper;
-    pf.galaxy = &galaxy; pf.nebulae = &nebulae;
-    pf.active_nebu = &active_nebu; pf.ren = ren;
-    pf.nebu_tex = &nebu_tex; pf.nebu_w = &nebu_w; pf.nebu_h = &nebu_h;
-    pf.fire_primary = &fire_primary;
-    pf.fire_secondary = &fire_secondary;
-    pf.afterburning = &afterburning; pf.ab_drain = &ab_drain;
-    pf.fuel_regen_accum = &fuel_regen_accum;
-    pf.fuel_tenths = &fuel_tenths; pf.land_dwell = &land_dwell;
-    pf.tex = &tex; pf.last_frame = &last_frame;
     update_player(&pf);
     nov_profile_end(2);
 
@@ -881,7 +899,8 @@ void space_tick(float dt, int win_w, int win_h)
         float knock_cap = 0.0f;
         nov_ship_motion_params(&player.cls, &knock_cap, NULL, NULL);
         knock_cap *= NOV_PLAYER_SPEED_BONUS *
-                     (afterburning ? NOV_AFTERBURN_SPEED_MULT : 1.0f);
+                     (g_player_acc.afterburning ? NOV_AFTERBURN_SPEED_MULT
+                                                : 1.0f);
         /*
          * Stellars with a Weapon shoot back (PE 0042d890). They
          * only bother when the player's standing makes them
