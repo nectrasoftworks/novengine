@@ -108,10 +108,10 @@ int main(int argc, char **argv)
                     "  H            hyperspace map (↑↓ select, J jump)\n"
                     "  Landed:      ↑↓ menu  Enter open/buy  V sell  Esc back\n"
                     "  R            reset near first stellar (+ full fuel)\n"
-                    "  , / .        prev / next ship (or cycle hyper dest)\n"
+                    "  , / .        prev / next ship (or cycle g_sim.hyper dest)\n"
                     "  [/]          zoom\n"
-                    "  A            abort active mission (landed)\n"
-                    "  Q / Esc      quit / close hyper / lift off\n"
+                    "  A            abort active mission (g_sim.landed)\n"
+                    "  Q / Esc      quit / close g_sim.hyper / lift off\n"
                     "Default system 130 = Sol. Land refuels. Start 75k cr.\n"
                     "Nebula samples: 155 Obatta, 271 Holpa, 288 Kipa.\n",
                     argv[0]);
@@ -121,21 +121,21 @@ int main(int argc, char **argv)
         }
     }
 
-    memset(&player, 0, sizeof(player));
+    memset(&g_sim.player, 0, sizeof(g_sim.player));
     nov_store_init(&store);
-    nov_world_init(&world);
-    nov_combat_init(&combat);
-    nov_traffic_init(&traffic);
+    nov_world_init(&g_sim.world);
+    nov_combat_init(&g_sim.combat);
+    nov_traffic_init(&g_sim.traffic);
     nov_nebu_set_init(&nebulae);
-    hyper_dests_clear(&hyper);
+    hyper_dests_clear(&g_sim.hyper);
     nov_galaxy_init(&galaxy);
-    nov_misn_log_init(&missions);
-    nov_calendar_init(&cal);
-    nov_escort_init(&escorts);
+    nov_misn_log_init(&g_sim.missions);
+    nov_calendar_init(&g_sim.cal);
+    nov_escort_init(&g_sim.escorts);
     memset(&outfit_shop, 0, sizeof(outfit_shop));
     memset(&ship_shop, 0, sizeof(ship_shop));
-    memset(&pilot, 0, sizeof(pilot));
-    memset(&vitals, 0, sizeof(vitals));
+    memset(&g_sim.pilot, 0, sizeof(g_sim.pilot));
+    memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
     memset(&sbar, 0, sizeof(sbar));
     memset(&pui, 0, sizeof(pui));
     {
@@ -192,42 +192,42 @@ int main(int argc, char **argv)
         printf("  flëts: %d fleets\n", nf);
     }
     nov_map_init(&map);
-    nov_asteroid_field_init(&roids);
+    nov_asteroid_field_init(&g_sim.roids);
     map_find_text[0] = '\0';
     memset(&map_find_dlg, 0, sizeof(map_find_dlg));
-    nov_hyper_init(&hyper_state);
-    nov_starfield_init(&starfield);
-    if (nov_starfield_load(&starfield, &store) != NOV_OK) {
+    nov_hyper_init(&g_sim.hyper_state);
+    nov_starfield_init(&g_sim.starfield);
+    if (nov_starfield_load(&g_sim.starfield, &store) != NOV_OK) {
         printf("  starfield: spïn %d unavailable\n", NOV_STARFIELD_SPIN);
     } else {
         printf("  starfield: spïn %d → %dx%d × %d frames\n",
-               NOV_STARFIELD_SPIN, starfield.sprite.width,
-               starfield.sprite.height, starfield.sprite.frame_count);
+               NOV_STARFIELD_SPIN, g_sim.starfield.sprite.width,
+               g_sim.starfield.sprite.height, g_sim.starfield.sprite.frame_count);
     }
-    if (nov_world_load_system(&world, &store, syst_id) != NOV_OK) {
+    if (nov_world_load_system(&g_sim.world, &store, syst_id) != NOV_OK) {
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
         nov_galaxy_free(&galaxy);
-    nov_starfield_free(&starfield);
-    nov_asteroid_field_free(&roids);
+    nov_starfield_free(&g_sim.starfield);
+    nov_asteroid_field_free(&g_sim.roids);
     nov_nebu_set_free(&nebulae);
         nov_store_free(&store);
         return 1;
     }
 
     /* Nebula texture created after SDL renderer is ready. */
-    active_nebu =
-        nov_nebu_at(&nebulae, world.syst.galaxy_x, world.syst.galaxy_y);
-    if (active_nebu != NULL && active_nebu->has_image) {
-        printf("System in nebula %d \"%s\" (%dx%d art)\n", (int)active_nebu->id,
-               active_nebu->name, active_nebu->image.width,
-               active_nebu->image.height);
+    g_sim.active_nebu =
+        nov_nebu_at(&nebulae, g_sim.world.syst.galaxy_x, g_sim.world.syst.galaxy_y);
+    if (g_sim.active_nebu != NULL && g_sim.active_nebu->has_image) {
+        printf("System in nebula %d \"%s\" (%dx%d art)\n", (int)g_sim.active_nebu->id,
+               g_sim.active_nebu->name, g_sim.active_nebu->image.width,
+               g_sim.active_nebu->image.height);
     } else {
         printf("System outside nebulae (stars-only backdrop).\n");
     }
-    hyper_dests_build(&hyper, &store, &world.syst);
-    nov_galaxy_visit(&galaxy, world.syst.id);
-    printf("Hyperlinks from %s: %d destination(s)\n", world.syst.name,
-           hyper.count);
+    hyper_dests_build(&g_sim.hyper, &store, &g_sim.world.syst);
+    nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
+    printf("Hyperlinks from %s: %d destination(s)\n", g_sim.world.syst.name,
+           g_sim.hyper.count);
 
     if (start_id < 128) {
         /* The scenario's own starting hull, not a hardcoded one. */
@@ -239,34 +239,34 @@ int main(int argc, char **argv)
             start_id = 128;
         }
     }
-    if (game_ship_load(&player, &store, start_id) != NOV_OK) {
+    if (game_ship_load(&g_sim.player, &store, start_id) != NOV_OK) {
         fprintf(stderr, "Could not load ship %d\n", (int)start_id);
         nov_galaxy_free(&galaxy);
     nov_nebu_set_free(&nebulae);
         nov_store_free(&store);
         return 1;
     }
-    place_at_first_stellar(&player, &world);
-    (void)nov_combat_load_ship(&combat, &store, &player.cls);
-    nov_player_vitals_init(&vitals, &player.cls);
-    nov_pilot_init(&pilot, &player.cls, 0);
-    nov_pilot_seed_stock(&pilot, &store, &player.cls);
+    place_at_first_stellar(&g_sim.player, &g_sim.world);
+    (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+    nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+    nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, 0);
+    nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
     {
-        float hx = (float)(player.shan.base_x_size > 0 ? player.shan.base_x_size
+        float hx = (float)(g_sim.player.shan.base_x_size > 0 ? g_sim.player.shan.base_x_size
                                                        : 32);
-        float hy = (float)(player.shan.base_y_size > 0 ? player.shan.base_y_size
+        float hy = (float)(g_sim.player.shan.base_y_size > 0 ? g_sim.player.shan.base_y_size
                                                        : 32);
-        vitals.radius = (hx < hy ? hx : hy) * 0.40f;
-        if (vitals.radius < 10.0f) {
-            vitals.radius = 10.0f;
+        g_sim.vitals.radius = (hx < hy ? hx : hy) * 0.40f;
+        if (g_sim.vitals.radius < 10.0f) {
+            g_sim.vitals.radius = 10.0f;
         }
     }
-    printf("Pilot starts with %d credits.\n", pilot.credits);
+    printf("Pilot starts with %d credits.\n", g_sim.pilot.credits);
 
     (void)nov_sound_init(); /* PE "loading sounds" MVP — docs/re/audio.md */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
-        game_ship_clear(&player);
+        game_ship_clear(&g_sim.player);
         nov_store_free(&store);
         return 1;
     }
@@ -290,11 +290,11 @@ int main(int argc, char **argv)
         goto done;
     }
 
-    if (active_nebu != NULL && active_nebu->has_image) {
-        nebu_tex = image_texture(ren, &active_nebu->image);
+    if (g_sim.active_nebu != NULL && g_sim.active_nebu->has_image) {
+        nebu_tex = image_texture(ren, &g_sim.active_nebu->image);
         if (nebu_tex != NULL) {
-            nebu_w = active_nebu->image.width;
-            nebu_h = active_nebu->image.height;
+            nebu_w = g_sim.active_nebu->image.width;
+            nebu_h = g_sim.active_nebu->image.height;
         }
     }
 
@@ -307,7 +307,7 @@ int main(int argc, char **argv)
 
     printf("Main screen (PE FUN_00486ed0): N=New O/C=Open Q=Quit E=Resume "
            "P=Prefs A=About.\n");
-    printf("In space: Space fire, L land, H hyper, S brake, W engines.\n");
+    printf("In space: Space fire, L land, H g_sim.hyper, S brake, W engines.\n");
     printf("Port UI: PE DLOG+DITL+PICT chrome; mouse + keyboard.\n");
     /* PE FUN_004aaf60 splash PICT 131 then FUN_00488380 title 8000. */
     memset(&menu_colr, 0, sizeof(menu_colr));
@@ -467,19 +467,19 @@ int main(int argc, char **argv)
     keys_ditl_ok = (nov_ditl_load(&keys_ditl, &store, 4002) == NOV_OK &&
                     keys_ditl.count > 0);
     apply_prefs(&prefs, win);
-    /* Governments drive FOF, MaxOdds retreats and legal records. */
+    /* Governments drive FOF, MaxOdds retreats and g_sim.legal records. */
     nov_govt_table_init(&govts);
-    /* Per-system legal records seeded from each govt's InitialRec. */
+    /* Per-system g_sim.legal records seeded from each govt's InitialRec. */
     (void)nov_legal_map_load(&legal_map, &store);
     if (nov_govt_table_load(&govts, &store) == NOV_OK) {
         const nov_govt *g0 = nov_govt_get(&govts, 128);
-        nov_legal_init(&legal, &legal_map, &govts);
-        printf("  govts: %d loaded%s%s; legal map %d systems\n", govts.count,
+        nov_legal_init(&g_sim.legal, &legal_map, &govts);
+        printf("  govts: %d loaded%s%s; g_sim.legal map %d systems\n", govts.count,
                g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "",
                legal_map.count);
     }
     /*
-     * PE CalcAIOdds player term scales rating by shïp 128 Strength × 6400
+     * PE CalcAIOdds g_sim.player term scales rating by shïp 128 Strength × 6400
      * (DAT_005912a4 + 0xc with no index = class slot 0).
      */
     {
@@ -506,7 +506,7 @@ int main(int argc, char **argv)
     if (g_tick.hector_on) {
         printf("  Captain Hector is on patrol. Pay your shareware fee!\n");
     }
-    /* PE MainScreenCompose pilot-panel labels (STR# 2002, 1-based). */
+    /* PE MainScreenCompose g_sim.pilot-panel labels (STR# 2002, 1-based). */
     {
         static const int ids[7] = {251, 255, 256, 278, 279, 254, 252};
         int li;
@@ -514,7 +514,7 @@ int main(int argc, char **argv)
             (void)nov_strl_get_one(&store, 2002, ids[li], menu_pnl_lbl[li],
                                    sizeof(menu_pnl_lbl[li]));
         }
-        /* 0x114 "no pilot" notice, shown centered when none is loaded. */
+        /* 0x114 "no g_sim.pilot" notice, shown centered when none is loaded. */
         if (nov_strl_get_one(&store, 2002, 0x114, menu_pnl_nopilot,
                              sizeof(menu_pnl_nopilot)) != NOV_OK) {
             menu_pnl_nopilot[0] = '\0';
@@ -526,7 +526,7 @@ int main(int argc, char **argv)
         int boot_saves = scan_pilot_files(root, boot_names, 16);
         if (boot_saves > 0) {
             menu_sel = NOV_MENU_OPEN; /* highlight Open when saves exist */
-            printf("  %d pilot file(s) in Pilots/ — Open available.\n",
+            printf("  %d g_sim.pilot file(s) in Pilots/ — Open available.\n",
                    boot_saves);
         } else {
             menu_sel = NOV_MENU_NEW;
@@ -646,12 +646,12 @@ int main(int argc, char **argv)
          * restarted whenever it has stopped; a timed one replays every
          * 8-16 s. A negative timer means this stellar has no ambient.
          */
-        if (mode == MODE_LANDED && landed != NULL &&
-            landed->spob.cust_snd_id >= 128 && ambient_timer >= 0.0f) {
+        if (mode == MODE_LANDED && g_sim.landed != NULL &&
+            g_sim.landed->spob.cust_snd_id >= 128 && ambient_timer >= 0.0f) {
             char tag[32];
 
             snprintf(tag, sizeof(tag), "snd-%d",
-                     (int)landed->spob.cust_snd_id);
+                     (int)g_sim.landed->spob.cust_snd_id);
             if (ambient_timer == 0.0f) {
                 /*
                  * Looped (spöb Flags2 0x0010): PE restarts the sound
@@ -661,7 +661,7 @@ int main(int argc, char **argv)
                  */
                 if (!nov_sound_playing(tag)) {
                     (void)nov_sound_play_for(
-                        tag, snd_duration(&store, landed->spob.cust_snd_id));
+                        tag, snd_duration(&store, g_sim.landed->spob.cust_snd_id));
                 }
             } else {
                 ambient_timer -= dt;
@@ -676,47 +676,47 @@ int main(int argc, char **argv)
             space_tick(dt, win_w, win_h);
         } else if (mode == MODE_HYPER) {
             /* Freeze flight; still tick stellar animations for backdrop. */
-            player.body.thrust = 0;
-            player.body.turn = 0;
+            g_sim.player.body.thrust = 0;
+            g_sim.player.body.turn = 0;
             g_player_acc.fire_primary = 0;
             g_player_acc.fire_secondary = 0;
-            nov_world_step(&world, dt);
+            nov_world_step(&g_sim.world, dt);
         }
 
-        frames_per = player.shan.frames_per > 0 ? player.shan.frames_per : 36;
-        frame = (player.shan.flags & NOV_SHAN_SKEW_FIX) != 0u
-                    ? nov_shan_skew_frame(&player.shan,
-                                          player.body.heading_deg)
-                    : nov_body_frame(&player.body, frames_per);
+        frames_per = g_sim.player.shan.frames_per > 0 ? g_sim.player.shan.frames_per : 36;
+        frame = (g_sim.player.shan.flags & NOV_SHAN_SKEW_FIX) != 0u
+                    ? nov_shan_skew_frame(&g_sim.player.shan,
+                                          g_sim.player.body.heading_deg)
+                    : nov_body_frame(&g_sim.player.body, frames_per);
         /* Bible shän Flags 0x0001 banking sets / 0x0008 sequence. */
         {
-            int set = nov_shan_bank_row(&player.shan, player.body.bank);
+            int set = nov_shan_bank_row(&g_sim.player.shan, g_sim.player.body.bank);
             if (set == 0) {
-                set = nov_shan_seq_set(&player.shan,
+                set = nov_shan_seq_set(&g_sim.player.shan,
                                        (float)SDL_GetTicks() / 1000.0f);
             }
             if (set > 0 &&
-                player.sprite.frame_count >= (set + 1) * frames_per) {
+                g_sim.player.sprite.frame_count >= (set + 1) * frames_per) {
                 frame += set * frames_per;
             }
         }
-        if (frame >= player.sprite.frame_count) {
-            frame %= player.sprite.frame_count;
+        if (frame >= g_sim.player.sprite.frame_count) {
+            frame %= g_sim.player.sprite.frame_count;
         }
 
         if (frame != last_frame || tex == NULL) {
             if (tex != NULL) {
                 SDL_DestroyTexture(tex);
             }
-            tex = frame_texture(ren, &player.sprite, frame);
+            tex = frame_texture(ren, &g_sim.player.sprite, frame);
             last_frame = frame;
         }
 
         nov_status_bar_layout(&sbar, win_w, win_h);
         {
             int view_w = nov_status_view_w(&sbar, win_w);
-            g_disp.cam_x = player.body.x - (float)view_w * 0.5f;
-            g_disp.cam_y = player.body.y - (float)win_h * 0.5f;
+            g_disp.cam_x = g_sim.player.body.x - (float)view_w * 0.5f;
+            g_disp.cam_y = g_sim.player.body.y - (float)win_h * 0.5f;
             /*
              * PE re-seeds the field on every system entry (FUN_0046ebf0)
              * and then, each frame, scrolls by the camera delta and wraps
@@ -727,24 +727,24 @@ int main(int argc, char **argv)
                 int di;
                 int any_here = 0;
 
-                for (di = 0; di < world.stellar_count; di++) {
-                    if (world.stellars[di].valid &&
-                        nov_pilot_spob_dominated(&pilot,
-                                                 world.stellars[di].spob.id)) {
+                for (di = 0; di < g_sim.world.stellar_count; di++) {
+                    if (g_sim.world.stellars[di].valid &&
+                        nov_pilot_spob_dominated(&g_sim.pilot,
+                                                 g_sim.world.stellars[di].spob.id)) {
                         any_here = 1;
                         break;
                     }
                 }
-                g_dominated_syst = any_here ? world.syst.id : -1;
+                g_dominated_syst = any_here ? g_sim.world.syst.id : -1;
             }
-            if (star_syst != world.syst.id) {
-                star_syst = world.syst.id;
-                nov_starfield_seed(&starfield, view_w, win_h, player.body.x,
-                                   player.body.y,
-                                   world.syst.murk + pilot.murk_mod,
+            if (star_syst != g_sim.world.syst.id) {
+                star_syst = g_sim.world.syst.id;
+                nov_starfield_seed(&g_sim.starfield, view_w, win_h, g_sim.player.body.x,
+                                   g_sim.player.body.y,
+                                   g_sim.world.syst.murk + g_sim.pilot.murk_mod,
                                    prefs.parallax, star_rnd);
-                star_prev_x = player.body.x;
-                star_prev_y = player.body.y;
+                star_prev_x = g_sim.player.body.x;
+                star_prev_y = g_sim.player.body.y;
             }
             {
                 /*
@@ -756,82 +756,82 @@ int main(int argc, char **argv)
                  * off its departure vector. It makes the field streak
                  * harder exactly while the ship is swinging round.
                  */
-                float sdx = star_prev_x - player.body.x;
-                float sdy = star_prev_y - player.body.y;
+                float sdx = star_prev_x - g_sim.player.body.x;
+                float sdy = star_prev_y - g_sim.player.body.y;
 
-                if (hyper_state.active && hyper_state.x2) {
+                if (g_sim.hyper_state.active && g_sim.hyper_state.x2) {
                     sdx *= 2.0f;
                     sdy *= 2.0f;
                 }
-                nov_starfield_scroll(&starfield, sdx, sdy);
+                nov_starfield_scroll(&g_sim.starfield, sdx, sdy);
             }
-            star_prev_x = player.body.x;
-            star_prev_y = player.body.y;
-            nov_starfield_wrap(&starfield, view_w, win_h, player.body.x,
-                               player.body.y, star_rnd);
+            star_prev_x = g_sim.player.body.x;
+            star_prev_y = g_sim.player.body.y;
+            nov_starfield_wrap(&g_sim.starfield, view_w, win_h, g_sim.player.body.x,
+                               g_sim.player.body.y, star_rnd);
         }
 
         nearest =
-            nov_world_nearest(&world, player.body.x, player.body.y, &near_dist);
-        land_tgt = NULL;
+            nov_world_nearest(&g_sim.world, g_sim.player.body.x, g_sim.player.body.y, &near_dist);
+        g_sim.land_tgt = NULL;
         land_near = NULL;
         if (mode == MODE_SPACE) {
             land_near = nov_world_approach_target(
-                &world, player.body.x, player.body.y, player.body.vx,
-                player.body.vy, 0.0f);
+                &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, g_sim.player.body.vx,
+                g_sim.player.body.vy, 0.0f);
             if (g_player_acc.land_dwell >= NOV_LAND_DWELL_S) {
-                land_tgt = nov_world_land_target(
-                    &world, player.body.x, player.body.y, player.body.vx,
-                    player.body.vy, 0.0f);
+                g_sim.land_tgt = nov_world_land_target(
+                    &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, g_sim.player.body.vx,
+                    g_sim.player.body.vy, 0.0f);
             }
         }
 
-        if (mode == MODE_LANDED && landed != NULL) {
+        if (mode == MODE_LANDED && g_sim.landed != NULL) {
             if (land_screen == LAND_OUTFIT && outfit_shop.count > 0) {
                 const nov_outf *o = &outfit_shop.items[outfit_shop.selected];
                 snprintf(title, sizeof(title),
                          "OUTFIT %.60s [%d/%d] %.60s  %d cr  mass %d  owned %d | "
                          "credits %d free %dt | Esc back",
-                         landed->spob.name, outfit_shop.selected + 1,
+                         g_sim.landed->spob.name, outfit_shop.selected + 1,
                          outfit_shop.count, o->name, (int)o->cost, (int)o->mass,
-                         nov_pilot_owned(&pilot, o->id), pilot.credits,
-                         pilot.free_mass);
+                         nov_pilot_owned(&g_sim.pilot, o->id), g_sim.pilot.credits,
+                         g_sim.pilot.free_mass);
             } else if (land_screen == LAND_SHIPYARD && ship_shop.count > 0) {
                 const nov_ship_class *c = &ship_shop.items[ship_shop.selected];
-                int net = (int)c->cost - nov_port_trade_in_full(&player.cls, &pilot, &store);
+                int net = (int)c->cost - nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
                 if (net < 0) {
                     net = 0;
                 }
                 snprintf(title, sizeof(title),
                          "SHIPYARD %.60s [%d/%d] %.60s  net %d cr (list %d) | "
                          "credits %d | Esc back",
-                         landed->spob.name, ship_shop.selected + 1,
+                         g_sim.landed->spob.name, ship_shop.selected + 1,
                          ship_shop.count, c->name, net, (int)c->cost,
-                         pilot.credits);
+                         g_sim.pilot.credits);
             } else if (land_screen == LAND_MISSIONS) {
                 if (misn_offer_count > 0) {
                     const nov_misn *m = &misn_offers[misn_offer_sel].def;
                     snprintf(title, sizeof(title),
                              "MISSIONS %.60s [%d/%d] %.60s  pay %d  active %d | "
                              "Enter accept Esc",
-                             landed->spob.name, misn_offer_sel + 1,
+                             g_sim.landed->spob.name, misn_offer_sel + 1,
                              misn_offer_count, m->name, (int)m->pay_val,
-                             missions.active_count);
+                             g_sim.missions.active_count);
                 } else {
                     snprintf(title, sizeof(title),
                              "MISSIONS %.60s — no offers | Esc",
-                             landed->spob.name);
+                             g_sim.landed->spob.name);
                 }
             } else if (land_screen == LAND_BAR) {
                 snprintf(title, sizeof(title),
                          "BAR: %.60s — Done/Gamble/Holovid/Hire/Missions/Info "
                          "| credits %d | Esc hub",
-                         landed->spob.name, pilot.credits);
+                         g_sim.landed->spob.name, g_sim.pilot.credits);
             } else if (land_screen == LAND_GAMBLE) {
                 snprintf(title, sizeof(title),
                          "GAMBLE — pick a face (stake ≤1000) | credits %d | "
                          "Esc back",
-                         pilot.credits);
+                         g_sim.pilot.credits);
             } else if (land_screen == LAND_NEWS) {
                 snprintf(title, sizeof(title),
                          "HOLOVID NEWS — click or Esc to close");
@@ -844,45 +844,45 @@ int main(int argc, char **argv)
             } else if (land_screen == LAND_ESCORTS) {
                 snprintf(title, sizeof(title),
                          "ESCORTS (%d/%d) — list/Dismiss/Done | Esc bar",
-                         escorts.count, NOV_ESCORT_MAX);
+                         g_sim.escorts.count, NOV_ESCORT_MAX);
             } else {
                 snprintf(title, sizeof(title),
                          "PORT %.60s — %s  tech %d | credits %d fuel %d | "
                          "↑↓ Enter | L leave",
-                         landed->spob.name,
+                         g_sim.landed->spob.name,
                          hub_n > 0 ? hub_name(hub_ids[hub_sel]) : "-",
-                         (int)landed->spob.tech_level, pilot.credits,
-                         vitals.fuel);
+                         (int)g_sim.landed->spob.tech_level, g_sim.pilot.credits,
+                         g_sim.vitals.fuel);
             }
         } else if (mode == MODE_MENU) {
             snprintf(title, sizeof(title),
                      "EV Nova — Main Menu  ↑↓ Enter  N/O/Q/E/P/A");
         } else if (mode == MODE_MAP && galaxy.selected >= 0) {
             const nov_galaxy_sys *gs = &galaxy.sys[galaxy.selected];
-            int linked = nov_galaxy_linked(&galaxy, world.syst.id, gs->id);
+            int linked = nov_galaxy_linked(&galaxy, g_sim.world.syst.id, gs->id);
             snprintf(title, sizeof(title),
                      "GALAXY from %.60s → %s (#%d)%s  fuel %d  "
                      "Tab %s  ↑↓  J jump  Esc",
-                     world.syst.name, gs->name, (int)gs->id,
+                     g_sim.world.syst.name, gs->name, (int)gs->id,
                      linked ? " [LINK]" : "",
-                     vitals.fuel, "links");
-        } else if (mode == MODE_HYPER && hyper.count > 0) {
+                     g_sim.vitals.fuel, "links");
+        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
             snprintf(title, sizeof(title),
                      "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
                      "↑↓ select  J/Enter jump  Esc cancel",
-                     world.syst.name, hyper.selected + 1, hyper.count,
-                     hyper.name[hyper.selected], (int)hyper.id[hyper.selected],
-                     vitals.fuel, vitals.max_fuel);
+                     g_sim.world.syst.name, g_sim.hyper.selected + 1, g_sim.hyper.count,
+                     g_sim.hyper.name[g_sim.hyper.selected], (int)g_sim.hyper.id[g_sim.hyper.selected],
+                     g_sim.vitals.fuel, g_sim.vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
                      "%.60s — %.60s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  "
-                     "misn %d | %.60s%s  [H hyper]",
-                     world.syst.name, player.cls.name, cal.day + 1,
-                     (double)vitals.shields, (double)vitals.max_shields,
-                     (double)vitals.armor, vitals.fuel, pilot.credits,
-                     missions.active_count,
+                     "misn %d | %.60s%s  [H g_sim.hyper]",
+                     g_sim.world.syst.name, g_sim.player.cls.name, g_sim.cal.day + 1,
+                     (double)g_sim.vitals.shields, (double)g_sim.vitals.max_shields,
+                     (double)g_sim.vitals.armor, g_sim.vitals.fuel, g_sim.pilot.credits,
+                     g_sim.missions.active_count,
                      nearest ? nearest->spob.name : "-",
-                     land_tgt ? " [L]" : "");
+                     g_sim.land_tgt ? " [L]" : "");
         }
         SDL_SetWindowTitle(win, title);
 
@@ -937,10 +937,10 @@ done:
     }
     nov_sound_shutdown();
     SDL_Quit();
-    nov_traffic_free(&traffic);
-    nov_combat_free(&combat);
-    game_ship_clear(&player);
-    nov_world_clear(&world);
+    nov_traffic_free(&g_sim.traffic);
+    nov_combat_free(&g_sim.combat);
+    game_ship_clear(&g_sim.player);
+    nov_world_clear(&g_sim.world);
     nov_galaxy_free(&galaxy);
     nov_nebu_set_free(&nebulae);
     nov_store_free(&store);

@@ -5,6 +5,7 @@
  * main.c. App layer only.
  */
 #include "nov_app.h"
+#include "nov_rnd.h"
 
 #include "nov_bits.h"
 #include "nov_char.h"
@@ -234,7 +235,7 @@ void place_at_first_stellar(game_ship *gs, const nov_world *world)
 
 int char_rnd4(void)
 {
-    return rand() % 4;
+    return nov_rnd(4);
 }
 
 /* GameRandom(n) -> [0, n) for the starfield. */
@@ -243,7 +244,7 @@ int star_rnd(int n)
     if (n <= 0) {
         return 0;
     }
-    return rand() % n;
+    return nov_rnd(n);
 }
 
 /*
@@ -472,7 +473,7 @@ void enter_landed(const nov_stellar *st,
                                  snd_duration(store, st->spob.cust_snd_id));
         *ambient = (st->spob.flags2 & NOV_SPOB2_LOOP_SOUND) != 0u
                        ? 0.0f
-                       : (float)(480 + rand() % 480) / 60.0f;
+                       : (float)(480 + nov_rnd(480)) / 60.0f;
     } else if (ambient != NULL) {
         *ambient = -1.0f; /* nothing to play here */
     }
@@ -519,7 +520,7 @@ void enter_landed(const nov_stellar *st,
         nov_misn_world mw;
         nov_misn_world_init(&mw, store, syst_id, st->spob.id, cal);
         mw.ranks = &ranks;
-        mw.legal = &legal;
+        mw.legal = &g_sim.legal;
         mw.legal_map = &legal_map;
         int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
                                    &ncomp);
@@ -880,7 +881,7 @@ void after_hyper_calendar(nov_misn_log *missions,
     }
     nov_misn_world_init(&mw, store, syst_id, 0, cal);
     mw.ranks = &ranks;
-    mw.legal = &legal;
+    mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
     printf("  calendar day %d\n", cal->day + 1);
@@ -979,7 +980,7 @@ void assign_traffic_destinations(nov_traffic *traffic,
              * a ship docked at its pick was re-assigned that same berth
              * forever (PE's picker rolls GameRandom).
              */
-            int base = rand() % n_stel;
+            int base = nov_rnd(n_stel);
 
             st = NULL;
             /* Preference first, then anything else the ship may use. */

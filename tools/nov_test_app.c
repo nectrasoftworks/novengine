@@ -29,7 +29,7 @@ static void expect(int cond, const char *msg)
     }
 }
 
-/* An inhabited world with every service the hub can offer. */
+/* An inhabited g_sim.world with every service the hub can offer. */
 static void full_service_spob(nov_spob *sp)
 {
     memset(sp, 0, sizeof(*sp));
@@ -55,56 +55,56 @@ static int fixed_rnd(int n)
 /*
  * The simulation state a tick reads, put back to a known start. Traffic
  * is respawned from the real scenario so the tick's random paths — AI
- * orders, hyper churn, reinforcements — actually run; with an empty pool
+ * orders, g_sim.hyper churn, reinforcements — actually run; with an empty pool
  * it draws nothing and a determinism check proves nothing.
  */
 static void reset_sim(unsigned seed)
 {
     g_seed = seed;
     /*
-     * The tick mutates more than the traffic pool: stellar animation
-     * phases, the calendar, the pilot, the legal record. Reloading the
-     * system and clearing the rest is what makes two runs comparable —
-     * without it the second run starts from wherever the first stopped,
-     * which looks exactly like non-determinism.
+     * One clear, not a list. The tick touches far more of the simulation
+     * than is obvious — stellar animation phases, the calendar, the legal
+     * record, asteroid positions — and resetting it field by field is how
+     * this harness previously ended up comparing a run against whatever
+     * the run before it had left behind. Now that the simulation is one
+     * object, the reset cannot miss a field.
      */
-    (void)nov_world_load_system(&world, &store, 130);
-    memset(&pilot, 0, sizeof(pilot));
-    memset(&missions, 0, sizeof(missions));
-    memset(&escorts, 0, sizeof(escorts));
-    memset(&legal, 0, sizeof(legal));
-    memset(&combat, 0, sizeof(combat));
-    memset(&roids, 0, sizeof(roids));
-    memset(&hyper_state, 0, sizeof(hyper_state));
-    memset(&starfield, 0, sizeof(starfield));
-    g_tick.roid_syst = -1;
-    g_tick.reinforce_cooldown = 0.0f;
-    g_tick.reinforce_blocked = 0;
+    nov_traffic_free(&g_sim.traffic);
+    memset(&g_sim, 0, sizeof(g_sim));
+    memset(&g_tick, 0, sizeof(g_tick));
     memset(&g_player_acc, 0, sizeof(g_player_acc));
-    g_tick.bomb = 0.0f;
     memset(&g_disp, 0, sizeof(g_disp));
-    nov_calendar_init(&cal);
-    nov_combat_init(&combat);
-    nov_traffic_free(&traffic);
-    memset(&traffic, 0, sizeof(traffic));
-    memset(&player, 0, sizeof(player));
-    memset(&vitals, 0, sizeof(vitals));
-    world.width = 10000.0f;
-    world.height = 10000.0f;
-    vitals.alive = 1;
-    vitals.max_armor = 100.0f;
-    vitals.armor = 100.0f;
-    player.body.x = 100.0f;
-    player.body.y = 200.0f;
-    player.body.vx = 30.0f;
-    player.cls.speed = 300;
-    player.cls.accel = 300;
-    nov_traffic_init(&traffic);
-    (void)nov_traffic_spawn_system(&traffic, &store, world.syst.id,
-                                   player.body.x, player.body.y, 6);
+    g_tick.roid_syst = -1;
+    /*
+     * Not part of the simulation object, but the tick writes to them
+     * anyway: a crön records that it fired, the galaxy records what has
+     * been visited, and the route keeps its plotted course.
+     */
+    (void)nov_cron_load(&crons, &store);
+    (void)nov_galaxy_load(&galaxy, &store);
+    memset(&map, 0, sizeof(map));
+    g_dominated_syst = -1;
+
+    (void)nov_world_load_system(&g_sim.world, &store, 130);
+    nov_calendar_init(&g_sim.cal);
+    nov_combat_init(&g_sim.combat);
+    nov_traffic_init(&g_sim.traffic);
+
+    g_sim.world.width = 10000.0f;
+    g_sim.world.height = 10000.0f;
+    g_sim.vitals.alive = 1;
+    g_sim.vitals.max_armor = 100.0f;
+    g_sim.vitals.armor = 100.0f;
+    g_sim.player.body.x = 100.0f;
+    g_sim.player.body.y = 200.0f;
+    g_sim.player.body.vx = 30.0f;
+    g_sim.player.cls.speed = 300;
+    g_sim.player.cls.accel = 300;
+    (void)nov_traffic_spawn_system(&g_sim.traffic, &store, g_sim.world.syst.id,
+                                   g_sim.player.body.x, g_sim.player.body.y, 6);
     /*
      * Wind the timed accumulators up to their thresholds. Fleets arrive
-     * every 90 seconds and hyper churn on its own interval, so a short run
+     * every 90 seconds and g_sim.hyper churn on its own interval, so a short run
      * would otherwise reach none of the tick's random paths and a
      * determinism check over it would prove nothing.
      */
@@ -132,7 +132,7 @@ int main(void)
          */
         full_service_spob(&sp);
         land_build_hub(&sp, 1, ids, &n);
-        expect(n == 6, "a full-service world offers six hub entries");
+        expect(n == 6, "a full-service g_sim.world offers six hub entries");
         expect(ids[0] == HUB_RECHARGE, "recharge comes first when needed");
         expect(ids[n - 1] == HUB_LEAVE, "leave is always last");
 
@@ -185,7 +185,7 @@ int main(void)
     }
 
     /*
-     * The player's per-frame carry-over is one struct, so a harness can
+     * The g_sim.player's per-frame carry-over is one struct, so a harness can
      * zero it and read it back. It used to be seven loose globals threaded
      * into the frame bundle one pointer at a time.
      */
@@ -193,7 +193,7 @@ int main(void)
         memset(&g_player_acc, 0, sizeof(g_player_acc));
         expect(g_player_acc.fire_primary == 0 &&
                    g_player_acc.land_dwell == 0.0f,
-               "the player accumulators zero as one thing");
+               "the g_sim.player accumulators zero as one thing");
 
         g_player_acc.fire_primary = 1;
         g_player_acc.land_dwell = 2.5f;
@@ -215,23 +215,23 @@ int main(void)
         player_frame pf = {
             .keys = NULL,
             .km = &prefs.keys,
-            .player = &player,
-            .vitals = &vitals,
-            .pilot = &pilot,
-            .combat = &combat,
-            .world = &world,
-            .traffic = &traffic,
+            .player = &g_sim.player,
+            .vitals = &g_sim.vitals,
+            .pilot = &g_sim.pilot,
+            .combat = &g_sim.combat,
+            .world = &g_sim.world,
+            .traffic = &g_sim.traffic,
             .store = &store,
             .dt = 1.0f / 30.0f,
-            .cal = &cal,
-            .missions = &missions,
-            .escorts = &escorts,
-            .legal = &legal,
-            .hyper_state = &hyper_state,
-            .hyper = &hyper,
+            .cal = &g_sim.cal,
+            .missions = &g_sim.missions,
+            .escorts = &g_sim.escorts,
+            .legal = &g_sim.legal,
+            .hyper_state = &g_sim.hyper_state,
+            .hyper = &g_sim.hyper,
             .galaxy = &galaxy,
             .nebulae = &nebulae,
-            .active_nebu = &active_nebu,
+            .active_nebu = &g_sim.active_nebu,
             .ranks = &ranks,
             .crons = &crons,
             .map = &map,
@@ -244,11 +244,11 @@ int main(void)
         int t;
 
         memset(&acc, 0, sizeof(acc));
-        vitals.alive = 1;
+        g_sim.vitals.alive = 1;
         for (t = 0; t < 5; t++) {
             update_player(&pf);
         }
-        expect(vitals.alive == 1,
+        expect(g_sim.vitals.alive == 1,
                "update_player runs with a zeroed render bundle");
     }
 
@@ -276,7 +276,7 @@ int main(void)
             SDL_Quit();
             goto done;
         }
-        (void)nov_world_load_system(&world, &store, 130);
+        (void)nov_world_load_system(&g_sim.world, &store, 130);
         /*
          * The rule tables the tick consults. Without them the fleet and
          * reinforcement paths short-circuit before they ever draw, which
@@ -286,28 +286,28 @@ int main(void)
         (void)nov_flet_load(&flets, &store);
         (void)nov_rank_table_load(&ranks, &store);
 
-        /* A player alive in a world, and nothing else. */
-        memset(&traffic, 0, sizeof(traffic));
-        memset(&player, 0, sizeof(player));
-        memset(&vitals, 0, sizeof(vitals));
-        world.width = 10000.0f;
-        world.height = 10000.0f;
-        vitals.alive = 1;
-        vitals.max_armor = 100.0f;
-        vitals.armor = 100.0f;
-        player.body.x = 100.0f;
-        player.body.y = 200.0f;
-        player.body.vx = 30.0f;
-        player.body.vy = 0.0f;
-        player.cls.speed = 300;
-    player.cls.accel = 300;
+        /* A g_sim.player alive in a g_sim.world, and nothing else. */
+        memset(&g_sim.traffic, 0, sizeof(g_sim.traffic));
+        memset(&g_sim.player, 0, sizeof(g_sim.player));
+        memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
+        g_sim.world.width = 10000.0f;
+        g_sim.world.height = 10000.0f;
+        g_sim.vitals.alive = 1;
+        g_sim.vitals.max_armor = 100.0f;
+        g_sim.vitals.armor = 100.0f;
+        g_sim.player.body.x = 100.0f;
+        g_sim.player.body.y = 200.0f;
+        g_sim.player.body.vx = 30.0f;
+        g_sim.player.body.vy = 0.0f;
+        g_sim.player.cls.speed = 300;
+    g_sim.player.cls.accel = 300;
 
         for (i = 0; i < 10; i++) {
             space_tick(1.0f / 30.0f, 1024, 768);
         }
-        expect(player.body.x > 100.0f,
+        expect(g_sim.player.body.x > 100.0f,
                "ten ticks move a drifting ship along its velocity");
-        expect(vitals.alive == 1, "and leave the pilot alive");
+        expect(g_sim.vitals.alive == 1, "and leave the g_sim.pilot alive");
 
         /*
          * The tick is reproducible once its random source is pinned. This
@@ -320,6 +320,7 @@ int main(void)
             float y1;
             int kills1;
             float npc_mult1;
+            float npc_pos1;
             int live1;
 
             nov_rnd_set(fixed_rnd);
@@ -329,12 +330,13 @@ int main(void)
             for (i = 0; i < 300; i++) {
                 space_tick(1.0f / 30.0f, 1024, 768);
             }
-            x1 = player.body.x;
-            y1 = player.body.y;
-            kills1 = traffic.kill_count;
-            npc_mult1 = traffic.npcs[0].speed_mult;
-            live1 = nov_traffic_live_count(&traffic);
-            expect(live1 > 0, "the system has traffic to be random about");
+            x1 = g_sim.player.body.x;
+            y1 = g_sim.player.body.y;
+            kills1 = g_sim.traffic.kill_count;
+            npc_mult1 = g_sim.traffic.npcs[0].speed_mult;
+            npc_pos1 = g_sim.traffic.npcs[0].body.x;
+            live1 = nov_traffic_live_count(&g_sim.traffic);
+            expect(live1 > 0, "the system has g_sim.traffic to be random about");
             expect(g_rnd_calls > 0,
                    "and the tick actually drew from the random source");
 
@@ -343,10 +345,10 @@ int main(void)
             for (i = 0; i < 300; i++) {
                 space_tick(1.0f / 30.0f, 1024, 768);
             }
-            expect(player.body.x == x1 && player.body.y == y1,
+            expect(g_sim.player.body.x == x1 && g_sim.player.body.y == y1,
                    "a pinned random source makes the tick reproducible");
-            expect(traffic.kill_count == kills1,
-                   "including whatever it did to the traffic");
+            expect(g_sim.traffic.kill_count == kills1,
+                   "including whatever it did to the g_sim.traffic");
             /*
              * NPC positions are deliberately not asserted here. With the
              * source pinned both runs make an identical 9 draws and pick
@@ -360,23 +362,41 @@ int main(void)
              * that it exists. Asserting it today would only be pinning a
              * value, not a property.
              */
-            expect(traffic.npcs[0].speed_mult == npc_mult1,
+            expect(g_sim.traffic.npcs[0].speed_mult == npc_mult1,
                    "and the speed roll each NPC got at spawn");
-            expect(nov_traffic_live_count(&traffic) == live1,
+            expect(nov_traffic_live_count(&g_sim.traffic) == live1,
                    "and how many of them are still flying");
 
+            expect(g_sim.traffic.npcs[0].body.x == npc_pos1,
+                   "and exactly where every NPC ended up");
+
             /*
-             * What is deliberately NOT asserted: that a different seed
-             * produces a different run. It ought to, and the tick does
-             * draw — but over 300 ticks it draws only nine times, and none
-             * of the values reached by those draws moved when the seed
-             * changed. The NPC speed roll looked like the obvious
-             * discriminator and is not: the government multiplier applied
-             * on top of it dominates. So the reproducibility checks above
-             * are honest but weaker than they look — they show the tick is
-             * stable, not yet that the source is load-bearing. Finding a
-             * value the seed genuinely controls is the next job here.
+             * NPC positions took three attempts to make reproducible, and
+             * the reason each time was a random draw that had not been
+             * routed through nov_rnd — first in the traffic simulation,
+             * finally in the session helpers the tick calls every frame
+             * (assign_traffic_destinations picks a stellar; star_rnd paces
+             * stellar animation). Until those were routed, run two
+             * continued from wherever run one had left libc's generator,
+             * which reads exactly like non-determinism and is not.
+             *
+             * Positions are the assertion worth having: they are sensitive
+             * to everything upstream, which is why they caught what the
+             * coarser checks missed — and sensitive enough to serve as the
+             * discriminator below.
              */
+
+            /*
+             * And the source is load-bearing: a different sequence has to
+             * produce a different run, or the checks above only say the
+             * tick is stable when nothing random reaches it.
+             */
+            reset_sim(999u);
+            for (i = 0; i < 300; i++) {
+                space_tick(1.0f / 30.0f, 1024, 768);
+            }
+            expect(g_sim.traffic.npcs[0].body.x != npc_pos1,
+                   "a different sequence produces a different run");
 
             nov_rnd_set(NULL);
         }

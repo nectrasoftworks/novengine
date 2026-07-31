@@ -275,6 +275,42 @@ typedef struct tick_scratch {
 
 extern tick_scratch g_tick;
 
+/*
+ * The simulation: everything a playthrough changes.
+ *
+ * The line drawn here is "what starting a new pilot resets". The scenario's
+ * own data — the resource store, the government, rank, crön and flët
+ * tables, the nebula set, the legal topology — stays outside it, because
+ * those are read-only for the life of the process and belong to the
+ * scenario rather than to the pilot flying it.
+ *
+ * Naming it is what lets a harness save, clear or compare a whole
+ * simulation instead of doing it field by field and missing one, which is
+ * exactly how tools/nov_test_app.c came to have a reproducibility question
+ * it could not close.
+ */
+typedef struct sim_state {
+    nov_world          world;
+    nov_traffic        traffic;
+    nov_combat         combat;
+    game_ship          player;
+    nov_player_vitals  vitals;
+    nov_pilot          pilot;
+    nov_misn_log       missions;
+    nov_escort_fleet   escorts;
+    nov_calendar       cal;
+    nov_legal          legal;
+    nov_hyper          hyper_state;
+    hyper_dests        hyper;
+    nov_asteroid_field roids;
+    nov_starfield      starfield;
+    const nov_nebu    *active_nebu;
+    const nov_stellar *landed;   /* the stellar we are on, or NULL */
+    const nov_stellar *land_tgt; /* the one being approached, or NULL */
+} sim_state;
+
+extern sim_state g_sim;
+
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
@@ -302,7 +338,6 @@ extern nov_rank_table ranks;
 extern nov_cron_table crons;
 extern nov_flet_table flets;
 extern nov_govt_table govts;
-extern nov_legal legal;
 extern nov_legal_map legal_map;
 
 /* nov_rules.c moved to novcore; see include/nov_rules.h. */

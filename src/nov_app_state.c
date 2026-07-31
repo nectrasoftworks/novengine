@@ -162,6 +162,9 @@ display_pass g_disp;
 /* The tick's occasional-work timers. */
 tick_scratch g_tick;
 
+/* Everything a playthrough changes. */
+sim_state g_sim;
+
 nov_govt_table govts;
 
 /*
@@ -169,7 +172,6 @@ nov_govt_table govts;
  * these as globals (DAT_00733bc8), and mission failure needs them from
  * inside the landing helpers.
  */
-nov_legal legal;
 nov_legal_map legal_map;
 
 /*
@@ -229,15 +231,8 @@ const char *root = "EV Nova";
  */
 nov_i16 ship_override = -1;
 nov_store store;
-nov_world world;
-nov_combat combat;
-nov_traffic traffic;
-nov_player_vitals vitals;
 nov_nebu_set nebulae;
-hyper_dests hyper;
 nov_galaxy galaxy;
-nov_hyper hyper_state;
-nov_asteroid_field roids;
 /*
  * PE's display state, filled by the updater pass inside the frame and
  * consumed by the blit. One array per object kind, matching the
@@ -254,19 +249,12 @@ Uint32 fps_since = 0;
 nov_dialog map_find_dlg;
 int map_find_open = 0;
 char map_find_text[64];
-nov_starfield starfield;
-nov_misn_log missions;
 nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
 int misn_offer_count = 0;
 int misn_offer_sel = 0;
 int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
-nov_calendar cal;
-nov_escort_fleet escorts;
-nov_pilot pilot;
 nov_port_outfit_list outfit_shop;
 nov_port_ship_list ship_shop;
-const nov_nebu *active_nebu = NULL;
-game_ship player;
 SDL_Window *win = NULL;
 SDL_Renderer *ren = NULL;
 SDL_Texture *tex = NULL;
@@ -354,6 +342,4 @@ int hub_n = 0;
 int hub_sel = 0;
 int trade_sel = 0;
 int running = 1;
-const nov_stellar *landed = NULL;
-const nov_stellar *land_tgt;
 
