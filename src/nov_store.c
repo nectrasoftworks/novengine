@@ -318,3 +318,29 @@ size_t nov_store_count_type(const nov_store *store, const nov_type *type)
     }
     return n;
 }
+
+int nov_debug_flag(const nov_store *store, int index)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (store == NULL || index < 0) {
+        return 0;
+    }
+    if (nov_type_parse("ebug", &t) != NOV_OK) {
+        return 0;
+    }
+    ref = nov_store_find(store, &t, 128);
+    if (ref == NULL) {
+        return 0;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL || (nov_u32)(index * 2 + 2) > len) {
+        return 0;
+    }
+    /* PE tests the i16 at [index] for non-zero; the value itself is unused. */
+    return (blob[index * 2] != 0 || blob[index * 2 + 1] != 0) ? 1 : 0;
+}
+

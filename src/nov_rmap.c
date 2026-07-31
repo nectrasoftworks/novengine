@@ -94,6 +94,7 @@ static const struct {
     {"cron", {'c', 'r', 0x9A, 'n'}},
     {"desc", {'d', 0x91, 's', 'c'}},
     {"dude", {'d', 0x9F, 'd', 'e'}},
+    {"ebug", {0x91, 'b', 'u', 'g'}}, /* ëbug: engine debug flags */
     {"flet", {'f', 'l', 0x91, 't'}},
     {"govt", {'g', 0x9A, 'v', 't'}},
     {"intf", {0x95, 'n', 't', 'f'}},
