@@ -201,7 +201,16 @@ int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
         } else if (opcode == RLE_OP_TRANSPARENT) {
             /* count is in bytes for 16bpp, pixels for 8bpp */
             nov_u32 skip = count >> ((bpp >> 3) - 1);
-            cur_x += (int)skip;
+            /*
+             * Clamp rather than add: skip is a 24-bit file field, and a
+             * run of them overflows int cur_x. Past the row edge nothing
+             * is written either way, and cur_x resets at LINESTART.
+             */
+            if (skip >= (nov_u32)(width - cur_x)) {
+                cur_x = width;
+            } else {
+                cur_x += (int)skip;
+            }
         } else if (opcode == RLE_OP_PIXELRUN) {
             nov_u32 run;
             if (p + 4 > end) {
@@ -217,7 +226,17 @@ int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
             if (bpp == 8) {
                 for (i = 0; i < (int)count; i++) {
                     nov_u8 v = (nov_u8)((run >> ((3 - (i & 3)) * 8)) & 0xFFu);
-                    if (cur_x >= 0 && cur_x < width) {
+                    /*
+                     * count is a 24-bit file field with no relation to the
+                     * sprite width, so a single token can ask for 16M
+                     * iterations that write nothing. Leave once the run is
+                     * off the row.
+                     */
+                    if (cur_x >= width) {
+                        cur_x = width;
+                        break;
+                    }
+                    if (cur_x >= 0) {
                         size_t o = ((size_t)cur_line * (size_t)width +
                                     (size_t)cur_x) *
                                    4u;
@@ -230,6 +249,11 @@ int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
                  * Layout matches EVNEW: high 16 bits first pixel, then low. */
                 for (i = 0; i < (int)count; i += 4) {
                     nov_u16 pix0 = (nov_u16)((run >> 16) & 0xFFFFu);
+                    /* As above: bail once the run has left the row. */
+                    if (cur_x >= width) {
+                        cur_x = width;
+                        break;
+                    }
                     if (cur_x >= 0 && cur_x < width) {
                         size_t o = ((size_t)cur_line * (size_t)width +
                                     (size_t)cur_x) *

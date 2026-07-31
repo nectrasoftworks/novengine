@@ -111,6 +111,9 @@ target_link_libraries(nov-test-escort PRIVATE novcore)
 add_executable(nov-test-bits tools/nov_test_bits.c)
 target_link_libraries(nov-test-bits PRIVATE novcore)
 
+add_executable(nov-test-rle tools/nov_test_rle.c)
+target_link_libraries(nov-test-rle PRIVATE novcore)
+
 add_executable(nov-test-goals tools/nov_test_goals.c)
 target_link_libraries(nov-test-goals PRIVATE novcore)
 
