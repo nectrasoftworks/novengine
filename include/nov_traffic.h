@@ -427,7 +427,13 @@ int nov_traffic_refresh_system(nov_traffic *t,
                                float cy,
                                int count);
 
-/* Spawn one ship at world position (escorts / specials). */
+/*
+ * Spawn one ship at a world position (escorts / specials). Returns the
+ * slot it filled, like the _special / _hector / _defender spawners, or a
+ * negative error. Callers that need to dress the new ship must use this
+ * rather than scanning the pool for a matching hull: an older ship of the
+ * same class in a higher slot will match first.
+ */
 int nov_traffic_spawn_ship(nov_traffic *t,
                            const nov_store *store,
                            nov_i16 ship_id,

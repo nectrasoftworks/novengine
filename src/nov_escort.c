@@ -158,22 +158,23 @@ int nov_escort_spawn_in_space(nov_escort_fleet *f,
         ang = (float)i * (float)(2.0 * M_PI / (double)NOV_ESCORT_MAX);
         x = px + cosf(ang) * 120.0f;
         y = py + sinf(ang) * 120.0f;
-        if (nov_traffic_spawn_ship(t, store, f->slots[i].ship_id, x, y,
-                                   ang * (float)(180.0 / M_PI)) == NOV_OK) {
-            /* Mark last spawned NPC as escort wingman. */
-            int k;
-            for (k = NOV_MAX_NPCS - 1; k >= 0; k--) {
-                if (t->npcs[k].alive && t->npcs[k].ship_id == f->slots[i].ship_id &&
-                    t->npcs[k].role == 0) {
-                    t->npcs[k].fof = NOV_FOF_FRIENDLY;
-                    t->npcs[k].role = 1;
-                    t->npcs[k].ai_type = NOV_AITYPE_PLAYER_ESCORT;
-                    t->npcs[k].ai_state = NOV_AI_CRUISE;
-                    snprintf(t->npcs[k].name, sizeof(t->npcs[k].name), "Escort %s",
-                             f->slots[i].name);
-                    n++;
-                    break;
-                }
+        {
+            /*
+             * Dress the slot the spawn actually filled. Scanning the pool
+             * for a matching hull found an older ship of the same class in
+             * a higher slot and made a wingman out of somebody else's
+             * trader.
+             */
+            int k = nov_traffic_spawn_ship(t, store, f->slots[i].ship_id, x,
+                                           y, ang * (float)(180.0 / M_PI));
+            if (k >= 0) {
+                t->npcs[k].fof = NOV_FOF_FRIENDLY;
+                t->npcs[k].role = 1;
+                t->npcs[k].ai_type = NOV_AITYPE_PLAYER_ESCORT;
+                t->npcs[k].ai_state = NOV_AI_CRUISE;
+                snprintf(t->npcs[k].name, sizeof(t->npcs[k].name),
+                         "Escort %s", f->slots[i].name);
+                n++;
             }
         }
     }

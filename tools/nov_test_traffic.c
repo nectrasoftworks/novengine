@@ -649,6 +649,32 @@ int main(void)
         nov_traffic_free(&rt);
     }
 
+    /*
+     * A dead ship must not leave the pool pointing at its slot. Slots are
+     * reused, so a fighter still holding a dead carrier's index ends up
+     * escorting — and cloak-mirroring — whatever arrives there next, and a
+     * victim left flagged being_boarded is never boardable again.
+     */
+    {
+        nov_traffic ft;
+
+        nov_traffic_init(&ft);
+        ft.npcs[0].alive = 1;  /* carrier, and the boarder */
+        ft.npcs[1].alive = 1;  /* its fighter */
+        ft.npcs[2].alive = 1;  /* the ship being boarded */
+        ft.npcs[1].parent = 0;
+        ft.npcs[0].board_victim = 2;
+        ft.npcs[2].being_boarded = 1;
+        ft.npcs[1].ai_state = NOV_AI_CRUISE;
+
+        nov_traffic_despawn(&ft, 0);
+        expect(ft.npcs[1].parent == -1,
+               "a dead carrier releases its fighters");
+        expect(ft.npcs[2].being_boarded == 0,
+               "and a dead boarder releases its victim");
+        nov_traffic_free(&ft);
+    }
+
     printf("nov_test_traffic: ALL PASS\n");
     }
     return fails ? 1 : 0;

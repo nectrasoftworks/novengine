@@ -629,7 +629,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
             (float)((rand() % (2 * v + 1)) + 100 - v) * 0.01f;
     }
     n->alive = 1;
-    return NOV_OK;
+    return i;
 }
 
 int nov_traffic_spawn_special(nov_traffic *t,
@@ -641,36 +641,24 @@ int nov_traffic_spawn_special(nov_traffic *t,
                               int fof,
                               int role)
 {
-    int i;
-    int rc = nov_traffic_spawn_ship(t, store, ship_id, x, y, heading);
-    if (rc != NOV_OK) {
+    /*
+     * The spawn reports which slot it filled. This used to hunt for it by
+     * matching hull, role and position, which picks the wrong ship when a
+     * live one of the same class sits at the same spot — exactly what the
+     * mission ship-swap does, where the replacement appears on top of the
+     * victim it is about to replace.
+     */
+    int i = nov_traffic_spawn_ship(t, store, ship_id, x, y, heading);
+
+    if (i < 0) {
         return -1;
     }
-    /* Last spawned is the first free slot that is now alive — find it. */
-    for (i = NOV_MAX_NPCS - 1; i >= 0; i--) {
-        if (t->npcs[i].alive && t->npcs[i].ship_id == ship_id &&
-            t->npcs[i].role == 0) {
-            /* Prefer most recently filled: match position. */
-            float dx = t->npcs[i].body.x - x;
-            float dy = t->npcs[i].body.y - y;
-            if (dx * dx + dy * dy < 4.0f) {
-                t->npcs[i].fof = fof;
-                t->npcs[i].role = role;
-                if (fof == NOV_FOF_HOSTILE) {
-                    t->npcs[i].ai_state = NOV_AI_ENGAGE;
-                }
-                return i;
-            }
-        }
+    t->npcs[i].fof = fof;
+    t->npcs[i].role = role;
+    if (fof == NOV_FOF_HOSTILE) {
+        t->npcs[i].ai_state = NOV_AI_ENGAGE;
     }
-    for (i = 0; i < NOV_MAX_NPCS; i++) {
-        if (t->npcs[i].alive && t->npcs[i].role == 0) {
-            t->npcs[i].fof = fof;
-            t->npcs[i].role = role;
-            return i;
-        }
-    }
-    return -1;
+    return i;
 }
 
 int nov_traffic_launch_defender(nov_traffic *t,
@@ -1074,11 +1062,11 @@ int nov_traffic_spawn_system(nov_traffic *t,
         if (ship_id < 128) {
             ship_id = fallback_ships[i % 5];
         }
-        if (nov_traffic_spawn_ship(t, store, ship_id, x, y, h) == NOV_OK) {
-            int k;
-            spawned++;
-            for (k = NOV_MAX_NPCS - 1; k >= 0; k--) {
-                if (t->npcs[k].alive && t->npcs[k].ship_id == ship_id) {
+        {
+            int k = nov_traffic_spawn_ship(t, store, ship_id, x, y, h);
+            if (k >= 0) {
+                spawned++;
+                {
                     if (have_dude) {
                         /*
                          * Bible: ships inherit the dude's AI type and govt
@@ -1120,7 +1108,6 @@ int nov_traffic_spawn_system(nov_traffic *t,
                                      .combat.weapons[t->npcs[k].combat.primary]
                                      .def.name
                                : "none");
-                    break;
                 }
             }
         }
@@ -1173,6 +1160,45 @@ int nov_traffic_refresh_system(nov_traffic *t,
 
 
 
+void traffic_forget_slot(nov_traffic *t, int index)
+{
+    int i;
+
+    if (t == NULL || index < 0 || index >= NOV_MAX_NPCS) {
+        return;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        nov_npc *o = &t->npcs[i];
+        if (i == index) {
+            continue;
+        }
+        /*
+         * A fighter whose carrier died: left pointing at the slot, it
+         * station-keeps on — and mirrors the cloak of — whatever arrival
+         * lands there next.
+         */
+        if (o->parent == index) {
+            o->parent = -1;
+        }
+        /*
+         * A boarder that died mid-plunder leaves its victim flagged as
+         * being boarded for good, so no other pirate will ever take it.
+         */
+        if (o->being_boarded && t->npcs[index].board_victim == i) {
+            o->being_boarded = 0;
+        }
+        if (o->board_victim == index) {
+            o->board_victim = -1;
+            if (o->ai_state == NOV_AI_BOARD) {
+                o->ai_state = NOV_AI_CRUISE;
+            }
+        }
+        if (o->assist_target == index) {
+            o->assist_target = -1;
+        }
+    }
+}
+
 void nov_traffic_despawn(nov_traffic *t, int index)
 {
     nov_npc *n;
@@ -1183,6 +1209,7 @@ void nov_traffic_despawn(nov_traffic *t, int index)
     if (!n->alive) {
         return;
     }
+    traffic_forget_slot(t, index);
     n->alive = 0;
     nov_sprite_free(&n->sprite);
     nov_sprite_free(&n->alt);

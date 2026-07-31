@@ -242,6 +242,7 @@ static void resolve_player_kill(nov_traffic *t,
                                            60.0f);
         }
     }
+    traffic_forget_slot(t, (int)(n - t->npcs));
     n->alive = 0;
     nov_sprite_free(&n->sprite);
     nov_sprite_free(&n->alt);
