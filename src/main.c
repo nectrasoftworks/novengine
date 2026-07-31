@@ -1,5 +1,6 @@
 #include "nov_char.h"
 #include "nov_cron.h"
+#include "nov_flet.h"
 #include "nov_asteroid.h"
 #include "nov_combat.h"
 #include "nov_desc.h"
@@ -732,6 +733,13 @@ static nov_rank_table ranks;
 static nov_cron_table crons;
 
 /*
+ * flët — whole fleets that drop into a system together. A flagship plus
+ * its escorts, gated by LinkSyst and AppearOn.
+ */
+static nov_flet_table flets;
+static float          flet_accum;
+
+/*
  * Which system holds the stellar the player has dominated, for the map's
  * green ring. The pilot only records the spöb id, so the map answers this
  * through a lookup the main loop keeps current.
@@ -777,6 +785,71 @@ static int map_dominated_syst(nov_i16 syst_id)
     return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
 }
 
+
+/*
+ * Bring a flët in from hyperspace. Bible: a fleet is "a collection of
+ * ships that can be made to appear randomly throughout the galaxy" — the
+ * flagship and its rolled escorts arrive together, all under the fleet's
+ * government, and the fleet's Quote (with '#' replaced by a random digit)
+ * is announced as they come through.
+ */
+static int flet_rnd(int n)
+{
+    return n > 0 ? rand() % n : 0;
+}
+
+static void spawn_fleet(nov_traffic *tr,
+                        const nov_store *store,
+                        const nov_world *w,
+                        const nov_govt_table *gt,
+                        const nov_bits *bits,
+                        int player_legal,
+                        float px,
+                        float py)
+{
+    const nov_flet *f;
+    nov_i16 ships[32];
+    int n;
+    int i;
+    int placed = 0;
+
+    f = nov_flet_pick(&flets, w->syst.id, w->syst.government, gt, bits,
+                      flet_rnd);
+    if (f == NULL) {
+        return;
+    }
+    n = nov_flet_roster(f, ships, (int)(sizeof(ships) / sizeof(ships[0])),
+                        flet_rnd);
+    for (i = 0; i < n; i++) {
+        /* Fleets arrive in loose company, not stacked on one point. */
+        float ax = px + (float)(rand() % 600 - 300);
+        float ay = py + (float)(rand() % 600 - 300);
+        int slot = nov_traffic_spawn_special(tr, store, ships[i], ax, ay,
+                                             (float)(rand() % 360),
+                                             NOV_FOF_NEUTRAL, 0);
+
+        if (slot < 0) {
+            break;
+        }
+        tr->npcs[slot].gov = f->govt;
+        placed++;
+    }
+    if (placed < 1) {
+        return;
+    }
+    nov_traffic_refresh_fof(tr, gt, (nov_i16)-1, player_legal);
+    if (f->quote >= 128) {
+        char line[220];
+
+        if (nov_strl_get_one(store, f->quote, rand() % 8, line,
+                             sizeof(line)) == NOV_OK &&
+            line[0] != '\0') {
+            nov_flet_quote_digits(line, flet_rnd);
+            printf("%s\n", line);
+        }
+    }
+    printf("%s jumps in (%d ships).\n", f->name, placed);
+}
 
 /*
  * One game day of crön evaluation. The Contribute flags an active cron
@@ -4378,6 +4451,10 @@ int main(int argc, char **argv)
         int nc = nov_cron_load(&crons, &store);
         printf("  cröns: %d timed events\n", nc);
     }
+    {
+        int nf = nov_flet_load(&flets, &store);
+        printf("  flëts: %d fleets\n", nf);
+    }
     nov_map_init(&map);
     nov_asteroid_field_init(&roids);
     map_find_text[0] = '\0';
@@ -7897,6 +7974,16 @@ int main(int argc, char **argv)
             (void)nov_traffic_hyper_churn(&traffic, &store, world.syst.id,
                                           player.body.x, player.body.y, dt,
                                           18.0f, 8, &traffic_arrival_accum);
+            /* Whole fleets drop in far less often than single traders. */
+            flet_accum += dt;
+            if (flet_accum >= 90.0f) {
+                flet_accum = 0.0f;
+                if (flets.count > 0 && (rand() % 3) == 0) {
+                    spawn_fleet(&traffic, &store, &world, &govts,
+                                &pilot.bits, pilot.legal, player.body.x,
+                                player.body.y);
+                }
+            }
             /*
              * Captain Hector (PE FUN_0046ac50; flag-gated engine feature).
              * PE rolls once per 30 Hz frame: odds 1/25000 (<15 days),
