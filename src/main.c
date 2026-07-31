@@ -859,11 +859,18 @@ int main(int argc, char **argv)
 
         nov_profile_begin(0); /* GameLoop */
         int frame;
-        int win_w = 1024;
-        int win_h = 768;
+        int win_w;
+        int win_h;
         float near_dist = 0.0f;
         const nov_stellar *nearest;
         const nov_stellar *land_near;
+
+        /*
+         * Hit-testing needs the true size before any click is dispatched:
+         * dialog_origin centres on it, and the draw pass centres on the
+         * real one, so a stale guess puts every button in the wrong place.
+         */
+        SDL_GetWindowSize(win, &win_w, &win_h);
 
         while (SDL_PollEvent(&ev)) {
             if (ev.type == SDL_QUIT) {
@@ -1017,7 +1024,6 @@ int main(int argc, char **argv)
             last_frame = frame;
         }
 
-        SDL_GetWindowSize(win, &win_w, &win_h);
         nov_status_bar_layout(&sbar, win_w, win_h);
         {
             int view_w = nov_status_view_w(&sbar, win_w);
