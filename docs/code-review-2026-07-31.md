@@ -7,6 +7,31 @@ reading the code; the line numbers are against commit `7adfe26`.
 Baseline at review time: clean build under `-Wall -Wextra -Wpedantic -Wshadow
 -Wconversion` with zero warnings, and `ALL_PASS (55 test binaries)`.
 
+## Status
+
+Fixes 1–24 and the header half of 29 are **done**, one commit each, on top of
+`7adfe26`. Every one carries a regression test that fails without it, except
+where noted below; the suite is now 56 binaries and still warning-clean.
+
+Still open, and deliberately so:
+
+- **25** (star map border raster cache) — worth doing, self-contained, not yet
+  started.
+- **26, 27, 28** (app-layer globals, the 15–24-parameter functions, the
+  `land_screen` dispatch) — these are the structural items. They want a
+  deliberate plan rather than a patch, and 26 is the one that decides whether
+  tier 1 recurs, so it should not be rushed.
+- **29 remainder** — the `nov_log()` seam across 42 files. Mechanical but wide.
+
+Two things the fixes could not be tested against directly, and why:
+
+- Fix 2 (the New Pilot confirm dialog) and fix 3 (mouse hit-testing) live in
+  `nov_frame.c` / `main.c`, which no harness can reach — that is fix 26's
+  point. Both were verified by reading the dispatch and by a headless run.
+- A pre-existing leak in the asteroid and traffic harnesses (sprite decodes the
+  tests never free) shows up under AddressSanitizer. It is test-side, unchanged
+  by this work, and was confirmed byte-identical before and after.
+
 The fixes are written as discrete, independently landable changes, in the order
 they should be applied. Tier 1 restores features that are currently dead; tier 2
 closes memory-safety holes reachable from plug-in and save files; tier 3 is
