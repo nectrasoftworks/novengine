@@ -826,42 +826,112 @@ static int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 }
 
 /*
- * Bible ModType 50 "nonlethal bomb": it "randomly destroys itself and
- * damages the player (nonfatally) in flight", showing the bööm whose id
- * is in ModVal. Rolled once a second while flying.
+ * Bombs — PE FUN_0046d4b0 (arming) and FUN_0044b120 (the fuse).
  *
- * ModType 47, the lethal bomb, is deliberately NOT wired here — see
- * docs/re/modtypes.md.
+ * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
+ * ModType 50 arms the nonlethal kind, and a lethal one already aboard
+ * takes precedence. The fuse is NOV_BOMB_FUSE_S of accumulated frame
+ * time and restarts from zero at every stats rebuild — which is exactly
+ * why a plot bomb can be carried between refits without ending the run.
+ *
+ * At the end of it the PE plays a warning sound and then branches on the
+ * kind: the lethal bomb sets the player's vitals to -1 and shows the
+ * dësc named by its ModVal (STR# 2002 idx 38, "A bomb has exploded
+ * onboard your ship!"), while the nonlethal one composes "Your <outfit>
+ * has exploded!" from STR# 2002 idx 39 + the name + idx 40 (singular) or
+ * 41 (plural), removes itself, and damages the player without killing.
+ *
+ * Returns 1 when the lethal bomb went off.
  */
-static void check_nonlethal_bomb(nov_pilot *pil,
-                                 const nov_store *store,
-                                 nov_traffic *tr,
-                                 nov_player_vitals *vit,
-                                 float px,
-                                 float py,
-                                 float *accum,
-                                 float dt)
+#define NOV_BOMB_FUSE_S 300.0f
+
+static int check_bombs(nov_pilot *pil,
+                       const nov_store *store,
+                       nov_traffic *tr,
+                       nov_player_vitals *vit,
+                       float px,
+                       float py,
+                       float *fuse,
+                       float dt)
 {
-    if (pil == NULL || vit == NULL || !vit->alive ||
-        pil->nonlethal_boom < 0) {
-        return;
+    char line[220];
+
+    if (pil == NULL || vit == NULL || pil->bomb_kind == 0) {
+        if (fuse != NULL) {
+            *fuse = 0.0f;
+        }
+        return 0;
     }
-    *accum += dt;
-    if (*accum < 1.0f) {
-        return;
+    *fuse += dt;
+    if (*fuse < NOV_BOMB_FUSE_S) {
+        return 0;
     }
-    *accum = 0.0f;
-    if ((rand() % 600) != 0) {
-        return;
+    *fuse = 0.0f;
+
+    if (pil->bomb_kind == 1) {
+        nov_desc d;
+
+        if (nov_strl_get_one(store, 2002, 38, line, sizeof(line)) == NOV_OK) {
+            printf("%s\n", line);
+        }
+        if (pil->bomb_desc >= 128 &&
+            nov_desc_load(&d, store, pil->bomb_desc) == NOV_OK &&
+            d.text[0] != '\0') {
+            printf("%s\n", d.text);
+        }
+        (void)nov_traffic_spawn_explosion(tr, store, px, py, -1);
+        vit->shields = 0.0f;
+        vit->armor = 0.0f;
+        vit->fuel = 0;
+        vit->alive = 0;
+        vit->deaths++;
+        return 1;
+    }
+
+    /* Nonlethal: "Your <outfit> has exploded!" */
+    {
+        char head[80];
+        char tail[80];
+        const char *name = "cargo";
+        nov_outf o;
+
+        if (pil->bomb_outf >= 128) {
+            nov_type ot;
+            const nov_res_ref *oref;
+
+            if (nov_type_parse("outf", &ot) == NOV_OK &&
+                (oref = nov_store_find(store, &ot, pil->bomb_outf)) != NULL) {
+                nov_u32 olen = 0;
+                const nov_u8 *ob = nov_store_data(store, oref, &olen);
+
+                if (ob != NULL &&
+                    nov_outf_parse(&o, pil->bomb_outf, oref->name, ob,
+                                   (size_t)olen) == NOV_OK) {
+                    name = o.name;
+                }
+            }
+        }
+        head[0] = '\0';
+        tail[0] = '\0';
+        (void)nov_strl_get_one(store, 2002, 39, head, sizeof(head));
+        (void)nov_strl_get_one(store, 2002, 40, tail, sizeof(tail));
+        printf("%s %s %s\n", head[0] ? head : "Your", name,
+               tail[0] ? tail : "has exploded!");
     }
     (void)nov_traffic_spawn_explosion(tr, store, px, py,
                                       pil->nonlethal_boom);
-    /* "Nonfatally": it hurts but always leaves the hull intact. */
     vit->armor *= 0.5f;
     if (vit->armor < 1.0f) {
         vit->armor = 1.0f;
     }
-    printf("Something in the hold detonates.\n");
+    /* It "randomly destroys itself", so the outfit goes with it. */
+    if (pil->bomb_outf >= 128) {
+        nov_i32 unit = 0;
+
+        (void)nov_pilot_remove_outf(pil, pil->bomb_outf, 1, &unit);
+    }
+    pil->bomb_kind = 0;
+    return 0;
 }
 
 /*
@@ -7957,9 +8027,13 @@ int main(int argc, char **argv)
                 vitals.alive = 1;
                 printf("Repair droids bring the ship back online.\n");
             }
-            check_nonlethal_bomb(&pilot, &store, &traffic, &vitals,
-                                 player.body.x, player.body.y, &bomb_accum,
-                                 dt);
+            if (check_bombs(&pilot, &store, &traffic, &vitals,
+                            player.body.x, player.body.y, &bomb_accum, dt)) {
+                (void)player_escape_pod(&pilot, &store);
+                place_at_first_stellar(&player, &world);
+                nov_player_vitals_refill(&vitals);
+                printf("Respawned (deaths=%d).\n", vitals.deaths);
+            }
             /*
              * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
              * "mostly here for laughs. It severely confuses the AI."

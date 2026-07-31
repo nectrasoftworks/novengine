@@ -47,33 +47,11 @@ when the calling behaviour lands it is already wired.
 ## Deliberately not wired
 
 **20 auto-eject.** The Bible says only "ignored (requires escape pod to
-work)" — it names the dependency and nothing else. Our escape pod
-already fires automatically on destruction, because there is no
-manual-eject prompt to skip, so auto-eject would be indistinguishable
-from the pod alone. Rather than invent a distinction (making the pod
-useless without it, say), the flag is gathered and the two coincide.
-
-**47 bomb** — "destroys the player in flight. Set the modval to the ID of
-the desc resource to show after the player is destroyed." The effect is
-unambiguous; the **trigger is not**. The Bible does not say when it fires
-and, unlike ModType 50, does not call it random. CE's "Bureau Bomb
-Outfit" is carried through a stretch of the Bureau storyline, so a bomb
-that went off on takeoff would make those missions unplayable — which
-rules out the naive reading. I did not find the trigger in the PE, so it
-is **not implemented rather than guessed**. To finish it, look for the
-ModType-47 scan using the pattern in `0046e120`, which walks the outfit
-runtime table `DAT_005912c8` comparing against the ModType constant.
-
-## The three subsystems — all now implemented
-
-1. **Ionization** (`nov_ion`) — wëap Ionization at disk 0x4a, shïp
-   Deionize / IonizeMax at 0x36a / 0x36c, the "nearly immobilized"
-   mobility factor, and ModTypes 39/40.
-2. **Jamming** (`nov_jam`) — wëap JamVuln1-4 at disk 0x5e, gövt InhJam1-4
-   at 0x5c, guided homing, the three Seeker outcomes, and ModTypes 33-36.
-3. **Radar interference** (`nov_interf`) — sÿst Interference blanking the
-   scope per frame (PE 0045d030), Seeker 0x0008 confusing guided weapons,
-   and ModType 24.
+work)" — it names the dependency and nothing else, and gives the field
+no ModVal. Our escape pod already fires automatically on destruction,
+because there is no manual-eject prompt to skip, so auto-eject is
+indistinguishable from the pod alone here. The flag is gathered; the two
+coincide rather than being told apart on an invention.
 
 ## Every ModType's PE scan site
 
@@ -104,7 +82,7 @@ implemented in the original, and makes any remaining work mechanical.
 | 47 | 44af60 44db04 46d76a | 48 | 46d8af | 49 | 46e61d 46e6a0 |
 | 50 | 44b4bc 46d789 |
 
-### What that settled about ModType 47
+### ModType 47 and 50, settled
 
 The bomb's structure is now verified, and it is not the naive "kills you
 on takeoff" reading I ruled out earlier:
@@ -119,19 +97,21 @@ on takeoff" reading I ruled out earlier:
 - `FUN_0044b120` accumulates `_DAT_007cab20` by the frame time each tick.
 
 So a bomb detonates on a **fuse that starts when you acquire it and
-restarts whenever your loadout changes**, which is exactly why the
-Bureau storyline stays playable.
+restarts whenever your loadout changes** — which is exactly why carrying
+a plot bomb between refits is survivable.
 
-What is still missing is the detonation *condition*. The comparison at
-`0044b3f6` is against `_DAT_00575538`, which I first took for a fuse
-length; it is not. Every one of its fourteen cross-references is a READ
-and its eight bytes in the image are zero, so it is simply the engine's
-shared float **0.0** — the same constant the hyperspace-countdown checks
-compare against. The test at that site is therefore `timer < 0`, and
-since the timer starts at zero and accumulates it is normally false.
+The fuse is `_DAT_00575590` = **300 seconds**, compared at `0044b435`
+after the timer accumulates. (An earlier note here guessed the threshold
+was `_DAT_00575538`; that one is the engine's shared float 0.0, used by
+the hyperspace-countdown checks, and the guess was wrong.) At the end of
+it the PE plays a warning sound and branches on the bomb kind:
 
-So the fuse accumulates, but the branch that consumes it is still
-unidentified. `FUN_0044b120` reads the zero constant at nine separate
-sites; the detonation is one of those branches. That function is where
-ModType 47 gets finished — the remaining work is bounded and named,
-rather than a guess about game design.
+- **kind 1, ModType 47** — sets three player vitals to -1.0 and shows
+  the dësc named by its ModVal, alongside STR# 2002 idx 38, "A bomb has
+  exploded onboard your ship!"
+- **kind 2, ModType 50** — composes "Your <outfit> has exploded!" from
+  STR# 2002 idx 39 + the outfit's name + idx 40 singular / 41 plural
+  (the PE picks between them with `CMP AX,1`), removes the outfit and
+  damages the player without killing.
+
+Both are implemented.

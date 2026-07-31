@@ -788,6 +788,8 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->max_gun_mod = 0;
         pilot->max_tur_mod = 0;
         pilot->bomb_desc = -1;
+        pilot->bomb_kind = 0;
+        pilot->bomb_outf = -1;
         pilot->nonlethal_boom = -1;
         pilot->reinf_inhibit = NOV_REINF_NO_INHIBITOR;
         pilot->iff_scramble = -1;
@@ -889,10 +891,20 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 pilot->max_tur_mod += item.mod_val * c;
                 break;
             case NOV_MOD_BOMB:
-                pilot->bomb_desc = item.mod_val;
+                /* PE 0046d4b0: only a ModVal above zero arms it. */
+                if (item.mod_val > 0) {
+                    pilot->bomb_desc = item.mod_val;
+                    pilot->bomb_kind = 1;
+                    pilot->bomb_outf = item.id;
+                }
                 break;
             case NOV_MOD_NONLETHAL_BOMB:
                 pilot->nonlethal_boom = item.mod_val;
+                /* A lethal bomb already aboard takes precedence. */
+                if (pilot->bomb_kind < 1) {
+                    pilot->bomb_kind = 2;
+                    pilot->bomb_outf = item.id;
+                }
                 break;
             case NOV_MOD_REINF_INHIBIT:
                 /* -1 is a real value ("everyone"), so the unset marker

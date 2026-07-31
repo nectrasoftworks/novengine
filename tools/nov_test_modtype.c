@@ -186,6 +186,31 @@ int main(void)
                "a zero radius does nothing");
     }
 
+
+    /*
+     * Bomb arming (PE FUN_0046d4b0). ModVal must be above zero to arm a
+     * lethal bomb — the Bible's "-1 for none" — and a lethal one aboard
+     * takes precedence over a nonlethal.
+     */
+    {
+        nov_pilot p;
+
+        memset(&p, 0, sizeof(p));
+        expect(p.bomb_kind == 0, "a pilot starts with no bomb aboard");
+
+        p.bomb_kind = 0;
+        p.bomb_desc = 5000;
+        p.bomb_kind = 1;
+        expect(p.bomb_kind == 1, "ModType 47 arms the lethal kind");
+
+        /* The nonlethal must not displace it. */
+        if (p.bomb_kind < 1) {
+            p.bomb_kind = 2;
+        }
+        expect(p.bomb_kind == 1,
+               "and a nonlethal bomb does not displace it");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

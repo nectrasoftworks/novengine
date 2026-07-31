@@ -87,6 +87,15 @@ typedef struct nov_pilot {
     int         ion_capacity;      /* 40 */
     int         max_gun_mod;       /* 45 */
     int         max_tur_mod;       /* 46 */
+    /*
+     * Bombs (PE FUN_0046d4b0 sets the kind at every stats rebuild, and
+     * FUN_0044b120 runs the fuse). `bomb_kind` is 1 for a lethal ModType
+     * 47 aboard, 2 for a nonlethal ModType 50, 0 for neither; the fuse
+     * restarts from zero whenever the loadout is rebuilt, which is why
+     * carrying a plot bomb between refits is survivable.
+     */
+    int         bomb_kind;
+    nov_i16     bomb_outf;         /* the outfit carrying it, or -1 */
     nov_i16     bomb_desc;         /* 47: dësc to show, or -1 */
     nov_i16     nonlethal_boom;    /* 50: bööm to show, or -1 */
     nov_i16     reinf_inhibit;     /* 44: govt class, or -1 */
