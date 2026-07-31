@@ -277,6 +277,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     &world, &escorts, &traffic, player.body.x,
                     player.body.y, &vitals, &cal, hub_ids,
                     &hub_n);
+                /* The service may have rebuilt the hub list. */
+                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
             }
         } else if (land_screen == LAND_OUTFIT &&
                    pui.outfit.loaded && outfit_shop.count > 0) {
@@ -957,6 +959,8 @@ static int landed_hub_hotkey(SDL_Event ev)
                     &escorts, &traffic, player.body.x,
                     player.body.y, &vitals, &cal, hub_ids,
                     &hub_n);
+                /* The service may have rebuilt the hub list. */
+                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
                 break;
             }
         }
@@ -1530,7 +1534,7 @@ static void game_keydown(SDL_Event ev)
                              misn_offers, &misn_offer_count,
                              &misn_offer_sel, &misn_offer_loc,
                              &ambient_timer);
-                nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
+                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
             } else if (near == NULL) {
                 printf("Land: no stellar nearby.\n");
             } else if (nov_spob_is_transit(&near->spob)) {
@@ -2258,6 +2262,8 @@ mw.legal_map = &legal_map;
                     &world, &escorts, &traffic, player.body.x,
                     player.body.y, &vitals, &cal, hub_ids,
                     &hub_n);
+                /* The service may have rebuilt the hub list. */
+                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
             } else if (land_screen == LAND_OUTFIT &&
                        outfit_shop.count > 0) {
                 const nov_outf *o =
@@ -2559,7 +2565,7 @@ mw.legal_map = &legal_map;
                                  &misn_offer_count,
                                  &misn_offer_sel, &misn_offer_loc,
                                  &ambient_timer);
-                    nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
+                    nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
                 }
             }
         }

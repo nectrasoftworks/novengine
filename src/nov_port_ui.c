@@ -332,13 +332,23 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
 }
 
 /* Map available hub services onto spaceport DITL slots (left then right). */
-void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n)
+void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n,
+                          int *hub_sel)
 {
     int slots[8];
     int nslots = 0;
     int i;
     int si = 0;
 
+    /*
+     * The selection is bound to the list, so clamp it here rather than
+     * leaving each caller to remember. The hub list is rebuilt mid-visit —
+     * recharging to full drops the Recharge entry — and a selection left
+     * past the new end pointed at a service that is no longer offered.
+     */
+    if (hub_sel != NULL && *hub_sel >= hub_n) {
+        *hub_sel = hub_n > 0 ? hub_n - 1 : 0;
+    }
     if (p == NULL) {
         return;
     }

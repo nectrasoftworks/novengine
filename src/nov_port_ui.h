@@ -208,7 +208,12 @@ typedef struct nov_port_ui {
 
 void nov_port_ui_free(nov_port_ui *p);
 int nov_port_ui_load_all(nov_port_ui *p, SDL_Renderer *ren, const nov_store *store);
-void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n);
+/*
+ * Rebuild the hub click map, and clamp the selection to the new list.
+ * Call after anything that rebuilds hub_ids/hub_n.
+ */
+void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n,
+                          int *hub_sel);
 
 void nov_port_dlg_layout(nov_port_dlg *d, int view_w, int view_h);
 void nov_port_dlg_item_rect(const nov_port_dlg *d, int item1, SDL_Rect *r);
