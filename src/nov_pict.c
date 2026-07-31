@@ -286,8 +286,18 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
         for (x = 0; x < w; x++) {
             nov_u8 *px = pixels + ((size_t)y * (size_t)w + (size_t)x) * 4u;
             if (pixel_size == 16) {
-                nov_u16 pix = nov_read_be16(rowbuf + (size_t)x * 2u);
-                put_rgb555(px, pix);
+                /*
+                 * rowBytes and the bounds width are independent file
+                 * fields, so a row buffer can be far narrower than the
+                 * width claims. The 32-bit branch below already checks
+                 * this; without the same check here a rowBytes of 1 with a
+                 * width of 4096 reads thousands of bytes of adjacent heap
+                 * straight into the visible image.
+                 */
+                size_t o = (size_t)x * 2u;
+                if (o + 2 <= row_bytes) {
+                    put_rgb555(px, nov_read_be16(rowbuf + o));
+                }
             } else {
                 /* 32-bit: often skip pad / ARGB */
                 size_t o = (size_t)x * 4u;
