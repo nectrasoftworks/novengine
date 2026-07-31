@@ -257,4 +257,11 @@ if(NOT TARGET SDL2::SDL2)
   target_link_libraries(novengine PRIVATE ${SDL2_LIBRARIES})
 endif()
 
+# `make game` builds just the engine; `make world` builds everything,
+# debug/test binaries included. The property read must precede the two
+# custom targets so they don't depend on themselves.
+get_property(NOV_ALL_TARGETS DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+add_custom_target(game DEPENDS novengine)
+add_custom_target(world DEPENDS ${NOV_ALL_TARGETS})
+
 install(TARGETS novengine nov-list nov-export-sprite RUNTIME DESTINATION bin)
