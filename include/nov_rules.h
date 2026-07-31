@@ -81,8 +81,8 @@ void spawn_fleet(nov_traffic *tr,
                  float px,
                  float py);
 
-/* Bible crön: run a day's timed events. */
-void run_cron_day(const nov_cron_table *ct,
+/* Bible crön: run a day's timed events. Mutates the table — firing records. */
+void run_cron_day(nov_cron_table *ct,
                   const nov_calendar *cal,
                   nov_pilot *pilot);
 

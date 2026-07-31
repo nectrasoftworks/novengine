@@ -12,6 +12,7 @@
 #include "nov_dude.h"
 #include "nov_hail.h"
 #include "nov_outf.h"
+#include "nov_rnd.h"
 #include "nov_sound.h"
 #include "nov_strl.h"
 
@@ -360,7 +361,7 @@ int check_bombs(nov_pilot *pil,
  */
 int flet_rnd(int n)
 {
-    return n > 0 ? rand() % n : 0;
+    return nov_rnd(n);
 }
 
 void spawn_fleet(nov_traffic *tr,
@@ -389,10 +390,10 @@ void spawn_fleet(nov_traffic *tr,
                         flet_rnd);
     for (i = 0; i < n; i++) {
         /* Fleets arrive in loose company, not stacked on one point. */
-        float ax = px + (float)(rand() % 600 - 300);
-        float ay = py + (float)(rand() % 600 - 300);
+        float ax = px + (float)(nov_rnd(600) - 300);
+        float ay = py + (float)(nov_rnd(600) - 300);
         int slot = nov_traffic_spawn_special(tr, store, ships[i], ax, ay,
-                                             (float)(rand() % 360),
+                                             (float)nov_rnd(360),
                                              NOV_FOF_NEUTRAL, 0);
 
         if (slot < 0) {
@@ -408,7 +409,7 @@ void spawn_fleet(nov_traffic *tr,
     if (f->quote >= 128) {
         char line[220];
 
-        if (nov_strl_get_one(store, f->quote, rand() % 8, line,
+        if (nov_strl_get_one(store, f->quote, nov_rnd(8), line,
                              sizeof(line)) == NOV_OK &&
             line[0] != '\0') {
             nov_flet_quote_digits(line, flet_rnd);
@@ -425,15 +426,15 @@ void spawn_fleet(nov_traffic *tr,
  */
 int jam_roll(void)
 {
-    return rand() % 100;
+    return nov_rnd(100);
 }
 
 static int cron_rnd100(void)
 {
-    return rand() % 100;
+    return nov_rnd(100);
 }
 
-void run_cron_day(const nov_cron_table *ct, const nov_calendar *cal,
+void run_cron_day(nov_cron_table *ct, const nov_calendar *cal,
                   nov_pilot *pilot)
 {
     nov_u32 lo = 0;
@@ -539,7 +540,7 @@ void demand_tribute(nov_stellar *ws,
         break;
     case NOV_DOM_TOO_WEAK:
         /* PE shows message class 1 — they do not take you seriously. */
-        if (nov_hail_message(store, 1, rand() % 5, line, sizeof(line)) ==
+        if (nov_hail_message(store, 1, nov_rnd(5), line, sizeof(line)) ==
                 NOV_OK &&
             line[0] != '\0') {
             printf("%s: %s\n", sp->name, line);
@@ -549,7 +550,7 @@ void demand_tribute(nov_stellar *ws,
         break;
     case NOV_DOM_WAVE_OUT:
     case NOV_DOM_DEFIANT:
-        if (nov_hail_message(store, 2, rand() % 5, line, sizeof(line)) ==
+        if (nov_hail_message(store, 2, nov_rnd(5), line, sizeof(line)) ==
                 NOV_OK &&
             line[0] != '\0') {
             printf("%s: %s\n", sp->name, line);
@@ -567,7 +568,7 @@ void demand_tribute(nov_stellar *ws,
                 if (nov_traffic_launch_defender(tr, store, sp->defense_dude,
                                                 sp->id, sp->government,
                                                 ws->wx, ws->wy,
-                                                rand() % 360) >= 0) {
+                                                nov_rnd(360)) >= 0) {
                     up++;
                 }
             }

@@ -17,6 +17,7 @@
 #include "nov_app_state.h"
 
 #include "nov_font.h"
+#include "nov_rnd.h"
 #include "nov_bits.h"
 #include "nov_board.h"
 #include "nov_desc.h"
@@ -130,7 +131,7 @@ void space_tick(float dt, int win_w, int win_h)
             if (fabsf(sdx) > 100.0f || fabsf(sdy) > 100.0f) {
                 continue;
             }
-            if (rand() % 100 > 75) {
+            if (nov_rnd(100) > 75) {
                 continue;
             }
             sg = nov_govt_get(&govts, sn->gov);
@@ -344,9 +345,9 @@ void space_tick(float dt, int win_w, int win_h)
                 for (k = 0; k < rn2; k++) {
                     int slot = nov_traffic_spawn_special(
                         &traffic, &store, ships[k],
-                        player.body.x + (float)(rand() % 800 - 400),
-                        player.body.y + (float)(rand() % 800 - 400),
-                        (float)(rand() % 360), NOV_FOF_HOSTILE, 0);
+                        player.body.x + (float)(nov_rnd(800) - 400),
+                        player.body.y + (float)(nov_rnd(800) - 400),
+                        (float)nov_rnd(360), NOV_FOF_HOSTILE, 0);
 
                     if (slot < 0) {
                         break;
@@ -390,7 +391,7 @@ void space_tick(float dt, int win_w, int win_h)
      * tick as the bomb, and it lifts the hull just past the
      * disable threshold so the ship comes back under control.
      */
-    if (pilot.has_repair_sys && !vitals.alive && (rand() % 20) == 0) {
+    if (pilot.has_repair_sys && !vitals.alive && nov_rnd(20) == 0) {
         float need = vitals.max_armor *
                      nov_ship_disable_armor_frac(&player.cls);
 
@@ -789,7 +790,7 @@ void space_tick(float dt, int win_w, int win_h)
     flet_accum += dt;
     if (flet_accum >= 90.0f) {
         flet_accum = 0.0f;
-        if (flets.count > 0 && (rand() % 3) == 0) {
+        if (flets.count > 0 && nov_rnd(3) == 0) {
             spawn_fleet(&traffic, &store, &world, &govts, &flets,
                         &ranks, &pilot.bits, pilot.legal, player.body.x,
                         player.body.y);
@@ -823,7 +824,7 @@ void space_tick(float dt, int win_w, int win_h)
                    : cal.day < 30 ? 10000
                    : cal.day < 60 ? 4000
                                   : 500;
-            if (rand() % odds != 0) {
+            if (nov_rnd(odds) != 0) {
                 continue;
             }
             {
@@ -831,9 +832,9 @@ void space_tick(float dt, int win_w, int win_h)
                            : cal.day > 60 ? 3
                            : cal.day > 40 ? 2
                                           : 1;
-                float ang = (float)(rand() % 360) *
+                float ang = (float)nov_rnd(360) *
                             (float)(M_PI / 180.0);
-                float dist = 500.0f + (float)(rand() % 300);
+                float dist = 500.0f + (float)nov_rnd(300);
                 nov_i16 hship = hector_ship_id(&store, player.id);
                 if (nov_traffic_spawn_hector(
                         &traffic, &store, hship,
@@ -843,7 +844,7 @@ void space_tick(float dt, int win_w, int win_h)
                     if (cal.day >= 30) {
                         char taunt[200];
                         if (nov_strl_get_one(&store, 30000,
-                                             5 + rand() % 3, taunt,
+                                             5 + nov_rnd(3), taunt,
                                              sizeof(taunt)) ==
                             NOV_OK) {
                             printf("%s\n", taunt);
