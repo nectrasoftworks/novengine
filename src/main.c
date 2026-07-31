@@ -7527,8 +7527,15 @@ int main(int argc, char **argv)
                                 &loot);
                             /* ShipGoal BOARD + PickupMode BOARD cargo pickup. */
                             if (outcome == 1 || outcome == 2) {
+                                nov_misn_world mw;
+
+                                nov_misn_world_init(&mw, &store, world.syst.id,
+                                                    0, &cal);
+                                mw.ranks = &ranks;
+                                mw.legal = &legal;
+                                mw.legal_map = &legal_map;
                                 nov_misn_note_boarded(&missions, &pilot,
-                                                      bn->role);
+                                                      bn->role, &mw);
                             }
                             if (outcome == 1 && nov_escort_can_hire(&escorts)) {
                                 int cr = pilot.credits;
@@ -9328,7 +9335,8 @@ int main(int argc, char **argv)
             mw.legal_map = &legal_map;
                     nov_misn_update_combat_goals(&missions, traffic.kill_count,
                                                  escort_alive, &pilot, &mw);
-                    nov_misn_update_special_goals(&missions, &traffic);
+                    nov_misn_update_special_goals(&missions, &traffic, &pilot,
+                                                  &mw);
                 }
             }
         } else if (mode == MODE_HYPER) {

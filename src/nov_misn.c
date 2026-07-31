@@ -1204,6 +1204,33 @@ int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask)
 }
 
 /*
+ * The ShipGoal was just met: run OnShipDone once (disk 0x660; distinct
+ * from OnSuccess, which still waits for the return landing).
+ */
+static void apply_ship_done(nov_misn_log *log,
+                            int i,
+                            nov_pilot *pilot,
+                            const nov_misn_world *world)
+{
+    nov_misn_active *a = &log->active[i];
+
+    if (a->ship_done_fired) {
+        return;
+    }
+    a->ship_done_fired = 1;
+    if (pilot == NULL || a->def.on_ship_done[0] == '\0') {
+        return;
+    }
+    {
+        nov_bits_ctx ctx;
+
+        nov_bits_ctx_init(&ctx);
+        (void)nov_bits_apply_ctx(&pilot->bits, a->def.on_ship_done, &ctx);
+        process_set_fx(log, pilot, world, &ctx, i, 1);
+    }
+}
+
+/*
  * A police scan caught this mission's cargo: PE 00401800 confiscates
  * it and fails the mission (STR# 2002 286, "Your ship has been
  * scanned - mission failed."), running OnFailure and the CompGovt
@@ -1250,13 +1277,16 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
         if (a->kills_needed > 0) {
             if (player_kills - a->kills_at_accept >= a->kills_needed) {
                 a->combat_goal_done = 1;
+                apply_ship_done(log, i, pilot, world);
             }
         }
     }
 }
 
 void nov_misn_update_special_goals(nov_misn_log *log,
-                                   const nov_traffic *traffic)
+                                   const nov_traffic *traffic,
+                                   nov_pilot *pilot,
+                                   const nov_misn_world *world)
 {
     int i;
     int ni;
@@ -1283,17 +1313,22 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                 a->special_prog = disabled_n;
                 printf("Mission \"%s\": disable goal met (%d)\n", a->def.name,
                        disabled_n);
+                apply_ship_done(log, i, pilot, world);
             }
         } else if (a->def.ship_goal == NOV_MISN_GOAL_BOARD &&
                    a->special_quota > 0) {
             if (a->special_prog >= a->special_quota) {
                 a->combat_goal_done = 1;
+                apply_ship_done(log, i, pilot, world);
             }
         }
     }
 }
 
-void nov_misn_note_boarded(nov_misn_log *log, nov_pilot *pilot, int npc_role)
+void nov_misn_note_boarded(nov_misn_log *log,
+                           nov_pilot *pilot,
+                           int npc_role,
+                           const nov_misn_world *world)
 {
     int i;
     if (log == NULL) {
@@ -1315,6 +1350,7 @@ void nov_misn_note_boarded(nov_misn_log *log, nov_pilot *pilot, int npc_role)
                    a->special_prog, a->special_quota);
             if (a->special_prog >= a->special_quota) {
                 a->combat_goal_done = 1;
+                apply_ship_done(log, i, pilot, world);
             }
         }
     }

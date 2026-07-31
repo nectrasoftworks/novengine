@@ -47,11 +47,29 @@ reported but do not fail the sweep. Classes:
 - **Jünk-typed mission cargo** (13): CE gives some missions cargo
   types ≥ 6 (jünk); the engine does not support jünk yet.
 
+## Campaign graph replay
+
+`nov-test-campaign` (walkthrough/data/campaign.tsv, gen_campaign.py)
+walks every storyline in play order through the engine — the bits VM
+applies each mission's OnAccept/OnShipDone/OnSuccess on the main line,
+forks branch off it (OnRefuse from the offer state, OnAbort/OnFailure/
+OnShipDone from the accepted state), and unreachable targets get the
+cron layer's day ticks (mission-delay crons) before judgment. All 257
+semantic edges of the graph traverse: 244 directly, 13 via story
+history (the corpus lists some targets out of play order, repeats
+one-shot missions narratively, or splits one encounter across
+duplicate nodes). 38 "assists" mark spots where a prerequisite lives
+in a mission the corpus never lists; assisted bits are reverted after
+the node unless the mission's own strings manage them, so concurrent
+storyline underway-bits (b511 and friends) cannot poison later gates.
+
+Wiring OnShipDone (0x660) into the lifecycle — it fires once, the
+moment the ShipGoal quota is met — was a prerequisite of the replay
+and is now engine behavior.
+
 ## Still uncovered
 
 Expectations exist only where the walkthrough states a concrete value;
 fields the corpus never quantifies (DispWeight, DatePostInc, aux
-ships, text ids) are not swept. The next stage is a campaign graph
-replay: walking each storyline through nov_misn_accept / on_land and
-the bits VM, asserting the corpus's successor edges open — that would
-exercise every branch, including the refuse/abort forks.
+ships, text ids) are not swept, and the replay drives bit state, not
+the spatial game (it does not fly the routes or fight the bounties).

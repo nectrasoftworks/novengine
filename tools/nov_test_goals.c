@@ -121,12 +121,12 @@ int main(void)
         traffic.npcs[0].armor = 100.0f;
         traffic.npcs[0].max_armor = 100.0f;
         traffic.npcs[0].cls.crew = 5;
-        nov_misn_update_special_goals(&log, &traffic);
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
         expect(log.active[slot].combat_goal_done == 0, "healthy special no");
 
         traffic.npcs[0].disabled = 1;
         traffic.npcs[0].armor = 5.0f;
-        nov_misn_update_special_goals(&log, &traffic);
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
         expect(log.active[slot].combat_goal_done == 1, "disabled special yes");
 
         log.active[slot].visited_travel = 1;
@@ -163,13 +163,13 @@ int main(void)
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 2,
                "accept board quota 2");
-        nov_misn_note_boarded(&log, &pilot, 0); /* traffic role — ignore */
+        nov_misn_note_boarded(&log, &pilot, 0, NULL); /* traffic role */
         expect(log.active[slot].special_prog == 0, "non-special board ignore");
-        nov_misn_note_boarded(&log, &pilot, 2);
+        nov_misn_note_boarded(&log, &pilot, 2, NULL);
         expect(log.active[slot].special_prog == 1 &&
                    log.active[slot].combat_goal_done == 0,
                "board 1/2");
-        nov_misn_note_boarded(&log, &pilot, 2);
+        nov_misn_note_boarded(&log, &pilot, 2, NULL);
         expect(log.active[slot].combat_goal_done == 1, "board 2/2 done");
         log.active[slot].visited_travel = 1;
         {
@@ -212,7 +212,7 @@ int main(void)
         expect(slot >= 0, "accept PICK_BOARD DROP_RETURN return=-1");
         expect(log.active[slot].return_spob < 0, "return_spob stays unresolved");
         expect(log.active[slot].visited_travel == 1, "no travel auto-visited");
-        nov_misn_note_boarded(&log, &pilot, 0);
+        nov_misn_note_boarded(&log, &pilot, 0, NULL);
         expect(log.active[slot].cargo_picked == 1, "PICK_BOARD sets cargo_picked");
         {
             int done = 0;
@@ -286,7 +286,7 @@ int main(void)
                 expect(log.active[slot].return_spob == m.return_stel,
                        "CE return_spob resolves to ReturnStel");
                 /* Board special (ShipGoal BOARD) + cargo pickup */
-                nov_misn_note_boarded(&log, &pilot, 2);
+                nov_misn_note_boarded(&log, &pilot, 2, NULL);
                 expect(log.active[slot].cargo_picked == 1,
                        "CE board loads mission cargo");
                 if (m.ship_goal == NOV_MISN_GOAL_BOARD) {

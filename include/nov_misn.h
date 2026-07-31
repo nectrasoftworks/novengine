@@ -129,6 +129,7 @@ typedef struct nov_misn_active {
     int     kills_at_accept; /* player kill counter snapshot */
     int     kills_needed;    /* ShipCount bounty; 0 = none */
     int     combat_goal_done; /* 1 when kill/disable/board quota met */
+    int     ship_done_fired;  /* OnShipDone applied (once, at goal met) */
     int     escort_required; /* 1 if escort mission goal */
     int     special_quota;   /* ShipCount for DISABLE/BOARD goals; 0 none */
     int     special_prog;    /* boarded specials (BOARD); DISABLE scans traffic */
@@ -343,7 +344,9 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
  * disable threshold; set combat_goal_done when count >= special_quota.
  */
 void nov_misn_update_special_goals(nov_misn_log *log,
-                                   const struct nov_traffic *traffic);
+                                   const struct nov_traffic *traffic,
+                                   nov_pilot *pilot,
+                                   const nov_misn_world *world);
 
 /*
  * After successful board (capture or plunder):
@@ -351,7 +354,10 @@ void nov_misn_update_special_goals(nov_misn_log *log,
  * - PickupMode BOARD (2): try_add mission cargo once (PICK_BOARD storyline path)
  * pilot may be NULL only if no cargo pickup is needed.
  */
-void nov_misn_note_boarded(nov_misn_log *log, nov_pilot *pilot, int npc_role);
+void nov_misn_note_boarded(nov_misn_log *log,
+                           nov_pilot *pilot,
+                           int npc_role,
+                           const nov_misn_world *world);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */
 int nov_misn_on_day_pass(nov_misn_log *log,

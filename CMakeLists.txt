@@ -242,6 +242,9 @@ target_link_libraries(nov-test-weapons PRIVATE novcore)
 
 add_executable(nov-test-walkthrough tools/nov_test_walkthrough.c)
 target_link_libraries(nov-test-walkthrough PRIVATE novcore)
+
+add_executable(nov-test-campaign tools/nov_test_campaign.c)
+target_link_libraries(nov-test-campaign PRIVATE novcore)
 # No novcore link: pure census TSV validation.
 
 # Bitmap font needs SDL headers/link; keep it out of novcore.
