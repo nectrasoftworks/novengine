@@ -334,7 +334,11 @@ void space_tick(float dt, int win_w, int win_h)
     nov_profile_end(2);
 
     nov_combat_step(&combat, dt);
-    nov_world_step(&world, dt);
+    /*
+     * Stellar animation is driven below, per stellar and with a random
+     * source. Calling nov_world_step here as well advanced every strip
+     * twice per tick.
+     */
     /*
      * PE AI layer: govt-derived FOF, then the per-AiType order
      * decision (docs/re/ai-and-npcs.md) before motion/steering.

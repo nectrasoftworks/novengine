@@ -605,16 +605,21 @@ void nov_world_step(nov_world *w, float dt)
     if (w == NULL || dt <= 0.0f) {
         return;
     }
+    /*
+     * Defer to the one animator that knows the rules — which stellars
+     * animate at all, that a destroyed one uses its own sprite, and that a
+     * gate rests closed at frame 0 instead of cycling forever. This used
+     * to cycle the strip modulo itself, which both ran alongside
+     * nov_stellar_anim_step in the space tick (animating everything at up
+     * to double rate) and reopened gates that had just shut.
+     *
+     * Callers with a random source should drive nov_stellar_anim_step
+     * directly; without one, gates with the random-frame flag simply walk
+     * their working strip in order.
+     */
     for (i = 0; i < w->stellar_count; i++) {
-        nov_stellar *st = &w->stellars[i];
-        if (!st->valid || !st->has_sprite || st->sprite.frame_count <= 1) {
-            continue;
-        }
-        st->anim_t += dt;
-        if (st->anim_delay > 0.0f && st->anim_t >= st->anim_delay) {
-            int steps = (int)(st->anim_t / st->anim_delay);
-            st->anim_t -= (float)steps * st->anim_delay;
-            st->frame = (st->frame + steps) % st->sprite.frame_count;
+        if (w->stellars[i].valid) {
+            nov_stellar_anim_step(&w->stellars[i], dt, NULL);
         }
     }
 }

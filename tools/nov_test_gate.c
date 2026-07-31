@@ -113,6 +113,41 @@ int main(void)
     nov_stellar_anim_step(&st, 0.2f, NULL);
     expect(st.gate_active == 0.0f, "gate light burns out");
 
+    /*
+     * nov_world_step is the other way stellars get animated — the hyper
+     * backdrop uses it. It used to cycle the strip modulo on its own,
+     * which reopened a gate that had settled shut, and ran alongside
+     * nov_stellar_anim_step in the space tick so everything advanced at
+     * double rate. It now defers to the same animator.
+     */
+    {
+        nov_world w;
+        int j;
+
+        memset(&w, 0, sizeof(w));
+        w.stellar_count = 1;
+        make_gate(&w.stellars[0], 8, 4);
+        for (j = 0; j < 50; j++) {
+            nov_world_step(&w, 0.1f);
+        }
+        expect(w.stellars[0].frame == 0,
+               "world_step leaves a closed gate shut");
+
+        /* And an ordinary animated stellar advances once per delay. */
+        memset(&w, 0, sizeof(w));
+        w.stellar_count = 1;
+        w.stellars[0].valid = 1;
+        w.stellars[0].has_sprite = 1;
+        w.stellars[0].sprite.frame_count = 16;
+        w.stellars[0].anim_delay = 0.1f;
+        w.stellars[0].frame = 0;
+        for (j = 0; j < 5; j++) {
+            nov_world_step(&w, 0.1f);
+        }
+        expect(w.stellars[0].frame == 5,
+               "and advances one frame per AnimDelay, not two");
+    }
+
     if (g_fail) {
         printf("nov_test_gate: FAIL\n");
         return 1;
