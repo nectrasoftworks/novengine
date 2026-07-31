@@ -33,11 +33,18 @@ commodity 0 rather than the röid's `YieldType`.
 ## Deliberately not wired
 
 **20 auto-eject.** The Bible says only "ignored (requires escape pod to
-work)" — it names the dependency and nothing else, and gives the field
-no ModVal. Our escape pod already fires automatically on destruction,
-because there is no manual-eject prompt to skip, so auto-eject is
-indistinguishable from the pod alone here. The flag is gathered; the two
-coincide rather than being told apart on an invention.
+work)". The PE side is now traced: `FUN_00464700` is a bare presence
+predicate — it walks the outfits for ModType 20 and returns a bool,
+checking nothing else, not even for the escape pod. It has exactly one
+caller, at `004538b3` inside the ship-destroyed handler `FUN_0044fff0`,
+where its result sets a single boolean that the handler consumes further
+on.
+
+So auto-eject is a yes/no flag on the destruction path, which is
+consistent with its purpose being to skip a prompt. Our engine has no
+eject prompt — the escape pod already fires automatically — so the two
+coincide here, and the flag is gathered rather than given an invented
+distinction that would make the pod useless on its own.
 
 ## Every ModType's PE scan site
 
