@@ -2,6 +2,7 @@
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
+#include "nov_ship.h" /* NOV_TICK_HZ */
 
 #include <stdio.h>
 #include <string.h>
@@ -280,9 +281,15 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
     a->vx = (float)(rnd(400) - 200) * 0.01f;
     a->vy = (float)(rnd(400) - 200) * 0.01f;
     a->frame = 0.0f;
-    /* (rand(41) + 80) * SpinRate * 0.01, sign flipped half the time. */
+    /*
+     * (rand(41) + 80) * SpinRate * 0.01 * 0.01, sign flipped half the
+     * time. The PE applies 0.01 twice — once in the röid loader when it
+     * stores SpinRate as a float, once here — which is what makes the
+     * Bible's "a value of 100 is 30 frames per second" come out right:
+     * 100 * 1.0 * 0.01 = one sprite frame per game frame.
+     */
     a->spin = (float)(rnd(0x29) + 0x50) *
-              (float)f->types[type].spin_rate * 0.01f;
+              ((float)f->types[type].spin_rate * 0.01f) * 0.01f;
     if (rnd(2) == 0) {
         a->spin = -a->spin;
     }
@@ -307,9 +314,16 @@ void nov_asteroid_step(nov_asteroid_field *f, float dt)
             a->active = 0;
             continue;
         }
-        a->x += a->vx * dt;
-        a->y += a->vy * dt;
-        a->frame += a->spin * dt;
+        /*
+         * Velocity and spin are stored in the PE's per-frame units (its
+         * update multiplies both by the frame delta, which is 1 for a
+         * normal frame). Ours is real seconds, so the conversion is
+         * x NOV_TICK_HZ — without it a rock drifts 0.03 px/s and looks
+         * nailed to the sky.
+         */
+        a->x += a->vx * dt * NOV_TICK_HZ;
+        a->y += a->vy * dt * NOV_TICK_HZ;
+        a->frame += a->spin * dt * NOV_TICK_HZ;
     }
 }
 
@@ -346,7 +360,7 @@ static void spawn_frag(nov_asteroid_field *f,
                        ? (float)rnd(f->sprite[type].frame_count)
                        : 0.0f;
         a->spin = (float)(rnd(0x29) + 0x50) *
-                  (float)f->types[type].spin_rate * 0.01f;
+                  ((float)f->types[type].spin_rate * 0.01f) * 0.01f;
         if (rnd(2) == 0) {
             a->spin = -a->spin;
         }

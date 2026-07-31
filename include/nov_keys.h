@@ -28,27 +28,30 @@ extern "C" {
  * line change the moment that mapping is established.
  */
 
+/*
+ * The engine's actual controls. The first seven are read as held keys
+ * each frame; the rest are one-shot presses handled in the event switch.
+ * Nothing is listed here that the engine does not implement.
+ */
 typedef enum nov_key_action {
-    NOV_KEY_THRUST = 0,
-    NOV_KEY_REVERSE,
-    NOV_KEY_LEFT,
-    NOV_KEY_RIGHT,
-    NOV_KEY_BRAKE,
-    NOV_KEY_FIRE,
-    NOV_KEY_SECONDARY,
-    NOV_KEY_NEXT_WEAPON,
-    NOV_KEY_AFTERBURNER,
+    NOV_KEY_THRUST = 0, /* held */
+    NOV_KEY_REVERSE,    /* held */
+    NOV_KEY_LEFT,       /* held */
+    NOV_KEY_RIGHT,      /* held */
+    NOV_KEY_FIRE,       /* held */
+    NOV_KEY_SECONDARY,  /* held */
+    NOV_KEY_AFTERBURNER,/* held */
     NOV_KEY_LAND,
     NOV_KEY_HYPER,
     NOV_KEY_JUMP,
     NOV_KEY_MAP,
     NOV_KEY_HAIL,
     NOV_KEY_BOARD,
-    NOV_KEY_TARGET,
-    NOV_KEY_DEPART,
-    NOV_KEY_INFO,
     NOV_KEY_COUNT
 } nov_key_action;
+
+/* Held actions come first; this is where the one-shot presses start. */
+#define NOV_KEY_FIRST_PRESS NOV_KEY_LAND
 
 /* One binding per action; values are SDL keycodes. */
 typedef struct nov_keymap {

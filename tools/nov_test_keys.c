@@ -33,6 +33,7 @@ int main(void)
         expect(m.key[NOV_KEY_LAND] == 'l', "land to L");
         expect(m.key[NOV_KEY_JUMP] == 'j', "jump to J");
         expect(m.key[NOV_KEY_FIRE] == 32, "fire to Space");
+        expect(m.key[NOV_KEY_REVERSE] == 's', "reverse to S, as the engine reads it");
         expect(nov_keys_action(&m, 'm') == NOV_KEY_MAP,
                "and M resolves to the map action");
         expect(nov_keys_action(&m, 'q') == NOV_KEY_COUNT,

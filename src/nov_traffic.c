@@ -27,6 +27,7 @@ void nov_traffic_init(nov_traffic *t)
         return;
     }
     memset(t, 0, sizeof(*t));
+    t->gate_used = -1; /* 0 is not a valid spöb id, but be explicit */
 }
 
 void nov_traffic_set_player_info(nov_traffic *t,
@@ -43,13 +44,26 @@ void nov_traffic_set_player_info(nov_traffic *t,
 }
 
 int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
-                              nov_i16 spob_id)
+                              nov_i16 spob_id, int is_gate)
 {
     if (!nov_traffic_set_dest(t, index, x, y)) {
         return 0;
     }
     t->npcs[index].dest_spob = spob_id;
+    t->npcs[index].dest_is_gate = is_gate ? 1 : 0;
     return 1;
+}
+
+nov_i16 nov_traffic_take_gate_used(nov_traffic *t)
+{
+    nov_i16 g;
+
+    if (t == NULL) {
+        return -1;
+    }
+    g = t->gate_used;
+    t->gate_used = -1;
+    return g;
 }
 
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
@@ -66,6 +80,7 @@ int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y)
     n->dest_y = y;
     n->has_dest = 1;
     n->dest_spob = -1;
+    n->dest_is_gate = 0;
     /* PE pairs the destination with the GoStel order. */
     if (n->ai_order == NOV_AIO_HIJACK || n->ai_order == NOV_AIO_WAIT) {
         n->ai_order = NOV_AIO_GOSTEL;
@@ -1878,9 +1893,27 @@ void nov_traffic_step_v(nov_traffic *t,
                  * timer — random(200)+300 frames, or random(75)+100
                  * for fighters (class flags2 & 2) — before flying on.
                  */
-                int frames = (n->cls.flags2 & 0x0002u) != 0u
-                                 ? (rand() % 75 + 100)
-                                 : (rand() % 200 + 300);
+                int frames;
+
+                /*
+                 * A hypergate or wormhole is not a berth: the ship goes
+                 * through and is gone from the system. Governments with
+                 * Flags2 0x0040 / 0x0080 route their traffic this way in
+                 * preference to a plain hyperspace jump, so this is a
+                 * normal departure, not an edge case. Parking on the gate
+                 * instead is what left ships loitering on top of them.
+                 */
+                if (n->dest_is_gate) {
+                    t->gate_used = n->dest_spob;
+                    n->alive = 0;
+                    n->has_dest = 0;
+                    n->dest_spob = -1;
+                    n->dest_is_gate = 0;
+                    continue;
+                }
+                frames = (n->cls.flags2 & 0x0002u) != 0u
+                             ? (rand() % 75 + 100)
+                             : (rand() % 200 + 300);
                 n->has_dest = 0;
                 n->ai_order = NOV_AIO_HIJACK;
                 n->body.vx = 0.0f;

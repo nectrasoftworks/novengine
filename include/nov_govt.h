@@ -73,6 +73,16 @@ typedef struct nov_govt {
  */
 #define NOV_GOVT2_MINOR_BORDER  0x0002u /* smaller boundary radius */
 #define NOV_GOVT2_NO_BORDER     0x0004u /* contributes no boundary at all */
+/*
+ * Bible gövt Flags2, the hypergate preferences the AI stellar picker
+ * reads (PE FUN_0040c790 tests exactly these three bits):
+ *   0x0020 "ships of this govt don't use hypergates"
+ *   0x0040 "prefer to use hypergates instead of jumping out"
+ *   0x0080 "prefer to use wormholes instead of jumping out"
+ */
+#define NOV_GOVT2_NO_HYPERGATE  0x0020u
+#define NOV_GOVT2_PREF_GATE     0x0040u
+#define NOV_GOVT2_PREF_WORMHOLE 0x0080u
 
 #define NOV_GOVT_XENOPHOBIC     0x0001u /* warships attack all but allies */
 #define NOV_GOVT_ATTACK_CRIMINAL 0x0002u /* attacks criminal player at home */

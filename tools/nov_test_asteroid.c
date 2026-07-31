@@ -3,6 +3,7 @@
  * DAT_005912d8). Gated on the system's Asteroids count and AstTypes mask.
  */
 #include "nov_asteroid.h"
+#include "nov_ship.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -156,8 +157,16 @@ int main(void)
         f.rock[0].spin = 2.0f;
         x0 = f.rock[0].x;
         nov_asteroid_step(&f, 0.5f);
-        expect(f.rock[0].x == x0 + 5.0f, "position integrates by velocity");
-        expect(f.rock[0].frame == 1.0f, "the frame advances by the spin rate");
+        /*
+         * Velocity and spin are in the PE's per-frame units, so half a
+         * second of travel is vx * 0.5 * 30. This assertion previously
+         * expected vx * 0.5 and so enshrined the bug that left asteroids
+         * drifting at 0.03 px/s — visibly nailed to the sky.
+         */
+        expect(f.rock[0].x == x0 + 10.0f * 0.5f * NOV_TICK_HZ,
+               "position integrates in per-frame units");
+        expect(f.rock[0].frame == 2.0f * 0.5f * NOV_TICK_HZ,
+               "and so does the sprite frame");
     }
 
     /* Damage, destruction and yield. */

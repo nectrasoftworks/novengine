@@ -180,6 +180,16 @@ int nov_stellar_animates(const nov_stellar *st)
     if (st == NULL) {
         return 0;
     }
+    /*
+     * A hypergate or wormhole is not a spinning planet: PE 0042cd10 only
+     * runs its animation while the gate is actually in use, and its
+     * frames are split into an "opening/closing" half and a "working"
+     * half at CustPicID. Left animating unconditionally it cycles open
+     * and shut forever with nothing going through it.
+     */
+    if (nov_spob_is_transit(&st->spob)) {
+        return st->gate_active > 0.0f;
+    }
     inverted = (st->spob.flags2 & NOV_SPOB2_ANIM_DEAD) != 0u;
     /* Normally animated while alive; the flag swaps which state moves. */
     return st->destroyed ? inverted : !inverted;
@@ -191,7 +201,17 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     float step;
     int frames;
 
-    if (st == NULL || dt <= 0.0f || st->anim_delay <= 0.0f) {
+    if (st == NULL || dt <= 0.0f) {
+        return;
+    }
+    /* A lit gate burns down its timer whether or not it has frames. */
+    if (st->gate_active > 0.0f) {
+        st->gate_active -= dt;
+        if (st->gate_active < 0.0f) {
+            st->gate_active = 0.0f;
+        }
+    }
+    if (st->anim_delay <= 0.0f) {
         return;
     }
     sp = nov_stellar_current_sprite(st, NULL, NULL);

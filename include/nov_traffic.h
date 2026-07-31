@@ -166,6 +166,13 @@ typedef struct nov_npc {
      */
     nov_i16        docked_at;
     nov_i16        dest_spob;    /* where it is heading, or -1 */
+    /*
+     * The destination is a hypergate or wormhole. Reaching one is a
+     * transit, not a dock — the ship goes through and leaves the system
+     * (Bible gövt Flags2 0x0040 / 0x0080 make some governments prefer
+     * exactly that over a plain hyperspace jump).
+     */
+    int            dest_is_gate;
     int            assist_target;
     int            has_afterburner;
     int            has_cloak;
@@ -261,6 +268,7 @@ typedef struct nov_traffic {
     int        player_jam[4];
     int        player_jam_set;
     int      (*jam_roll)(void);
+    nov_i16    gate_used; /* set when a ship transits; -1 otherwise */
     int     kill_count;
     nov_crime_event crimes[NOV_TRAFFIC_MAX_CRIMES];
     int             crime_count;
@@ -334,9 +342,18 @@ int nov_traffic_hyper_churn(nov_traffic *t,
  */
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y);
 
-/* As nov_traffic_set_dest, remembering which stellar the target is. */
+/*
+ * As nov_traffic_set_dest, remembering which stellar the target is and
+ * whether it is a gate (which the ship transits rather than docks at).
+ */
 int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
-                              nov_i16 spob_id);
+                              nov_i16 spob_id, int is_gate);
+
+/*
+ * The gate a ship went through this frame, or -1. The caller owns the
+ * world, so it reads this to light the gate up; cleared on read.
+ */
+nov_i16 nov_traffic_take_gate_used(nov_traffic *t);
 
 /*
  * 1 when this NPC has no destination and would otherwise mill about, so the

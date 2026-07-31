@@ -86,6 +86,26 @@ enum {
  */
 
 /*
+ * Is the key bound to `a` held down? The binding table stores keycodes;
+ * SDL's held-key state is indexed by scancode, so this converts.
+ */
+static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
+{
+    int code;
+    SDL_Scancode sc;
+
+    if (state == NULL || km == NULL) {
+        return 0;
+    }
+    code = km->key[a];
+    if (code == 0) {
+        return 0; /* deliberately unbound */
+    }
+    sc = SDL_GetScancodeFromKey((SDL_Keycode)code);
+    return (sc != SDL_SCANCODE_UNKNOWN && state[sc]) ? 1 : 0;
+}
+
+/*
  * Key Settings (PE DITL 4002 "new key prefs"): three columns of key
  * slots plus OK, Cancel and Set Default. Clicking a row arms it and the
  * next key pressed takes the binding; `armed` is the row waiting, or -1.
@@ -2532,6 +2552,7 @@ static void draw_shots(SDL_Renderer *ren,
  */
 typedef struct player_frame {
     const Uint8        *keys;
+    const nov_keymap   *km; /* held controls honour the player's bindings */
     game_ship          *player;
     nov_player_vitals  *vitals;
     nov_pilot          *pilot;
@@ -3546,9 +3567,61 @@ static void assign_traffic_destinations(nov_traffic *traffic,
         if (!nov_traffic_wants_dest(traffic, i)) {
             continue;
         }
-        st = &world->stellars[(i * 7 + 3) % n_stel];
+        /*
+         * PE stellar picker FUN_0040c790 reads the ship government's
+         * Flags2 before choosing: 0x0080 prefers a wormhole, 0x0040
+         * prefers a hypergate, 0x0020 rules hypergates out entirely, and
+         * otherwise an ordinary port is chosen. Ships really do route
+         * through gates — they just have to go *through* them on arrival
+         * rather than parking on top.
+         */
+        {
+            const nov_govt *g = nov_govt_get(&govts, traffic->npcs[i].gov);
+            nov_u16 gf2 = (g != NULL) ? g->flags2 : 0u;
+            int want_worm = (gf2 & NOV_GOVT2_PREF_WORMHOLE) != 0u;
+            int want_gate = (gf2 & NOV_GOVT2_PREF_GATE) != 0u;
+            int no_gate = (gf2 & NOV_GOVT2_NO_HYPERGATE) != 0u;
+            int pass;
+
+            st = NULL;
+            /* Preference first, then anything else the ship may use. */
+            for (pass = 0; pass < 2 && st == NULL; pass++) {
+                int k;
+
+                for (k = 0; k < n_stel; k++) {
+                    const nov_stellar *c =
+                        &world->stellars[(i * 7 + 3 + k) % n_stel];
+                    int is_worm;
+                    int is_gate;
+
+                    if (!c->valid) {
+                        continue;
+                    }
+                    is_worm = nov_spob_is_wormhole(&c->spob);
+                    is_gate = nov_spob_is_hypergate(&c->spob);
+                    if (is_gate && no_gate) {
+                        continue;
+                    }
+                    if (pass == 0) {
+                        if (!((want_worm && is_worm) ||
+                              (want_gate && is_gate))) {
+                            continue;
+                        }
+                    } else if (is_worm && !want_worm) {
+                        /* An unpreferred wormhole is never a destination. */
+                        continue;
+                    }
+                    st = c;
+                    break;
+                }
+            }
+            if (st == NULL) {
+                continue;
+            }
+        }
         if (nov_traffic_set_dest_spob(traffic, i, st->wx, st->wy,
-                                      st->spob.id) &&
+                                      st->spob.id,
+                                      nov_spob_is_transit(&st->spob)) &&
             getenv("NOV_AIDEBUG") != NULL) {
             printf("  [ai] %s → %s (%.0f,%.0f)\n", traffic->npcs[i].name,
                    st->spob.name, (double)st->wx, (double)st->wy);
@@ -4262,6 +4335,7 @@ static void draw_galaxy_full(SDL_Renderer *ren,
 static void update_player(player_frame *pf)
 {
     const Uint8 *keys = pf->keys;
+    const nov_keymap *km = pf->km;
     game_ship *player = pf->player;
     nov_player_vitals *vitals = pf->vitals;
     nov_pilot *pilot = pf->pilot;
@@ -4296,24 +4370,31 @@ static void update_player(player_frame *pf)
             keys = SDL_GetKeyboardState(NULL);
             player->body.turn = 0;
             player->body.thrust = 0;
-            if (keys[SDL_SCANCODE_LEFT] || keys[SDL_SCANCODE_A]) {
+            /*
+             * Held controls go through the binding table (nov_keys), so a
+             * remap in the Key Settings dialog actually takes effect —
+             * these are read as scancodes rather than through the event
+             * switch, so they need looking up rather than canonicalising.
+             * The arrow keys stay as fixed alternates alongside them.
+             */
+            if (keys[SDL_SCANCODE_LEFT] || held(keys, km, NOV_KEY_LEFT)) {
                 player->body.turn -= 1;
             }
-            if (keys[SDL_SCANCODE_RIGHT] || keys[SDL_SCANCODE_D]) {
+            if (keys[SDL_SCANCODE_RIGHT] || held(keys, km, NOV_KEY_RIGHT)) {
                 player->body.turn += 1;
             }
-            if (keys[SDL_SCANCODE_UP] || keys[SDL_SCANCODE_W]) {
+            if (keys[SDL_SCANCODE_UP] || held(keys, km, NOV_KEY_THRUST)) {
                 player->body.thrust += 1;
             }
-            if (keys[SDL_SCANCODE_DOWN] || keys[SDL_SCANCODE_S]) {
+            if (keys[SDL_SCANCODE_DOWN] || held(keys, km, NOV_KEY_REVERSE)) {
                 player->body.thrust -= 1;
             }
             /* Hold-to-fire for primary/secondary. */
-            if (keys[SDL_SCANCODE_SPACE]) {
+            if (held(keys, km, NOV_KEY_FIRE)) {
                 (*fire_primary) = 1;
             }
-            if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT] ||
-                keys[SDL_SCANCODE_X]) {
+            if (held(keys, km, NOV_KEY_SECONDARY) ||
+                keys[SDL_SCANCODE_RSHIFT] || keys[SDL_SCANCODE_X]) {
                 (*fire_secondary) = 1;
             }
             /*
@@ -4333,7 +4414,8 @@ static void update_player(player_frame *pf)
              * engine equivalent is MODE_SPACE-only input.
              */
             (*afterburning) = 0;
-            if (keys[SDL_SCANCODE_TAB] && player->body.thrust > 0) {
+            if (held(keys, km, NOV_KEY_AFTERBURNER) &&
+                player->body.thrust > 0) {
                 int ab_rate = nov_pilot_afterburn_rate(pilot, store);
                 if (ab_rate > 0 && (float)vitals->fuel >= ab_rate * dt) {
                     (*afterburning) = 1;
@@ -6579,6 +6661,19 @@ int main(int argc, char **argv)
                         }
                         if (transit != NULL &&
                             nov_spob_is_hypergate(&transit->spob)) {
+                            /* Using a gate lights it; only then does it
+                             * run its opening/closing animation. */
+                            {
+                                int gi;
+
+                                for (gi = 0; gi < world.stellar_count; gi++) {
+                                    if (&world.stellars[gi] == transit) {
+                                        world.stellars[gi].gate_active =
+                                            NOV_GATE_LIT_S;
+                                        break;
+                                    }
+                                }
+                            }
                             /* Hypergate: open hyper map (not a port). */
                             /*
                              * PE HypergateUse 00456480 clears the nav
@@ -8131,6 +8226,7 @@ int main(int argc, char **argv)
 
             nov_profile_begin(2); /* UpdatePlayer */
             pf.keys = SDL_GetKeyboardState(NULL);
+            pf.km = &prefs.keys;
             pf.player = &player; pf.vitals = &vitals; pf.pilot = &pilot;
             pf.combat = &combat; pf.world = &world; pf.traffic = &traffic;
             pf.store = &store; pf.dt = dt; pf.cal = &cal;
@@ -8216,6 +8312,21 @@ int main(int argc, char **argv)
              * target's jamming gets a roll against each new seeker
              * (Bible gövt InhJam vs wëap JamVuln).
              */
+            /* A ship that went through a gate lights it as it passes. */
+            {
+                nov_i16 gu = nov_traffic_take_gate_used(&traffic);
+
+                if (gu >= 128) {
+                    int gi;
+
+                    for (gi = 0; gi < world.stellar_count; gi++) {
+                        if (world.stellars[gi].spob.id == gu) {
+                            world.stellars[gi].gate_active = NOV_GATE_LIT_S;
+                            break;
+                        }
+                    }
+                }
+            }
             /*
              * Sensor interference: one roll per frame decides whether the
              * scope is blanked (PE 0045d030), with ModType 24 subtracting
@@ -8472,10 +8583,8 @@ int main(int argc, char **argv)
                      * touch a stellar at all — CE ships none, so in the
                      * shipping scenario worlds are simply not shootable.
                      */
-                    if (!sh->planet_type) {
-                        continue;
-                    }
-                    for (si = 0; si < world.stellar_count; si++) {
+                    for (si = 0; sh->planet_type && si < world.stellar_count;
+                         si++) {
                         const nov_stellar *ws = &world.stellars[si];
                         float sdx;
                         float sdy;

@@ -85,6 +85,14 @@ typedef struct nov_stellar {
     /* Domination: who holds it and what is left of its defence fleet. */
     nov_dom_state dom;
     /*
+     * Seconds a hypergate or wormhole stays lit after something goes
+     * through (PE keeps the active gate in DAT_00597a10 with a countdown
+     * in DAT_00597a0e). Only a live gate animates — see
+     * nov_stellar_animates.
+     */
+    float      gate_active;
+#define NOV_GATE_LIT_S 3.0f
+    /*
      * The stellar's own weapon (Bible spöb Weapon), in slot 0. PE
      * 0042d890 fires it at the nearest valid target in range once its
      * reload has elapsed; a dominated stellar never fires.

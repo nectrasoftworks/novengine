@@ -16,32 +16,27 @@
 #define NOV_K_LCTRL 1073742048
 #define NOV_K_LSHIFT 1073742049
 
-/* The keys this engine has always used, in action order. */
+/* The keys this engine actually uses, in action order. */
 static const int k_defaults[NOV_KEY_COUNT] = {
     'w',          /* thrust */
-    'x',          /* reverse */
+    's',          /* reverse */
     'a',          /* left */
     'd',          /* right */
-    's',          /* brake */
     NOV_K_SPACE,  /* fire */
-    NOV_K_LSHIFT, /* secondary */
-    NOV_K_TAB,    /* next weapon */
-    NOV_K_LCTRL,  /* afterburner */
+    NOV_K_LSHIFT, /* secondary — X is a second, fixed binding */
+    NOV_K_TAB,    /* afterburner */
     'l',          /* land */
     'h',          /* hyper list */
     'j',          /* jump */
     'm',          /* map */
     'y',          /* hail */
-    'b',          /* board */
-    't',          /* target */
-    'o',          /* depart */
-    'i'           /* info */
+    'b'           /* board */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
-    "thrust", "reverse",  "left",   "right",  "brake",  "fire",
-    "second", "nextweap", "burner", "land",   "hyper",  "jump",
-    "map",    "hail",     "board",  "target", "depart", "info"
+    "thrust", "reverse", "left", "right", "fire", "second",
+    "burner", "land",    "hyper", "jump", "map",  "hail",
+    "board"
 };
 
 void nov_keys_defaults(nov_keymap *m)
