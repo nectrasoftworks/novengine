@@ -7,16 +7,6 @@
 extern "C" {
 #endif
 
-/* Guidance values (EVNEW / Bible). */
-enum {
-    NOV_WEAP_GUIDE_UNGUIDED = -1, /* also 0 in some data */
-    NOV_WEAP_GUIDE_BEAM = 1,
-    NOV_WEAP_GUIDE_HOMING = 2,
-    NOV_WEAP_GUIDE_TURRET_BEAM = 3,
-    NOV_WEAP_GUIDE_TURRET_PROJ = 4
-    /* … more exist; unguided path is what we implement first */
-};
-
 typedef struct nov_weap {
     nov_i16 id;
     char    name[256];
@@ -55,6 +45,15 @@ typedef struct nov_weap {
      * missiles are 100% vulnerable to types 1-4 respectively.
      */
     nov_i16 jam_vuln[4];
+    /*
+     * Lightning beams (Bible LiDensity / LiAmplitude, disk +0x6e / +0x70).
+     * LiDensity is "the number of zig-zags the beam will make per 100
+     * pixels"; zero means a normal straight beam. The PE loader forces a
+     * lightning beam to have no corona, a BeamWidth of at least 1 and an
+     * amplitude of at least 1.
+     */
+    nov_i16 li_density;
+    nov_i16 li_amplitude;
     /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
@@ -153,6 +152,13 @@ int nov_weap_is_planet_type(const nov_weap *w);
 
 /* 1 when this weapon actually seeks a target (Bible: guided weapons). */
 int nov_weap_is_guided(const nov_weap *w);
+
+/*
+ * The snd resource a weapon fires with. Bible wëap Sound: "-1 silent but
+ * deadly; 0-63 play this sound (snd ID 200-263)" — the field is an index
+ * into that block, not a resource id. Returns -1 for silence.
+ */
+nov_i16 nov_weap_sound_id(const nov_weap *w);
 int nov_weap_is_fighter_bay(const nov_weap *w);
 
 /*

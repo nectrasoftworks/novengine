@@ -449,6 +449,29 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->ionization = wr->def.ionization;
         s->seeker_flags = wr->def.flags;
         s->seeking = nov_weap_is_guided(&wr->def);
+        s->prox_radius = wr->def.prox_radius > 0 ? (int)wr->def.prox_radius
+                                                 : 0;
+        s->blast_radius = wr->def.blast_radius > 0
+                              ? (int)wr->def.blast_radius
+                              : 0;
+        /*
+         * A beam is drawn as a line from the muzzle rather than flown;
+         * BeamLength is its reach. Everything else stays a projectile.
+         */
+        if (nov_weap_is_beam(&wr->def)) {
+            s->beam_len = wr->def.beam_length > 0
+                              ? (int)wr->def.beam_length
+                              : 100;
+            s->beam_w = wr->def.beam_width > 0 ? (int)wr->def.beam_width : 1;
+            s->beam_rgb = wr->def.beam_color;
+            s->corona_rgb = wr->def.corona_color;
+            s->falloff = (int)wr->def.falloff;
+            s->li_density = (int)wr->def.li_density;
+            s->li_amplitude = (int)wr->def.li_amplitude;
+            /* It reaches its full length at once, so it does not travel. */
+            s->vx = 0.0f;
+            s->vy = 0.0f;
+        }
         s->turn_away = 0.0f;
         {
             int k;

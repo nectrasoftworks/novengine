@@ -40,6 +40,27 @@ typedef struct nov_shot {
     /* wëap Ionization: charge added to whatever this shot hits. */
     int       ionization;
     /*
+     * Beam weapons (Bible Guidance 0, 3 and 10). A beam is not a
+     * travelling projectile: it exists as a line from the firing ship
+     * along its heading for BeamLength pixels, and is drawn rather than
+     * moved. `beam_len` is 0 for an ordinary shot.
+     */
+    int       beam_len;
+    int       beam_w;
+    nov_u32   beam_rgb;
+    nov_u32   corona_rgb;
+    int       falloff;
+    int       li_density;   /* zig-zags per 100 px; 0 = straight beam */
+    int       li_amplitude;
+    /*
+     * Bible ProxRadius, "the radius of the weapon's proximity fuse", and
+     * BlastRadius, "the radius of the weapon's blast effect". A shot with
+     * a proximity fuse detonates on approach rather than on contact; one
+     * with a blast radius damages everything inside it when it does.
+     */
+    int       prox_radius;
+    int       blast_radius;
+    /*
      * Guided-weapon tracking. The wëap record carries no turn-rate field
      * (the Bible's list goes straight from Guidance to Speed), so a
      * seeker steers directly at its target each frame; what defeats it is

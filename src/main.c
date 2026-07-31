@@ -2274,6 +2274,112 @@ static void draw_fx(SDL_Renderer *ren,
     }
 }
 
+/*
+ * Draw a beam weapon's shot — Bible: a beam runs from the firing ship
+ * along its heading for BeamLength pixels. A straight beam gets a core of
+ * CoreWidth in BeamColor with a corona around it in CoronaColor, faded by
+ * Falloff; a lightning beam (LiDensity > 0) zig-zags LiDensity times per
+ * 100 pixels with an amplitude of LiAmplitude, and "can't have a beam
+ * corona, and so will only use the CoreColor and CoreWidth fields".
+ */
+/*
+ * Play a weapon's own firing sound. Bible wëap Sound: "which sound to
+ * play when the weapon fires" — a snd resource id. Every weapon used to
+ * share one generic cue, so a blaster and a torpedo sounded alike.
+ * Falls back to that cue when the weapon names no sound.
+ */
+static void play_weapon_sound(const nov_combat *c, int slot)
+{
+    char tag[32];
+    nov_i16 id;
+
+    if (c == NULL || slot < 0 || slot >= 4 || !c->weapons[slot].loaded) {
+        (void)nov_sound_play("weap");
+        return;
+    }
+    id = nov_weap_sound_id(&c->weapons[slot].def);
+    if (id < 0) {
+        return; /* Bible: "-1 silent but deadly" */
+    }
+    snprintf(tag, sizeof(tag), "snd-%d", (int)id);
+    (void)nov_sound_play(tag);
+}
+
+static void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x,
+                      float cam_y)
+{
+    float rad = s->heading_deg * (float)(3.14159265358979 / 180.0);
+    float dx = sinf(rad);
+    float dy = -cosf(rad);
+    float x0 = s->x - cam_x;
+    float y0 = s->y - cam_y;
+    int segs;
+    int i;
+    Uint8 cr = (Uint8)((s->beam_rgb >> 16) & 0xffu);
+    Uint8 cg = (Uint8)((s->beam_rgb >> 8) & 0xffu);
+    Uint8 cb = (Uint8)(s->beam_rgb & 0xffu);
+
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+
+    /* Corona first, so the core sits on top of it. Lightning has none. */
+    if (s->li_density <= 0 && s->falloff > 0) {
+        Uint8 rr = (Uint8)((s->corona_rgb >> 16) & 0xffu);
+        Uint8 rg = (Uint8)((s->corona_rgb >> 8) & 0xffu);
+        Uint8 rb = (Uint8)(s->corona_rgb & 0xffu);
+        int halo;
+
+        /* Falloff is how fast it fades: higher means a tighter corona. */
+        for (halo = s->beam_w + 3; halo > s->beam_w; halo--) {
+            int a = 200 / (s->falloff > 0 ? s->falloff : 1) *
+                    (halo - s->beam_w);
+
+            if (a > 160) {
+                a = 160;
+            }
+            SDL_SetRenderDrawColor(ren, rr, rg, rb, (Uint8)a);
+            for (i = -halo; i <= halo; i++) {
+                SDL_RenderDrawLine(
+                    ren, (int)(x0 - dy * (float)i), (int)(y0 + dx * (float)i),
+                    (int)(x0 + dx * (float)s->beam_len - dy * (float)i),
+                    (int)(y0 + dy * (float)s->beam_len + dx * (float)i));
+            }
+        }
+    }
+
+    SDL_SetRenderDrawColor(ren, cr, cg, cb, 255);
+    if (s->li_density > 0) {
+        /* Zig-zag: LiDensity kinks per 100 px, LiAmplitude pixels each. */
+        float px = x0;
+        float py = y0;
+
+        segs = (s->beam_len * s->li_density) / 100;
+        if (segs < 2) {
+            segs = 2;
+        }
+        for (i = 1; i <= segs; i++) {
+            float t = (float)i / (float)segs;
+            float ox = x0 + dx * (float)s->beam_len * t;
+            float oy = y0 + dy * (float)s->beam_len * t;
+            float off = (i == segs) ? 0.0f
+                                    : (float)((i & 1) ? s->li_amplitude
+                                                      : -s->li_amplitude);
+
+            ox -= dy * off;
+            oy += dx * off;
+            SDL_RenderDrawLine(ren, (int)px, (int)py, (int)ox, (int)oy);
+            px = ox;
+            py = oy;
+        }
+    } else {
+        for (i = -s->beam_w; i <= s->beam_w; i++) {
+            SDL_RenderDrawLine(
+                ren, (int)(x0 - dy * (float)i), (int)(y0 + dx * (float)i),
+                (int)(x0 + dx * (float)s->beam_len - dy * (float)i),
+                (int)(y0 + dy * (float)s->beam_len + dx * (float)i));
+        }
+    }
+}
+
 static void draw_shots(SDL_Renderer *ren,
                        const nov_combat *combat,
                        float cam_x,
@@ -2288,6 +2394,10 @@ static void draw_shots(SDL_Renderer *ren,
         int w;
 
         if (!s->alive) {
+            continue;
+        }
+        if (s->beam_len > 0) {
+            draw_beam(ren, s, cam_x, cam_y);
             continue;
         }
         sx = (int)(s->x - cam_x);
@@ -4361,7 +4471,7 @@ static void update_player(player_frame *pf)
                             aim_have) > 0) {
                         int post =
                             nov_combat_get_ammo(combat, combat->primary);
-                        (void)nov_sound_play("weap");
+                        play_weapon_sound(combat, combat->primary);
                         (*fuel_tenths) += nov_combat_fuel_cost_tenths(
                             combat, combat->primary);
                         /* PE spends rounds from the owned ammo outfit. */
@@ -4383,7 +4493,7 @@ static void update_player(player_frame *pf)
                             aim_have) > 0) {
                         int post =
                             nov_combat_get_ammo(combat, combat->secondary);
-                        (void)nov_sound_play("weap");
+                        play_weapon_sound(combat, combat->secondary);
                         (*fuel_tenths) += nov_combat_fuel_cost_tenths(
                             combat, combat->secondary);
                         if (pre > 0 && post >= 0 && post < pre) {
@@ -8130,7 +8240,8 @@ int main(int argc, char **argv)
             (void)nov_world_gravity_step(
                 &world, player.body.x, player.body.y, &player.body.vx,
                 &player.body.vy, dt,
-                nov_world_grav_exempt(0, pilot.has_grav_resist));
+                nov_world_grav_exempt(pilot.has_inertial_damp,
+                                      pilot.has_grav_resist));
             {
                 int gi;
 

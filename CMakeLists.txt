@@ -158,6 +158,9 @@ target_link_libraries(nov-test-interf PRIVATE novcore)
 add_executable(nov-test-jam tools/nov_test_jam.c)
 target_link_libraries(nov-test-jam PRIVATE novcore)
 
+add_executable(nov-test-beam tools/nov_test_beam.c)
+target_link_libraries(nov-test-beam PRIVATE novcore)
+
 add_executable(nov-test-ion tools/nov_test_ion.c)
 target_link_libraries(nov-test-ion PRIVATE novcore)
 

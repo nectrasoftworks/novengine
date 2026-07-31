@@ -2234,8 +2234,34 @@ static int apply_player_team_pool(nov_traffic *t,
              * PE HandleShot blast path: ABS(dx) <= R && ABS(dy) <= R
              * (Chebyshev / square AABB). Same R as ship hit half-extent.
              */
-            if (fabsf(dx) > n->radius || fabsf(dy) > n->radius) {
-                continue;
+            {
+                /*
+                 * Bible ProxRadius widens the trigger — the shot goes off
+                 * on approach instead of on contact — and a beam reaches
+                 * along its whole length rather than only at its muzzle.
+                 */
+                float reach = n->radius + (float)s->prox_radius;
+
+                if (s->beam_len > 0) {
+                    float rad = s->heading_deg *
+                                (float)(3.14159265358979 / 180.0);
+                    float ux = sinf(rad);
+                    float uy = -cosf(rad);
+                    /* Distance along the beam, clamped to its length. */
+                    float t = -dx * ux + -dy * uy;
+
+                    if (t < 0.0f) {
+                        t = 0.0f;
+                    }
+                    if (t > (float)s->beam_len) {
+                        t = (float)s->beam_len;
+                    }
+                    dx = (s->x + ux * t) - n->body.x;
+                    dy = (s->y + uy * t) - n->body.y;
+                }
+                if (fabsf(dx) > reach || fabsf(dy) > reach) {
+                    continue;
+                }
             }
 
             /* Ion weapons build charge on whatever they hit. */
@@ -2285,6 +2311,36 @@ static int apply_player_team_pool(nov_traffic *t,
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
                                               s->explode_type);
+
+            /*
+             * Bible BlastRadius: "the radius of the weapon's blast
+             * effect". Everything else inside it takes the same damage —
+             * the ship that was hit directly has already had its share.
+             */
+            if (s->blast_radius > 0) {
+                int bi;
+
+                for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
+                    nov_npc *bn = &t->npcs[bi];
+                    float bdx;
+                    float bdy;
+                    float br = (float)s->blast_radius;
+
+                    if (!bn->alive || bn == n || bn->role == 1) {
+                        continue;
+                    }
+                    bdx = bn->body.x - s->x;
+                    bdy = bn->body.y - s->y;
+                    if (fabsf(bdx) > br || fabsf(bdy) > br) {
+                        continue;
+                    }
+                    bn->ion = nov_ion_add(bn->ion, s->ionization,
+                                          (int)bn->cls.ionize_max);
+                    nov_damage_apply(&bn->shields, &bn->armor,
+                                     bn->max_shields, s->energy_damage,
+                                     s->mass_damage, s->shield_pierce, 0);
+                }
+            }
 
             s->alive = 0;
             hits++;

@@ -82,6 +82,34 @@ int nov_weap_parse(nov_weap *out,
                           (nov_u32)nov_read_be16(data + 0x38);
         out->corona_color = ((nov_u32)nov_read_be16(data + 0x3a) << 16) |
                             (nov_u32)nov_read_be16(data + 0x3c);
+        /*
+         * PE loader: a beam with no authored falloff gets the default 16,
+         * and the corona is what that value shapes.
+         */
+        if (out->beam_length > 0 && out->falloff < 1) {
+            out->falloff = 16;
+        }
+    }
+    if (size >= 0x72u) {
+        out->li_density = nov_read_be16s(data + 0x6e);
+        out->li_amplitude = nov_read_be16s(data + 0x70);
+        /*
+         * PE loader: lightning needs at least two zig-zags per 100 px, has
+         * no corona at all, and requires a core width and amplitude of at
+         * least one — the Bible says the same in prose.
+         */
+        if (out->li_density > 0) {
+            if (out->li_density < 2) {
+                out->li_density = 2;
+            }
+            out->falloff = 0;
+            if (out->beam_width < 1) {
+                out->beam_width = 1;
+            }
+            if (out->li_amplitude < 1) {
+                out->li_amplitude = 1;
+            }
+        }
     }
 
     if (name != NULL) {
@@ -291,11 +319,19 @@ int nov_weap_is_guided(const nov_weap *w)
         return 0;
     }
     /*
-     * Bible Guidance: 0 and 3 are beams, 1 is a guided missile, and the
-     * turret/PD forms track too. JamVuln is "ignored if the weapon is not
-     * a guided weapon", which is what this gates.
+     * Only Guidance 1 seeks. The Bible is explicit — the Seeker field
+     * "controls how a guided weapon (Guidance = 1) behaves" — so the
+     * turret and rocket forms are not guided and JamVuln does not apply
+     * to them, however they are aimed.
      */
-    return w->guidance == 1 || w->guidance == 4 || w->guidance == 6 ||
-           w->guidance == 7 || w->guidance == 8;
+    return w->guidance == NOV_GUIDE_HOMING;
+}
+
+nov_i16 nov_weap_sound_id(const nov_weap *w)
+{
+    if (w == NULL || w->sound < 0 || w->sound > 63) {
+        return -1;
+    }
+    return (nov_i16)(200 + w->sound);
 }
 

@@ -313,7 +313,12 @@ int main(void)
             expect(grav == 100, "the Grav. Missile to type 3");
             expect(ew == 100, "the EW. Missile to type 4");
             expect(polaris_jam == 20, "the Polaris jam infrared at 20%");
-            expect(guided_count > 20, "CE ships plenty of guided weapons");
+            /*
+            * Guidance 1 only — the count was 36 while is_guided wrongly
+            * included the turret and rocket forms.
+            */
+            expect(guided_count >= 8,
+                   "CE ships a real set of homing weapons");
         }
     }
 
