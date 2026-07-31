@@ -247,6 +247,7 @@ int nov_misn_parse(nov_misn *out,
     out->cargo_qty = nov_read_be16s(data + 18);
     out->pickup_mode = nov_read_be16s(data + 20);
     out->dropoff_mode = nov_read_be16s(data + 22);
+    out->scan_mask = (nov_u16)nov_read_be16(data + 24);
     out->pay_val = nov_read_be32s(data + 28);
     out->ship_count = nov_read_be16s(data + 32);
     out->ship_syst = -1;
@@ -1151,6 +1152,47 @@ static void fail_mission(nov_misn_log *log,
         (void)nov_bits_apply_ctx(&pilot->bits, on_fail, &ctx);
         process_set_fx(log, pilot, w, &ctx, -1, 1);
     }
+}
+
+/*
+ * Which active mission is carrying cargo this government considers
+ * illegal: any overlap between the gövt and mïsn ScanMasks with the
+ * cargo actually aboard (PE 00401800's mission loop). Returns the
+ * slot, or -1 when the hold is clean.
+ */
+int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask)
+{
+    int i;
+
+    if (log == NULL || govt_scan_mask == 0u) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_misn_active *a = &log->active[i];
+
+        if (!a->used || (a->def.scan_mask & govt_scan_mask) == 0u) {
+            continue;
+        }
+        if (a->cargo_type < 0 || !a->cargo_picked || a->cargo_dropped) {
+            continue;
+        }
+        return i;
+    }
+    return -1;
+}
+
+/*
+ * A police scan caught this mission's cargo: PE 00401800 confiscates
+ * it and fails the mission (STR# 2002 286, "Your ship has been
+ * scanned - mission failed."), running OnFailure and the CompGovt
+ * penalty like any other failure.
+ */
+void nov_misn_fail_scanned(nov_misn_log *log,
+                           int slot,
+                           nov_pilot *pilot,
+                           const nov_misn_world *world)
+{
+    fail_mission(log, slot, pilot, "cargo scanned", world);
 }
 
 

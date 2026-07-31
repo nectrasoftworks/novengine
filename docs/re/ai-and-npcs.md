@@ -108,9 +108,13 @@ attacker is out of range".
 
 ### 3 — Warship (`00402e50`)
 
-- Police/inspection first: govt flags `& 4` and the player unscanned →
-  `FUN_00410700`, target = player, grudge = 1 (order `Inspect`); flags `& 0x40`
-  clears the target instead.
+- Grudge check first: govt flags `& 4` (Bible "always attacks player") and
+  the wants-target test `00464a90` → `FUN_00410700`, which sets **order 4
+  `FightSh`** on the player (plus the përs hail-quote side effects); flags
+  `& 0x40` ("never attacks player") clears the target instead. An earlier
+  revision of this note misread the branch as the Inspect trigger —
+  inspection is the interceptor's buzz plus the proximity scanner
+  `00401800` (see [police-scan.md](police-scan.md)).
 - If the movement state is `HypJmp`, the order becomes `HypOut`.
 - Idle: look for a target (`FUN_0040e020`) → `FightSh`; else stellar / hyper.
 - Shot at → `FightSh` unless already retreating or inspecting.

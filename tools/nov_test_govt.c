@@ -40,8 +40,13 @@ int main(void)
         put16(blob, 0x00, 3);      /* VoiceType */
         put16(blob, 0x02, 0x0011); /* Flags: xenophobic + retreats */
         put16(blob, 0x04, 0x0002); /* Flags2 */
-        put16(blob, 0x06, 6);      /* CrimeTol */
-        put16(blob, 0x08, 500);    /* ScanFine */
+        /*
+         * The Bible's prose order is CrimeTol then ScanFine, but the PE
+         * loader maps disk +0x06 to the scan fine and +0x08 to the
+         * tolerance (004bd3c0 → 00401800 / 0040fd20).
+         */
+        put16(blob, 0x06, 500);    /* ScanFine */
+        put16(blob, 0x08, 6);      /* CrimeTol */
         put16(blob, 0x0a, 1);      /* SmugPenalty */
         put16(blob, 0x0c, 2);      /* DisabPenalty */
         put16(blob, 0x0e, 3);      /* BoardPenalty */
@@ -62,7 +67,7 @@ int main(void)
         put16(blob, 0x2c, -1);
         put16(blob, 0x2e, -1);
         put16(blob, 0x30, 120);    /* SkillMult (PE 004bd3c0 → govt+0x64) */
-        put16(blob, 0x32, 100);    /* Interface (<128 → 128) */
+        put16(blob, 0x32, 0x4100); /* ScanMask (loader: disk+0x32 → +0x24) */
         put16(blob, 0x34, -32768); /* NewsPic */
 
         expect(nov_govt_parse(&g, 200, "Testland", blob, sizeof(blob)) == NOV_OK,
@@ -72,6 +77,7 @@ int main(void)
         expect(g.flags2 == 0x0002u, "Flags2");
         expect(g.crime_tol == 6, "CrimeTol");
         expect(g.scan_fine == 500, "ScanFine");
+        expect(g.scan_mask == 0x4100u, "ScanMask");
         expect(g.kill_penalty == 4, "KillPenalty");
         expect(g.initial_rec == -2, "InitialRec");
         expect(g.max_odds == 200, "MaxOdds");
@@ -82,7 +88,6 @@ int main(void)
         expect(nov_govt_speed_mult(&g) > 1.19f &&
                    nov_govt_speed_mult(&g) < 1.21f,
                "SkillMult 120 → speed ×1.2");
-        expect(g.interface_id == 100, "Interface raw");
         expect(g.news_pic == -32768, "NewsPic raw");
         expect(nov_govt_max_odds_ratio(&g) > 1.99f &&
                    nov_govt_max_odds_ratio(&g) < 2.01f,

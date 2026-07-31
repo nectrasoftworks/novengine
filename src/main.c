@@ -8488,7 +8488,95 @@ int main(int argc, char **argv)
                      */
                     nov_npc_ai_order_step(n, &govts, ndx, ndy, hostile_near,
                                           vitals.alive, hostile_near,
-                                          !n->has_dest);
+                                          !n->has_dest,
+                                          traffic.player_scanned);
+                }
+            }
+            /*
+             * PE 00401800: an inspecting police ship that gets within
+             * 100px of the player on both axes resolves the scan (a
+             * 76-in-100 roll per frame, so it lands almost at once).
+             * Mission cargo whose ScanMask overlaps the government's
+             * is confiscated: the mission fails, the smuggling crime
+             * is queued, ScanFine (flat, or -N = N% of cash) is
+             * deducted, and the ship turns on you. A clean scan just
+             * marks you scanned for this system visit. Jünk cargo and
+             * cloak-based unscannability are not modelled yet.
+             */
+            if (!traffic.player_scanned && vitals.alive) {
+                int si;
+
+                for (si = 0; si < NOV_MAX_NPCS; si++) {
+                    nov_npc *sn = &traffic.npcs[si];
+                    const nov_govt *sg;
+                    float sdx;
+                    float sdy;
+                    int slot;
+
+                    if (!sn->alive || sn->role != 0 ||
+                        sn->ai_order != NOV_AIO_INSPECT) {
+                        continue;
+                    }
+                    sdx = player.body.x - sn->body.x;
+                    sdy = player.body.y - sn->body.y;
+                    if (fabsf(sdx) > 100.0f || fabsf(sdy) > 100.0f) {
+                        continue;
+                    }
+                    if (rand() % 100 > 75) {
+                        continue;
+                    }
+                    sg = nov_govt_get(&govts, sn->gov);
+                    if (sg == NULL) {
+                        continue;
+                    }
+                    traffic.player_scanned = 1;
+                    slot = nov_misn_contraband_slot(&missions,
+                                                    sg->scan_mask);
+                    if (slot >= 0) {
+                        char sl[160];
+                        nov_misn_world mw;
+                        int attack = 0;
+                        int fine = nov_legal_scan_fine(&govts, sn->gov,
+                                                       pilot.legal, 1,
+                                                       pilot.credits,
+                                                       &attack);
+
+                        if (nov_strl_get_one(&store, 2002, 286, sl,
+                                             sizeof(sl)) == NOV_OK) {
+                            printf("%s: %s\n", sn->name, sl);
+                        }
+                        nov_misn_world_init(&mw, &store, world.syst.id, 0,
+                                            &cal);
+                        mw.ranks = &ranks;
+                        mw.legal = &legal;
+                        mw.legal_map = &legal_map;
+                        nov_misn_fail_scanned(&missions, slot, &pilot,
+                                              &mw);
+                        nov_traffic_push_crime(&traffic, sn->gov,
+                                               NOV_CRIME_SMUGGLE);
+                        if (fine > 0) {
+                            printf("You have been fined %d credits.\n",
+                                   fine);
+                            pilot.credits -= fine;
+                        }
+                        /* PE: the scanner turns on you (order 4). */
+                        sn->fof = NOV_FOF_HOSTILE;
+                        sn->ai_state = NOV_AI_ENGAGE;
+                    } else {
+                        int attack = 0;
+
+                        (void)nov_legal_scan_fine(&govts, sn->gov,
+                                                  pilot.legal, 0,
+                                                  pilot.credits, &attack);
+                        if (attack) {
+                            sn->fof = NOV_FOF_HOSTILE;
+                            sn->ai_state = NOV_AI_ENGAGE;
+                        } else {
+                            printf("%s scans your ship and moves on.\n",
+                                   sn->name);
+                        }
+                    }
+                    break;
                 }
             }
             /* PE CalcAIOdds context: govt pools + rating-scaled player. */

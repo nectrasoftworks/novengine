@@ -64,6 +64,10 @@ typedef struct nov_misn {
     nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;
     nov_i16 dropoff_mode;
+    /* Bible: matched bit-for-bit against a gövt ScanMask; any overlap
+     * makes that government treat this mission's cargo as illegal.
+     * Disk +24 (PE mission loader → def +0x1a, read by 00401800). */
+    nov_u16 scan_mask;
     nov_i32 pay_val; /* credits if > 0 */
     nov_i16 ship_count;
     nov_i16 ship_syst;  /* Bible ShipSyst @34: -1 accept, -6 follow, 128+ id */
@@ -308,6 +312,18 @@ int nov_misn_on_land(nov_misn_log *log,
  * Updates kill-goal progress; fails escort missions if escort_alive==0.
  * world used for OnFailure Sxxx.
  */
+/*
+ * Which active mission carries cargo a government with this ScanMask
+ * considers illegal (PE 00401800). -1 when the hold is clean.
+ */
+int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask);
+
+/* Confiscate + fail after a police scan caught that slot's cargo. */
+void nov_misn_fail_scanned(nov_misn_log *log,
+                           int slot,
+                           nov_pilot *pilot,
+                           const nov_misn_world *world);
+
 void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
 
 void nov_misn_update_combat_goals(nov_misn_log *log,

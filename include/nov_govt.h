@@ -47,6 +47,10 @@ typedef struct nov_govt {
     nov_i16 shoot_penalty;
     nov_i16 initial_rec;
     nov_i16 max_odds; /* 100 = 1:1 (Bible) */
+    /* Bible: matched bit-for-bit against a mïsn ScanMask to decide
+     * whether this government considers that mission's cargo illegal.
+     * Disk +0x32 (PE loader → runtime +0x24). */
+    nov_u16 scan_mask;
     nov_i16 class_id[4];
     /*
      * Bible InhJam1-4: "the government's inherent jamming ability for
@@ -61,8 +65,8 @@ typedef struct nov_govt {
      * < 1 → 100. nov_govt_speed_mult() gives the resolved factor.
      */
     nov_i16 skill_mult;
-    nov_i16 interface_id; /* < 128 → 128 (disk +0x32; PE mem +0x24) */
-    nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified) */
+    nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified —
+                             +0x34 also begins the name string; suspect) */
     int     loaded;
 } nov_govt;
 

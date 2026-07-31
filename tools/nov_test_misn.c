@@ -720,7 +720,6 @@ int main(void)
         }
     }
 
-    if (fails == 0) {
     /* Bible misn Flags (disk +0x50) — verified in loader 0043bbb0. */
     {
         nov_misn mf;
@@ -749,10 +748,6 @@ int main(void)
                "briefing id is 4000 + (id - 128)");
     }
 
-
-        printf("nov_test_misn: ALL PASS\n");
-        return 0;
-    }
     /*
      * CompGovt / CompReward and the failure penalty (PE MissionFail
      * 00440930): failing a mission costs (CompReward + 1) / 2 from the
@@ -779,6 +774,40 @@ int main(void)
         expect(m.comp_govt == -1, "no CompGovt means no legal consequence");
     }
 
+    /*
+     * ScanMask (disk +24 → def +0x1a) and the contraband query the
+     * police scan (PE 00401800) runs against active missions.
+     */
+    {
+        nov_u8 mb[0x40];
+        nov_misn_log log;
+        nov_misn_active *a;
+
+        memset(mb, 0, sizeof(mb));
+        mb[24] = 0x41; mb[25] = 0x00; /* ScanMask 0x4100 */
+        nov_misn_log_init(&log);
+        a = &log.active[2];
+        a->used = 1;
+        expect(nov_misn_parse(&a->def, 200, "t", mb, sizeof(mb)) == NOV_OK,
+               "mission with a ScanMask parses");
+        expect(a->def.scan_mask == 0x4100u, "ScanMask read from disk +24");
+        a->cargo_type = 3;
+        a->cargo_picked = 1;
+        expect(nov_misn_contraband_slot(&log, 0x0100u) == 2,
+               "one shared mask bit makes the cargo contraband");
+        expect(nov_misn_contraband_slot(&log, 0x0200u) == -1,
+               "no shared bits, no contraband");
+        expect(nov_misn_contraband_slot(&log, 0x0000u) == -1,
+               "a government that scans for nothing finds nothing");
+        a->cargo_dropped = 1;
+        expect(nov_misn_contraband_slot(&log, 0x0100u) == -1,
+               "delivered cargo can no longer be caught");
+    }
+
+    if (fails == 0) {
+        printf("nov_test_misn: ALL PASS\n");
+        return 0;
+    }
     printf("nov_test_misn: %d FAILED\n", fails);
     return 1;
 }

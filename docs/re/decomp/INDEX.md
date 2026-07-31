@@ -2,6 +2,6 @@
 
 | Token | Function | Entry | File |
 |-------|----------|-------|------|
-| `0047f9c0` | `FUN_0047f9c0` | `0047f9c0` | `0047f9c0_FUN_0047f9c0.c` |
+| `0043bbb0` | `FUN_0043bbb0` | `0043bbb0` | `0043bbb0_FUN_0043bbb0.c` |
 
 Also see STRING_XREFS.md

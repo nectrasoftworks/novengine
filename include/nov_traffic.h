@@ -284,6 +284,12 @@ typedef struct nov_traffic {
     int     player_strength;   /* player class Strength */
     int     base_strength;     /* shïp 128 Strength (rating scale base) */
     int     rating_points;     /* Σ Strength of ships the player killed */
+    /*
+     * Set once a police scan of the player resolves (PE keeps a scan
+     * timestamp at player+0xa4; the engine keeps it per system visit —
+     * nov_traffic_init on system entry clears it).
+     */
+    int     player_scanned;
 } nov_traffic;
 
 /* Spawn a floating cargo pickup; returns the slot or −1. */
@@ -662,7 +668,8 @@ void nov_npc_ai_order_step(nov_npc *n,
                            int has_target,
                            int target_alive,
                            int enemy_available,
-                           int can_hyper);
+                           int can_hyper,
+                           int player_scanned);
 
 /*
  * PE CalcAIOdds 004133f0 (clean-room):

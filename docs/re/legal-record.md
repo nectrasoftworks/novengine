@@ -63,7 +63,7 @@ Constants: cross-government scale `0.5` (`DAT_005757c8`), independent space
 - Mission availability already gates on AvailRecord
   ([avail-record-rating.md](avail-record-rating.md)).
 - Police scans fine the player **ScanFine** when the record is still above
-  CrimeTol (not yet implemented — see residuals).
+  CrimeTol — see [police-scan.md](police-scan.md).
 
 ## Engine mapping
 
@@ -88,7 +88,8 @@ with decay, accumulation, clamps, exempt govts, and a CE-data check that a
 kill in Sol spreads across the galaxy), plus the v4 round trip in
 `nov-test-save`.
 
-Residuals: ScanFine / smuggling checks and the fine dialog; the
-mission-index argument of `FUN_00466fc0` (mission-related cargo is exempt from
-smuggling checks); the `DAT_005914c4`-driven fleet reaction loop in
-`FUN_00466fc0` that makes nearby patrols respond to a fresh crime.
+Residuals: the mission-index argument of `FUN_00466fc0` (mission-related
+cargo is exempt from smuggling checks); the `DAT_005914c4`-driven fleet
+reaction loop in `FUN_00466fc0` that makes nearby patrols respond to a
+fresh crime. ScanFine / smuggling checks now live in
+[police-scan.md](police-scan.md).

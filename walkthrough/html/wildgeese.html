@@ -1,0 +1,1135 @@
+<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN">
+
+<HTML>
+
+	<HEAD>
+		<TITLE>EV Nova Walkthroughs</TITLE>
+		<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=iso-8859-1">
+		<META NAME="AUTHOR" CONTENT="Slagblah">
+		<META NAME="COPYRIGHT" CONTENT="Content copyright (c) 2003 by Slagblah, design copyright (c) 2001-2004 by EV-Nova.net and its contributors, EV Nova copyright (c) 1996-2004 by Ambrosia Software, Inc.">
+		<META NAME="KEYWORDS" CONTENT="Escape Velocity, Nova, Escape Velocity Nova, EV Nova, Ambrosia, Ambrosia Software, Ambrosia SW, ASW, walkthrough, mission, missions, ships, ship, weapons, weapon, outfits, outfit, shipyard, shipyards, EV, EVN, EV/N, EV/O/N, EVula, Apple, Macintosh, Entertainment, Games, HTML, Survival Guide, EVula.com, Midgar, MidgarSW, Slagblah, gameplay, walkthrough, Vell-os, Auroran, Mu'hari, Wraith, Mu'Randa, Polaris, Krane, Thunderforge, Hune">
+		<META NAME="DESCRIPTION" CONTENT="Walkthroughs for Ambrosia Software's shareware space adventure game EV Nova.">
+		<LINK HREF="css/net.c="https://web.archive.org/web/20070426012536/http://www.ev-nova.net/"stylesheet">
+	</HEAD>
+
+	<BODY BGCOLOR="#000000" TEXT="#FFFFFF" LINK="#FF9900" VLINK="#FF9900" ALINK="#FF9900" TOPMARGIN="0" LEFTMARGIN="0" MARGINWIDTH="0">
+
+		<SCRIPT TYPE="text/javascript" LANGUAGE="JavaScript">
+<!--
+function email(tag)
+{
+	var first = 'ma';
+	var second = 'il';
+	var third = 'to:';
+	var address = '&#115;&#108;&#97;&#103;&#98;&#108;&#97;&#104;';
+	var domain = '&#99;&#111;&#109;&#99;&#97;&#115;&#116;&#46;&#110;&#101;&#116;';
+	document.write('<a href="');
+	document.write(first+second+third);
+	document.write(address);
+	document.write('&#64;');
+	document.write(domain);
+	document.write('" title="');
+	document.write(tag);
+	document.write('">');
+	document.write(tag);
+	document.write('<\/a>');
+}
+// -->
+</SCRIPT>
+
+<BR>
+<TABLE WIDTH="99%" ALIGN="CENTER"><TR><TD>
+
+<DIV ALIGN="center">
+
+<TABLE WIDTH="85%">
+<TR>
+<TD WIDTH="250"><A HREF="https://web.archive.org/web/20070426012536/http://www.ev-nova.net/"><IMG SRC="images/evnovanet.gif" ALT="EV-Nova.net" WIDTH="250" HEIGHT="56" BORDER="0"></A></TD>
+<TD ALIGN="center"><H1><FONT COLOR="#FF9900">EV Nova<BR>
+Wild Geese Walkthrough</FONT></H1></TD>
+</TR>
+</TABLE>
+
+<BR>
+<BR>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+<TR><TD ALIGN="CENTER"><A HREF="index.html">Walkthrough Index</A></TD></TR>
+<TD ALIGN="CENTER" class="link"><B>Jump to Walkthrough:</B><BR>
+						<A HREF="vellos.html">Vell-os</A> | <A HREF="polaris.html">Polaris</A> | <A HREF="auroran.html">Auroran</A> | <A HREF="rebellion.html">Rebellion</A> | <A HREF="federation.html">Federation</A> | <A HREF="pirate.html">Pirate</A><BR>
+						<A HREF="wildgeese.html">Wild Geese</A> | <A HREF="bountyhunter.html">Bounty Hunter</A> || <A HREF="sidemissions.html">Side Missions</A></TD></TR>
+</TABLE>
+
+<P>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="50%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese1"></A>Wild Geese 1 (634): Take Michaleen to New Ireland
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Earth (128) in Sol (130)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 50%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 2
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: !(b800 | b801) &amp; !((b511 | b515) | b6666)<BR>
+            OnAccept: b511<BR>
+            OnRefuse: b801 b6666<BR>
+            <A HREF="wildgeese.html#WildGeese2">OnSuccess:</A> b800 b515 b518<BR>
+            OnFailure: b801 !b511<BR>
+            OnAbort: b801 !b511<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="50%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese2"></A>Wild Geese 2 (635): Take Michaleen to Sol
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: N/A<BR>
+          Return to: Earth (128) in Sol (130)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 2
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b800 &amp; !(b802 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: b803 !b511<BR>
+            OnSuccess: b802 R(<A HREF="wildgeese.html#WildGeese3a">b804</A> <A HREF="wildgeese.html#WildGeese3b">b805</A>)<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=0 WIDTH="100%">
+<TR>
+  <TD ALIGN="CENTER" WIDTH="50%"><IMG SRC="images/wildgeese_leftarrow.gif"></TD>
+  <TD ALIGN="CENTER" WIDTH="50%"><IMG SRC="images/wildgeese_rightarrow.gif"></TD>
+</TR>
+</TABLE>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=0 WIDTH="100%"><TR><TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER">
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese3a"></A>Wild Geese 3a (636): Return Michaleen's body to New Ireland
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Earth (128) in Sol (130)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: Return s&yuml;st
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: Escort
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Main Spaceport<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 6
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b804 &amp; !(b806 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese4a">OnSuccess:</A> b806<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese4a"></A>Wild Geese 4a (637): Destroy McGowan's Drug Factory
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: Mairim (200) in Hannaford (177)<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b806 &amp; !(b807 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese5a">OnSuccess:</A> b807<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese5a"></A>Wild Geese 5a (638): Deliver Explosives to Ryll
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: Ryll (195) in Porto Rillia (170)<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: 10 tons
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 30,000<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b807 &amp; !(b808 | b803)<BR>
+            OnAccept: S733<BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese6a">OnSuccess:</A> b808<BR>
+            OnFailure: <BR>
+            OnAbort: b803 A733<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese6a"></A>Wild Geese 6a (639): Free Eiric
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (506) in Tuatha (762)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: NGC-1894 (487)
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: Board
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 60%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: 10 tons
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b808 &amp; !(b809 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: b803<BR>
+            <A HREF="wildgeese.html#WildGeese7aI">OnSuccess:</A> b809 S811<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: b850
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" class="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeeseLink811"></A>Wild Geese Link (811): Head to Misfire
+      </FONT>
+    </TD>
+  </TR>
+  <TR>
+    <TD VALIGN="TOP" class="link">
+      Return to: Misfire (211) in Trishka (189)<BR>
+      Cargo: 10 tons
+    </TD>
+  </TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese7aI"></A>Wild Geese 7aI (640): Talk with Rebels
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Misfire (211) in Trishka (189)<BR>
+          Travel to: N/A<BR>
+          Return to: Rebel II (421) in Koria (484)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Main Spaceport<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: Accept/Refuse labels for this mission are "Rebels" and "Aurorans" respectively. Successful completion of this mission leads to the <A HREF="pirate.html">Pirate</A> storyline.
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b809 &amp; !(b810 | b811)<BR>
+            OnAccept: <BR>
+            <A HREF="wildgeese.html#WildGeese7aII">OnRefuse:</A> b811 b6666<BR>
+            <A HREF="pirate.html#PirateLinkFromWildGeese">OnSuccess:</A> b810 S817<BR>
+            OnFailure: <BR>
+            OnAbort: <BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+Refuse<BR><IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese7aII"></A>Wild Geese 7aII (641): Talk with Aurorans
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Misfire (211) in Trishka (189)<BR>
+          Travel to: N/A<BR>
+          Return to: Heraan (360) in Heraan (344)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Main Spaceport<BR>
+          Random: 75%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: Successful completion of this mission leads to the <A HREF="auroran.html">Auroran</A> storyline.
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b811 &amp; !(b812 | b6666)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="auroran.html#AuroranLinkFromWildGeese">OnSuccess:</A> b812 S812 !b518<BR>
+            OnFailure: <BR>
+            OnAbort: <BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+</TD><TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese3b"></A>Wild Geese 3b (642): Return to New Ireland with Michaleen
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Earth (128) in Sol (130)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Main Spaceport<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 6
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b805 &amp; !(b813 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese3b">OnSuccess:</A> b813<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese4b"></A>Wild Geese 4b (643): Destroy McGowan's Drug Factory
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: Mairim (200) in Hannaford (177)<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b813 &amp; !(b814 | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese5b">OnSuccess:</A> b814<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese5b"></A>Wild Geese 5b (644): Deliver Explosives to Ryll
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: Ryll (195) in Porto Rillia (170)<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: 10 tons
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 10,000<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 5
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b814 &amp; !(b815 | b803)<BR>
+            OnAccept: S733<BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese6b">OnSuccess:</A> b815<BR>
+            OnFailure: <BR>
+            OnAbort: b803 A733<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese6b"></A>Wild Geese 6b (645): Take Peace-Proposal to McGowan
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: N/A<BR>
+          Return to: Harbor (422) in Scheall (491)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: 1 ton
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 10
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b815 &amp; !((b816 | b817) | b803)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            OnSuccess: R(<A HREF="wildgeese.html#WildGeese7bI">b816</A> <A HREF="wildgeese.html#WildGeese7bII">b817</A>)<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif"><P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>
+<IMG SRC="images/wildgeese_arrow.gif"><P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>&nbsp;<P>
+<IMG SRC="images/wildgeese_arrow.gif">
+
+</TD></TR></TABLE>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=0 WIDTH="100%">
+<TR>
+  <TD ALIGN="CENTER" WIDTH="25%">&nbsp;</TD>
+  <TD ALIGN="CENTER" WIDTH="50%"><IMG SRC="images/wildgeese_leftarrow.gif"></TD>
+  <TD ALIGN="LEFT" WIDTH="25%"><IMG SRC="images/wildgeese_arrow.gif"></TD>
+</TR>
+</TABLE>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=0 WIDTH="100%"><TR><TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER">
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese7bI"></A>Wild Geese 7bI (646): Return With McGowan's Acceptance
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Harbor (422) in Scheall (491)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 10
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: Successful completion of this mission grants Knight of the Red Branch rank and completes the Wild Geese storyline.
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b816 &amp; !(b803 | b818)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            OnSuccess: b818 !b511 !b515 !b518 K138<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+</TD><TD WIDTH="50%" VALIGN="TOP" ALIGN="CENTER">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese7bII"></A>Wild Geese 7bII (647): Return With McGowan's Rejection
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: Harbor (422) in Scheall (491)<BR>
+          Travel to: N/A<BR>
+          Return to: New Ireland (139) in Tuatha (185)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 10
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: 
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP" COLSPAN=2>&nbsp;</TD></TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b817 &amp; !(b803 | b819)<BR>
+            OnAccept: <BR>
+            OnRefuse: <BR>
+            <A HREF="wildgeese.html#WildGeese8bII">OnSuccess:</A> b819<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+<IMG SRC="images/wildgeese_arrow.gif">
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+  <TR>
+    <TH VALIGN="MIDDLE" ALIGN="CENTER" CLASS="wildgeese">
+      <FONT SIZE=4>
+        <A NAME="WildGeese8bII"></A>Wild Geese 8bII (648): Talk with Rebels
+      </FONT>
+    </TD>
+  </TR>
+  <TR><TD class="link">
+    <TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%">
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Available from: New Ireland (139) in Tuatha (185)<BR>
+          Travel to: N/A<BR>
+          Return to: Rebel II (421) in Koria (484)
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="50%" VALIGN="TOP">
+          Ship Location: N/A
+        </TD>
+        <TD WIDTH="50%" VALIGN="TOP" ALIGN="RIGHT">
+          Ship Goal: N/A
+        </TD>
+      </TR>
+      <TR>
+        <TD WIDTH="46%" VALIGN="TOP">
+          Location: Bar<BR>
+          Random: 100%<BR>
+          Legal Record: 0<BR>
+          Combat Rating: 5<BR>
+          Ship Type: Any<BR>
+          Cargo: None
+        </TD>
+        <TD WIDTH="54%" VALIGN="TOP" ALIGN="RIGHT">
+          Time Limit: N/A<BR>
+          Pay Type: Credits<BR>
+          Pay Value: 0<BR>
+          Comp Govt.: Wild Geese (144)<BR>
+          Comp Legal Reward: 10
+        </TD>
+      </TR>
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          Notes: Successful completion of this mission leads to the <A HREF="pirate.html">Pirate</A> storyline.
+        </TD>
+      </TR>
+      <TR><TD VALIGN="TOP"="https://web.archive.org/web/20070426012536/http://www.ev-nova.net/TR>="https://web.archive.org/web/20070426012536/http://www.ev-nova.net/
+      <TR>
+        <TD VALIGN="TOP" COLSPAN=2>
+          <FONT SIZE=1>
+            AvailBits: b819 &amp; !(b803 | b810)<BR>
+            OnAccept: <BR>
+            OnRefuse: b803<BR>
+            <A HREF="pirate.html#PirateLinkFromWildGeese">OnSuccess:</A> b810 S817<BR>
+            OnFailure: <BR>
+            OnAbort: b803<BR>
+            OnShipDone: 
+          </FONT>
+        </TD>
+      </TR>
+    </TABLE>
+  </TD></TR>
+</TABLE>
+
+</TD></TR></TABLE>
+
+<P>
+
+<TABLE BORDER=0 CELLSPACING=1 CELLPADDING=5 WIDTH="100%" class="linkline">
+<TR><TD ALIGN="CENTER" COLSPAN="3" class="link"><B>Jump to Walkthrough:</B><BR>
+						<A HREF="vellos.html">Vell-os</A> | <A HREF="polaris.html">Polaris</A> | <A HREF="auroran.html">Auroran</A> | <A HREF="rebellion.html">Rebellion</A> | <A HREF="federation.html">Federation</A> | <A HREF="pirate.html">Pirate</A><BR>
+						<A HREF="wildgeese.html">Wild Geese</A> | <A HREF="bountyhunter.html">Bounty Hunter</A> || <A HREF="sidemissions.html">Side Missions</A></TD></TR>
+<TR><TD WIDTH="33%"><script language="JavaScript" type="text/javascript">
+<!--
+email("Slagblah");
+// -->
+</script></TD>
+<TD WIDTH="34%" ALIGN="CENTER"><A HREF="index.html">Walkthrough Index</A></TD>
+<TD WIDTH="33%" ALIGN="RIGHT"><FONT SIZE="1">Last Update: 2/19/2003</FONT></TD></TR>
+</TABLE>
+
+<HR>
+</DIV>
+
+<DIV ALIGN="center">
+			<HR>
+			<BR>
+			<A HREF="https://web.archive.org/web/20070426012536/http://www.ev-nova.net/"><IMG SRC="images/evnovanet.gif" ALT="EV-Nova.net" HEIGHT="56" WIDTH="250" BORDER="0"></A><BR>
+			<FONT SIZE="3">Comments? Questions? Complaints? Tell us!</FONT>
+
+</TD></TR></TABLE>
+
+	</BODY>
+
+</HTML>

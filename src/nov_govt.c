@@ -28,8 +28,17 @@ int nov_govt_parse(nov_govt *out,
     out->voice_type = nov_read_be16s(data + 0x00);
     out->flags = (nov_u16)nov_read_be16(data + 0x02);
     out->flags2 = (nov_u16)nov_read_be16(data + 0x04);
-    out->crime_tol = nov_read_be16s(data + 0x06);
-    out->scan_fine = nov_read_be16s(data + 0x08);
+    /*
+     * The Bible's prose lists CrimeTol before ScanFine, but the PE
+     * loader (004bd3c0) maps disk +0x06 → runtime +0x54, which the
+     * scanner (00401800) deducts as the fine, and disk +0x08 →
+     * runtime +0x46, which the is-hostile tests (0040fd20) compare
+     * the legal record against. CE data agrees: +0x06 is 0 across
+     * every stock gövt (fine = warning only) while +0x08 spans the
+     * 1..60 tolerances.
+     */
+    out->scan_fine = nov_read_be16s(data + 0x06);
+    out->crime_tol = nov_read_be16s(data + 0x08);
     out->smug_penalty = nov_read_be16s(data + 0x0a);
     out->disab_penalty = nov_read_be16s(data + 0x0c);
     out->board_penalty = nov_read_be16s(data + 0x0e);
@@ -37,6 +46,11 @@ int nov_govt_parse(nov_govt *out,
     out->shoot_penalty = nov_read_be16s(data + 0x12);
     out->initial_rec = nov_read_be16s(data + 0x14);
     out->max_odds = nov_read_be16s(data + 0x16);
+    /* PE loader: disk +0x32 → runtime +0x24, read by the scanner
+     * (00401800) against the mission ScanMask. */
+    if (size >= 0x34u) {
+        out->scan_mask = (nov_u16)nov_read_be16(data + 0x32);
+    }
     if (size >= 0x38u) {
         out->color = nov_read_be32(data + 0x30) & 0x00ffffffu;
         out->ship_color = nov_read_be32(data + 0x34) & 0x00ffffffu;
@@ -66,8 +80,6 @@ int nov_govt_parse(nov_govt *out,
      * GetMaxSpeed multiplies NPC top speed by it (audit A1).
      */
     out->skill_mult = nov_read_be16s(data + 0x30);
-    /* PE maps disk +0x32 → mem +0x24 (id field; engine keeps old guess). */
-    out->interface_id = nov_read_be16s(data + 0x32);
     out->news_pic = nov_read_be16s(data + 0x34);
     if (out->name[0] == '\0') {
         /* Bible: govt name string follows the fields at +0x34. */

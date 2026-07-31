@@ -1107,7 +1107,8 @@ void nov_npc_ai_order_step(nov_npc *n,
                            int has_target,
                            int target_alive,
                            int enemy_available,
-                           int can_hyper)
+                           int can_hyper,
+                           int player_scanned)
 {
     nov_ai_in in;
     nov_ai_out out;
@@ -1140,6 +1141,14 @@ void nov_npc_ai_order_step(nov_npc *n,
     g = nov_govt_get(govts, n->gov);
     in.govt_max_odds = g != NULL ? nov_govt_max_odds_ratio(g) : 1.0f;
     in.govt_retreats = g != NULL ? ((g->flags & NOV_GOVT_RETREATS) != 0u) : 1;
+    /*
+     * PE 00401800's scan gate: warships and interceptors of a
+     * government with a SmugPenalty run inspections of the player.
+     */
+    in.is_police = (in.ai_type == NOV_AITYPE_WARSHIP ||
+                    in.ai_type == NOV_AITYPE_INTERCEPTOR) &&
+                   g != NULL && g->smug_penalty != 0;
+    in.player_scanned = player_scanned;
 
     nov_ai_decide(&in, &out);
     n->ai_order = out.order;
