@@ -495,7 +495,7 @@ void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(cal, pilot);
+        run_cron_day(&crons, cal, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -691,7 +691,7 @@ void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(cal, pilot);
+        run_cron_day(&crons, cal, pilot);
         nov_port_set_day(cal->day);
         if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
@@ -728,7 +728,7 @@ void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
-                run_cron_day(cal, pilot);
+                run_cron_day(&crons, cal, pilot);
             }
         }
         nov_port_set_day(cal->day);

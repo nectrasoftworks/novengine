@@ -3,7 +3,7 @@
  * main.c's globals — pilot files, landing clearance, bombs, fleets,
  * crons, tribute and domination — carved out of main.c. App layer.
  */
-#include "nov_app.h"
+#include "nov_rules.h"
 
 #include "nov_bits.h"
 #include "nov_board.h"
@@ -11,6 +11,9 @@
 #include "nov_dominate.h"
 #include "nov_dude.h"
 #include "nov_hail.h"
+#include "nov_outf.h"
+#include "nov_sound.h"
+#include "nov_strl.h"
 
 #include <dirent.h>
 #include <sys/stat.h>
@@ -85,7 +88,7 @@ void ensure_pilots_dir(const char *root)
  * name-entry dialog (FUN_00497900) pass anything the OS allows; the
  * engine strips path separators only.
  */
-void pilot_file_path(char *out,
+static void pilot_file_path(char *out,
                             size_t out_sz,
                             const char *root,
                             const char *fname)
@@ -361,13 +364,15 @@ int flet_rnd(int n)
 }
 
 void spawn_fleet(nov_traffic *tr,
-                        const nov_store *store,
-                        const nov_world *w,
-                        const nov_govt_table *gt,
-                        const nov_bits *bits,
-                        int player_legal,
-                        float px,
-                        float py)
+                 const nov_store *store,
+                 const nov_world *w,
+                 const nov_govt_table *gt,
+                 const nov_flet_table *ft,
+                 const nov_rank_table *rt,
+                 const nov_bits *bits,
+                 int player_legal,
+                 float px,
+                 float py)
 {
     const nov_flet *f;
     nov_i16 ships[32];
@@ -375,7 +380,7 @@ void spawn_fleet(nov_traffic *tr,
     int i;
     int placed = 0;
 
-    f = nov_flet_pick(&flets, w->syst.id, w->syst.government, gt, bits,
+    f = nov_flet_pick(ft, w->syst.id, w->syst.government, gt, bits,
                       flet_rnd);
     if (f == NULL) {
         return;
@@ -399,7 +404,7 @@ void spawn_fleet(nov_traffic *tr,
     if (placed < 1) {
         return;
     }
-    nov_traffic_refresh_fof(tr, gt, &ranks, (nov_i16)-1, player_legal);
+    nov_traffic_refresh_fof(tr, gt, rt, (nov_i16)-1, player_legal);
     if (f->quote >= 128) {
         char line[220];
 
@@ -423,21 +428,22 @@ int jam_roll(void)
     return rand() % 100;
 }
 
-int cron_rnd100(void)
+static int cron_rnd100(void)
 {
     return rand() % 100;
 }
 
-void run_cron_day(const nov_calendar *cal, nov_pilot *pilot)
+void run_cron_day(const nov_cron_table *ct, const nov_calendar *cal,
+                  nov_pilot *pilot)
 {
     nov_u32 lo = 0;
     nov_u32 hi = 0;
 
-    if (cal == NULL || pilot == NULL || crons.count == 0) {
+    if (ct == NULL || cal == NULL || pilot == NULL || ct->count == 0) {
         return;
     }
-    nov_cron_contribute(&crons, &lo, &hi);
-    (void)nov_cron_day_tick(&crons, cal->day, cal->month, cal->year,
+    nov_cron_contribute(ct, &lo, &hi);
+    (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
                             &pilot->bits, lo, hi, cron_rnd100);
 }
 
@@ -499,13 +505,14 @@ nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
  * for the refusal.
  */
 void demand_tribute(nov_stellar *ws,
-                           nov_traffic *tr,
-                           const nov_store *store,
-                           nov_pilot *pil,
-                           nov_legal *lg,
-                           const nov_legal_map *lmap,
-                           const nov_govt_table *gt,
-                           nov_i16 syst_id)
+                    nov_traffic *tr,
+                    const nov_store *store,
+                    nov_pilot *pil,
+                    nov_legal *lg,
+                    const nov_legal_map *lmap,
+                    const nov_govt_table *gt,
+                    nov_i16 syst_id,
+                    nov_i16 *out_dominated_syst)
 {
     const nov_spob *sp = &ws->spob;
     int station = (sp->flags1 & NOV_SPOB_STATION) != 0u;
@@ -582,7 +589,9 @@ void demand_tribute(nov_stellar *ws,
         nov_pilot_spob_set_dominated(pil, sp->id, 1);
         pil->dominated_any = 1;
         pil->dominated_spob = sp->id;
-        g_dominated_syst = syst_id;
+        if (out_dominated_syst != NULL) {
+            *out_dominated_syst = syst_id;
+        }
         if (sp->on_dominate[0] != '\0') {
             (void)nov_bits_apply(&pil->bits, sp->on_dominate);
         }
@@ -598,7 +607,9 @@ void demand_tribute(nov_stellar *ws,
         pil->dominated_any = nov_pilot_dominates_any(pil);
         if (!pil->dominated_any) {
             pil->dominated_spob = 0;
-            g_dominated_syst = -1;
+            if (out_dominated_syst != NULL) {
+                *out_dominated_syst = -1;
+            }
         }
         if (sp->on_release[0] != '\0') {
             (void)nov_bits_apply(&pil->bits, sp->on_release);

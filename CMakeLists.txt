@@ -74,6 +74,7 @@ set(NOV_CORE_SOURCES
   src/nov_display.c
   src/nov_map.c
   src/nov_rank.c
+  src/nov_rules.c
   src/nov_starfield.c
   src/nov_pers.c
   src/nov_dude.c
@@ -113,6 +114,9 @@ target_link_libraries(nov-test-bits PRIVATE novcore)
 
 add_executable(nov-test-rle tools/nov_test_rle.c)
 target_link_libraries(nov-test-rle PRIVATE novcore)
+
+add_executable(nov-test-rules tools/nov_test_rules.c)
+target_link_libraries(nov-test-rules PRIVATE novcore)
 
 add_executable(nov-test-goals tools/nov_test_goals.c)
 target_link_libraries(nov-test-goals PRIVATE novcore)
@@ -261,7 +265,6 @@ add_executable(novengine
   src/nov_draw.c
   src/nov_mapui.c
   src/nov_dlgui.c
-  src/nov_rules.c
   src/nov_session.c
   src/nov_events.c
   src/nov_player.c

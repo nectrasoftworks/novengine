@@ -1064,8 +1064,8 @@ void space_tick(float dt, int win_w, int win_h)
     if (flet_accum >= 90.0f) {
         flet_accum = 0.0f;
         if (flets.count > 0 && (rand() % 3) == 0) {
-            spawn_fleet(&traffic, &store, &world, &govts,
-                        &pilot.bits, pilot.legal, player.body.x,
+            spawn_fleet(&traffic, &store, &world, &govts, &flets,
+                        &ranks, &pilot.bits, pilot.legal, player.body.x,
                         player.body.y);
         }
     }

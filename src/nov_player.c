@@ -258,7 +258,7 @@ void update_player(player_frame *pf)
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(cal, pilot);
+                                    run_cron_day(&crons, cal, pilot);
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");

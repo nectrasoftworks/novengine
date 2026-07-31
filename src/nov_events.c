@@ -2147,7 +2147,7 @@ mw.legal_map = &legal_map;
                 } else {
                     demand_tribute(ws, &traffic, &store, &pilot,
                                    &legal, &legal_map, &govts,
-                                   world.syst.id);
+                                   world.syst.id, &g_dominated_syst);
                 }
             } else {
                 printf("Hail: unable to transmit.\n");
