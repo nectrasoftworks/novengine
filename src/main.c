@@ -215,9 +215,10 @@ const char *root = "EV Nova";
  * pre-pilot view showed a ship the player would never get. -1 until
  * the chär is read, and only overridden by the --ship argument.
  */
-nov_i16 start_id = -1;
+/* Boot-only config: the live values are world.syst.id and player.id. */
+static nov_i16 start_id = -1;
 nov_i16 ship_override = -1; /* --ship, also applied to a new pilot */
-nov_i16 syst_id = 130; /* Sol */
+static nov_i16 syst_id = 130; /* Sol */
 nov_store store;
 nov_world world;
 nov_combat combat;
@@ -250,9 +251,9 @@ nov_dialog map_find_dlg;
 int map_find_open = 0;
 char map_find_text[64];
 nov_starfield starfield;
-float star_prev_x = 0.0f;
-float star_prev_y = 0.0f;
-nov_i16 star_syst = -1;
+static float star_prev_x = 0.0f;
+static float star_prev_y = 0.0f;
+static nov_i16 star_syst = -1;
 nov_misn_log missions;
 nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
 int misn_offer_count = 0;
@@ -323,7 +324,7 @@ int open_count = 0;
 int confirm_kind = 0; /* 1=new pilot over existing, 2=quit */
 char confirm_msg[256];
 int menu_dlg_action = NOV_DLG_ACT_NONE;
-int keys_injected = 0;
+static int keys_injected = 0;
 Uint32 menu_splash_until = 0;
 SDL_Texture *menu_title_tex = NULL;
 SDL_Texture *menu_splash_tex = NULL;
@@ -354,7 +355,7 @@ int menu_slide_ch[3];
  * figure, …), last frame = neutral glyphs shown when nothing is
  * hovered. Cross-faded by level/32 — not a per-button glow overlay.
  */
-nov_sprite menu_roll_sp;
+static nov_sprite menu_roll_sp;
 SDL_Texture *menu_roll_tex[16];
 int menu_roll_n = 0;
 int menu_roll_cw = 0;
@@ -375,7 +376,6 @@ int land_screen = LAND_HUB;
 float land_dwell = 0.0f;
 /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
 float ambient_timer = 0.0f;
-int map_links_only = 1;
 int hub_ids[HUB_MAX];
 int hub_n = 0;
 int hub_sel = 0;
@@ -388,8 +388,8 @@ float ab_drain = 0.0f;
 float fuel_regen_accum = 0.0f; /* PE GetFuelRegen (scoop/ramscoop) */
 int fuel_tenths = 0;
 float traffic_arrival_accum = 0.0f;
-Uint32 prev_ticks;
-char title[320];
+static Uint32 prev_ticks;
+static char title[320];
 const nov_stellar *landed = NULL;
 const nov_stellar *land_tgt;
 float cam_x;
@@ -1177,8 +1177,7 @@ int main(int argc, char **argv)
                      "Tab %s  ↑↓  J jump  Esc",
                      world.syst.name, gs->name, (int)gs->id,
                      linked ? " [LINK]" : "",
-                     vitals.fuel,
-                     map_links_only ? "links" : "all");
+                     vitals.fuel, "links");
         } else if (mode == MODE_HYPER && hyper.count > 0) {
             snprintf(title, sizeof(title),
                      "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
