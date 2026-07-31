@@ -27,6 +27,7 @@
 #include "nov_pict.h"
 #include "nov_pilotlog.h"
 #include "nov_port.h"
+#include "nov_port_ui.h"
 #include "nov_prefs.h"
 #include "nov_profile.h"
 #include "nov_sound.h"
@@ -142,5 +143,18 @@ int load_landscape_tex(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_i
 int load_pict_strip_frames(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_id, int frame_h, int max_frames, SDL_Texture **out_tex, int *out_n, int *out_fw, int *out_fh);
 void refresh_nebula_tex(SDL_Renderer *ren, const nov_nebu_set *nebulae, const nov_syst *syst, const nov_nebu **active_nebu, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h);
 void draw_ring(SDL_Renderer *ren, int cx, int cy, int r);
+
+/* --- shared runtime state (defined in main.c) --- */
+extern nov_i16 g_dominated_syst;
+
+/* --- nov_mapui.c --- */
+void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
+nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
+int map_dominated_syst(nov_i16 syst_id);
+const char *map_syst_name(const nov_galaxy *g, nov_i16 id);
+void hyper_dests_clear(hyper_dests *hd);
+void hyper_dests_build(hyper_dests *hd, const nov_store *store, const nov_syst *syst);
+void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h, const nov_syst *here, const hyper_dests *hd);
+void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h, const nov_galaxy *gal, const nov_nebu_set *nebs, nov_i16 here_id, const nov_map_state *ms, const nov_syst *here, nov_port_ui *pui, const nov_legal *lg, int (*dominated_here)(nov_i16 syst_id), const nov_govt_table *gt, const nov_misn_log *missions);
 
 #endif /* NOV_APP_H */

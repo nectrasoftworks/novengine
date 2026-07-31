@@ -254,6 +254,7 @@ target_link_libraries(nov-test-campaign PRIVATE novcore)
 add_executable(novengine
   src/main.c
   src/nov_draw.c
+  src/nov_mapui.c
   src/nov_font.c
   src/nov_status.c
   src/nov_port_ui.c
