@@ -1,0 +1,2729 @@
+/*
+ * novengine event handlers: the poll-loop branches that were the 5.3k-
+ * line switch in main() — one handler per SDL event type, reading the
+ * app state (nov_app_state.h). `return` here means what `continue`
+ * meant in the loop: done with this event. App layer only.
+ */
+#include "nov_app.h"
+#include "nov_app_state.h"
+
+#include "nov_bits.h"
+#include "nov_board.h"
+#include "nov_desc.h"
+#include "nov_dude.h"
+#include "nov_font.h"
+#include "nov_hail.h"
+#include "nov_intf.h"
+#include "nov_pers.h"
+#include "nov_plt.h"
+#include "nov_trade.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+
+void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
+{
+    /*
+     * Star map: buttons first, then a click on the canvas
+     * selects the nearest system within the PE's 20x20 hit box.
+     * Shift-click appends to the route instead.
+     */
+    if (mode == MODE_MAP && map_find_open) {
+        int ox;
+        int oy;
+        int hit;
+
+        dialog_origin(&map_find_dlg, win_w, win_h, &ox, &oy);
+        hit = nov_dialog_hit(&map_find_dlg, ev.button.x - ox,
+                             ev.button.y - oy);
+        if (hit >= 0) {
+            int act = nov_dialog_click(&map_find_dlg, hit,
+                                       ev.button.x - ox,
+                                       ev.button.y - oy,
+                                       DLG_LIST_ROW_H);
+            if (act == NOV_DLG_ACT_OK) {
+                map_find_apply(&map, &galaxy, map_find_text,
+                               world.syst.hyperlinks);
+                map_find_open = 0;
+                SDL_StopTextInput();
+            } else if (act == NOV_DLG_ACT_CANCEL) {
+                map_find_open = 0;
+                SDL_StopTextInput();
+            }
+        }
+        return;
+    }
+    if (mode == MODE_MAP) {
+        int mx = ev.button.x;
+        int my = ev.button.y;
+        int item = nov_port_dlg_hit(&pui.map, mx, my);
+        int handled = 1;
+
+        switch (item) {
+        case NOV_MAP_ITEM_DONE:
+            if (map.gate_mode) {
+                /*
+                 * PE: nav mode 4 with a destination teleports
+                 * through the gate; anything else just closes.
+                 */
+                nov_i16 gdst =
+                    (map.nav_mode == NOV_NAV_HYPERGATE)
+                        ? (nov_i16)map.nav_index
+                        : (nov_i16)-1;
+
+                nov_map_gate_end(&map);
+                mode = MODE_SPACE;
+                if (gdst >= 0 &&
+                    do_hyper_jump(&player, &world, &combat,
+                                  &traffic, &vitals, &store,
+                                  &nebulae, &active_nebu, ren,
+                                  &nebu_tex, &nebu_w, &nebu_h,
+                                  gdst) == NOV_OK) {
+                    after_hyper_calendar(&missions, &cal, &pilot,
+                                         &store, world.syst.id);
+                    pilot.legal =
+                        nov_legal_get(&legal, world.syst.id);
+                    respawn_system_traffic(&traffic, &store,
+                                           world.syst.id,
+                                           player.body.x,
+                                           player.body.y);
+                    respawn_escorts(&escorts, &traffic, &store,
+                                    player.body.x, player.body.y,
+                                    pilot.strict);
+                    nov_galaxy_visit(&galaxy, world.syst.id);
+                    hyper_dests_build(&hyper, &store,
+                                      &world.syst);
+                    land_dwell = 0.0f;
+                }
+                break;
+            }
+            nov_map_route_commit(&map, world.syst.hyperlinks);
+            mode = MODE_SPACE;
+            break;
+        case NOV_MAP_ITEM_ZOOM_IN:
+            (void)nov_map_zoom_in(&map);
+            break;
+        case NOV_MAP_ITEM_ZOOM_OUT:
+            (void)nov_map_zoom_out(&map);
+            break;
+        case NOV_MAP_ITEM_BORDERS:
+            map.show_borders = !map.show_borders;
+            break;
+        case NOV_MAP_ITEM_CLEAR_ROUTE:
+            if (map.route_len > 0) {
+                nov_map_route_clear(&map);
+                printf("Route cleared.\n");
+            }
+            break;
+        case NOV_MAP_ITEM_FIND:
+            build_map_find_dialog(&map_find_dlg, map_find_text,
+                                  sizeof(map_find_text));
+            map_find_open = 1;
+            SDL_StartTextInput();
+            break;
+        default:
+            handled = 0;
+            break;
+        }
+        if (!handled) {
+            SDL_Rect canvas;
+            int cx;
+            int cy;
+            int best = -1;
+            int best_d = 0;
+            int gi;
+
+            nov_port_dlg_item_rect(&pui.map, NOV_MAP_ITEM_CANVAS,
+                                   &canvas);
+            if (canvas.w <= 1) {
+                canvas.x = 0;
+                canvas.y = 0;
+                canvas.w = win_w;
+                canvas.h = win_h;
+            }
+            cx = canvas.x + ((canvas.w + 1) >> 1);
+            cy = canvas.y + ((canvas.h + 1) >> 1);
+            for (gi = 0; gi < galaxy.count; gi++) {
+                int sx;
+                int sy;
+                int dx;
+                int dy;
+                int d2;
+
+                nov_map_project(&map, cx, cy, galaxy.sys[gi].gx,
+                                galaxy.sys[gi].gy, &sx, &sy);
+                dx = sx - mx;
+                dy = sy - my;
+                /* PE uses a 20x20 box around the dot. */
+                if (dx < -10 || dx > 10 || dy < -10 || dy > 10) {
+                    continue;
+                }
+                d2 = dx * dx + dy * dy;
+                if (best < 0 || d2 < best_d) {
+                    best = gi;
+                    best_d = d2;
+                }
+            }
+            if (best >= 0) {
+                nov_i16 sid = galaxy.sys[best].id;
+
+                if ((SDL_GetModState() & KMOD_SHIFT) != 0) {
+                    if (nov_map_route_add(&map, sid)) {
+                        printf("Route + %s (%d hops)\n",
+                               map_syst_name(&galaxy, sid),
+                               map.route_len);
+                    }
+                } else if (map.gate_mode) {
+                    if (nov_map_gate_select(&map, sid)) {
+                        printf("Hypergate destination: %s\n",
+                               map_syst_name(&galaxy, sid));
+                    } else {
+                        printf("%s is not reachable from this "
+                               "hypergate.\n",
+                               map_syst_name(&galaxy, sid));
+                    }
+                } else {
+                    nov_map_select(&map, sid,
+                                   world.syst.hyperlinks);
+                    printf("Selected %s%s\n",
+                           map_syst_name(&galaxy, sid),
+                           nov_map_dest_syst(
+                               &map, world.syst.hyperlinks) == sid
+                               ? " (destination)"
+                               : "");
+                }
+            }
+        }
+        return;
+    }
+    /* PE main screen: splash dismiss or button hit (004861b0 path). */
+    if (mode == MODE_MENU) {
+        int mx = ev.button.x;
+        int my = ev.button.y;
+        if (menu_phase == 0) {
+            menu_phase = 1;
+            menu_splash_until = 0;
+            printf("  main screen (splash dismissed)\n");
+        } else if (menu_overlay != 0) {
+            int ox;
+            int oy;
+            int hit;
+            dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
+            hit = nov_dialog_hit(&menu_dlg, mx - ox, my - oy);
+            if (hit >= 0) {
+                int act = nov_dialog_click(&menu_dlg, hit, mx - ox,
+                                           my - oy,
+                                           DLG_LIST_ROW_H);
+                (void)nov_sound_play("snd-600");
+                if (menu_overlay == 5 &&
+                    act == NOV_DLG_ACT_NONE &&
+                    hit < NOV_KEY_COUNT) {
+                    /* Arm this row; the next key binds it. */
+                    keys_armed = hit;
+                    build_keys_dialog(&menu_dlg, &prefs.keys,
+                                      &keys_ditl, keys_ditl_ok,
+                                      keys_armed);
+                } else if (act != NOV_DLG_ACT_NONE) {
+                    menu_dlg_action = act;
+                } else if (menu_overlay == 1) {
+                    /* Prefs labels track stepper values live. */
+                    build_prefs_dialog(&menu_dlg, &prefs,
+                                       &prefs_ditl, prefs_ditl_ok,
+                                       &store);
+                }
+            }
+        } else {
+            /*
+             * PE MainScreenClickTrack: a click while sliding
+             * snaps the slides done, then still hit-tests.
+             * Press is tracked; the action fires on release.
+             */
+            int hit;
+            if (!menu_anim.slide_done) {
+                nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
+            }
+            hit = menu_hit_mask6(mx, my, menu_btns, menu_btn_sp);
+            if (hit >= 0 &&
+                nov_menu_anim_btn_visible(&menu_anim, hit)) {
+                menu_pressed = hit;
+                menu_press_off = 0;
+                menu_sel = hit;
+                menu_kb_nav = 0;
+                (void)nov_sound_play("snd-600"); /* press, vol 10 */
+            }
+        }
+    } else if (mode == MODE_LANDED && landed != NULL) {
+    /* PE: DITL userItem hit-test (GetCursorPos path). */
+        int mx = ev.button.x;
+        int my = ev.button.y;
+        if (land_screen == LAND_HUB && pui.spaceport.loaded) {
+            int act = nov_port_ui_click_hub(&pui, mx, my);
+            if (act >= 0) {
+                int hi;
+                for (hi = 0; hi < hub_n; hi++) {
+                    if (hub_ids[hi] == act) {
+                        hub_sel = hi;
+                        break;
+                    }
+                }
+                activate_hub_service(
+                    act, &mode, &landed, &land_screen, &land_tex,
+                    &store, &outfit_shop, &ship_shop, &player,
+                    &pilot, misn_offers, &misn_offer_count,
+                    &misn_offer_sel, &misn_offer_loc,
+                    &pui.offer_return, &missions,
+                    &world, &escorts, &traffic, player.body.x,
+                    player.body.y, &vitals, &cal, hub_ids,
+                    &hub_n);
+            }
+        } else if (land_screen == LAND_OUTFIT &&
+                   pui.outfit.loaded && outfit_shop.count > 0) {
+            int hit = nov_port_dlg_hit(&pui.outfit, mx, my);
+            if (hit == NOV_OUT_DONE) {
+                land_screen = LAND_HUB;
+            } else if (hit == NOV_OUT_UP) {
+                outfit_shop.selected =
+                    (outfit_shop.selected + outfit_shop.count - 1) %
+                    outfit_shop.count;
+            } else if (hit == NOV_OUT_DN) {
+                outfit_shop.selected =
+                    (outfit_shop.selected + 1) % outfit_shop.count;
+            } else if (hit == NOV_OUT_BUY) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_RETURN;
+                SDL_PushEvent(&ke);
+            } else if (hit == NOV_OUT_LIST) {
+                SDL_Rect lr;
+                int row_h;
+                int view_w = 0;
+                int view_h = 0;
+                SDL_GetWindowSize(win, &view_w, &view_h);
+                view_w = nov_status_view_w(&sbar, view_w);
+                nov_port_dlg_layout(&pui.outfit, view_w, view_h);
+                nov_port_dlg_item_rect(&pui.outfit, NOV_OUT_LIST, &lr);
+                row_h = NOV_FONT_CELL_H + 6;
+                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
+                    int row = (my - lr.y - 2) / row_h;
+                    int show = lr.h / row_h;
+                    int start = outfit_shop.selected - show / 2;
+                    if (start < 0) {
+                        start = 0;
+                    }
+                    if (start + show > outfit_shop.count) {
+                        start = outfit_shop.count - show;
+                    }
+                    if (start < 0) {
+                        start = 0;
+                    }
+                    if (row >= 0 && start + row < outfit_shop.count) {
+                        outfit_shop.selected = start + row;
+                    }
+                }
+            }
+        } else if (land_screen == LAND_SHIPYARD &&
+                   pui.shipyard.loaded && ship_shop.count > 0) {
+            int hit = nov_port_dlg_hit(&pui.shipyard, mx, my);
+            if (hit == NOV_SHY_DONE) {
+                land_screen = LAND_HUB;
+            } else if (hit == NOV_SHY_UP) {
+                ship_shop.selected =
+                    (ship_shop.selected + ship_shop.count - 1) %
+                    ship_shop.count;
+            } else if (hit == NOV_SHY_DN) {
+                ship_shop.selected =
+                    (ship_shop.selected + 1) % ship_shop.count;
+            } else if (hit == NOV_SHY_BUY) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_RETURN;
+                SDL_PushEvent(&ke);
+            } else if (hit == NOV_SHY_LIST) {
+                SDL_Rect lr;
+                int row_h;
+                int vw = 0;
+                int vh = 0;
+                SDL_GetWindowSize(win, &vw, &vh);
+                vw = nov_status_view_w(&sbar, vw);
+                nov_port_dlg_layout(&pui.shipyard, vw, vh);
+                nov_port_dlg_item_rect(&pui.shipyard, NOV_SHY_LIST, &lr);
+                row_h = NOV_FONT_CELL_H + 6;
+                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
+                    int row = (my - lr.y - 2) / row_h;
+                    int show = lr.h / row_h;
+                    int start = ship_shop.selected - show / 2;
+                    if (start < 0) {
+                        start = 0;
+                    }
+                    if (start + show > ship_shop.count) {
+                        start = ship_shop.count - show;
+                    }
+                    if (start < 0) {
+                        start = 0;
+                    }
+                    if (row >= 0 && start + row < ship_shop.count) {
+                        ship_shop.selected = start + row;
+                    }
+                }
+            }
+        } else if (land_screen == LAND_MISSIONS &&
+                   pui.mission.loaded) {
+            int hit = nov_port_dlg_hit(&pui.mission, mx, my);
+            if (hit == NOV_MIS_CANCEL) {
+                land_screen = LAND_HUB;
+            } else if (hit == NOV_MIS_ACCEPT &&
+                       misn_offer_count > 0) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_RETURN;
+                SDL_PushEvent(&ke);
+            }
+        } else if (land_screen == LAND_GAMBLE && pui.gamble.loaded) {
+            int hit = nov_port_dlg_hit(&pui.gamble, mx, my);
+            if (hit == NOV_GMB_DONE) {
+                land_screen = LAND_BAR;
+                memset(&pui.gmb, 0, sizeof(pui.gmb));
+                pui.gmb.pick = -1;
+                pui.gmb.house = -1;
+            } else if (hit == NOV_GMB_HELP) {
+                snprintf(pui.gmb.msg, sizeof(pui.gmb.msg),
+                         "Pick a face. Stake is min(credits,1000). "
+                         "Match the house for 4× payout.");
+                pui.gmb.phase = 1;
+            } else if (hit >= NOV_GMB_PICK0 &&
+                       hit <= NOV_GMB_PICK0 + 3) {
+                nov_bar_gamble_play(&pui, &pilot, hit - NOV_GMB_PICK0);
+                printf("Gamble: %s\n", pui.gmb.msg);
+            }
+        } else if (land_screen == LAND_NEWS) {
+            /* Empty DITL — any click dismisses (PE item 1). */
+            land_screen = LAND_BAR;
+        } else if (land_screen == LAND_PLAYER ||
+                   land_screen == LAND_MAPINFO) {
+            land_screen = LAND_BAR;
+        } else if (land_screen == LAND_ESCORTS) {
+            /* PE FUN_00446150: item1 Done, item5 Dismiss, item2 list. */
+            int hit = pui.escorts.loaded
+                          ? nov_port_dlg_hit(&pui.escorts, mx, my)
+                          : NOV_ESC_DONE;
+            if (hit == NOV_ESC_DONE) {
+                land_screen = LAND_BAR;
+            } else if (hit == NOV_ESC_DISMISS) {
+                if (nov_escort_dismiss_nth(&escorts, pui.escort_sel)) {
+                    printf("Dismissed escort; %d left.\n",
+                           escorts.count);
+                    if (escorts.count <= 0) {
+                        pui.escort_sel = 0;
+                    } else if (pui.escort_sel >= escorts.count) {
+                        pui.escort_sel = escorts.count - 1;
+                    }
+                }
+            } else if (hit == NOV_ESC_LIST && escorts.count > 0) {
+                pui.escort_sel =
+                    (pui.escort_sel + 1) % escorts.count;
+            } else if (hit == 0) {
+                land_screen = LAND_BAR;
+            }
+        } else if (land_screen == LAND_BAR && pui.bar.loaded) {
+            /*
+             * PE FUN_0047c8e0: only in-frame items 1/2/3/5 are the
+             * bar chrome. Item 6 (mission) is outside the DLOG and
+             * drawn disabled — we map desc-well click → mission.
+             * Items 8–10 (info/map/escorts) are out-of-frame handlers.
+             */
+            int hit;
+            SDL_Rect desc_r;
+            {
+                int vw = 0, vh = 0;
+                SDL_GetWindowSize(win, &vw, &vh);
+                vw = nov_status_view_w(&sbar, vw);
+                nov_port_dlg_layout(&pui.bar, vw, vh);
+                nov_port_dlg_item_rect(&pui.bar, NOV_BAR_DESC, &desc_r);
+            }
+            hit = nov_port_dlg_hit(&pui.bar, mx, my);
+            /* Desc well = bar person / mission (PE item 6 path). */
+            if (misn_offer_count > 0 && desc_r.w > 0 &&
+                mx >= desc_r.x && mx < desc_r.x + desc_r.w &&
+                my >= desc_r.y && my < desc_r.y + desc_r.h) {
+                pui.offer_return = LAND_BAR;
+                land_screen = LAND_OFFER;
+                printf("Bar mission: %s\n",
+                       misn_offers[misn_offer_sel].def.name);
+            } else if (hit == NOV_BAR_DONE &&
+                       nov_port_dlg_item_in_frame(&pui.bar, hit)) {
+                land_screen = LAND_HUB;
+            } else if (hit == NOV_BAR_GAMBLE &&
+                       nov_port_dlg_item_in_frame(&pui.bar, hit)) {
+                if (pilot.credits < 1) {
+                    printf("Bar: no cash to gamble.\n");
+                } else if (pui.gamble.loaded) {
+                    memset(&pui.gmb, 0, sizeof(pui.gmb));
+                    pui.gmb.pick = -1;
+                    pui.gmb.house = -1;
+                    land_screen = LAND_GAMBLE;
+                    printf("Bar: gambling table.\n");
+                } else {
+                    printf("Bar: gamble dialog missing.\n");
+                }
+            } else if (hit == NOV_BAR_NEWS &&
+                       nov_port_dlg_item_in_frame(&pui.bar, hit)) {
+                if (pui.news.loaded) {
+                    land_screen = LAND_NEWS;
+                    printf("Bar: holovid news.\n");
+                } else {
+                    printf("Bar: no holovid available.\n");
+                }
+            } else if (hit == NOV_BAR_HIRE &&
+                       nov_port_dlg_item_in_frame(&pui.bar, hit)) {
+                /* PE 0047c8e0 item5 + 00468920 can-hire. */
+                if (!nov_escort_can_hire(&escorts)) {
+                    printf("Bar: escort roster full (%d).\n",
+                           escorts.count);
+                } else {
+                    /*
+                     * Bible HireRandom: who is recruiting
+                     * varies by day and by the stellar's tech.
+                     */
+                    nov_i16 hull = -1;
+                    int slot;
+
+                    if (landed != NULL) {
+                        nov_port_set_day(cal.day);
+                        hull = nov_port_pick_hireable(
+                            &store, &landed->spob);
+                    }
+                    if (hull < 128) {
+                        hull = 128;
+                    }
+                    slot = nov_escort_hire(&escorts, &store, hull,
+                                           0, &pilot.credits);
+                    if (slot < 0) {
+                        printf("Bar: cannot hire (cash?).\n");
+                    } else {
+                        printf("Bar: hired %s for %d cr (%d/%d).\n",
+                               escorts.slots[slot].name,
+                               escorts.slots[slot].hire_cost,
+                               escorts.count, NOV_ESCORT_MAX);
+                    }
+                }
+            } else if (hit == NOV_BAR_PLAYER) {
+                land_screen = LAND_PLAYER;
+            } else if (hit == NOV_BAR_MAP) {
+                land_screen = LAND_MAPINFO;
+            } else if (hit == NOV_BAR_ESCORTS) {
+                /* PE FUN_00446150: open DLOG 1012 escort fleet. */
+                land_screen = LAND_ESCORTS;
+                pui.escort_sel = 0;
+                printf("Escorts dialog: %d wingmen (Done/Dismiss).\n",
+                       escorts.count);
+            }
+        } else if (land_screen == LAND_TRADE && pui.trade.loaded) {
+            int hit = nov_port_dlg_hit(&pui.trade, mx, my);
+            if (hit == NOV_TRD_DONE) {
+                land_screen = LAND_HUB;
+            } else if (hit == NOV_TRD_BUY) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_b;
+                SDL_PushEvent(&ke);
+            } else if (hit == NOV_TRD_SELL) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_v;
+                SDL_PushEvent(&ke);
+            } else if (hit >= NOV_TRD_ROW0 &&
+                       hit < NOV_TRD_ROW0 + NOV_CARGO_TYPES) {
+                trade_sel = hit - NOV_TRD_ROW0;
+            }
+        } else if (land_screen == LAND_OFFER && pui.offer.loaded) {
+            int hit = nov_port_dlg_hit(&pui.offer, mx, my);
+            if (hit == NOV_OFF_REFUSE) {
+                if (misn_offer_count > 0 &&
+                    misn_offer_sel >= 0 &&
+                    misn_offer_sel < misn_offer_count) {
+                    nov_misn_world mw;
+                    nov_misn_world_init(&mw, &store, world.syst.id,
+                                        landed ? landed->spob.id : 0,
+                                        &cal);
+                    mw.ranks = &ranks;
+                    mw.legal = &legal;
+                    mw.legal_map = &legal_map;
+                    nov_misn_refuse(&missions,
+                                    &misn_offers[misn_offer_sel].def,
+                                    &pilot, &mw);
+                }
+                land_screen = pui.offer_return != 0
+                                  ? pui.offer_return
+                                  : LAND_MISSIONS;
+            } else if (hit == NOV_OFF_ACCEPT) {
+                SDL_Event ke;
+                memset(&ke, 0, sizeof(ke));
+                ke.type = SDL_KEYDOWN;
+                ke.key.keysym.sym = SDLK_RETURN;
+                SDL_PushEvent(&ke);
+            }
+        }
+    }
+}
+
+void app_on_text_input(SDL_Event ev)
+{
+    if (mode == MODE_MENU && menu_overlay != 0) {
+        nov_dialog_text_input(&menu_dlg, ev.text.text);
+    } else if (mode == MODE_MAP && map_find_open) {
+        nov_dialog_text_input(&map_find_dlg, ev.text.text);
+    }
+}
+
+void app_on_mouse_up(SDL_Event ev)
+{
+    /* PE MainScreenClickTrack release: act only if still on it. */
+    if (mode == MODE_MENU && menu_pressed >= 0) {
+        int hit = menu_hit_mask6(ev.button.x, ev.button.y,
+                                 menu_btns, menu_btn_sp);
+        if (hit == menu_pressed) {
+            SDL_Event ke;
+            (void)nov_sound_play("snd-601"); /* release, vol 10 */
+            menu_sel = hit;
+            memset(&ke, 0, sizeof(ke));
+            ke.type = SDL_KEYDOWN;
+            ke.key.keysym.sym = SDLK_RETURN;
+            SDL_PushEvent(&ke);
+        }
+        menu_pressed = -1;
+        menu_press_off = 0;
+    }
+}
+
+void app_on_mouse_motion(SDL_Event ev)
+{
+    (void)ev; /* only the mode matters for motion today */
+    if (mode == MODE_MENU) {
+        menu_kb_nav = 0; /* mouse reclaims the rollover panel */
+    }
+}
+
+void app_on_keydown(SDL_Event ev)
+{
+    /* PE main screen FUN_00486ed0 / 004872a0 via nov_menu_*. */
+    if (mode == MODE_MENU) {
+        int action = -1;
+        int confirm = menu_confirm_new;
+        nov_menu_decision dec;
+        int sym = (int)ev.key.keysym.sym;
+
+        /* Any key ends splash (PE click-through). */
+        if (menu_phase == 0) {
+            menu_phase = 1;
+            menu_splash_until = 0;
+            printf("  main screen (splash dismissed)\n");
+            return;
+        }
+        /*
+         * Modal keys (PE ModalDialog): Enter = default button
+         * (item 1 / OK), Esc = Cancel, Tab cycles fields,
+         * arrows drive lists and steppers, typing edits fields.
+         */
+        /*
+         * With a key row armed, the very next keypress is the
+         * new binding rather than a dialog command — except
+         * Escape, which cancels the capture.
+         */
+        if (menu_overlay == 5 && keys_armed >= 0) {
+            if (sym != SDLK_ESCAPE) {
+                nov_keys_bind(&prefs.keys,
+                              (nov_key_action)keys_armed, sym);
+            }
+            keys_armed = -1;
+            build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                              keys_ditl_ok, keys_armed);
+            return;
+        }
+        if (menu_overlay != 0) {
+            switch (sym) {
+            case SDLK_RETURN:
+            case SDLK_KP_ENTER:
+                menu_dlg_action = NOV_DLG_ACT_OK;
+                break;
+            case SDLK_ESCAPE:
+                menu_dlg_action = NOV_DLG_ACT_CANCEL;
+                break;
+            case SDLK_BACKSPACE:
+                nov_dialog_backspace(&menu_dlg);
+                break;
+            case SDLK_TAB: {
+                int step;
+                int n = menu_dlg.count;
+                for (step = 1; step <= n; step++) {
+                    int idx = (menu_dlg.focus + step) % n;
+                    if (menu_dlg.items[idx].kind ==
+                            NOV_DLG_ITEM_EDIT ||
+                        menu_dlg.items[idx].kind ==
+                            NOV_DLG_ITEM_LIST) {
+                        menu_dlg.focus = idx;
+                        break;
+                    }
+                }
+                break;
+            }
+            case SDLK_UP:
+            case SDLK_DOWN: {
+                int delta = (sym == SDLK_DOWN) ? 1 : -1;
+                if (menu_overlay == 4) {
+                    nov_dialog_list_move(&menu_dlg, delta,
+                                         open_count, 8);
+                }
+                break;
+            }
+            case SDLK_LEFT:
+            case SDLK_RIGHT:
+                if (menu_overlay == 1) {
+                    /* Adjust volume with ←/→ (PE arrow items). */
+                    int step = (sym == SDLK_RIGHT) ? 1 : -1;
+                    prefs.volume += step;
+                    if (prefs.volume < 0) {
+                        prefs.volume = 0;
+                    }
+                    if (prefs.volume > NOV_PREFS_VOLUME_MAX) {
+                        prefs.volume = NOV_PREFS_VOLUME_MAX;
+                    }
+                    build_prefs_dialog(&menu_dlg, &prefs,
+                                       &prefs_ditl, prefs_ditl_ok,
+                                       &store);
+                }
+                break;
+            case SDLK_SPACE:
+                /* Space toggles the focused checkbox row. */
+                break;
+            default:
+                break;
+            }
+            return;
+        }
+        /* Skip remaining slide-in on first key (PE click-through). */
+        if (!menu_anim.slide_done) {
+            nov_menu_anim_tick(&menu_anim, SDL_GetTicks(), 1);
+        }
+
+        switch (ev.key.keysym.sym) {
+        case SDLK_UP:
+            menu_sel = nov_menu_nav(menu_sel, -1, 6);
+            menu_kb_nav = 1;
+            menu_confirm_new = 0;
+            break;
+        case SDLK_DOWN:
+            menu_sel = nov_menu_nav(menu_sel, 1, 6);
+            menu_kb_nav = 1;
+            menu_confirm_new = 0;
+            break;
+        case SDLK_n:
+        case SDLK_o:
+        case SDLK_c:
+        case SDLK_q:
+        case SDLK_e:
+        case SDLK_p:
+        case SDLK_a:
+            action = nov_menu_hotkey_to_action(
+                sym == SDLK_n   ? 'n'
+                : sym == SDLK_o ? 'o'
+                : sym == SDLK_c ? 'c'
+                : sym == SDLK_q ? 'q'
+                : sym == SDLK_e ? 'e'
+                : sym == SDLK_p ? 'p'
+                                : 'a');
+            if (action >= 0) {
+                menu_sel = action;
+            }
+            break;
+        case SDLK_RETURN:
+        case SDLK_SPACE:
+        case SDLK_y: /* confirm New when PE would show dialog */
+            if (menu_confirm_new &&
+                (ev.key.keysym.sym == SDLK_y ||
+                 ev.key.keysym.sym == SDLK_RETURN ||
+                 ev.key.keysym.sym == SDLK_SPACE)) {
+                confirm = 1;
+                action = NOV_MENU_NEW;
+            } else {
+                action = menu_sel;
+            }
+            break;
+        case SDLK_ESCAPE:
+            if (menu_confirm_new) {
+                menu_confirm_new = 0;
+                printf("New cancelled.\n");
+            } else {
+                action = NOV_MENU_QUIT;
+            }
+            break;
+        default:
+            break;
+        }
+
+        if (action < 0) {
+            return;
+        }
+
+        nov_menu_decide(action, menu_pilot_loaded,
+                        pilot_save_exists(root), confirm, &dec);
+
+        if (dec.wait_confirm_new) {
+            /* PE ALRT STR# 140 idx 8 before FUN_00489d70. */
+            menu_confirm_new = 1;
+            confirm_kind = 1;
+            if (nov_strl_get_one(&store, 140, 8, confirm_msg,
+                                 sizeof(confirm_msg)) != NOV_OK ||
+                confirm_msg[0] == '\0') {
+                snprintf(confirm_msg, sizeof(confirm_msg),
+                         "There's already a pilot file loaded. "
+                         "Create a new one?");
+            }
+            build_confirm_dialog(&menu_dlg, confirm_msg);
+            menu_overlay = 5;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            return;
+        }
+        menu_confirm_new = 0;
+
+        if (dec.quit) {
+            running = 0;
+            return;
+        }
+
+        if (dec.open_failed_no_save && !dec.open_save) {
+            printf("Open pilot: no save at Pilots/%s\n",
+                   NOV_MENU_SAVE_SLOT);
+            return;
+        }
+
+        if (dec.resume_blocked) {
+            printf("Resume (E): no pilot loaded — New or Open "
+                   "first.\n");
+            return;
+        }
+
+        if (dec.open_prefs) {
+            /* PE param 4 → 00488650 (DLOG/DITL 4003). */
+            build_prefs_dialog(&menu_dlg, &prefs, &prefs_ditl,
+                               prefs_ditl_ok, &store);
+            menu_overlay = 1;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            SDL_StartTextInput();
+            return;
+        }
+
+        if (dec.open_about) {
+            build_about_dialog(&menu_dlg);
+            menu_overlay = 2;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            return;
+        }
+
+        if (dec.start_new) {
+            /*
+             * PE FUN_00489d70 opens the new-pilot dialog
+             * (0048a7e0) for names / gender / strict play.
+             * Defaults re-roll on every entry: pilot name =
+             * STR# 128 idx random(3)+1, ship name = idx
+             * random(3)+4 (GameRandom picks from three
+             * candidates each; never the loaded pilot's name).
+             */
+            if (nov_strl_get_one(&store, 128, rand() % 3 + 1,
+                                 newp_name,
+                                 sizeof(newp_name)) != NOV_OK) {
+                snprintf(newp_name, sizeof(newp_name), "%s",
+                         "Captain");
+            }
+            if (nov_strl_get_one(&store, 128, rand() % 3 + 4,
+                                 newp_ship,
+                                 sizeof(newp_ship)) != NOV_OK) {
+                snprintf(newp_ship, sizeof(newp_ship), "%.31s",
+                         player.cls.name[0] != '\0'
+                             ? player.cls.name
+                             : "Starbird");
+            }
+            /* Pilot-file default: STR# 128 idx random(3)+7. */
+            if (nov_strl_get_one(&store, 128, rand() % 3 + 7,
+                                 newp_file,
+                                 sizeof(newp_file)) != NOV_OK) {
+                snprintf(newp_file, sizeof(newp_file), "%s",
+                         "New Pilot");
+            }
+            newp_gender = 1;
+            newp_strict = 0;
+            build_new_pilot_dialog(&menu_dlg, newp_name,
+                                   sizeof(newp_name), newp_ship,
+                                   sizeof(newp_ship), newp_file,
+                                   sizeof(newp_file),
+                                   &newp_gender, &newp_strict);
+            menu_overlay = 3;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            SDL_StartTextInput();
+            return;
+        }
+
+        if (dec.resume) {
+            /* PE e / FUN_00489210: enter with in-memory pilot. */
+            printf("Resume pilot — entering space.\n");
+        }
+
+        if (dec.open_save) {
+            /*
+             * PE opens the system file dialog (004c9e90); the
+             * engine lists *.npil under Pilots in a custom picker.
+             */
+            open_count = scan_pilot_files(root, open_names, 16);
+            open_sel = 0;
+            build_open_pilot_dialog(&menu_dlg, &open_sel,
+                                    open_count);
+            menu_overlay = 4;
+            menu_dlg_action = NOV_DLG_ACT_NONE;
+            printf("Open pilot: %d file(s) in Pilots/\n",
+                   open_count);
+            return;
+        }
+
+        if (dec.enter_space && running) {
+            mode = MODE_SPACE;
+            nov_traffic_free(&traffic);
+            nov_traffic_init(&traffic);
+            respawn_system_traffic(&traffic, &store, world.syst.id,
+                                   player.body.x, player.body.y);
+            respawn_escorts(&escorts, &traffic, &store,
+                            player.body.x, player.body.y, pilot.strict);
+            respawn_mission_specials(&missions, &traffic, &store,
+                                     world.syst.id, player.body.x,
+                                     player.body.y);
+            printf("Entering space in %s.\n", world.syst.name);
+        }
+        return; /* menu keys only */
+    }
+    /*
+     * Spaceport hot-keys. PE 0049fe10 accepts r/f Recharge,
+     * c/t Trade Center, o Outfitter, s Shipyard, n Mission BBS,
+     * b Bar; Leave is Return/Esc, handled below. Only keys for
+     * buttons this stellar actually offers do anything.
+     */
+    if (mode == MODE_LANDED && land_screen == LAND_HUB &&
+        hub_n > 0) {
+        int want = -1;
+
+        switch (ev.key.keysym.sym) {
+        case SDLK_r:
+        case SDLK_f:
+            want = HUB_RECHARGE;
+            break;
+        case SDLK_c:
+        case SDLK_t:
+            want = HUB_TRADE;
+            break;
+        case SDLK_o:
+            want = HUB_OUTFIT;
+            break;
+        case SDLK_s:
+            want = HUB_SHIPYARD;
+            break;
+        case SDLK_n:
+            want = HUB_MISSIONS;
+            break;
+        case SDLK_b:
+            want = HUB_BAR;
+            break;
+        default:
+            break;
+        }
+        if (want >= 0) {
+            int hi;
+
+            for (hi = 0; hi < hub_n; hi++) {
+                if (hub_ids[hi] == want) {
+                    hub_sel = hi;
+                    activate_hub_service(
+                        want, &mode, &landed, &land_screen,
+                        &land_tex, &store, &outfit_shop,
+                        &ship_shop, &player, &pilot, misn_offers,
+                        &misn_offer_count, &misn_offer_sel,
+                        &misn_offer_loc, &pui.offer_return,
+                        &missions, &world,
+                        &escorts, &traffic, player.body.x,
+                        player.body.y, &vitals, &cal, hub_ids,
+                        &hub_n);
+                    break;
+                }
+            }
+            if (hi < hub_n) {
+                return;
+            }
+        }
+    }
+    if (mode == MODE_MAP && map_find_open) {
+        if (ev.key.keysym.sym == SDLK_RETURN ||
+            ev.key.keysym.sym == SDLK_KP_ENTER) {
+            map_find_apply(&map, &galaxy, map_find_text,
+                           world.syst.hyperlinks);
+            map_find_open = 0;
+            SDL_StopTextInput();
+        } else if (ev.key.keysym.sym == SDLK_ESCAPE) {
+            map_find_open = 0;
+            SDL_StopTextInput();
+        } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
+            nov_dialog_backspace(&map_find_dlg);
+        }
+        return;
+    }
+    /*
+     * Rebindable controls: a remapped key is translated to
+     * the action's built-in key, so every case below keeps
+     * reading naturally while honouring the player's
+     * bindings. Keys bound to nothing pass through unchanged.
+     */
+    switch (nov_keys_canonical(&prefs.keys,
+                               (int)ev.key.keysym.sym)) {
+    case SDLK_ESCAPE:
+        if (mode == MODE_HYPER || mode == MODE_MAP) {
+            /* PE FUN_004a8080: hop 1 becomes the destination. */
+            nov_map_route_commit(&map, world.syst.hyperlinks);
+            mode = MODE_SPACE;
+            printf("Map closed.\n");
+        } else if (mode == MODE_LANDED) {
+            if (land_screen == LAND_OFFER) {
+                if (misn_offer_count > 0 &&
+                    misn_offer_sel >= 0 &&
+                    misn_offer_sel < misn_offer_count) {
+                    nov_misn_world mw;
+                    nov_misn_world_init(&mw, &store, world.syst.id,
+                                        landed ? landed->spob.id : 0,
+                                        &cal);
+                    mw.ranks = &ranks;
+                    mw.legal = &legal;
+                    mw.legal_map = &legal_map;
+                    nov_misn_refuse(&missions,
+                                    &misn_offers[misn_offer_sel].def,
+                                    &pilot, &mw);
+                }
+                land_screen = pui.offer_return != 0
+                                  ? pui.offer_return
+                                  : LAND_MISSIONS;
+            } else if (land_screen == LAND_GAMBLE ||
+                       land_screen == LAND_NEWS ||
+                       land_screen == LAND_PLAYER ||
+                       land_screen == LAND_MAPINFO ||
+                       land_screen == LAND_ESCORTS) {
+                land_screen = LAND_BAR;
+            } else if (land_screen != LAND_HUB) {
+                land_screen = LAND_HUB;
+                printf("Port hub.\n");
+            } else {
+                leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                   &escorts, &traffic, &store, &missions, world.syst.id,
+                                   player.body.x, player.body.y,
+                                   pilot.strict, &vitals);
+            }
+        } else {
+            running = 0;
+        }
+        break;
+    case SDLK_q:
+        if (mode == MODE_HYPER || mode == MODE_MAP) {
+            mode = MODE_SPACE;
+        } else if (mode == MODE_LANDED) {
+            leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                   &escorts, &traffic, &store, &missions, world.syst.id,
+                                   player.body.x, player.body.y,
+                                   pilot.strict, &vitals);
+        } else {
+            running = 0;
+        }
+        break;
+    case SDLK_m:
+        if (mode == MODE_SPACE) {
+            mode = MODE_MAP;
+            nov_galaxy_visit(&galaxy, world.syst.id);
+            map.pan_x = world.syst.galaxy_x;
+            map.pan_y = world.syst.galaxy_y;
+            map.selected = world.syst.id;
+            printf("Star map: %d systems at %.0f%%. Tab cycles "
+                   "the jump destination, +/- zoom, arrows pan, "
+                   "Esc closes.\n",
+                   galaxy.count, nov_map_zoom_percent(&map));
+        } else if (mode == MODE_MAP) {
+            mode = MODE_SPACE;
+        }
+        break;
+    case SDLK_TAB:
+        /*
+         * PE binds Tab (and '\\') to cycling the hyperspace
+         * destination over syst.links[], the same key on the
+         * map and in flight. Arrow keys pan the map instead.
+         */
+        if (mode == MODE_MAP || mode == MODE_SPACE) {
+            nov_i16 d;
+
+            nov_map_cycle_dest(&map, world.syst.hyperlinks, +1);
+            d = nov_map_dest_syst(&map, world.syst.hyperlinks);
+            if (d >= 0) {
+                map.selected = d;
+                printf("Destination: %s\n", map_syst_name(&galaxy, d));
+            } else {
+                printf("No hyperlinks from %s.\n",
+                       world.syst.name);
+            }
+        }
+        break;
+    case SDLK_F10:
+        fps_show = !fps_show;
+        fps_frames = 0;
+        fps_since = SDL_GetTicks();
+        if (fps_show) {
+            char fbuf[64];
+
+            if (nov_strl_get_one(&store, 2002, 282, fbuf,
+                                 sizeof(fbuf)) != NOV_OK) {
+                snprintf(fbuf, sizeof(fbuf), "%s",
+                         "Calculating FPS...");
+            }
+            printf("%s\n", fbuf);
+        }
+        break;
+    case SDLK_F11:
+        nov_profile_dump(NULL);
+        break;
+    case SDLK_F12:
+        /*
+         * PE FUN_004ca2c0 dumps the current pilot to
+         * pilotlog.txt beside the game data.
+         */
+        {
+            char lp[600];
+
+            snprintf(lp, sizeof(lp), "%s/pilotlog.txt", root);
+            if (nov_pilotlog_write(lp, &pilot, &vitals,
+                                   &player.cls, &world.syst, &cal,
+                                   &missions, &store) == NOV_OK) {
+                printf("Pilot log written: %s\n", lp);
+            } else {
+                printf("Pilot log FAILED: %s\n", lp);
+            }
+        }
+        break;
+    case SDLK_c:
+        if (mode == MODE_MAP) {
+            nov_map_route_clear(&map);
+            printf("Route cleared.\n");
+        }
+        break;
+    case SDLK_f:
+        if (mode == MODE_MAP && !map_find_open) {
+            build_map_find_dialog(&map_find_dlg, map_find_text,
+                                  sizeof(map_find_text));
+            map_find_open = 1;
+            SDL_StartTextInput();
+        }
+        break;
+    case SDLK_EQUALS:
+    case SDLK_PLUS:
+        if (mode == MODE_MAP && nov_map_zoom_in(&map)) {
+            printf("Map zoom %.0f%%\n", nov_map_zoom_percent(&map));
+        }
+        break;
+    case SDLK_MINUS:
+        if (mode == MODE_MAP && nov_map_zoom_out(&map)) {
+            printf("Map zoom %.0f%%\n", nov_map_zoom_percent(&map));
+        }
+        break;
+    case SDLK_h:
+        /*
+         * PE has ONE map screen and it is the destination
+         * picker: there is no separate hyperspace window
+         * anywhere in the binary. H and M open the same thing;
+         * the jump itself is a flight action.
+         */
+        if (mode == MODE_SPACE) {
+            mode = MODE_MAP;
+            nov_galaxy_visit(&galaxy, world.syst.id);
+            map.pan_x = world.syst.galaxy_x;
+            map.pan_y = world.syst.galaxy_y;
+            map.selected = world.syst.id;
+            printf("Map: Tab cycles the jump destination, "
+                   "+/- zoom (%.0f%%), Esc closes.\n",
+                   nov_map_zoom_percent(&map));
+        } else if (mode == MODE_MAP) {
+            mode = MODE_SPACE;
+        }
+        break;
+    case SDLK_UP:
+    case SDLK_w:
+        if (mode == MODE_MAP) {
+            /* PE: arrows pan the map; they do not move a
+             * selection cursor. Step by a tenth of a screen. */
+            map.pan_y = (nov_i16)(map.pan_y -
+                                  (int)(40.0f * map.scale));
+            break;
+        }
+        if (0) {
+            nov_galaxy_select_delta(&galaxy, world.syst.id, -1,
+                                    map_links_only);
+            if (galaxy.selected >= 0) {
+                const nov_galaxy_sys *s = &galaxy.sys[galaxy.selected];
+                int linked = nov_galaxy_linked(
+                    &galaxy, world.syst.id, s->id);
+                printf("Map: %s (#%d)%s%s\n", s->name, (int)s->id,
+                       linked ? " [link]" : "",
+                       s->visited ? " [visited]" : "");
+            }
+        } else if (mode == MODE_HYPER && hyper.count > 0) {
+            hyper.selected =
+                (hyper.selected + hyper.count - 1) % hyper.count;
+            printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
+                   (int)hyper.id[hyper.selected]);
+        } else if (mode == MODE_LANDED) {
+            if (land_screen == LAND_HUB && hub_n > 0) {
+                hub_sel = (hub_sel + hub_n - 1) % hub_n;
+                printf("Port: %s\n", hub_name(hub_ids[hub_sel]));
+            } else if (land_screen == LAND_OUTFIT &&
+                       outfit_shop.count > 0) {
+                outfit_shop.selected =
+                    (outfit_shop.selected + outfit_shop.count - 1) %
+                    outfit_shop.count;
+                {
+                    const nov_outf *o =
+                        &outfit_shop.items[outfit_shop.selected];
+                    printf("Outfit: %s  %d cr  mass %d  tech %d  "
+                           "owned %d\n",
+                           o->name, (int)o->cost, (int)o->mass,
+                           (int)o->tech_level,
+                           nov_pilot_owned(&pilot, o->id));
+                }
+            } else if (land_screen == LAND_SHIPYARD &&
+                       ship_shop.count > 0) {
+                ship_shop.selected =
+                    (ship_shop.selected + ship_shop.count - 1) %
+                    ship_shop.count;
+                {
+                    const nov_ship_class *c =
+                        &ship_shop.items[ship_shop.selected];
+                    int net = (int)c->cost -
+                              nov_port_trade_in_full(&player.cls, &pilot, &store);
+                    if (net < 0) {
+                        net = 0;
+                    }
+                    printf("Ship: %s  list %d  net %d cr  tech %d\n",
+                           c->name, (int)c->cost, net,
+                           (int)c->tech_level);
+                }
+            } else if ((land_screen == LAND_MISSIONS ||
+                        land_screen == LAND_BAR) &&
+                       misn_offer_count > 0) {
+                misn_offer_sel =
+                    (misn_offer_sel + misn_offer_count - 1) %
+                    misn_offer_count;
+                {
+                    const nov_misn *m =
+                        &misn_offers[misn_offer_sel].def;
+                    printf("Mission: %s  pay %d\n", m->name,
+                           (int)m->pay_val);
+                }
+            } else if (land_screen == LAND_TRADE) {
+                trade_sel = (trade_sel + NOV_CARGO_TYPES - 1) %
+                            NOV_CARGO_TYPES;
+            }
+        }
+        break;
+    case SDLK_DOWN:
+    case SDLK_s:
+        if (mode == MODE_MAP) {
+            nov_galaxy_select_delta(&galaxy, world.syst.id, +1,
+                                    map_links_only);
+            if (galaxy.selected >= 0) {
+                const nov_galaxy_sys *s = &galaxy.sys[galaxy.selected];
+                int linked = nov_galaxy_linked(
+                    &galaxy, world.syst.id, s->id);
+                printf("Map: %s (#%d)%s%s\n", s->name, (int)s->id,
+                       linked ? " [link]" : "",
+                       s->visited ? " [visited]" : "");
+            }
+        } else if (mode == MODE_HYPER && hyper.count > 0) {
+            hyper.selected = (hyper.selected + 1) % hyper.count;
+            printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
+                   (int)hyper.id[hyper.selected]);
+        } else if (mode == MODE_LANDED) {
+            if (land_screen == LAND_HUB && hub_n > 0) {
+                hub_sel = (hub_sel + 1) % hub_n;
+                printf("Port: %s\n", hub_name(hub_ids[hub_sel]));
+            } else if (land_screen == LAND_OUTFIT &&
+                       outfit_shop.count > 0) {
+                outfit_shop.selected =
+                    (outfit_shop.selected + 1) % outfit_shop.count;
+                {
+                    const nov_outf *o =
+                        &outfit_shop.items[outfit_shop.selected];
+                    printf("Outfit: %s  %d cr  mass %d  tech %d  "
+                           "owned %d\n",
+                           o->name, (int)o->cost, (int)o->mass,
+                           (int)o->tech_level,
+                           nov_pilot_owned(&pilot, o->id));
+                }
+            } else if (land_screen == LAND_SHIPYARD &&
+                       ship_shop.count > 0) {
+                ship_shop.selected =
+                    (ship_shop.selected + 1) % ship_shop.count;
+                {
+                    const nov_ship_class *c =
+                        &ship_shop.items[ship_shop.selected];
+                    int net = (int)c->cost -
+                              nov_port_trade_in_full(&player.cls, &pilot, &store);
+                    if (net < 0) {
+                        net = 0;
+                    }
+                    printf("Ship: %s  list %d  net %d cr  tech %d\n",
+                           c->name, (int)c->cost, net,
+                           (int)c->tech_level);
+                }
+            } else if ((land_screen == LAND_MISSIONS ||
+                        land_screen == LAND_BAR) &&
+                       misn_offer_count > 0) {
+                misn_offer_sel =
+                    (misn_offer_sel + 1) % misn_offer_count;
+                {
+                    const nov_misn *m =
+                        &misn_offers[misn_offer_sel].def;
+                    printf("Mission: %s  pay %d\n", m->name,
+                           (int)m->pay_val);
+                }
+            } else if (land_screen == LAND_TRADE) {
+                trade_sel = (trade_sel + 1) % NOV_CARGO_TYPES;
+            }
+        }
+        break;
+    case SDLK_j:
+        if (mode == MODE_MAP && galaxy.selected >= 0) {
+            nov_i16 dest = galaxy.sys[galaxy.selected].id;
+            if (dest == world.syst.id) {
+                printf("Map: already in %s.\n", world.syst.name);
+            } else if (!nov_galaxy_linked(&galaxy, world.syst.id,
+                                         dest)) {
+                printf("Map: %s not linked from here (Tab for all "
+                       "view only).\n",
+                       galaxy.sys[galaxy.selected].name);
+            } else if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                         &world, &pilot, &store, dest) == NOV_OK) {
+                /* The departure plays out over the next few seconds. */
+                mode = MODE_SPACE;
+            }
+        } else if (mode == MODE_HYPER && hyper.count > 0) {
+            nov_i16 dest = hyper.id[hyper.selected];
+            if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                         &world, &pilot, &store, dest) == NOV_OK) {
+                /* The departure plays out over the next few seconds. */
+                mode = MODE_SPACE;
+            }
+        } else if (mode == MODE_SPACE) {
+            /*
+             * In flight, J jumps to the destination the map
+             * committed — nov_map.h: "on closing the map, hop
+             * 1 becomes the jump destination". Without this
+             * branch the key only worked from inside the map
+             * or the H overlay.
+             */
+            nov_i16 dest =
+                nov_map_dest_syst(&map, world.syst.hyperlinks);
+
+            if (dest < 0) {
+                printf("No hyperspace destination set — open the "
+                       "map (M) and pick one.\n");
+            } else if (begin_hyper_jump(&hyper_state, &player,
+                                        &vitals, &world, &pilot,
+                                        &store, dest) == NOV_OK) {
+                g_multi_jump_left = pilot.multi_jump;
+            }
+        }
+        break;
+    case SDLK_l:
+        if (mode == MODE_HYPER) {
+            break;
+        }
+        if (mode == MODE_LANDED) {
+            leave_and_form_escorts(&mode, &landed, &land_screen, &land_tex,
+                                   &escorts, &traffic, &store, &missions, world.syst.id,
+                                   player.body.x, player.body.y,
+                                   pilot.strict, &vitals);
+        } else if (mode == MODE_SPACE) {
+            float nd = 0.0f;
+            const nov_stellar *near;
+            const nov_stellar *transit;
+            near = nov_world_nearest(&world, player.body.x,
+                                     player.body.y, &nd);
+            transit = nov_world_transit_target(
+                &world, player.body.x, player.body.y,
+                player.body.vx, player.body.vy, 0.0f);
+            land_tgt = nov_world_land_update(
+                &world, player.body.x, player.body.y,
+                player.body.vx, player.body.vy, 0.0f, &land_dwell);
+            /* Require dwell already satisfied (updated each frame). */
+            if (land_tgt == NULL) {
+                land_tgt = nov_world_land_target(
+                    &world, player.body.x, player.body.y,
+                    player.body.vx, player.body.vy, 0.0f);
+                if (land_tgt != NULL &&
+                    land_dwell < NOV_LAND_DWELL_S) {
+                    printf("Land: hold approach over %s "
+                           "(%.2fs / %.2fs).\n",
+                           land_tgt->spob.name, (double)land_dwell,
+                           (double)NOV_LAND_DWELL_S);
+                    land_tgt = NULL;
+                }
+            }
+            if (transit != NULL &&
+                (nov_spob_is_hypergate(&transit->spob) ||
+                 nov_spob_is_wormhole(&transit->spob)) &&
+                !land_status_ok(&transit->spob, &missions,
+                                &ranks, &govts, pilot.legal)) {
+                /*
+                 * PE TryLandOrDock: the MinStatus gate runs
+                 * before the dispatch on stellar type, so a
+                 * hypergate (STR# 2002 81) or wormhole can
+                 * refuse you exactly like a landing.
+                 */
+                land_status_deny(&store, &transit->spob);
+            } else if (transit != NULL &&
+                nov_spob_is_hypergate(&transit->spob)) {
+                /* Using a gate lights it; only then does it
+                 * run its opening/closing animation. */
+                {
+                    int gi;
+
+                    for (gi = 0; gi < world.stellar_count; gi++) {
+                        if (&world.stellars[gi] == transit) {
+                            world.stellars[gi].gate_active =
+                                NOV_GATE_LIT_S;
+                            break;
+                        }
+                    }
+                }
+                /* Hypergate: open hyper map (not a port). */
+                /*
+                 * PE HypergateUse 00456480 clears the nav
+                 * selection and opens the SAME map dialog in
+                 * gate mode; the gate's own HyperLink targets
+                 * are the only valid destinations.
+                 */
+                nov_i16 gd[8];
+                int gn = 0;
+                int gk;
+
+                for (gk = 0; gk < 8; gk++) {
+                    nov_i16 sid = map_spob_syst(
+                        &galaxy, transit->spob.hyper_links[gk]);
+
+                    if (transit->spob.hyper_links[gk] >= 128 &&
+                        sid >= 0) {
+                        gd[gn++] = sid;
+                    }
+                }
+                if (gn > 0) {
+                    mode = MODE_MAP;
+                    map.pan_x = world.syst.galaxy_x;
+                    map.pan_y = world.syst.galaxy_y;
+                    nov_map_gate_begin(&map, gd, gn);
+                    printf(" - Please select a hypergate "
+                           "destination - \n");
+                } else {
+                    printf("Hypergate %s: no links.\n",
+                           transit->spob.name);
+                }
+            } else if (transit != NULL &&
+                       nov_spob_is_wormhole(&transit->spob)) {
+                /* Wormhole: jump to a random hyperlink. */
+                hyper_dests_build(&hyper, &store, &world.syst);
+                if (hyper.count > 0) {
+                    int pick = (int)(SDL_GetTicks() %
+                                     (Uint32)hyper.count);
+                    nov_i16 dest = hyper.id[pick];
+                    printf("Wormhole → %s\n", hyper.name[pick]);
+                    if (do_hyper_jump(
+                            &player, &world, &combat, &traffic,
+                            &vitals, &store, &nebulae, &active_nebu,
+                            ren, &nebu_tex, &nebu_w, &nebu_h,
+                            dest) == NOV_OK) {
+                        after_hyper_calendar(&missions, &cal, &pilot, &store, world.syst.id);
+                /* Legal standing is per system (PE DAT_00733bc8). */
+                pilot.legal = nov_legal_get(&legal, world.syst.id);
+                        respawn_system_traffic(&traffic, &store, world.syst.id,
+                                               player.body.x, player.body.y);
+                        respawn_escorts(&escorts, &traffic, &store,
+                                        player.body.x,
+                                        player.body.y, pilot.strict);
+                        respawn_mission_specials(&missions, &traffic,
+                                                 &store,
+                                                 world.syst.id,
+                                                 player.body.x,
+                                                 player.body.y);
+                        nov_galaxy_visit(&galaxy, world.syst.id);
+                        hyper_dests_build(&hyper, &store,
+                                          &world.syst);
+                        land_dwell = 0.0f;
+                        if (tex != NULL) {
+                            SDL_DestroyTexture(tex);
+                            tex = NULL;
+                        }
+                        last_frame = -1;
+                    }
+                } else {
+                    printf("Wormhole: no exit links from %s.\n",
+                           world.syst.name);
+                }
+            } else if (land_tgt != NULL &&
+                       !land_status_ok(&land_tgt->spob, &missions,
+                                       &ranks, &govts,
+                                       pilot.legal)) {
+                /*
+                 * PE TryLandOrDock: status below MinStatus →
+                 * denial line and no approach.
+                 */
+                land_status_deny(&store, &land_tgt->spob);
+            } else if (land_tgt != NULL &&
+                       land_tgt->spob.land_fee > 0 &&
+                       !nov_pilot_spob_visited(&pilot,
+                                               land_tgt->spob.id) &&
+                       pilot.credits < land_tgt->spob.land_fee) {
+                /*
+                 * PE TryLandOrDock: not enough credits for the
+                 * fee → refused (STR# 2002 0x3d + 0x3f/0x40).
+                 */
+                printf("You don't have enough credits to pay the "
+                       "%s fee at %s ($%d).\n",
+                       (land_tgt->spob.flags1 &
+                        NOV_SPOB_STATION) != 0u
+                           ? "docking"
+                           : "landing",
+                       land_tgt->spob.name,
+                       land_tgt->spob.land_fee);
+            } else if (land_tgt != NULL) {
+                mode = MODE_LANDED;
+                landed = land_tgt;
+                player.body.vx = 0.0f;
+                player.body.vy = 0.0f;
+                land_dwell = 0.0f;
+                /* PE charges the fee once, on first landing. */
+                if (land_tgt->spob.land_fee > 0 &&
+                    !nov_pilot_spob_visited(&pilot,
+                                            land_tgt->spob.id)) {
+                    pilot.credits -= land_tgt->spob.land_fee;
+                    if (pilot.credits < 0) {
+                        pilot.credits = 0;
+                    }
+                    printf("Paid a $%d %s fee at %s.\n",
+                           land_tgt->spob.land_fee,
+                           (land_tgt->spob.flags1 &
+                            NOV_SPOB_STATION) != 0u
+                               ? "docking"
+                               : "landing",
+                           land_tgt->spob.name);
+                }
+                nov_pilot_spob_mark_visited(&pilot,
+                                            land_tgt->spob.id);
+                enter_landed(land_tgt, &store, ren, &land_tex,
+                             &land_screen, hub_ids, &hub_n,
+                             &hub_sel, &vitals, &missions, &pilot,
+                             &cal, escorts.count, world.syst.id,
+                             misn_offers, &misn_offer_count,
+                             &misn_offer_sel, &misn_offer_loc,
+                             &ambient_timer);
+                nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
+            } else if (near == NULL) {
+                printf("Land: no stellar nearby.\n");
+            } else if (nov_spob_is_transit(&near->spob)) {
+                printf("Land: %s is a transit (need slow + box).\n",
+                       near->spob.name);
+            } else if ((near->spob.flags1 & NOV_SPOB_UNINHABITED) !=
+                       0u) {
+                printf("Land: %s is uninhabited.\n",
+                       near->spob.name);
+            } else if (!nov_spob_can_land(&near->spob)) {
+                printf("Land: %s is not landable.\n",
+                       near->spob.name);
+            } else {
+                float adx = player.body.x - near->wx;
+                float ady = player.body.y - near->wy;
+                float avx = player.body.vx;
+                float avy = player.body.vy;
+                if (adx < 0.0f) {
+                    adx = -adx;
+                }
+                if (ady < 0.0f) {
+                    ady = -ady;
+                }
+                if (avx < 0.0f) {
+                    avx = -avx;
+                }
+                if (avy < 0.0f) {
+                    avy = -avy;
+                }
+                if (adx >= near->radius || ady >= near->radius) {
+                    printf("Land: outside %s box "
+                           "(|dx|=%.0f |dy|=%.0f need both < %.0f).\n",
+                           near->spob.name, (double)adx, (double)ady,
+                           (double)near->radius);
+                } else if (avx > NOV_LAND_VMAX_CS ||
+                           avy > NOV_LAND_VMAX_CS) {
+                    printf("Land: too fast over %s "
+                           "(|vx|=%.1f |vy|=%.1f need both <= %.1f). "
+                           "Brake with S.\n",
+                           near->spob.name, (double)avx, (double)avy,
+                           (double)NOV_LAND_VMAX_CS);
+                } else {
+                    printf("Land: hold approach (dwell).\n");
+                }
+            }
+        }
+        break;
+    case SDLK_v:
+        /* Sell one of selected outfit (50% refund, PE DAT_00575940). */
+        if (mode == MODE_LANDED && land_screen == LAND_OUTFIT &&
+            outfit_shop.count > 0) {
+            const nov_outf *o =
+                &outfit_shop.items[outfit_shop.selected];
+            nov_i32 unit = 0;
+            int removed;
+
+            /* Bible oütf Flags 0x0008: "this item can't be sold". */
+            if ((o->flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
+                printf("Sell: %s cannot be sold.\n", o->name);
+                break;
+            }
+            removed = nov_pilot_remove_outf(&pilot, o->id, 1, &unit);
+            if (removed <= 0) {
+                printf("Sell: not owned: %s\n", o->name);
+            } else {
+                int refund;
+                if (unit <= 0) {
+                    unit = o->cost;
+                }
+                refund = nov_port_sell_refund(unit);
+                pilot.credits += refund;
+                {
+                    nov_i16 sm = player.cls.mass > 0 ? player.cls.mass
+                                                     : player.cls.free_mass;
+                    pilot.free_mass += nov_outf_mass_tons(o, sm);
+                }
+                if (o->on_sell[0] != '\0') {
+                    (void)nov_bits_apply(&pilot.bits, o->on_sell);
+                }
+                printf("Sold %s for %d cr (50%%). Credits %d.\n",
+                       o->name, refund, pilot.credits);
+            }
+        } else if (mode == MODE_LANDED && land_screen == LAND_TRADE &&
+                   landed != NULL) {
+            /* PE trade sell: 1 ton of selected commodity. */
+            int price =
+                nov_trade_unit_price_mult(&landed->spob, trade_sel,
+                                          pilot.legal, 0);
+            if (price <= 0) {
+                printf("Trade: not sold here: %s\n",
+                       nov_trade_name(trade_sel));
+            } else if (pilot.cargo[trade_sel] <= 0) {
+                printf("Trade: none of %s in hold\n",
+                       nov_trade_name(trade_sel));
+            } else {
+                pilot.cargo[trade_sel]--;
+                pilot.credits += price;
+                printf("Sold 1t %s for %d cr  hold %d  $%d\n",
+                       nov_trade_name(trade_sel), price,
+                       pilot.cargo[trade_sel], pilot.credits);
+            }
+        }
+        break;
+    case SDLK_d:
+        /*
+         * PE 0047e470 epilogue: dismissing an escort clears
+         * its parent, restores the hull's default AiType and
+         * sends it out of the system (00410670).
+         */
+        if (mode == MODE_SPACE && escort_hail_npc >= 0 &&
+            escort_hail_npc < NOV_MAX_NPCS &&
+            traffic.npcs[escort_hail_npc].alive) {
+            nov_npc *en = &traffic.npcs[escort_hail_npc];
+            printf("%s has been dismissed.\n", en->name);
+            en->parent = -1;
+            en->role = 0;
+            en->ai_type = NOV_AITYPE_WIMPY_TRADER;
+            en->ai_order = NOV_AIO_HYPOUT;
+            en->ai_state = NOV_AI_CRUISE;
+            en->fof = NOV_FOF_NEUTRAL;
+            escort_hail_npc = -1;
+        }
+        break;
+    case SDLK_n:
+        /* Decline a pending hail offer (PE runs OnRefuse). */
+        if (mode == MODE_SPACE && pending_misn_id >= 128) {
+            nov_misn_world mw;
+            nov_misn_world_init(&mw, &store, world.syst.id, 0,
+                                &cal);
+            mw.ranks = &ranks;
+mw.legal = &legal;
+mw.legal_map = &legal_map;
+            nov_misn_refuse(&missions, &pending_misn, &pilot,
+                            &mw);
+            printf("Job declined.\n");
+            pending_misn_id = -1;
+        }
+        break;
+    case SDLK_y:
+        /* Accept a pending offer, else hail (00454910). */
+        if (mode == MODE_SPACE && pending_misn_id >= 128) {
+            nov_misn_world mw;
+            nov_misn_world_init(&mw, &store, world.syst.id, 0,
+                                &cal);
+            mw.ranks = &ranks;
+mw.legal = &legal;
+mw.legal_map = &legal_map;
+            if (nov_misn_accept(&missions, &pending_misn, &pilot,
+                                &mw) >= 0) {
+                printf("Mission %d accepted.\n",
+                       (int)pending_misn_id);
+                /* Bible Flags 0x0008: costs 100 fuel. */
+                if ((pending_misn.flags &
+                     NOV_MISN_FLAG_TAKES_FUEL) != 0u) {
+                    vitals.fuel -= 100;
+                    if (vitals.fuel < 0) {
+                        vitals.fuel = 0;
+                    }
+                    printf("The job consumed 100 units of "
+                           "fuel.\n");
+                }
+            } else {
+                printf("Cannot accept: no room for the "
+                       "cargo.\n");
+            }
+            pending_misn_id = -1;
+            break;
+        }
+        if (mode == MODE_SPACE) {
+            nov_hail_in hin;
+            nov_hail_out hout;
+            int ti = nov_traffic_nearest_hostile(&traffic, -1,
+                                                 NULL);
+            memset(&hin, 0, sizeof(hin));
+            hin.self_cloaked = 0;
+            hin.self_disabled = !vitals.alive;
+            hin.self_jumping = hyper_state.active;
+            if (ti >= 0) {
+                const nov_npc *tn = &traffic.npcs[ti];
+                const nov_govt *tg =
+                    tn->gov >= 128
+                        ? nov_govt_get(&govts, tn->gov)
+                        : NULL;
+                hin.has_target = 1;
+                hin.target_disabled = tn->disabled;
+                hin.target_is_hector = tn->is_hector;
+                hin.target_is_player_escort = (tn->role == 1);
+                hin.target_govt_flags =
+                    tg != NULL ? tg->flags : 0u;
+                hin.target_govt_flags2 =
+                    tg != NULL ? tg->flags2 : 0u;
+                hin.target_hostile =
+                    tn->ai_state == NOV_AI_ENGAGE;
+                hin.target_fof = tn->fof;
+                hin.player_respected =
+                    pilot.combat_rating > 100 && pilot.legal >= 0;
+            }
+            nov_hail_try(&hin, &hout);
+            if (hout.result == NOV_HAIL_OK) {
+                char line[220];
+                const nov_npc *tn = &traffic.npcs[ti];
+                int shifted =
+                    (SDL_GetModState() & KMOD_SHIFT) != 0;
+                if (nov_hail_message(&store, hout.msg,
+                                     rand() % 5, line,
+                                     sizeof(line)) == NOV_OK &&
+                    line[0] != '\0') {
+                    printf("%s: %s\n", tn->name, line);
+                }
+                /*
+                 * Alt+Y = comm button 3, "ask for info".
+                 * Your own escort gets PE's command menu
+                 * instead, where D dismisses it.
+                 */
+                if ((SDL_GetModState() & KMOD_ALT) != 0) {
+                    if (nov_hail_is_own_escort(tn->role == 1,
+                                               tn->ai_type)) {
+                        printf("%s awaits orders. Press D to "
+                               "dismiss it.\n", tn->name);
+                        escort_hail_npc = ti;
+                    } else {
+                        int imsg = nov_hail_info(
+                            tn->disabled,
+                            (hin.target_govt_flags2 &
+                             0x0001u) != 0u,
+                            hin.target_hostile,
+                            tn->fof != NOV_FOF_HOSTILE);
+                        if (imsg == NOV_HAIL_MSG_GREETING) {
+                            printf("%s: %s\n", tn->name,
+                                   "(transmits its "
+                                   "identification)");
+                        } else if (nov_hail_message(
+                                       &store, imsg,
+                                       rand() % 5, line,
+                                       sizeof(line)) ==
+                                   NOV_OK) {
+                            printf("%s: %s\n", tn->name, line);
+                        }
+                    }
+                    (void)nov_sound_play("comm");
+                    break;
+                }
+                /*
+                 * Ctrl+Y = the comm dialog's bribe path
+                 * (0047e470): an attacker that takes
+                 * bribes names a price scaled by its mood.
+                 */
+                if ((SDL_GetModState() & KMOD_CTRL) != 0 &&
+                    hin.target_hostile) {
+                    float mood = nov_hail_mood(rand(), rand(),
+                                               rand());
+                    int bribable = nov_hail_bribable(
+                        hin.target_govt_flags, tn->ai_type,
+                        tn->is_hector);
+                    int demand = nov_hail_bribe_demand(
+                        500 + tn->cls.cost / 100, mood);
+                    /* Offer what PE's amount dialog would
+                     * default to: the demanded sum if the
+                     * player can cover it. */
+                    int offer = pilot.credits >= demand
+                                    ? demand
+                                    : 0;
+                    nov_hail_bribe_result br = nov_hail_bribe(
+                        bribable, offer, demand,
+                        pilot.credits);
+                    if (bribable) {
+                        printf("%s demands %d credits.\n",
+                               tn->name, demand);
+                    }
+                    if (nov_hail_message(
+                            &store, nov_hail_bribe_msg(br),
+                            rand() % 5, line,
+                            sizeof(line)) == NOV_OK &&
+                        line[0] != '\0') {
+                        printf("%s: %s\n", tn->name, line);
+                    }
+                    if (br == NOV_HAIL_BRIBE_PAID) {
+                        /* PE: pay, it turns AiType 1 and
+                         * hyper-outs. */
+                        pilot.credits -= demand;
+                        traffic.npcs[ti].ai_type =
+                            NOV_AITYPE_WIMPY_TRADER;
+                        traffic.npcs[ti].ai_order =
+                            NOV_AIO_HYPOUT;
+                        traffic.npcs[ti].ai_state =
+                            NOV_AI_CRUISE;
+                        traffic.npcs[ti].took_damage = 0;
+                    } else if (br ==
+                               NOV_HAIL_BRIBE_INSULTED) {
+                        /* PE FUN_00410700: it attacks. */
+                        traffic.npcs[ti].ai_state =
+                            NOV_AI_ENGAGE;
+                        traffic.npcs[ti].fof =
+                            NOV_FOF_HOSTILE;
+                    }
+                    (void)nov_sound_play("comm");
+                    break;
+                }
+                /*
+                 * Shift+Y = the comm dialog's "request
+                 * assistance" button (0047e470 item 2):
+                 * PE rolls a mood multiplier when the
+                 * channel opens and answers from it.
+                 */
+                if (shifted) {
+                    nov_hail_assist_in ain;
+                    int amsg;
+                    int assist_always;
+                    int assist_free;
+                    memset(&ain, 0, sizeof(ain));
+                    ain.target_disabled = tn->disabled;
+                    ain.target_not_talkative =
+                        (hin.target_govt_flags2 & 0x0009u) != 0u;
+                    ain.target_hostile = hin.target_hostile;
+                    /* PE: low fuel (with a real tank) or
+                     * a disabled player — not hull damage. */
+                    ain.player_in_trouble =
+                        (vitals.fuel < (int)NOV_HAIL_FUEL_LOW &&
+                         vitals.max_fuel > 0) ||
+                        !vitals.alive;
+                    /* PE IsBusy: order outside {0,1,2,7,0x14}. */
+                    ain.target_busy =
+                        tn->ai_order != NOV_AIO_HIJACK &&
+                        tn->ai_order != NOV_AIO_GOSTEL &&
+                        tn->ai_order != NOV_AIO_HYPOUT &&
+                        tn->ai_order != NOV_AIO_INSPECT;
+                    ain.player_credits = pilot.credits;
+                    ain.accepts = (rand() % 5) != 0;
+                    ain.mood = nov_hail_mood(rand(), rand(),
+                                             rand());
+                    /*
+                     * Rank 0x0400 (PE HailShip 0047ecb1):
+                     * assistance can always be requested —
+                     * skip the willingness and pay/refuse
+                     * path entirely and also summon the
+                     * ship's reinforcements. Rank 0x0800 /
+                     * gövt Flags2 0x0010 (0047ecc1/ecbf):
+                     * the help itself is free.
+                     */
+                    assist_always = nov_rank_grants(
+                        &ranks, &govts, tn->gov,
+                        NOV_RANK_F_ALWAYS_ASSIST);
+                    assist_free =
+                        assist_always ||
+                        nov_rank_grants(
+                            &ranks, &govts, tn->gov,
+                            NOV_RANK_F_FREE_REPAIR) ||
+                        (hin.target_govt_flags2 &
+                         NOV_GOVT2_ROADSIDE_ASSIST) != 0u;
+                    if (assist_always) {
+                        ain.accepts = 1;
+                        ain.target_not_talkative = 0;
+                        ain.target_busy = 0;
+                    }
+                    amsg = nov_hail_assist(&ain);
+                    if (amsg == NOV_HAIL_MSG_ON_MY_WAY &&
+                        !assist_free) {
+                        int fee = nov_hail_assist_price(
+                            pilot.credits, ain.mood,
+                            (hin.target_govt_flags &
+                             NOV_GOVT_GREEDY_BRIBE) != 0u,
+                            rand(), g_assist_refusals);
+                        if (pilot.credits < fee) {
+                            amsg = NOV_HAIL_MSG_PAY_FIRST;
+                            g_assist_refusals++;
+                        } else {
+                            printf("%s charges %d credits "
+                                   "for the service.\n",
+                                   tn->name, fee);
+                            pilot.credits -= fee;
+                            g_assist_refusals = 0;
+                        }
+                    }
+                    if (nov_hail_message(&store, amsg,
+                                         rand() % 5, line,
+                                         sizeof(line)) ==
+                            NOV_OK &&
+                        line[0] != '\0') {
+                        printf("%s: %s\n", tn->name, line);
+                    }
+                    if (amsg == NOV_HAIL_MSG_ON_MY_WAY) {
+                        /*
+                         * PE 00410c30 / 00410c70: clear the
+                         * grudge, target the player, and
+                         * take Refuel (9) — or Repair (0xF)
+                         * when the player is disabled.
+                         */
+                        nov_npc *an = &traffic.npcs[ti];
+                        nov_hail_dispatch dsp =
+                            nov_hail_dispatch_for(!vitals.alive);
+                        an->took_damage = 0;
+                        an->ai_state = NOV_AI_CRUISE;
+                        an->fof = NOV_FOF_FRIENDLY;
+                        an->has_dest = 0;
+                        an->ai_order =
+                            dsp == NOV_HAIL_DISPATCH_REPAIR
+                                ? NOV_AIO_REPAIR
+                                : NOV_AIO_REFUEL;
+                        an->assist_target = 1;
+                        /*
+                         * Rank 0x0400 also summons the
+                         * ship's reinforcements to help
+                         * (PE 00413610(ship, 1)). They
+                         * spawn on the ship's own side;
+                         * FOF sorts out whom they fight.
+                         */
+                        if (assist_always &&
+                            world.syst.reinforce_fleet >= 128) {
+                            int rfi =
+                                world.syst.reinforce_fleet - 128;
+                            const nov_flet *rf =
+                                (rfi >= 0 &&
+                                 rfi < NOV_FLET_MAX &&
+                                 flets.loaded[rfi])
+                                    ? &flets.f[rfi]
+                                    : NULL;
+                            nov_i16 ships[32];
+                            int rn2 = rf != NULL
+                                ? nov_flet_roster(
+                                      rf, ships,
+                                      (int)(sizeof(ships) /
+                                            sizeof(ships[0])),
+                                      flet_rnd)
+                                : 0;
+                            int k;
+                            int up = 0;
+                            for (k = 0; k < rn2; k++) {
+                                int slot =
+                                    nov_traffic_spawn_special(
+                                        &traffic, &store,
+                                        ships[k],
+                                        player.body.x +
+                                            (float)(rand() %
+                                                    800 - 400),
+                                        player.body.y +
+                                            (float)(rand() %
+                                                    800 - 400),
+                                        (float)(rand() % 360),
+                                        NOV_FOF_FRIENDLY, 0);
+                                if (slot < 0) {
+                                    break;
+                                }
+                                traffic.npcs[slot].gov =
+                                    rf->govt;
+                                up++;
+                            }
+                            if (up > 0) {
+                                printf("%s summons a %s "
+                                       "escort to assist "
+                                       "you.\n",
+                                       tn->name, rf->name);
+                            }
+                        }
+                    }
+                }
+                /*
+                 * PE 00454910: a përs ship with a
+                 * LinkMission and without flag 0x0200
+                 * offers that mission when hailed.
+                 * Accepting applies flag 0x0100 (retire
+                 * the përs) and 0x0800 (it hyper-outs).
+                 */
+                if (tn->pers_id >= 128) {
+                    nov_pers pr;
+                    if (nov_pers_load(&pr, &store,
+                                      tn->pers_id) == NOV_OK &&
+                        nov_pers_offers_mission(&pr)) {
+                        nov_misn_world mw;
+                        nov_misn def;
+                        nov_misn_world_init(&mw, &store,
+                                            world.syst.id, 0,
+                                            &cal);
+                        mw.ranks = &ranks;
+                        mw.legal = &legal;
+                        mw.legal_map = &legal_map;
+                        nov_type mt;
+                        const nov_res_ref *mref;
+                        nov_u32 mlen = 0;
+                        const nov_u8 *mblob = NULL;
+                        (void)nov_type_parse("misn", &mt);
+                        mref = nov_store_find(&store, &mt,
+                                              pr.link_mission);
+                        if (mref != NULL) {
+                            mblob = nov_store_data(&store, mref,
+                                                   &mlen);
+                        }
+                        if (mblob != NULL &&
+                            nov_misn_parse(&def,
+                                           pr.link_mission,
+                                           mref->name, mblob,
+                                           (size_t)mlen) ==
+                                NOV_OK &&
+                            1) {
+                            /*
+                             * PE 00442510: the briefing is
+                             * dësc 4000+index, and Bible
+                             * Flags 0x0004 "Can't refuse
+                             * the mission" hides Cancel —
+                             * such offers are accepted at
+                             * once, the rest wait for Y/N.
+                             */
+                            nov_desc brief;
+                            if (nov_desc_load(
+                                    &brief, &store,
+                                    nov_misn_desc_id(
+                                        pr.link_mission)) ==
+                                NOV_OK) {
+                                printf("%s: %s\n", tn->name,
+                                       brief.text);
+                            }
+                            if (!nov_misn_can_refuse(&def)) {
+                                (void)nov_misn_accept(
+                                    &missions, &def, &pilot,
+                                    &mw);
+                                printf("Mission %d accepted "
+                                       "(cannot be "
+                                       "refused).\n",
+                                       (int)pr.link_mission);
+                            } else {
+                                pending_misn = def;
+                                pending_misn_id =
+                                    pr.link_mission;
+                                printf("Accept this job? "
+                                       "(Y / N)\n");
+                            }
+                            if ((pr.flags &
+                                 NOV_PERS_FLAG_HYPER_AFTER) !=
+                                0u) {
+                                traffic.npcs[ti].ai_order =
+                                    NOV_AIO_HYPOUT;
+                            }
+                            if ((pr.flags &
+                                 NOV_PERS_FLAG_DISABLE_AFTER) !=
+                                0u) {
+                                traffic.npcs[ti].pers_id = -1;
+                            }
+                            /*
+                             * PE 0041cf40: with përs flag
+                             * 0x0040 and a one-ship
+                             * mission, the person's hull
+                             * is replaced by the mission's
+                             * dëde ship, inheriting motion.
+                             */
+                            if ((pr.flags &
+                                 NOV_PERS_FLAG_SHIP_SWAP) !=
+                                    0u &&
+                                def.ship_count == 1 &&
+                                def.ship_dude >= 128) {
+                                int ns =
+                                    nov_traffic_swap_mission_ship(
+                                        &traffic, &store, ti,
+                                        def.ship_dude,
+                                        def.ship_behav == 0
+                                            ? NOV_FOF_HOSTILE
+                                            : NOV_FOF_FRIENDLY);
+                                if (ns >= 0) {
+                                    printf("%s's ship is "
+                                           "replaced by the "
+                                           "mission ship.\n",
+                                           pr.name);
+                                }
+                            }
+                        }
+                    }
+                }
+                (void)nov_sound_play("comm");
+            } else if (hout.result == NOV_HAIL_TARGET_JUMPING ||
+                       hout.result == NOV_HAIL_NO_RESPONSE) {
+                char line[220];
+                int idx = hout.result == NOV_HAIL_TARGET_JUMPING
+                              ? 0x36
+                              : 0x35;
+                if (nov_strl_get_one(&store, 2002, idx, line,
+                                     sizeof(line)) == NOV_OK) {
+                    printf("%s\n", line);
+                }
+            } else if (hout.result == NOV_HAIL_ERR_NO_TARGET) {
+                /*
+                 * PE 00454910 stellar branch: with no ship
+                 * selected the hail goes to the nearest
+                 * stellar, which opens the stellar comm
+                 * dialog 00480030. Its option 3 is the
+                 * demand for tribute.
+                 */
+                const nov_stellar *cws = nov_world_nearest(
+                    &world, player.body.x, player.body.y, NULL);
+                nov_stellar *ws =
+                    cws != NULL
+                        ? &world.stellars[cws - world.stellars]
+                        : NULL;
+
+                if (ws == NULL || !ws->valid) {
+                    printf("Hail: nothing in range.\n");
+                } else if ((ws->spob.flags1 &
+                            NOV_SPOB_UNINHABITED) != 0u ||
+                           nov_spob_is_transit(&ws->spob)) {
+                    /* PE refuses: nobody is listening. */
+                    char line[220];
+                    if (nov_strl_get_one(&store, 2002, 0x35,
+                                         line,
+                                         sizeof(line)) == NOV_OK) {
+                        printf("%s\n", line);
+                    }
+                } else {
+                    demand_tribute(ws, &traffic, &store, &pilot,
+                                   &legal, &legal_map, &govts,
+                                   world.syst.id);
+                }
+            } else {
+                printf("Hail: unable to transmit.\n");
+            }
+        }
+        break;
+    case SDLK_b:
+    case SDLK_RETURN:
+        if (mode == MODE_MAP && ev.key.keysym.sym == SDLK_b) {
+            map.show_borders = !map.show_borders;
+            printf("Borders %s.\n",
+                   map.show_borders ? "shown" : "hidden");
+            break;
+        }
+        if (mode == MODE_SPACE && ev.key.keysym.sym == SDLK_b) {
+            /* PE FUN_00482940 boarding; disable thr Bible 33%/10%. */
+            int bi = nov_traffic_find_boardable(
+                &traffic, player.body.x, player.body.y, 200.0f);
+            if (bi < 0) {
+                printf("Board: no disabled ship in range "
+                       "(armor below 33%%/10%%, crew>0).\n");
+            } else {
+                nov_npc *bn = &traffic.npcs[bi];
+                int loot = 0;
+                int outcome;
+                int pcrew = player.cls.crew > 0 ? (int)player.cls.crew
+                                                : 5;
+                int pstr = player.cls.strength > 0
+                               ? (int)player.cls.strength
+                               : 100;
+                printf("Boarding %s (crew %d vs %d)…\n", bn->name,
+                       pcrew, (int)bn->cls.crew);
+                outcome = nov_traffic_board_attempt(
+                    &traffic, bi, pcrew, pstr,
+                    (unsigned)SDL_GetTicks() + (unsigned)bi * 17u,
+                    &loot);
+                /* ShipGoal BOARD + PickupMode BOARD cargo pickup. */
+                if (outcome == 1 || outcome == 2) {
+                    nov_misn_world mw;
+
+                    nov_misn_world_init(&mw, &store, world.syst.id,
+                                        0, &cal);
+                    mw.ranks = &ranks;
+                    mw.legal = &legal;
+                    mw.legal_map = &legal_map;
+                    nov_misn_note_boarded(&missions, &pilot,
+                                          bn->role, &mw);
+                }
+                if (outcome == 1 && nov_escort_can_hire(&escorts)) {
+                    int cr = pilot.credits;
+                    int slot = nov_escort_hire(
+                        &escorts, &store, bn->ship_id, 0, &cr);
+                    if (slot >= 0) {
+                        pilot.credits =
+                            cr + escorts.slots[slot].hire_cost;
+                        escorts.slots[slot].hire_cost = 0;
+                        printf("  Captured as escort %s.\n",
+                               escorts.slots[slot].name);
+                    } else {
+                        printf("  Capture won but escort hire failed.\n");
+                    }
+                } else if (outcome == 1) {
+                    printf("  Captured but escort roster full "
+                           "(plunder salvage).\n");
+                    pilot.credits += 1000;
+                } else if (outcome == 2) {
+                    pilot.credits += loot;
+                    printf("  Plundered %d cr.\n", loot);
+                } else {
+                    printf("  Boarding failed (repelled).\n");
+                }
+                nov_traffic_despawn(&traffic, bi);
+            }
+        } else if (mode == MODE_HYPER && hyper.count > 0 &&
+            ev.key.keysym.sym == SDLK_RETURN) {
+            nov_i16 dest = hyper.id[hyper.selected];
+            if (begin_hyper_jump(&hyper_state, &player, &vitals,
+                                         &world, &pilot, &store, dest) == NOV_OK) {
+                /* The departure plays out over the next few seconds. */
+                mode = MODE_SPACE;
+            }
+        } else if (mode == MODE_LANDED && landed != NULL) {
+            if (land_screen == LAND_TRADE &&
+                (ev.key.keysym.sym == SDLK_b ||
+                 ev.key.keysym.sym == SDLK_RETURN)) {
+                int price =
+                    nov_trade_unit_price_mult(&landed->spob, trade_sel,
+                                          pilot.legal, 0);
+                if (price <= 0) {
+                    printf("Trade: not available: %s\n",
+                           nov_trade_name(trade_sel));
+                } else if (nov_pilot_cargo_free(&pilot) < 1) {
+                    printf("Trade: hold full (%d/%d)\n",
+                           nov_pilot_cargo_used(&pilot),
+                           pilot.cargo_cap);
+                } else if (pilot.credits < price) {
+                    printf("Trade: need %d cr\n", price);
+                } else {
+                    pilot.credits -= price;
+                    pilot.cargo[trade_sel]++;
+                    printf("Bought 1t %s for %d cr  hold %d  $%d\n",
+                           nov_trade_name(trade_sel), price,
+                           pilot.cargo[trade_sel], pilot.credits);
+                }
+            } else if (land_screen == LAND_HUB && hub_n > 0) {
+                activate_hub_service(
+                    hub_ids[hub_sel], &mode, &landed, &land_screen,
+                    &land_tex, &store, &outfit_shop, &ship_shop,
+                    &player, &pilot, misn_offers, &misn_offer_count,
+                    &misn_offer_sel, &misn_offer_loc,
+                    &pui.offer_return, &missions,
+                    &world, &escorts, &traffic, player.body.x,
+                    player.body.y, &vitals, &cal, hub_ids,
+                    &hub_n);
+            } else if (land_screen == LAND_OUTFIT &&
+                       outfit_shop.count > 0) {
+                const nov_outf *o =
+                    &outfit_shop.items[outfit_shop.selected];
+                int owned = nov_pilot_owned(&pilot, o->id);
+                nov_i16 smass = player.cls.mass > 0 ? player.cls.mass
+                                                    : player.cls.free_mass;
+                int mass = nov_outf_mass_tons(o, smass);
+                nov_i32 price = nov_outf_price(o, smass);
+                {
+                int emax = nov_pilot_effective_max(
+                    &pilot, &store, o->id, (int)o->max);
+                if (o->max > 0 && owned >= emax) {
+                    printf("Buy: already at max (%d) of %s.\n",
+                           emax, o->name);
+                } else if (pilot.credits < (int)price) {
+                    printf("Buy: need %d cr (have %d).\n",
+                           (int)price, pilot.credits);
+                } else if (mass > pilot.free_mass) {
+                    printf("Buy: need %d tons free (have %d).\n",
+                           mass, pilot.free_mass);
+                } else if (!nov_port_weapon_mount_fits(
+                               &player.cls, &pilot, &store, o)) {
+                    /* Bible MaxGun / MaxTur. */
+                    int gn = 0;
+                    int tn = 0;
+                    (void)nov_pilot_count_weapon_mounts(
+                        &pilot, &store, &gn, &tn);
+                    printf("Buy: no free mount (%d/%d guns, "
+                           "%d/%d turrets).\n",
+                           gn,
+                           (int)player.cls.max_gun +
+                               pilot.max_gun_mod,
+                           tn,
+                           (int)player.cls.max_tur +
+                               pilot.max_tur_mod);
+                } else {
+                    nov_desc d;
+                    float sh = vitals.shields;
+                    float ar = vitals.armor;
+                    int fuel = vitals.fuel;
+                    int deaths = vitals.deaths;
+                    pilot.credits -= (int)price;
+                    (void)nov_pilot_add_outf(&pilot, o->id, 1, price);
+                    /*
+                     * Bible ModType 21 "clean legal record":
+                     * ModVal is the government to clear with,
+                     * or -1 for all. It fires once, on
+                     * purchase, rather than standing.
+                     */
+                    if (o->mod_type == NOV_MOD_CLEAN_RECORD) {
+                        int sy;
+                        int cleared = 0;
+
+                        for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
+                             sy++) {
+                            nov_i16 sg = legal_map.syst[sy].govt;
+
+                            if (sg < -1) {
+                                continue;
+                            }
+                            if (o->mod_val >= 0 &&
+                                sg != (nov_i16)o->mod_val) {
+                                continue;
+                            }
+                            if (nov_legal_get(&legal,
+                                              (nov_i16)sy) < 0) {
+                                nov_legal_set(&legal,
+                                              (nov_i16)sy, 0);
+                                cleared++;
+                            }
+                        }
+                        pilot.legal =
+                            nov_legal_get(&legal, world.syst.id);
+                        printf("Record cleared in %d system%s.\n",
+                               cleared, cleared == 1 ? "" : "s");
+                    }
+                    /* PE FUN_0048ea70: run OnPurchase set expression. */
+                    if (o->on_purchase[0] != '\0') {
+                        nov_bits_ctx bctx;
+                        int gi;
+                        nov_bits_ctx_init(&bctx);
+                        (void)nov_bits_apply_ctx(&pilot.bits,
+                                                 o->on_purchase,
+                                                 &bctx);
+                        for (gi = 0; gi < bctx.n_grant_outf; gi++) {
+                            (void)nov_pilot_add_outf(
+                                &pilot, (nov_i16)bctx.grant_outf[gi],
+                                1, 0);
+                        }
+                        for (gi = 0; gi < bctx.n_delete_outf; gi++) {
+                            (void)nov_pilot_remove_outf(
+                                &pilot, (nov_i16)bctx.delete_outf[gi],
+                                1, NULL);
+                        }
+                    }
+                    /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
+                    if (nov_port_rebuild_ship(&player.cls, &store,
+                                              player.id, &pilot) ==
+                        NOV_OK) {
+                        nov_combat_free(&combat);
+                        nov_combat_init(&combat);
+                        (void)nov_combat_load_ship(&combat, &store,
+                                                   &player.cls);
+                        nov_player_vitals_init(&vitals, &player.cls);
+                        vitals.shields =
+                            sh > vitals.max_shields ? vitals.max_shields
+                                                   : sh;
+                        vitals.armor =
+                            ar > vitals.max_armor ? vitals.max_armor
+                                                  : ar;
+                        vitals.fuel = fuel > vitals.max_fuel
+                                          ? vitals.max_fuel
+                                          : fuel;
+                        vitals.deaths = deaths;
+                        printf("Installed %s  (−%d cr, free %d t)  "
+                               "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
+                               o->name, (int)price, pilot.free_mass,
+                               (double)vitals.max_shields,
+                               (double)vitals.max_armor,
+                               vitals.max_fuel, (int)player.cls.speed,
+                               player.cls.weapon_count);
+                    } else if (o->mod_type == NOV_MOD_WEAPON ||
+                               o->mod_type == NOV_MOD_AMMO) {
+                        printf("Bought %s (inventory; weapon mount "
+                               "wiring later) −%d cr\n",
+                               o->name, (int)o->cost);
+                    } else {
+                        printf("Bought %s (mod %d not applied yet) "
+                               "−%d cr\n",
+                               o->name, (int)o->mod_type,
+                               (int)o->cost);
+                    }
+                    if (nov_desc_load(&d, &store,
+                                      nov_outf_desc_id(o->id)) ==
+                        NOV_OK) {
+                        print_desc_preview("  ", d.text);
+                    }
+                }
+                }
+            } else if (land_screen == LAND_SHIPYARD &&
+                       ship_shop.count > 0) {
+                const nov_ship_class *c =
+                    &ship_shop.items[ship_shop.selected];
+                int trade = nov_port_trade_in_full(&player.cls, &pilot, &store);
+                int net = (int)c->cost - trade;
+                float px = player.body.x;
+                float py = player.body.y;
+                float ph = player.body.heading_deg;
+                if (net < 0) {
+                    net = 0;
+                }
+                if (c->id == player.id) {
+                    printf("Shipyard: already flying a %s.\n",
+                           c->name);
+                } else if (pilot.credits < net) {
+                    printf("Shipyard: need %d cr (have %d, trade-in "
+                           "%d).\n",
+                           net, pilot.credits, trade);
+                } else if (game_ship_load(&player, &store, c->id) ==
+                           NOV_OK) {
+                    pilot.credits -= net;
+                    memset(pilot.inv, 0, sizeof(pilot.inv));
+                    pilot.inv_count = 0;
+                    pilot.free_mass =
+                        player.cls.free_mass > 0
+                            ? (int)player.cls.free_mass
+                            : 0;
+                    player.body.x = px;
+                    player.body.y = py;
+                    player.body.heading_deg = ph;
+                    player.body.vx = 0.0f;
+                    player.body.vy = 0.0f;
+                    (void)nov_combat_load_ship(&combat, &store,
+                                               &player.cls);
+                    {
+                        int deaths = vitals.deaths;
+                        nov_player_vitals_init(&vitals, &player.cls);
+                        vitals.deaths = deaths;
+                        vitals.fuel = vitals.max_fuel;
+                    }
+                    if (tex != NULL) {
+                        SDL_DestroyTexture(tex);
+                        tex = NULL;
+                    }
+                    last_frame = -1;
+                    nov_pilot_seed_stock(&pilot, &store, &player.cls);
+                    {
+                        int cap = (int)player.cls.cargo;
+                        if (cap < 0) {
+                            cap = -cap;
+                        }
+                        pilot.cargo_cap = cap;
+                    }
+                    printf("Purchased %s for %d cr (trade-in %d). "
+                           "Credits %d.\n",
+                           player.cls.name, net, trade,
+                           pilot.credits);
+                } else {
+                    printf("Shipyard: failed to load hull %d.\n",
+                           (int)c->id);
+                }
+            } else if (land_screen == LAND_MISSIONS &&
+                       misn_offer_count > 0) {
+                /* PE: open single-mission dialog before begin. */
+                pui.offer_return = LAND_MISSIONS;
+                land_screen = LAND_OFFER;
+                printf("Mission offer: %s  (Enter accept Esc refuse)\n",
+                       misn_offers[misn_offer_sel].def.name);
+            } else if (land_screen == LAND_BAR &&
+                       misn_offer_count > 0) {
+                /* PE: bar mission only via item 6; Enter mirrors it. */
+                pui.offer_return = LAND_BAR;
+                land_screen = LAND_OFFER;
+                printf("Bar mission: %s\n",
+                       misn_offers[misn_offer_sel].def.name);
+            } else if (land_screen == LAND_OFFER &&
+                       misn_offer_count > 0) {
+                /* PE FUN_00442510 → FUN_0043f100 beginning mission. */
+                const nov_misn *m =
+                    &misn_offers[misn_offer_sel].def;
+                nov_misn_world mw;
+                int slot;
+                nov_misn_world_init(&mw, &store, world.syst.id,
+                                    landed->spob.id, &cal);
+                mw.ranks = &ranks;
+mw.legal = &legal;
+mw.legal_map = &legal_map;
+                slot = nov_misn_accept(&missions, m, &pilot, &mw);
+                if (slot < 0) {
+                    printf("Cannot accept (log full or no cargo "
+                           "space).\n");
+                } else {
+                    nov_misn_active *a = &missions.active[slot];
+                    nov_misn_set_kill_baseline(&missions, slot,
+                                               traffic.kill_count);
+                    printf("Accepted: %s\n", m->name);
+                    printf("  travel spob %d  return spob %d  "
+                           "pay %d  day %d\n",
+                           (int)a->travel_spob, (int)a->return_spob,
+                           (int)m->pay_val, cal.day + 1);
+                    if (a->cargo_qty > 0) {
+                        printf("  cargo %d t type %d  picked=%d\n",
+                               a->cargo_qty, a->cargo_type,
+                               a->cargo_picked);
+                    }
+                    if (a->kills_needed > 0) {
+                        printf("  bounty: destroy %d ships\n",
+                               a->kills_needed);
+                    }
+                    if (a->escort_required) {
+                        printf("  escort goal: keep wingman alive\n");
+                    }
+                }
+                land_screen = pui.offer_return != 0
+                                  ? pui.offer_return
+                                  : LAND_MISSIONS;
+            } else if (land_screen == LAND_BAR) {
+                land_screen = LAND_HUB;
+            }
+        } else if (mode == MODE_SPACE &&
+                   ev.key.keysym.sym == SDLK_RETURN) {
+            if (land_dwell >= NOV_LAND_DWELL_S) {
+                land_tgt = nov_world_land_target(
+                    &world, player.body.x, player.body.y,
+                    player.body.vx, player.body.vy, 0.0f);
+                if (land_tgt != NULL) {
+                    mode = MODE_LANDED;
+                    landed = land_tgt;
+                    player.body.vx = 0.0f;
+                    player.body.vy = 0.0f;
+                    land_dwell = 0.0f;
+                    enter_landed(land_tgt, &store, ren, &land_tex,
+                                 &land_screen, hub_ids, &hub_n,
+                                 &hub_sel, &vitals, &missions,
+                                 &pilot, &cal, escorts.count,
+                                 world.syst.id, misn_offers,
+                                 &misn_offer_count,
+                                 &misn_offer_sel, &misn_offer_loc,
+                                 &ambient_timer);
+                    nov_port_ui_bind_hub(&pui, hub_ids, hub_n);
+                }
+            }
+        }
+        break;
+    case SDLK_a:
+        /* Abort first abortable active mission (T3.c3). */
+        if (mode == MODE_LANDED &&
+            (land_screen == LAND_MISSIONS ||
+             land_screen == LAND_HUB || land_screen == LAND_BAR)) {
+            nov_misn_world mw;
+            nov_misn_world_init(&mw, &store, world.syst.id,
+                                landed ? landed->spob.id : 0, &cal);
+            mw.ranks = &ranks;
+mw.legal = &legal;
+mw.legal_map = &legal_map;
+            if (nov_misn_abort_first(&missions, &pilot, &mw) < 0) {
+                printf("No abortable active mission.\n");
+            }
+        }
+        break;
+    case SDLK_F5: {
+        /* S8 pilot save — NOVP v2 (docs/re/pilot-save.md). */
+        nov_save_blob blob;
+        char path[512];
+        build_save_blob(&blob, &pilot, &player, &vitals, &cal,
+                        world.syst.id, &escorts, &legal,
+                        &missions);
+        ensure_pilots_dir(root);
+        snprintf(path, sizeof(path), "%s/Pilots/%s",
+                 root != NULL && root[0] != '\0' ? root
+                                                 : "EV Nova",
+                 pilot_file);
+        if (nov_save_write(path, &blob) == NOV_OK) {
+            printf("Saved pilot → %s  (missions %d)\n", path,
+                   blob.mission_count);
+        } else {
+            printf("Save failed: %s\n", path);
+        }
+        break;
+    }
+    case SDLK_F9: {
+        nov_save_blob blob;
+        char path[512];
+        int slot;
+        int saved_fuel;
+        int deaths;
+        snprintf(path, sizeof(path), "%s/Pilots/%s",
+                 root != NULL && root[0] != '\0' ? root
+                                                 : "EV Nova",
+                 pilot_file);
+        if (nov_save_read(path, &blob) != NOV_OK) {
+            printf("Load failed: %s\n", path);
+            break;
+        }
+        pilot.credits = blob.credits;
+        for (slot = 0; slot < 6; slot++) {
+            pilot.cargo[slot] = blob.cargo[slot];
+        }
+        pilot.bits = blob.bits;
+        pilot.inv_count = blob.inv_count;
+        memcpy(pilot.inv, blob.inv, sizeof(pilot.inv));
+        escorts = blob.escorts;
+        cal.day = blob.day;
+        saved_fuel = blob.fuel;
+        deaths = vitals.deaths;
+        nov_save_unpack_pilot_meta(&blob, &pilot);
+        nov_legal_init(&legal, &legal_map, &govts);
+        nov_save_unpack_legal(&blob, &legal);
+        nov_save_unpack_missions(&blob, &missions, &store);
+        if (blob.ship_id >= 128) {
+            (void)game_ship_load(&player, &store, blob.ship_id);
+        }
+        (void)nov_port_rebuild_ship(&player.cls, &store, player.id,
+                                    &pilot);
+        nov_combat_free(&combat);
+        nov_combat_init(&combat);
+        (void)nov_combat_load_ship(&combat, &store, &player.cls);
+        /* Match outfit-buy path: re-init vitals from rebuilt hull. */
+        nov_player_vitals_init(&vitals, &player.cls);
+        vitals.fuel = saved_fuel > vitals.max_fuel ? vitals.max_fuel
+                                                  : saved_fuel;
+        vitals.deaths = deaths;
+        if (blob.syst_id >= 128) {
+            if (blob.syst_id != world.syst.id) {
+                (void)nov_world_load_system(&world, &store,
+                                            blob.syst_id);
+                place_at_first_stellar(&player, &world);
+            }
+            if (mode == MODE_SPACE) {
+                nov_traffic_free(&traffic);
+                nov_traffic_init(&traffic);
+                respawn_system_traffic(&traffic, &store, world.syst.id,
+                                       player.body.x, player.body.y);
+                respawn_escorts(&escorts, &traffic, &store,
+                                player.body.x, player.body.y, pilot.strict);
+                /* Clear spawn flags so mid-mission specials reappear. */
+                respawn_mission_specials(&missions, &traffic, &store,
+                                         world.syst.id, player.body.x,
+                                         player.body.y);
+            }
+        }
+        printf("Loaded pilot from %s  $%d day %d ship %d misn %d\n",
+               path, pilot.credits, cal.day + 1, (int)player.id,
+               missions.active_count);
+        break;
+    }
+    case SDLK_r:
+        /* Debug teleport + top-up; not a shipping control. */
+        if (mode == MODE_SPACE && debug_keys) {
+            place_at_first_stellar(&player, &world);
+            nov_player_vitals_refill(&vitals);
+        }
+        break;
+    case SDLK_LEFTBRACKET:
+        if (mode != MODE_HYPER && scale > 1) {
+            scale--;
+        }
+        break;
+    case SDLK_RIGHTBRACKET:
+        if (mode != MODE_HYPER && scale < 12) {
+            scale++;
+        }
+        break;
+    case SDLK_COMMA:
+        if (mode == MODE_HYPER && hyper.count > 0) {
+            hyper.selected =
+                (hyper.selected + hyper.count - 1) % hyper.count;
+            printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
+                   (int)hyper.id[hyper.selected]);
+        } else if (mode == MODE_SPACE && debug_keys) {
+            /*
+             * Debug ship-class cycling. It also resets the
+             * pilot, so on a shipping build it is off: a
+             * stray keypress turning your Starbridge into a
+             * Shuttle and wiping your outfits is not a
+             * control the original has.
+             */
+            if (tex != NULL) {
+                SDL_DestroyTexture(tex);
+                tex = NULL;
+            }
+            last_frame = -1;
+            (void)game_ship_next(&player, &store, -1);
+            (void)nov_combat_load_ship(&combat, &store, &player.cls);
+            nov_player_vitals_init(&vitals, &player.cls);
+            nov_pilot_init(&pilot, &player.cls, pilot.credits);
+            nov_pilot_seed_stock(&pilot, &store, &player.cls);
+        }
+        break;
+    case SDLK_PERIOD:
+        if (mode == MODE_HYPER && hyper.count > 0) {
+            hyper.selected = (hyper.selected + 1) % hyper.count;
+            printf("Hyper: %s (#%d)\n", hyper.name[hyper.selected],
+                   (int)hyper.id[hyper.selected]);
+        } else if (mode == MODE_SPACE && debug_keys) {
+            /*
+             * Debug ship-class cycling. It also resets the
+             * pilot, so on a shipping build it is off: a
+             * stray keypress turning your Starbridge into a
+             * Shuttle and wiping your outfits is not a
+             * control the original has.
+             */
+            if (tex != NULL) {
+                SDL_DestroyTexture(tex);
+                tex = NULL;
+            }
+            last_frame = -1;
+            (void)game_ship_next(&player, &store, +1);
+            (void)nov_combat_load_ship(&combat, &store, &player.cls);
+            nov_player_vitals_init(&vitals, &player.cls);
+            nov_pilot_init(&pilot, &player.cls, pilot.credits);
+            nov_pilot_seed_stock(&pilot, &store, &player.cls);
+        }
+        break;
+    case SDLK_SPACE:
+        if (mode == MODE_SPACE) {
+            fire_primary = 1;
+        }
+        break;
+    case SDLK_x:
+        if (mode == MODE_SPACE) {
+            fire_secondary = 1;
+        }
+        break;
+    default:
+        break;
+    }
+}

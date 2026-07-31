@@ -241,4 +241,7 @@ int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals, c
 int begin_hyper_jump(nov_hyper *h, const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store, nov_i16 dest_id);
 void leave_and_form_escorts(int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, nov_misn_log *missions, nov_i16 syst_id, float px, float py, int strict_play, nov_player_vitals *vitals);
 
+/* --- nov_player.c --- */
+void update_player(player_frame *pf);
+
 #endif /* NOV_APP_H */
