@@ -119,7 +119,44 @@ int nov_font_text_w(const char *text, int scale)
     return n * NOV_FONT_CELL_W * scale;
 }
 
-static void draw_glyph(SDL_Renderer *ren,
+/*
+ * Lit glyph pixels used to go out one SDL_RenderFillRect at a time. At
+ * roughly fifteen per glyph, the status bar alone — redrawn every frame in
+ * both flight and the chart — was issuing a couple of thousand draw calls
+ * per frame before any dialog or port screen. The rects are collected and
+ * submitted together instead, which is the same pixels in one call rather
+ * than hundreds. Batching rather than a glyph atlas keeps the clipping
+ * pixel-exact, which the port UI relies on.
+ */
+enum { FONT_RECT_BATCH = 1024 };
+
+typedef struct {
+    SDL_Renderer *ren;
+    SDL_Rect      r[FONT_RECT_BATCH];
+    int           n;
+} glyph_batch;
+
+static void batch_flush(glyph_batch *b)
+{
+    if (b->n > 0) {
+        SDL_RenderFillRects(b->ren, b->r, b->n);
+        b->n = 0;
+    }
+}
+
+static void batch_add(glyph_batch *b, int x, int y, int w, int h)
+{
+    if (b->n >= FONT_RECT_BATCH) {
+        batch_flush(b);
+    }
+    b->r[b->n].x = x;
+    b->r[b->n].y = y;
+    b->r[b->n].w = w;
+    b->r[b->n].h = h;
+    b->n++;
+}
+
+static void draw_glyph(glyph_batch *batch,
                        int x,
                        int y,
                        unsigned char ch,
@@ -135,7 +172,6 @@ static void draw_glyph(SDL_Renderer *ren,
     int row;
     int px;
     int py;
-    SDL_Rect r;
 
     if (ch < 32 || ch > 126) {
         ch = '?';
@@ -155,11 +191,7 @@ static void draw_glyph(SDL_Renderer *ren,
                     continue;
                 }
             }
-            r.x = px;
-            r.y = py;
-            r.w = scale;
-            r.h = scale;
-            SDL_RenderFillRect(ren, &r);
+            batch_add(batch, px, py, scale, scale);
         }
     }
 }
@@ -182,10 +214,13 @@ void nov_font_draw_clip(void *sdl_renderer,
     SDL_Renderer *ren = (SDL_Renderer *)sdl_renderer;
     int use_clip = (clip_w > 0 && clip_h > 0);
     int cx = x;
+    glyph_batch batch;
 
     if (ren == NULL || text == NULL || scale < 1) {
         return;
     }
+    batch.ren = ren;
+    batch.n = 0;
     while (*text) {
         if (*text == '\n') {
             cx = x;
@@ -193,11 +228,12 @@ void nov_font_draw_clip(void *sdl_renderer,
             text++;
             continue;
         }
-        draw_glyph(ren, cx, y, (unsigned char)*text, scale, clip_x, clip_y,
+        draw_glyph(&batch, cx, y, (unsigned char)*text, scale, clip_x, clip_y,
                    clip_w, clip_h, use_clip);
         cx += NOV_FONT_CELL_W * scale;
         text++;
     }
+    batch_flush(&batch);
 }
 
 int nov_font_draw_wrapped(void *sdl_renderer,
@@ -215,11 +251,14 @@ int nov_font_draw_wrapped(void *sdl_renderer,
     int cy;
     int start_y;
     const char *p;
+    glyph_batch batch;
 
     if (ren == NULL || text == NULL || scale < 1 || max_w < NOV_FONT_CELL_W ||
         max_h < NOV_FONT_CELL_H) {
         return 0;
     }
+    batch.ren = ren;
+    batch.n = 0;
     cell = NOV_FONT_CELL_W * scale;
     line_h = NOV_FONT_CELL_H * scale;
     cx = x;
@@ -255,7 +294,7 @@ int nov_font_draw_wrapped(void *sdl_renderer,
                     continue;
                 }
             }
-            draw_glyph(ren, cx, cy, ' ', scale, x, y, max_w, max_h, 1);
+            draw_glyph(&batch, cx, cy, ' ', scale, x, y, max_w, max_h, 1);
             cx += cell;
             p++;
             continue;
@@ -283,7 +322,7 @@ int nov_font_draw_wrapped(void *sdl_renderer,
                         break;
                     }
                 }
-                draw_glyph(ren, cx, cy, (unsigned char)*p, scale, x, y, max_w,
+                draw_glyph(&batch, cx, cy, (unsigned char)*p, scale, x, y, max_w,
                            max_h, 1);
                 cx += cell;
                 p++;
@@ -293,5 +332,6 @@ int nov_font_draw_wrapped(void *sdl_renderer,
     if (cx > x) {
         cy += line_h;
     }
+    batch_flush(&batch);
     return cy - start_y;
 }
