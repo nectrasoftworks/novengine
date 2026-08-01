@@ -4,6 +4,7 @@
  * links only into novengine, never into novcore.
  */
 #include "nov_app.h"
+#include "nov_cicn.h"
 
 /* Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits. */
 void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
@@ -1130,5 +1131,94 @@ void draw_ring(SDL_Renderer *ren, int cx, int cy, int r)
         float a = (float)i * (float)(M_PI / 360.0);
         SDL_RenderDrawPoint(ren, cx + (int)(cosf(a) * (float)r),
                             cy + (int)(sinf(a) * (float)r));
+    }
+}
+
+/*
+ * Target brackets — PE 0042ede0. The art is cicn 10008 + band*4 +
+ * corner, and the band is the target's state: 0 attacking you (red),
+ * 1 anything else (yellow), 2 your own escorts and their fighters
+ * (green), 3 disabled (grey). Colours measured from the shipped art,
+ * not from the manual, which calls band 1 blue. Corners run TL, TR,
+ * BR, BL. Each corner icon sits just outside the target's bound
+ * box, pushed a further `target_flash` px out — the flash starts at 256
+ * when an off-screen target is selected and decays at 60 px/sec, so the
+ * brackets converge onto the new lock.
+ */
+void draw_target_brackets(SDL_Renderer *ren,
+                          const nov_store *st,
+                          const nov_traffic *traffic,
+                          int target,
+                          float cam_x,
+                          float cam_y,
+                          int scale)
+{
+    static SDL_Texture *corner_tex[16];
+    static int corner_w[16];
+    static int corner_h[16];
+    static int tried;
+    const nov_npc *n;
+    int colour;
+    int half;
+    int cx;
+    int cy;
+    int k;
+
+    if (ren == NULL || traffic == NULL || target < 0 ||
+        target >= NOV_MAX_NPCS) {
+        return;
+    }
+    n = &traffic->npcs[target];
+    if (!n->alive) {
+        return;
+    }
+
+    if (!tried && st != NULL) {
+        tried = 1;
+        for (k = 0; k < 16; k++) {
+            nov_image img;
+
+            if (nov_cicn_load(&img, st, (nov_i16)(10008 + k)) == NOV_OK) {
+                corner_tex[k] = image_texture(ren, &img);
+                corner_w[k] = img.width;
+                corner_h[k] = img.height;
+                nov_image_free(&img);
+            }
+        }
+    }
+
+    if (n->disabled) {
+        colour = 3;
+    } else if (n->role == 1 ||
+               (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
+                traffic->npcs[n->parent].role == 1)) {
+        colour = 2;
+    } else if (n->fof == NOV_FOF_HOSTILE) {
+        colour = 0;
+    } else {
+        colour = 1;
+    }
+
+    cx = (int)(n->body.x - cam_x);
+    cy = (int)(n->body.y - cam_y);
+    {
+        int w = n->sprite.width * scale;
+        int h = n->sprite.height * scale;
+
+        half = ((w > h ? w : h) + 1) / 2 + (int)g_disp.target_flash;
+    }
+    for (k = 0; k < 4; k++) {
+        SDL_Texture *tex = corner_tex[colour * 4 + k];
+        SDL_Rect d;
+
+        if (tex == NULL) {
+            continue;
+        }
+        d.w = corner_w[colour * 4 + k];
+        d.h = corner_h[colour * 4 + k];
+        /* TL, TR, BR, BL — icons sit outside the box on the lead sides. */
+        d.x = (k == 1 || k == 2) ? cx + half : cx - half - d.w;
+        d.y = (k == 2 || k == 3) ? cy + half : cy - half - d.h;
+        SDL_RenderCopy(ren, tex, NULL, &d);
     }
 }

@@ -749,22 +749,79 @@ void menu_frame(int win_w, int win_h)
     
 }
 
+/* The bottom-left message line, in flight and on the map (white 12pt). */
+static void draw_message_line(int win_h)
+{
+    if (g_msg_time <= 0.0f || g_msg_text[0] == '\0') {
+        return;
+    }
+    SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+    nov_font_draw(ren, 8, win_h - NOV_FONT_CELL_H * 2 - 4, g_msg_text, 2);
+}
+
+/*
+ * Resolve the selected target into what the status bar's target display
+ * shows (PE FUN_0045f530 fields; docs/re/keys.md). Owns a one-slot cache
+ * of the target picture texture, PICT 3000 + id − 128, keyed by ship id.
+ */
+static void resolve_status_target(nov_status_target *tg)
+{
+    static SDL_Texture *pict_tex;
+    static nov_i16 pict_tex_id = -1;
+    int ti = nov_target_current();
+    const nov_npc *n;
+
+    memset(tg, 0, sizeof(*tg));
+    if (ti < 0) {
+        return;
+    }
+    n = &g_sim.traffic.npcs[ti];
+    tg->valid = 1;
+    tg->name = n->name;
+    tg->subtitle = n->cls.subtitle;
+    tg->shields = n->shields;
+    tg->max_shields = n->max_shields;
+    tg->armor = n->armor;
+    tg->max_armor = n->max_armor;
+    tg->disabled = n->disabled;
+    tg->hector = n->is_hector;
+    tg->hide_status = (n->cls.flags & NOV_SHIP_FLAG_HIDE_STATUS) != 0;
+    tg->armor_disp = (n->cls.flags & NOV_SHIP_FLAG_ARMOR_DISP) != 0;
+    if (n->gov >= 128) {
+        const nov_govt *g = nov_govt_get(&govts, n->gov);
+
+        tg->corner = g != NULL ? g->name : NULL;
+    } else if (n->role == 1) {
+        tg->corner = n->parent >= 0 ? "Fighter" : "Escort";
+    }
+    if (n->ship_id >= 128) {
+        if (pict_tex_id != n->ship_id) {
+            (void)load_landscape_tex(ren, &store,
+                                     (nov_i16)(3000 + n->ship_id - 128),
+                                     &pict_tex);
+            pict_tex_id = n->ship_id;
+        }
+        if (pict_tex != NULL) {
+            int w = 0;
+            int h = 0;
+
+            SDL_QueryTexture(pict_tex, NULL, NULL, &w, &h);
+            tg->pict = pict_tex;
+            tg->pict_w = w;
+            tg->pict_h = h;
+        }
+    }
+}
+
 /* MODE_MAP frame: the galaxy chart plus status bar, present. */
 void map_frame(int win_w, int win_h,
                const nov_stellar *nearest,
                const nov_stellar *land_near)
 {
     int view_w = nov_status_view_w(&sbar, win_w);
-    const char *tname = NULL;
-    int tland = 0;
-    if (g_sim.land_tgt != NULL) {
-        tname = g_sim.land_tgt->spob.name;
-        tland = 1;
-    } else if (land_near != NULL) {
-        tname = land_near->spob.name;
-    } else if (nearest != NULL) {
-        tname = nearest->spob.name;
-    }
+
+    (void)nearest;
+    (void)land_near;
     draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                      g_sim.world.syst.id, &map, &g_sim.world.syst, &pui,
                      &g_sim.legal, map_dominated_syst, &govts,
@@ -772,14 +829,22 @@ void map_frame(int win_w, int win_h,
     if (map_find_open) {
         draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
     }
-    nov_status_draw(
-        ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
-        &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
-        g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
-        map_syst_name(&galaxy,
-                      nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks)),
-        hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
-                         &g_sim.pilot, &store));
+    draw_message_line(win_h);
+    {
+        nov_status_target tg;
+
+        resolve_status_target(&tg);
+        nov_status_draw(
+            ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic,
+            &g_sim.vitals, &g_sim.combat, &g_sim.pilot,
+            g_sim.player.cls.name, &tg, g_sim.player.body.x,
+            g_sim.player.body.y, map.nav_mode,
+            map_syst_name(&galaxy,
+                          nov_map_dest_syst(&map,
+                                            g_sim.world.syst.hyperlinks)),
+            hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
+                             &g_sim.pilot, &store));
+    }
     present_frame(ren, win_w, win_h, &running);
     
 }
@@ -793,16 +858,9 @@ void world_frame(int win_w, int win_h, int frame,
     int view_w = nov_status_view_w(&sbar, win_w);
     float cx = (float)view_w * 0.5f;
     float cy = (float)win_h * 0.5f;
-    const char *tname = NULL;
-    int tland = 0;
-    if (g_sim.land_tgt != NULL) {
-        tname = g_sim.land_tgt->spob.name;
-        tland = 1;
-    } else if (land_near != NULL) {
-        tname = land_near->spob.name;
-    } else if (nearest != NULL) {
-        tname = nearest->spob.name;
-    }
+
+    (void)nearest;
+    (void)land_near;
 
     /* Bible sÿst BkgndColor: RRGGBB, zero meaning pure black. */
     SDL_SetRenderDrawColor(ren,
@@ -886,6 +944,11 @@ void world_frame(int win_w, int win_h, int frame,
             draw_npcs(ren, &g_sim.traffic, g_disp.cam_x, g_disp.cam_y, scale,
                       g_disp.ship);
             if (mode == MODE_SPACE) {
+                draw_target_brackets(ren, &store, &g_sim.traffic,
+                                     nov_target_current(), g_disp.cam_x,
+                                     g_disp.cam_y, scale);
+            }
+            if (mode == MODE_SPACE) {
                 draw_shots(ren, &g_sim.combat, g_disp.cam_x, g_disp.cam_y);
                 for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
                     if (g_sim.traffic.npcs[ni].alive) {
@@ -927,12 +990,20 @@ void world_frame(int win_w, int win_h, int frame,
         }
     }
 
-    nov_status_draw(
-        ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
-        &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
-        g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
-        map_syst_name(&galaxy,
-                      nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks)),
-        hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
-                         &g_sim.pilot, &store));
+    draw_message_line(win_h);
+    {
+        nov_status_target tg;
+
+        resolve_status_target(&tg);
+        nov_status_draw(
+            ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic,
+            &g_sim.vitals, &g_sim.combat, &g_sim.pilot,
+            g_sim.player.cls.name, &tg, g_sim.player.body.x,
+            g_sim.player.body.y, map.nav_mode,
+            map_syst_name(&galaxy,
+                          nov_map_dest_syst(&map,
+                                            g_sim.world.syst.hyperlinks)),
+            hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
+                             &g_sim.pilot, &store));
+    }
 }

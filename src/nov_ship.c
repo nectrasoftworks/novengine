@@ -194,6 +194,27 @@ int nov_ship_parse(nov_ship_class *out,
         out->availability[i] = '\0';
     }
     /*
+     * SubTitle: C-string field at disk +0x6e6 (PE loader 004bd3c0 copies
+     * it to type record +0xac, where the target display draws it under
+     * the name).
+     */
+    out->subtitle[0] = '\0';
+    if (size > 0x6e6u) {
+        size_t rem = size - 0x6e6u;
+        size_t i;
+
+        if (rem > sizeof(out->subtitle) - 1u) {
+            rem = sizeof(out->subtitle) - 1u;
+        }
+        for (i = 0; i < rem; i++) {
+            if (data[0x6e6u + i] == 0) {
+                break;
+            }
+            out->subtitle[i] = (char)data[0x6e6u + i];
+        }
+        out->subtitle[i] = '\0';
+    }
+    /*
      * BuyRandom candidate: i16 @+86 observed 0/1 on CE hulls; Bible: 0 = never
      * for sale. Shuttle has 0 yet is for sale — only treat explicit 0 as block
      * when paired with non-empty Availability or cost-gated capital ships is

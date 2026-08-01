@@ -285,6 +285,9 @@ void update_player(player_frame *pf)
                             (void)nov_map_route_arrive(map, world->syst.id,
                                                        world->syst.hyperlinks);
                             hyper_dests_build(hyper, store, &world->syst);
+                            /* "Jumping into the Sol system on ..." */
+                            post_arrival_message(store, world->syst.name, cal,
+                                                 44);
                             (*land_dwell) = 0.0f;
                             /*
                              * A headless caller passes a zeroed render

@@ -42,6 +42,7 @@ set(NOV_CORE_SOURCES
   src/nov_traffic_ai.c
   src/nov_traffic_hits.c
   src/nov_pict.c
+  src/nov_cicn.c
   src/nov_nebu.c
   src/nov_outf.c
   src/nov_desc.c
@@ -122,6 +123,9 @@ target_link_libraries(nov-test-rules PRIVATE novcore)
 
 add_executable(nov-test-pict tools/nov_test_pict.c)
 target_link_libraries(nov-test-pict PRIVATE novcore)
+
+add_executable(nov-test-cicn tools/nov_test_cicn.c)
+target_link_libraries(nov-test-cicn PRIVATE novcore)
 
 
 add_executable(nov-test-goals tools/nov_test_goals.c)

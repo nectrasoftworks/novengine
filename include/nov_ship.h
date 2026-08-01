@@ -19,6 +19,11 @@ typedef struct nov_ship_weapon_slot {
 typedef struct nov_ship_class {
     nov_i16 id;
     char    name[256];
+    /*
+     * Bible SubTitle, disk +0x6e6 (PE loader 004bd3c0 → type record
+     * +0xac). Shown under the name on the target display.
+     */
+    char    subtitle[64];
 
     nov_i16 cargo;       /* Holds (abs value = tons; negative forbids mass exp) */
     nov_i16 shields;
@@ -93,6 +98,10 @@ typedef struct nov_ship_class {
 
 /* Bible Flags: disable threshold 10% armor instead of 33%. */
 #define NOV_SHIP_FLAG_DISAB_10 0x0010
+/* Bible Flags: "Show % armor on target display instead of 'Shields Down'". */
+#define NOV_SHIP_FLAG_ARMOR_DISP 0x0100
+/* Bible Flags: "Don't show armor or shield state on status display". */
+#define NOV_SHIP_FLAG_HIDE_STATUS 0x0200
 
 /* Armor fraction at which ship is disabled (boardable). */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls);

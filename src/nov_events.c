@@ -2234,6 +2234,14 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             g_sim.target = nov_traffic_target_cycle(
                 &g_sim.traffic, nov_target_current(),
                 (km & KMOD_CTRL) != 0, (km & KMOD_SHIFT) != 0);
+            /*
+             * PE 0044bc08: brackets converge from 256 px out when the
+             * new lock is off-screen; an on-screen pick snaps tight.
+             */
+            g_disp.target_flash =
+                (g_sim.target >= 0 && !g_disp.ship[g_sim.target].visible)
+                    ? 256.0f
+                    : 0.0f;
             target_announce();
         }
         break;
@@ -2782,6 +2790,10 @@ mw.legal_map = &legal_map;
             g_sim.target = nov_traffic_target_nearest(
                 &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y,
                 (SDL_GetModState() & KMOD_ALT) != 0, NULL);
+            g_disp.target_flash =
+                (g_sim.target >= 0 && !g_disp.ship[g_sim.target].visible)
+                    ? 256.0f
+                    : 0.0f;
             target_announce();
         }
         break;

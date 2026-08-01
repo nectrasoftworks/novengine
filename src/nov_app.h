@@ -192,6 +192,19 @@ void draw_npcs(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
                float cam_y, int scale, const nov_disp *disp);
 void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
              float cam_y);
+/*
+ * Corner brackets on the selected target — PE 0042ede0. Draws cicn
+ * 10008–10023 (four corners × attacking red / other yellow / your own
+ * green / disabled grey) at the target's bound box, pushed out by
+ * g_disp.target_flash (decayed by the tick).
+ */
+void draw_target_brackets(SDL_Renderer *ren,
+                          const nov_store *st,
+                          const nov_traffic *traffic,
+                          int target,
+                          float cam_x,
+                          float cam_y,
+                          int scale);
 void play_weapon_sound(const nov_combat *c, int slot);
 void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x, float cam_y);
 void draw_shots(SDL_Renderer *ren, const nov_combat *combat, float cam_x,
@@ -268,9 +281,32 @@ typedef struct display_pass {
     nov_disp roid[NOV_ROID_MAX];
     nov_disp star[NOV_STARFIELD_MAX];
     nov_disp ship[NOV_MAX_NPCS];
+    /*
+     * Target-bracket convergence offset in pixels — PE DAT_00735494.
+     * Selecting an off-screen target sets it to 256 and it decays at 60
+     * px/sec (0042ede0), so the brackets fly in on the new target.
+     */
+    float target_flash;
 } display_pass;
 
 extern display_pass g_disp;
+
+/*
+ * The bottom-left message line (PE FUN_0047e2d0 / DAT_0073130c): one
+ * slot, eight-second decay, white 12pt at the view's bottom-left in
+ * flight and on the map. Post ONLY what a player is meant to read —
+ * developer diagnostics stay on stdout.
+ */
+extern char  g_msg_text[256];
+extern float g_msg_time;
+void nov_message_post(const char *text);
+void post_launch_message(const nov_store *st,
+                         const char *spob_name,
+                         const nov_calendar *cal);
+void post_arrival_message(const nov_store *st,
+                          const char *syst_name,
+                          const nov_calendar *cal,
+                          int how);
 
 /*
  * The tick's own scratch: the timers pacing the things it does

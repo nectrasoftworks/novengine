@@ -40,6 +40,31 @@ int nov_status_bar_load(nov_status_bar *sb,
 void nov_status_bar_layout(nov_status_bar *sb, int win_w, int win_h);
 int nov_status_view_w(const nov_status_bar *sb, int win_w);
 
+/*
+ * What the target panel shows — the fields PE FUN_0045f530 reads. The
+ * caller resolves them from the selected NPC so this file stays free of
+ * pilot/govt headers; `pict` is the PICT 3000+gfx target picture, drawn
+ * additively (the art marks transparency with black), and stays owned by
+ * the caller.
+ */
+typedef struct nov_status_target {
+    int          valid;    /* 0 → the panel reads "No Target" */
+    const char  *name;     /* escort/përs/class display name */
+    const char  *subtitle; /* class subtitle, may be empty */
+    SDL_Texture *pict;     /* may be NULL */
+    int          pict_w;
+    int          pict_h;
+    float        shields;
+    float        max_shields;
+    float        armor;
+    float        max_armor;
+    int          disabled;
+    int          hector;      /* the status line reads "Ambrosia" */
+    int          hide_status; /* shïp flag 0x0200 */
+    int          armor_disp;  /* shïp flag 0x0100 */
+    const char  *corner;      /* govt name / "Escort" / "Fighter" / NULL */
+} nov_status_target;
+
 void nov_status_draw(SDL_Renderer *ren,
                      nov_status_bar *sb,
                      int win_w,
@@ -50,8 +75,7 @@ void nov_status_draw(SDL_Renderer *ren,
                      const nov_combat *combat,
                      const nov_pilot *pilot,
                      const char *ship_name,
-                     const char *target_name,
-                     int target_can_land,
+                     const nov_status_target *targ,
                      float px,
                      float py,
                      /*

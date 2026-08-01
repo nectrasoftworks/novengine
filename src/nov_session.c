@@ -1220,8 +1220,17 @@ void leave_and_form_escorts(sim_state *sim,
     nov_i16 syst_id = sim->world.syst.id;
     float px = sim->player.body.x;
     float py = sim->player.body.y;
+    char from[256];
 
+    /* "Launching from Earth on ..." — the name goes away with landed. */
+    from[0] = '\0';
+    if (sim->landed != NULL) {
+        snprintf(from, sizeof(from), "%s", sim->landed->spob.name);
+    }
     leave_landed(sim, port, mode);
+    if (from[0] != '\0') {
+        post_launch_message(store, from, &sim->cal);
+    }
     /* free+init like hyper/menu — do not stack traffic or ghost escorts. */
     respawn_system_traffic(&sim->traffic, store, syst_id, px, py);
     respawn_escorts(&sim->escorts, &sim->traffic, store, px, py,

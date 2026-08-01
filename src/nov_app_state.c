@@ -55,6 +55,7 @@
 #include "nov_starfield.h"
 #include "nov_spob.h"
 #include "nov_store.h"
+#include "nov_rnd.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
 #include "nov_traffic.h"
@@ -164,6 +165,83 @@ tick_scratch g_tick;
 
 /* Everything a playthrough changes. */
 sim_state g_sim;
+
+/*
+ * The bottom-left message line — PE FUN_0047e2d0 writes the text to
+ * DAT_0073130c and arms DAT_00597a12 with 240 ticks (eight seconds at
+ * 30 Hz); FUN_0042f1b0 counts it down and erases the line. One slot, no
+ * queue: a new message simply replaces the old one, as in the PE.
+ */
+char  g_msg_text[256];
+float g_msg_time;
+
+void nov_message_post(const char *text)
+{
+    if (text == NULL || text[0] == '\0') {
+        return;
+    }
+    snprintf(g_msg_text, sizeof(g_msg_text), "%s", text);
+    g_msg_time = 8.0f;
+    printf("%s\n", text);
+}
+
+/*
+ * "Launching from Earth on July 9th, 1177 NC." — STR# 2002: a lead
+ * fragment picked at random from [55..59] (they all mean the same thing;
+ * the PE varies them for flavour), the stellar, [60] "on", the date.
+ * nov_rnd keeps the pick reproducible under a pinned sequence.
+ */
+void post_launch_message(const nov_store *st,
+                         const char *spob_name,
+                         const nov_calendar *cal)
+{
+    char lead[64];
+    char on[16];
+    char date[96];
+    char line[256];
+
+    if (st == NULL || spob_name == NULL) {
+        return;
+    }
+    if (nov_strl_get_one(st, 2002, 55 + nov_rnd(5), lead, sizeof(lead)) !=
+            NOV_OK ||
+        nov_strl_get_one(st, 2002, 60, on, sizeof(on)) != NOV_OK) {
+        return;
+    }
+    nov_calendar_format(cal, st, date, sizeof(date));
+    snprintf(line, sizeof(line), "%s %s %s %s.", lead, spob_name, on, date);
+    nov_message_post(line);
+}
+
+/*
+ * "Jumping into the Sol system on ..." — lead by how you arrived:
+ * STR# 2002 [43] normal entry, [44] hyperjump, [45] plain arrival, [46]
+ * hypergate, [47] wormhole; then the system, [48] "system on", the date.
+ */
+void post_arrival_message(const nov_store *st,
+                          const char *syst_name,
+                          const nov_calendar *cal,
+                          int how)
+{
+    char lead[64];
+    char mid[32];
+    char date[96];
+    char line[256];
+
+    if (st == NULL || syst_name == NULL) {
+        return;
+    }
+    if (how < 43 || how > 47) {
+        how = 44;
+    }
+    if (nov_strl_get_one(st, 2002, how, lead, sizeof(lead)) != NOV_OK ||
+        nov_strl_get_one(st, 2002, 48, mid, sizeof(mid)) != NOV_OK) {
+        return;
+    }
+    nov_calendar_format(cal, st, date, sizeof(date));
+    snprintf(line, sizeof(line), "%s %s %s %s.", lead, syst_name, mid, date);
+    nov_message_post(line);
+}
 
 /* The spaceport screen and what it is showing. */
 port_state g_port;

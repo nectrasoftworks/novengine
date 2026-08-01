@@ -398,6 +398,129 @@ static void status_draw_text_area(SDL_Renderer *ren,
     }
 }
 
+/* Centre `text` horizontally in [x0,x1] at y; returns nothing. */
+static void status_text_centered(SDL_Renderer *ren,
+                                 const nov_rgb *color,
+                                 int x0,
+                                 int x1,
+                                 int y,
+                                 const char *text)
+{
+    int w;
+
+    if (text == NULL || text[0] == '\0') {
+        return;
+    }
+    w = nov_font_text_w(text, 1);
+    SDL_SetRenderDrawColor(ren, color->r, color->g, color->b, 255);
+    nov_font_draw(ren, x0 + ((x1 - x0) - w) / 2, y, text, 1);
+}
+
+/*
+ * The target display — PE FUN_0045f530, laid out in the ïntf TargArea:
+ * name centred near the top, class subtitle under it, the target picture
+ * centred in the box, the shield/armor state bottom-left and the
+ * government (or Escort/Fighter) bottom-right. With nothing selected the
+ * box reads "No Target" (STR# 2002 [349]) in the dim colour.
+ */
+static void status_draw_target(SDL_Renderer *ren,
+                               const nov_status_bar *sb,
+                               const nov_status_target *tg)
+{
+    SDL_Rect r;
+    const nov_intf *ui;
+    char buf[96];
+    const char *state = NULL;
+    int y_state;
+
+    if (sb == NULL || nov_rect_empty(&sb->intf.targ)) {
+        return;
+    }
+    ui = &sb->intf;
+    status_map_rect(sb, &ui->targ, &r);
+
+    if (tg == NULL || !tg->valid) {
+        /* PE centres it at top+0x2f; with our font the middle reads best. */
+        status_text_centered(ren, &ui->dim_text, r.x, r.x + r.w,
+                             r.y + r.h / 2 - NOV_FONT_CELL_H / 2, "No Target");
+        return;
+    }
+
+    /* Picture first so the text never sits under it. */
+    if (tg->pict != NULL && tg->pict_w > 0 && tg->pict_h > 0) {
+        SDL_Rect dst;
+
+        dst.w = (int)((float)tg->pict_w * sb->scale + 0.5f);
+        dst.h = (int)((float)tg->pict_h * sb->scale + 0.5f);
+        dst.x = r.x + (r.w - dst.w) / 2;
+        dst.y = r.y + (r.h - dst.h) / 2;
+        /* Black-is-transparent art: add it, as the PE does (addOver). */
+        SDL_SetTextureBlendMode(tg->pict, SDL_BLENDMODE_ADD);
+        SDL_RenderCopy(ren, tg->pict, NULL, &dst);
+    }
+
+    /* Name at top+0x10, subtitle at top+0x1d (baselines, PE local px). */
+    status_text_centered(ren, &ui->bright_text, r.x, r.x + r.w,
+                         r.y + (int)(16.0f * sb->scale) - NOV_FONT_CELL_H,
+                         tg->name);
+    status_text_centered(ren, &ui->bright_text, r.x, r.x + r.w,
+                         r.y + (int)(29.0f * sb->scale) - NOV_FONT_CELL_H,
+                         tg->subtitle);
+
+    /* Status line, bottom-left (PE: left+5, bottom-6 baseline). */
+    y_state = r.y + r.h - (int)(6.0f * sb->scale) - NOV_FONT_CELL_H;
+    if (tg->hector) {
+        /* The PE draws Hector's status line as "Ambrosia", centred. */
+        status_text_centered(ren, &ui->bright_text, r.x, r.x + r.w, y_state,
+                             "Ambrosia");
+    } else if (tg->hide_status) {
+        state = NULL; /* shïp flag 0x0200: no shield or armor state */
+    } else if (tg->disabled) {
+        state = "Disabled";
+    } else if (tg->shields > 0.0f) {
+        int pct = 100;
+
+        if (tg->max_shields > tg->shields) {
+            pct = (int)(tg->shields * 100.0f / tg->max_shields + 0.5f);
+        }
+        snprintf(buf, sizeof(buf), "Shield: %d%%", pct);
+        state = buf;
+    } else if (tg->armor_disp) {
+        /* shïp flag 0x0100: % armor instead of "Shields Down". */
+        if (tg->max_armor <= 0.0f) {
+            snprintf(buf, sizeof(buf), "Armor: N/A");
+        } else {
+            int pct = 100;
+
+            if (tg->max_armor > tg->armor) {
+                pct = (int)(tg->armor * 100.0f / tg->max_armor + 0.5f);
+            }
+            if (pct < 0) {
+                pct = 0;
+            }
+            snprintf(buf, sizeof(buf), "Armor: %d%%", pct);
+        }
+        state = buf;
+    } else {
+        state = tg->max_shields < 1.0f ? "No Shields" : "Shields Down";
+    }
+    if (state != NULL && !tg->hector) {
+        SDL_SetRenderDrawColor(ren, ui->bright_text.r, ui->bright_text.g,
+                               ui->bright_text.b, 255);
+        nov_font_draw(ren, r.x + (int)(5.0f * sb->scale), y_state, state, 1);
+    }
+
+    /* Government / Escort / Fighter, bottom-right, in the dim colour. */
+    if (tg->corner != NULL && tg->corner[0] != '\0') {
+        int w = nov_font_text_w(tg->corner, 1);
+
+        SDL_SetRenderDrawColor(ren, ui->dim_text.r, ui->dim_text.g,
+                               ui->dim_text.b, 255);
+        nov_font_draw(ren, r.x + r.w - (int)(7.0f * sb->scale) - w, y_state,
+                      tg->corner, 1);
+    }
+}
+
 void nov_status_draw(SDL_Renderer *ren,
                      nov_status_bar *sb,
                             int win_w,
@@ -408,8 +531,7 @@ void nov_status_draw(SDL_Renderer *ren,
                             const nov_combat *combat,
                             const nov_pilot *pilot,
                             const char *ship_name,
-                            const char *target_name,
-                            int target_can_land,
+                            const nov_status_target *targ,
                             float px,
                             float py,
                             int nav_mode,
@@ -423,8 +545,6 @@ void nov_status_draw(SDL_Renderer *ren,
     char weap2[48];
     char cargo1[48];
     char cargo2[48];
-    char targ1[48];
-    char targ2[48];
     float sh_frac;
     float ar_frac;
 
@@ -497,20 +617,13 @@ void nov_status_draw(SDL_Renderer *ren,
     status_draw_text_area(ren, sb, &sb->intf.weap, &sb->intf.bright_text, weap1,
                           weap2);
 
-    /* Target: nearest / approach stellar */
-    if (target_name != NULL && target_name[0] != '\0') {
-        snprintf(targ1, sizeof(targ1), "%s", target_name);
-        if (target_can_land) {
-            snprintf(targ2, sizeof(targ2), "ready  L land");
-        } else {
-            snprintf(targ2, sizeof(targ2), "approach");
-        }
-        status_draw_text_area(ren, sb, &sb->intf.targ, &sb->intf.bright_text,
-                              targ1, targ2);
-    } else {
-        status_draw_text_area(ren, sb, &sb->intf.targ, &sb->intf.dim_text,
-                              "Target", "none");
-    }
+    /*
+     * Target display. This used to show the nearest landable stellar
+     * with "approach / ready L land" — a different thing entirely; the
+     * PE's stellar navigation lives in the nav box, and this box is the
+     * selected-ship readout.
+     */
+    status_draw_target(ren, sb, targ);
 
     /* Cargo / credits */
     snprintf(cargo1, sizeof(cargo1), "$%d", pilot ? pilot->credits : 0);

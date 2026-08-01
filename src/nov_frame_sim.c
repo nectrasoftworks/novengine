@@ -39,6 +39,20 @@
 #include <math.h>
 void space_tick(float dt, int win_w, int win_h)
 {
+    /* Bracket convergence — PE 0042ede0 decays it at 60 px/sec. */
+    if (g_disp.target_flash > 0.0f) {
+        g_disp.target_flash -= dt * 60.0f;
+        if (g_disp.target_flash < 0.0f) {
+            g_disp.target_flash = 0.0f;
+        }
+    }
+    /* Message line countdown — PE FUN_0042f1b0. */
+    if (g_msg_time > 0.0f) {
+        g_msg_time -= dt;
+        if (g_msg_time < 0.0f) {
+            g_msg_time = 0.0f;
+        }
+    }
     /*
      * Designated, not field-by-field: an omission reads as NULL rather
      * than as whatever the stack held, which is the difference between a
