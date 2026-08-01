@@ -448,7 +448,7 @@ void nov_traffic_step_v(nov_traffic *t,
             /*
              * Player term: hostile ships count the player at class
              * Strength × clamp(rating/(base×6400), 1, 2)
-             * (_DAT_005750d8 = 1.0, _DAT_005751a0/00575040 = 2.0).
+             * (_DAT_005750d8 = 1.0, _DAT_005751a0 / _DAT_00575040 = 2.0).
              */
             if (n->fof == NOV_FOF_HOSTILE && t->player_strength > 0) {
                 float f = (float)t->rating_points /
