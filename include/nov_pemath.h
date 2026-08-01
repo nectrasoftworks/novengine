@@ -103,6 +103,49 @@ void nov_pe_thrust_apply(int heading_deg,
                          float max_speed);
 
 /*
+ * The PE's frame pacing, all of it decoded from FUN_00432ea0.
+ *
+ * It busy-waits until at least NOV_PE_FRAME_MIN_MS have passed, turns the
+ * elapsed time into a scale where 1.0 means the nominal 30 Hz frame, runs
+ * that scale through a 3:1 exponential average, and picks a substep count
+ * from the average. Everything here is that arithmetic; the busy-wait is
+ * not ported, since SDL paces our loop.
+ *
+ * The substep ladder is the interesting part — it is not proportional.
+ * Between 1.0 and 1.3 it doubles, between 1.3 and 1.7 it doubles again,
+ * and past 1.7 it jumps straight to 8. A frame only 70% over budget is
+ * already being simulated in eight pieces.
+ */
+#define NOV_PE_FRAME_MIN_MS 21
+#define NOV_PE_FRAME_MS_TO_SCALE 0.03 /* 1.0 at 33.33 ms, i.e. 30 Hz */
+#define NOV_PE_FRAME_SCALE_MIN 0.01   /* below this the sample is discarded */
+#define NOV_PE_FRAME_SCALE_MAX 10.0   /* and at or above this, likewise */
+#define NOV_PE_FRAME_AVG_WEIGHT 3.0   /* avg = (avg*3 + s) * 0.25 */
+
+/*
+ * Elapsed milliseconds to the PE's frame scale.
+ *
+ * PE: FUN_00432ea0 — subset, `elapsed * _DAT_00575418`.
+ */
+double nov_pe_frame_scale(int elapsed_ms);
+
+/*
+ * Fold `scale` into the running average, or leave it alone when the
+ * sample is out of range. The PE's guard is one-sided in an easy-to-miss
+ * way: 0.01 is accepted and 10.0 is not.
+ *
+ * PE: FUN_00432ea0 — subset, its exponential average and the guard.
+ */
+double nov_pe_frame_avg(double prev, double scale);
+
+/*
+ * Substeps for an averaged frame scale: 1, 2, 4 or 8.
+ *
+ * PE: FUN_00432ea0 — match, the ladder that writes DAT_00591184.
+ */
+int nov_pe_frame_substeps(double avg);
+
+/*
  * x += sin(h) * amt, y -= cos(h) * amt: step a point along a heading,
  * where 0 degrees is up (-Y) and angles increase clockwise. Written out
  * here in PE terms because nov_hyper's copy takes floats and this one

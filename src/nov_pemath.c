@@ -167,3 +167,52 @@ void nov_pe_thrust_apply(int heading_deg,
     vel[0] = thrust_axis(vel[0], d[0], cap[0]);
     vel[1] = thrust_axis(vel[1], d[1], cap[1]);
 }
+
+/*
+ * PE: FUN_00432ea0 — subset, the millisecond-to-scale conversion.
+ */
+double nov_pe_frame_scale(int elapsed_ms)
+{
+    if (elapsed_ms < 0) {
+        elapsed_ms = 0;
+    }
+    return (double)elapsed_ms * NOV_PE_FRAME_MS_TO_SCALE;
+}
+
+/*
+ * PE: FUN_00432ea0 — subset, its exponential average.
+ *
+ * The guard is asymmetric and reproduced as such: the PE tests
+ * `min <= scale` and `scale < max`, so a scale of exactly 0.01 is folded
+ * in and one of exactly 10.0 is thrown away.
+ */
+double nov_pe_frame_avg(double prev, double scale)
+{
+    if (scale < NOV_PE_FRAME_SCALE_MIN || scale >= NOV_PE_FRAME_SCALE_MAX) {
+        return prev;
+    }
+    return (prev * NOV_PE_FRAME_AVG_WEIGHT + scale) * 0.25;
+}
+
+/*
+ * PE: FUN_00432ea0 — match.
+ *
+ * Written in the PE's order, which matters: the > 1.7 and > 1.3 arms come
+ * before the <= 1.0 arm, and the fall-through 2 covers the band between
+ * 1.0 and 1.3. Reordered into an ascending chain it reads the same, but
+ * the boundaries are easy to get wrong — 1.0 exactly is one substep, and
+ * anything above it is at least two.
+ */
+int nov_pe_frame_substeps(double avg)
+{
+    if (avg > 1.7) {
+        return 8;
+    }
+    if (avg > 1.3) {
+        return 4;
+    }
+    if (avg <= 1.0) {
+        return 1;
+    }
+    return 2;
+}

@@ -100,6 +100,48 @@ int main(void)
     CHECK(v[0] >= 5.0f && v[0] < 6.0f);    /* X capped on its own */
     CHECK(sqrtf(v[0] * v[0] + v[1] * v[1]) > 5.0f); /* over the "max" */
 
+    /* Frame pacing (PE FUN_00432ea0). */
+    {
+        double s;
+        double avg;
+
+        /* 33.33 ms is the nominal frame, so 33 ms is just under 1.0. */
+        CHECK(nov_pe_frame_scale(0) == 0.0);
+        s = nov_pe_frame_scale(33);
+        CHECK(s > 0.98 && s < 1.0);
+        s = nov_pe_frame_scale(34);
+        CHECK(s > 1.0 && s < 1.03);
+        CHECK(nov_pe_frame_scale(-5) == 0.0);
+
+        /* The substep ladder, at and around every boundary. */
+        CHECK(nov_pe_frame_substeps(0.5) == 1);
+        CHECK(nov_pe_frame_substeps(1.0) == 1);  /* exactly 1.0 is still one */
+        CHECK(nov_pe_frame_substeps(1.01) == 2); /* a hair over is two */
+        CHECK(nov_pe_frame_substeps(1.3) == 2);  /* 1.3 exactly is still two */
+        CHECK(nov_pe_frame_substeps(1.31) == 4);
+        CHECK(nov_pe_frame_substeps(1.7) == 4);  /* and 1.7 exactly is four */
+        CHECK(nov_pe_frame_substeps(1.71) == 8);
+        CHECK(nov_pe_frame_substeps(100.0) == 8); /* it stops at eight */
+
+        /* The average is a 3:1 blend, so it converges but does not jump. */
+        avg = nov_pe_frame_avg(1.0, 2.0);
+        CHECK(avg > 1.2 && avg < 1.3);
+        {
+            int i;
+
+            for (i = 0; i < 40; i++) {
+                avg = nov_pe_frame_avg(avg, 2.0);
+            }
+            CHECK(avg > 1.99 && avg < 2.01); /* converges on the input */
+        }
+
+        /* Out-of-range samples are discarded, and the guard is one-sided. */
+        CHECK(nov_pe_frame_avg(1.0, 0.0) == 1.0);
+        CHECK(nov_pe_frame_avg(1.0, 10.0) == 1.0);  /* 10.0 exactly: out */
+        CHECK(nov_pe_frame_avg(1.0, 0.01) != 1.0);  /* 0.01 exactly: in */
+        CHECK(nov_pe_frame_avg(1.0, 9.99) != 1.0);
+    }
+
     if (fails == 0) {
         printf("PASS nov_test_pemath\n");
     }

@@ -233,22 +233,6 @@ void nov_unimpl_00415e80(void)
     nov_unimplemented("00415e80", "FUN_00415e80");
 }
 
-/*
- * PE 00432ea0
- *
- * DAT_00591184 is frame-time-adaptive (FUN_00432ea0: ≤1.0 nominal
- *
- * void FUN_00432ea0(void)
- *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:253.
- *
- * PE: FUN_00432ea0 — absent.
- */
-void nov_unimpl_00432ea0(void)
-{
-    nov_unimplemented("00432ea0", "FUN_00432ea0");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/boarding.md
  */
