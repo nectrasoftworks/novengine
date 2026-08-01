@@ -182,22 +182,38 @@ SDL_Texture *frame_texture_cached(SDL_Renderer *ren, const nov_sprite *sp,
                                   int frame);
 void nov_draw_texcache_clear(void);
 SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img);
-void draw_nebula(SDL_Renderer *ren, SDL_Texture *nebu_tex, int img_w, int img_h, int win_w, int win_h, float cam_x, float cam_y);
-void draw_engine_glow(SDL_Renderer *ren, const nov_sprite *glow, int glow_w, int glow_h, int frame, float screen_x, float screen_y, int scale);
+void draw_nebula(SDL_Renderer *ren, SDL_Texture *nebu_tex, int img_w,
+                 int img_h, int win_w, int win_h, float cam_x, float cam_y);
+void draw_engine_glow(SDL_Renderer *ren, const nov_sprite *glow, int glow_w,
+                      int glow_h, int frame, float screen_x, float screen_y,
+                      int scale);
 int npc_display_frame(const nov_npc *n);
-void draw_npcs(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x, float cam_y, int scale, const nov_disp *disp);
-void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x, float cam_y);
+void draw_npcs(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
+               float cam_y, int scale, const nov_disp *disp);
+void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
+             float cam_y);
 void play_weapon_sound(const nov_combat *c, int slot);
 void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x, float cam_y);
-void draw_shots(SDL_Renderer *ren, const nov_combat *combat, float cam_x, float cam_y);
-void draw_stars(SDL_Renderer *ren, const nov_starfield *sf, const nov_disp *disp);
+void draw_shots(SDL_Renderer *ren, const nov_combat *combat, float cam_x,
+                float cam_y);
+void draw_stars(SDL_Renderer *ren, const nov_starfield *sf,
+                const nov_disp *disp);
 void stellar_color(const nov_spob *s, Uint8 *r, Uint8 *g, Uint8 *b);
 void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius);
 void fill_circle(SDL_Renderer *ren, int cx, int cy, int radius);
-void draw_stellars(SDL_Renderer *ren, const nov_world *world, float cam_x, float cam_y, int win_w, int win_h, const nov_stellar *highlight, const nov_stellar *landable, const nov_disp *disp);
-int load_landscape_tex(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_id, SDL_Texture **out_tex);
-int load_pict_strip_frames(SDL_Renderer *ren, const nov_store *store, nov_i16 pict_id, int frame_h, int max_frames, SDL_Texture **out_tex, int *out_n, int *out_fw, int *out_fh);
-void refresh_nebula_tex(SDL_Renderer *ren, const nov_nebu_set *nebulae, const nov_syst *syst, const nov_nebu **active_nebu, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h);
+void draw_stellars(SDL_Renderer *ren, const nov_world *world, float cam_x,
+                   float cam_y, int win_w, int win_h,
+                   const nov_stellar *highlight, const nov_stellar *landable,
+                   const nov_disp *disp);
+int load_landscape_tex(SDL_Renderer *ren, const nov_store *store,
+                       nov_i16 pict_id, SDL_Texture **out_tex);
+int load_pict_strip_frames(SDL_Renderer *ren, const nov_store *store,
+                           nov_i16 pict_id, int frame_h, int max_frames,
+                           SDL_Texture **out_tex, int *out_n, int *out_fw,
+                           int *out_fh);
+void refresh_nebula_tex(SDL_Renderer *ren, const nov_nebu_set *nebulae,
+                        const nov_syst *syst, const nov_nebu **active_nebu,
+                        SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h);
 void draw_ring(SDL_Renderer *ren, int cx, int cy, int r);
 
 /* --- shared runtime state (defined in main.c) --- */
@@ -342,26 +358,41 @@ typedef struct port_state {
 extern port_state g_port;
 
 /* --- nov_mapui.c --- */
-void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
+void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text,
+                    const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
 int map_dominated_syst(nov_i16 syst_id);
 const char *map_syst_name(const nov_galaxy *g, nov_i16 id);
 void hyper_dests_clear(hyper_dests *hd);
-void hyper_dests_build(hyper_dests *hd, const nov_store *store, const nov_syst *syst);
-void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h, const nov_syst *here, const hyper_dests *hd);
-void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h, const nov_galaxy *gal, const nov_nebu_set *nebs, nov_i16 here_id, const nov_map_state *ms, const nov_syst *here, nov_port_ui *pui, const nov_legal *lg, int (*dominated_here)(nov_i16 syst_id), const nov_govt_table *gt, const nov_misn_log *missions);
+void hyper_dests_build(hyper_dests *hd, const nov_store *store,
+                       const nov_syst *syst);
+void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h,
+                    const nov_syst *here, const hyper_dests *hd);
+void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h,
+                      const nov_galaxy *gal, const nov_nebu_set *nebs,
+                      nov_i16 here_id, const nov_map_state *ms,
+                      const nov_syst *here, nov_port_ui *pui,
+                      const nov_legal *lg,
+                      int (*dominated_here)(nov_i16 syst_id),
+                      const nov_govt_table *gt, const nov_misn_log *missions);
 
 /* --- nov_dlgui.c --- */
 enum { DLG_LIST_ROW_H = 15 };
-void build_keys_dialog(nov_dialog *d, const nov_keymap *keys, const nov_ditl *ditl, int ditl_ok, int armed);
-void build_prefs_dialog(nov_dialog *d, nov_prefs *p, const nov_ditl *ditl, int ditl_ok, const nov_store *store);
+void build_keys_dialog(nov_dialog *d, const nov_keymap *keys,
+                       const nov_ditl *ditl, int ditl_ok, int armed);
+void build_prefs_dialog(nov_dialog *d, nov_prefs *p, const nov_ditl *ditl,
+                        int ditl_ok, const nov_store *store);
 void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz);
-void build_new_pilot_dialog(nov_dialog *d, char *name, size_t name_sz, char *ship, size_t ship_sz, char *file, size_t file_sz, int *gender, int *strict);
+void build_new_pilot_dialog(nov_dialog *d, char *name, size_t name_sz,
+                            char *ship, size_t ship_sz, char *file,
+                            size_t file_sz, int *gender, int *strict);
 void build_open_pilot_dialog(nov_dialog *d, int *sel, int row_count);
 void build_about_dialog(nov_dialog *d);
 void build_confirm_dialog(nov_dialog *d, const char *msg);
-void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox, int *oy);
-void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h, int hover, const char rows[][64], int row_count);
+void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox,
+                   int *oy);
+void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h,
+                 int hover, const char rows[][64], int row_count);
 
 /* --- shared rule tables (defined in main.c) --- */
 extern nov_rank_table ranks;
@@ -374,44 +405,80 @@ extern nov_legal_map legal_map;
 
 /* --- nov_session.c --- */
 void game_ship_clear(game_ship *gs);
-void build_save_blob(nov_save_blob *blob, const nov_pilot *pilot, const game_ship *player, const nov_player_vitals *vitals, const nov_calendar *cal, nov_i16 syst_id, const nov_escort_fleet *escorts, const nov_legal *lg, const nov_misn_log *missions);
-int load_glow_sprite(const nov_store *store, nov_i16 image_id, nov_sprite *out, int *out_w, int *out_h);
+void build_save_blob(nov_save_blob *blob, const nov_pilot *pilot,
+                     const game_ship *player, const nov_player_vitals *vitals,
+                     const nov_calendar *cal, nov_i16 syst_id,
+                     const nov_escort_fleet *escorts, const nov_legal *lg,
+                     const nov_misn_log *missions);
+int load_glow_sprite(const nov_store *store, nov_i16 image_id, nov_sprite *out,
+                     int *out_w, int *out_h);
 int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id);
 int game_ship_next(game_ship *gs, const nov_store *store, int dir);
 void place_at_first_stellar(game_ship *gs, const nov_world *world);
 int char_rnd4(void);
 int star_rnd(int n);
-void apply_char_start(const nov_char *c, const nov_store *store, nov_pilot *pilot, game_ship *player, nov_world *world, hyper_dests *hyper, nov_calendar *cal, nov_legal *lg, const nov_legal_map *lmap, const nov_govt_table *gt);
-void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx, nov_i16 from_gy);
+void apply_char_start(const nov_char *c, const nov_store *store,
+                      nov_pilot *pilot, game_ship *player, nov_world *world,
+                      hyper_dests *hyper, nov_calendar *cal, nov_legal *lg,
+                      const nov_legal_map *lmap, const nov_govt_table *gt);
+void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx,
+                       nov_i16 from_gy);
 const char *hub_name(int id);
-void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids, int *hub_n);
+void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids,
+                    int *hub_n);
 void print_desc_preview(const char *label, const char *text);
 void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
                   int escort_fleet_count, float *ambient);
 void leave_landed(sim_state *sim, port_state *port, int *mode);
-void shop_offers_on_enter(int loc, int ret_screen, unsigned seed, const nov_store *store, const nov_stellar *st, nov_pilot *pilot, nov_misn_offer *offers, int *count, int *sel, int *offer_loc, int *offer_return, int *land_screen);
+void shop_offers_on_enter(int loc, int ret_screen, unsigned seed,
+                          const nov_store *store, const nov_stellar *st,
+                          sim_state *sim, port_state *port,
+                          int *offer_return);
 void activate_hub_service(int svc,
                           sim_state *sim,
                           port_state *port,
                           const nov_store *store,
                           int *mode,
                           int *misn_offer_return);
-int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat, nov_traffic *traffic, nov_player_vitals *vitals, const nov_store *store, const nov_nebu_set *nebulae, const nov_nebu **active_nebu, SDL_Renderer *ren, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h, nov_i16 dest_id);
-void after_hyper_calendar(nov_misn_log *missions, nov_calendar *cal, nov_pilot *pilot, const nov_store *store, nov_i16 syst_id);
-void respawn_mission_specials(nov_misn_log *missions, nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float px, float py);
-void respawn_escorts(nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, float px, float py, int strict_play);
+/*
+ * Not collapsed onto sim_state: update_player calls this and holds a
+ * player_frame, not a simulation. Folding sim_state into player_frame is
+ * the move that would fix both, and it is a bigger one than this.
+ */
+int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat,
+                  nov_traffic *traffic, nov_player_vitals *vitals,
+                  const nov_store *store, const nov_nebu_set *nebulae,
+                  const nov_nebu **active_nebu, SDL_Renderer *ren,
+                  SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h,
+                  nov_i16 dest_id);
+void after_hyper_calendar(nov_misn_log *missions, nov_calendar *cal,
+                          nov_pilot *pilot, const nov_store *store,
+                          nov_i16 syst_id);
+void respawn_mission_specials(nov_misn_log *missions, nov_traffic *traffic,
+                              const nov_store *store, nov_i16 syst_id,
+                              float px, float py);
+void respawn_escorts(nov_escort_fleet *fleet, nov_traffic *traffic,
+                     const nov_store *store, float px, float py,
+                     int strict_play);
 /*
  * Give idle traffic somewhere to be. Takes the government table rather
  * than reading the global, so a harness can control what the ships see.
  */
 void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world,
                                  const nov_govt_table *gt);
-void respawn_system_traffic(nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float cx, float cy);
+void respawn_system_traffic(nov_traffic *traffic, const nov_store *store,
+                            nov_i16 syst_id, float cx, float cy);
 void apply_prefs(const nov_prefs *p, SDL_Window *w);
-void apply_save_blob(const nov_save_blob *blob, nov_pilot *pilot, game_ship *player, nov_player_vitals *vitals, nov_combat *combat, nov_misn_log *missions, nov_escort_fleet *escorts, nov_calendar *cal, nov_world *world, const nov_store *store, hyper_dests *hyper);
-int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store);
-int begin_hyper_jump(nov_hyper *h, const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store, nov_i16 dest_id);
+void apply_save_blob(const nov_save_blob *blob, sim_state *sim,
+                     const nov_store *store);
+int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals,
+                     const nov_world *world, const nov_pilot *pilot,
+                     const nov_store *store);
+int begin_hyper_jump(nov_hyper *h, const game_ship *player,
+                     const nov_player_vitals *vitals, const nov_world *world,
+                     const nov_pilot *pilot, const nov_store *store,
+                     nov_i16 dest_id);
 void leave_and_form_escorts(sim_state *sim, port_state *port,
                             const nov_store *store, int *mode);
 

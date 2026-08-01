@@ -594,18 +594,20 @@ void leave_landed(sim_state *sim, port_state *port, int *mode)
  * these three surfaces, 21 campaign missions could never be offered.
  */
 void shop_offers_on_enter(int loc,
-                                 int ret_screen,
-                                 unsigned seed,
-                                 const nov_store *store,
-                                 const nov_stellar *st,
-                                 nov_pilot *pilot,
-                                 nov_misn_offer *offers,
-                                 int *count,
-                                 int *sel,
-                                 int *offer_loc,
-                                 int *offer_return,
-                                 int *land_screen)
+                          int ret_screen,
+                          unsigned seed,
+                          const nov_store *store,
+                          const nov_stellar *st,
+                          sim_state *sim,
+                          port_state *port,
+                          int *offer_return)
 {
+    nov_pilot *pilot = &sim->pilot;
+    nov_misn_offer *offers = port->offers;
+    int *count = &port->offer_count;
+    int *sel = &port->offer_sel;
+    int *offer_loc = &port->offer_loc;
+    int *land_screen = &port->screen;
     if (offers == NULL || count == NULL || pilot == NULL) {
         return;
     }
@@ -718,9 +720,7 @@ void activate_hub_service(int svc,
         shop_offers_on_enter(NOV_MISN_LOC_OUTFIT, *land_screen,
                              (unsigned)world->syst.id * 41u +
                                  (unsigned)(*landed)->spob.id + 13u,
-                             store, *landed, pilot, misn_offers,
-                             misn_offer_count, misn_offer_sel,
-                             misn_offer_loc, misn_offer_return, land_screen);
+                             store, *landed, sim, port, misn_offer_return);
         return;
     }
     if (svc == HUB_SHIPYARD) {
@@ -756,9 +756,7 @@ void activate_hub_service(int svc,
         shop_offers_on_enter(NOV_MISN_LOC_SHIPYARD, *land_screen,
                              (unsigned)world->syst.id * 37u +
                                  (unsigned)(*landed)->spob.id + 5u,
-                             store, *landed, pilot, misn_offers,
-                             misn_offer_count, misn_offer_sel,
-                             misn_offer_loc, misn_offer_return, land_screen);
+                             store, *landed, sim, port, misn_offer_return);
         return;
     }
     if (svc == HUB_BAR) {
@@ -812,9 +810,7 @@ void activate_hub_service(int svc,
         shop_offers_on_enter(NOV_MISN_LOC_TRADE, LAND_TRADE,
                              (unsigned)world->syst.id * 13u +
                                  (unsigned)(*landed)->spob.id + 11u,
-                             store, *landed, pilot, misn_offers,
-                             misn_offer_count, misn_offer_sel,
-                             misn_offer_loc, misn_offer_return, land_screen);
+                             store, *landed, sim, port, misn_offer_return);
     }
 }
 
@@ -824,18 +820,18 @@ void activate_hub_service(int svc,
  */
 
 int do_hyper_jump(game_ship *player,
-                         nov_world *world,
-                         nov_combat *combat,
-                         nov_traffic *traffic,
-                         nov_player_vitals *vitals,
-                         const nov_store *store,
-                         const nov_nebu_set *nebulae,
-                         const nov_nebu **active_nebu,
-                         SDL_Renderer *ren,
-                         SDL_Texture **nebu_tex,
-                         int *nebu_w,
-                         int *nebu_h,
-                         nov_i16 dest_id)
+                  nov_world *world,
+                  nov_combat *combat,
+                  nov_traffic *traffic,
+                  nov_player_vitals *vitals,
+                  const nov_store *store,
+                  const nov_nebu_set *nebulae,
+                  const nov_nebu **active_nebu,
+                  SDL_Renderer *ren,
+                  SDL_Texture **nebu_tex,
+                  int *nebu_w,
+                  int *nebu_h,
+                  nov_i16 dest_id)
 {
     nov_i16 from_gx;
     nov_i16 from_gy;
@@ -1076,17 +1072,19 @@ void apply_prefs(const nov_prefs *p, SDL_Window *w)
  * MainScreenAction param 1 → 004c9e90 + prepare-universe steps).
  */
 void apply_save_blob(const nov_save_blob *blob,
-                            nov_pilot *pilot,
-                            game_ship *player,
-                            nov_player_vitals *vitals,
-                            nov_combat *combat,
-                            nov_misn_log *missions,
-                            nov_escort_fleet *escorts,
-                            nov_calendar *cal,
-                            nov_world *world,
-                            const nov_store *store,
-                            hyper_dests *hyper)
+                     sim_state *sim,
+                     const nov_store *store)
 {
+    /* Nine of the eleven it used to take were fields of the simulation. */
+    nov_pilot *pilot = &sim->pilot;
+    game_ship *player = &sim->player;
+    nov_player_vitals *vitals = &sim->vitals;
+    nov_combat *combat = &sim->combat;
+    nov_misn_log *missions = &sim->missions;
+    nov_escort_fleet *escorts = &sim->escorts;
+    nov_calendar *cal = &sim->cal;
+    nov_world *world = &sim->world;
+    hyper_dests *hyper = &sim->hyper;
     int saved_fuel;
     int deaths;
     int i;

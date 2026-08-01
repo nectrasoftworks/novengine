@@ -250,10 +250,7 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             snprintf(path, sizeof(path), "%s/Pilots/%s", root,
                      open_names[open_sel]);
             if (nov_save_read(path, &blob) == NOV_OK) {
-                apply_save_blob(&blob, &g_sim.pilot, &g_sim.player,
-                                &g_sim.vitals, &g_sim.combat, &g_sim.missions,
-                                &g_sim.escorts, &g_sim.cal, &g_sim.world,
-                                &store, &g_sim.hyper);
+                apply_save_blob(&blob, &g_sim, &store);
                 nov_legal_init(&g_sim.legal, &legal_map, &govts);
                 nov_save_unpack_legal(&blob, &g_sim.legal);
                 g_sim.pilot.legal =
