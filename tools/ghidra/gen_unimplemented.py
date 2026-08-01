@@ -94,9 +94,44 @@ def tidy(text):
     return text[:150]
 
 
+# Addresses that are real PE functions, are named in our docs, and are NOT
+# work: the platform layer the port replaces wholesale rather than ports.
+# Stubbing them makes the gap list read longer than the gap is, and a stub
+# saying "implement TickCount" is worse than no entry at all.
+#
+# Every one of these was decompiled before it was listed; the reason is what
+# the listing showed, not what the name suggested.
+NOT_PORTED = {
+    # Mac Toolbox, reimplemented by our dialog and draw layers.
+    "004cfa40": "SetDialogDefaultItem: writes dlg+0x24 and marks it dirty",
+    "004cfd40": "SetControlValue: clamps to the control's own min/max",
+    "004cfdb0": "dialog invalidate: sets the dirty flag and returns",
+    "004d17c0": "3-slice button blit; nov_dlgui draws its own",
+    "004b6990": "RGBForeColor: three shorts into the current port",
+    "004b6b90": "RGBBackColor, through the same port",
+    "004b6850": "event-loop pump and port resync",
+    # Memory Manager.
+    "004d8ae0": "GetHandleSize: returns handle+4, ignoring its magic arg",
+    "004cd100": "SetHandleSize: resize, then clear the grown tail",
+    # C runtime and fixed-point math.
+    "004d6030": "strncpy",
+    "004f1c70": "FixMul: saturating 16.16 multiply",
+    # Win32 and the sound driver; SDL covers both.
+    "004d5e10": "TickCount: a CreateThread 60 Hz counter on DAT_00865858",
+    "004d67d0": "sound stop, straight into the driver",
+    "0046ab00": "sound play-at-rate, likewise",
+    # Nothing to port.
+    "00467e60": "a bare RET in this CE build — the hook was compiled out",
+    "00469c90": "clears one byte, DAT_007354ab; our frame has no such flag",
+    "0044a980": "saves the 0x2000 parser scratch buffer around a call",
+    "0044a9d0": "restores it; our control-bit parser keeps no global scratch",
+}
+
+
 def main():
     cited, cens, ctx = cited_in_code(), census(), doc_context()
-    gaps = sorted(a for a in ctx if a in cens and a not in cited)
+    gaps = sorted(a for a in ctx
+                  if a in cens and a not in cited and a not in NOT_PORTED)
 
     groups = {}
     for a in gaps:
@@ -125,6 +160,13 @@ def main():
     w(" *")
     w(" * Nothing calls these. They exist to make the missing surface visible")
     w(" * in the tree, and to fail loudly if something ever does call one.")
+    w(" *")
+    w(" * Deliberately absent below: the platform layer. These are real PE")
+    w(" * functions our docs name, but they are Toolbox, C runtime, Win32 or")
+    w(" * the sound driver, and the port replaces that layer wholesale rather")
+    w(" * than reimplementing it. Each was decompiled before it was ruled out.")
+    for a in sorted(NOT_PORTED):
+        w(" *   %s  %s" % (a, NOT_PORTED[a]))
     w(" */")
     w("#include \"nov_unimplemented.h\"")
     w("")
