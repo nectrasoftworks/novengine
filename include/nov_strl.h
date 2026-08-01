@@ -52,6 +52,13 @@ enum {
     NOV_BTN_OKAY = 27,
     NOV_BTN_SELECT = 33,
     NOV_BTN_CANCEL = 34,
+    NOV_BTN_ABORT = 35,
+    /* The plunder dialog's take buttons (PE DITL 1011). */
+    NOV_BTN_CARGO = 40,
+    NOV_BTN_CREDITS = 41,
+    NOV_BTN_AMMO = 42,
+    NOV_BTN_ENERGY = 43,
+    NOV_BTN_CAPTURE_SHIP = 44,
     NOV_BTN_INFO = 48,
     NOV_BTN_YES = 50,
     NOV_BTN_NO = 51

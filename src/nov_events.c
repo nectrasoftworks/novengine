@@ -23,6 +23,9 @@
 #include <string.h>
 #include <math.h>
 
+/* Defined below, next to the rest of the boarding logic. */
+static void plunder_action(int item);
+
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 {
     /*
@@ -255,6 +258,10 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 (void)nov_sound_play("snd-600"); /* press, vol 10 */
             }
         }
+    } else if (mode == MODE_SPACE && g_port.board_npc >= 0) {
+        /* The plunder dialog is modal over the flight view. */
+        plunder_action(nov_port_dlg_hit(&pui.plunder, ev.button.x,
+                                        ev.button.y));
     } else if (mode == MODE_LANDED && g_sim.landed != NULL) {
     /* PE: DITL userItem hit-test (GetCursorPos path). */
         int mx = ev.button.x;
@@ -903,6 +910,7 @@ static void menu_keydown(SDL_Event ev)
             nov_traffic_init(&g_sim.traffic);
             g_sim.target = -1; /* fresh pool: the slot means someone else */
             g_sim.stellar_target = -1; /* and a fresh stellar list */
+            g_port.board_npc = -1;
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
                                    g_sim.player.body.x, g_sim.player.body.y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
@@ -1042,6 +1050,135 @@ static void land_refuse(const nov_spob *sp, int base)
     if (nov_strl_get_one(&store, 2002, base + off, line, sizeof(line)) ==
         NOV_OK) {
         nov_message_post(line);
+    }
+}
+
+/*
+ * One press in the plunder dialog — PE FUN_00482940's loop body. Each
+ * take rolls the pre-action risk first: the crew can scuttle the ship
+ * before you get the goods, and the odds rise with everything already
+ * taken (nov_board_danger_mult).
+ */
+static void plunder_action(int item)
+{
+    nov_board_loot *lt = &g_port.board_loot;
+    int bi = g_port.board_npc;
+    char msg[160];
+    unsigned roll;
+
+    if (bi < 0 || bi >= NOV_MAX_NPCS) {
+        g_port.board_npc = -1;
+        return;
+    }
+    if (item == NOV_PLN_ABORT) {
+        g_port.board_npc = -1;
+        return;
+    }
+    roll = (unsigned)SDL_GetTicks() + (unsigned)item * 7u;
+
+    if (item == NOV_PLN_CAPTURE) {
+        if (lt->capture_pct <= 0) {
+            return;
+        }
+        if ((int)(roll % 100u) < lt->capture_pct) {
+            int cr = g_sim.pilot.credits;
+            int slot = nov_escort_hire(&g_sim.escorts, &store,
+                                       g_sim.traffic.npcs[bi].ship_id, 0, &cr);
+
+            if (slot >= 0) {
+                g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
+                g_sim.escorts.slots[slot].hire_cost = 0;
+                snprintf(msg, sizeof(msg), "Captured %s.",
+                         g_sim.escorts.slots[slot].name);
+                nov_message_post(msg);
+            } else {
+                g_sim.pilot.credits += 1000;
+                nov_message_post("Captured, but your escort roster is full.");
+            }
+        } else {
+            nov_message_post("Your boarding party was repelled.");
+        }
+        nov_traffic_despawn(&g_sim.traffic, bi);
+        g_port.board_npc = -1;
+        return;
+    }
+
+    /* Risk check before the take, as the PE does. */
+    if (nov_board_risk_triggers(g_port.board_danger, roll)) {
+        char line[160];
+
+        if (nov_strl_get_one(&store, 2002, 113, line, sizeof(line)) == NOV_OK) {
+            nov_message_post(line); /* the security self-destruct */
+        }
+        nov_traffic_despawn(&g_sim.traffic, bi);
+        g_port.board_npc = -1;
+        return;
+    }
+
+    switch (item) {
+    case NOV_PLN_CREDITS:
+        if (lt->credits > 0) {
+            g_sim.pilot.credits += lt->credits;
+            snprintf(msg, sizeof(msg), "You took %d credits.", lt->credits);
+            nov_message_post(msg);
+            lt->credits = 0;
+            g_port.board_danger *=
+                nov_board_danger_mult(NOV_BOARD_TAKE_MONEY);
+            g_port.board_took = 1;
+        }
+        break;
+    case NOV_PLN_CARGO:
+        if (lt->cargo_type >= 0 && lt->cargo_qty > 0) {
+            int room = g_sim.pilot.free_mass;
+            int take = lt->cargo_qty < room ? lt->cargo_qty : room;
+
+            if (take <= 0) {
+                if (nov_strl_get_one(&store, 2002, 114, msg, sizeof(msg)) ==
+                    NOV_OK) {
+                    nov_message_post(msg);
+                }
+                break;
+            }
+            g_sim.pilot.cargo[lt->cargo_type] += take;
+            g_sim.pilot.free_mass -= take;
+            snprintf(msg, sizeof(msg), "You took %d tons of cargo.", take);
+            nov_message_post(msg);
+            lt->cargo_qty = 0;
+            lt->cargo_type = -1;
+            g_port.board_danger *=
+                nov_board_danger_mult(NOV_BOARD_TAKE_CARGO);
+            g_port.board_took = 1;
+        }
+        break;
+    case NOV_PLN_AMMO:
+        if (lt->outfit_id >= 0 && lt->outfit_count > 0) {
+            snprintf(msg, sizeof(msg), "You took %d rounds of ammunition.",
+                     lt->outfit_count);
+            nov_message_post(msg);
+            (void)nov_pilot_add_outf(&g_sim.pilot, lt->outfit_id,
+                                     lt->outfit_count, 0);
+            lt->outfit_count = 0;
+            lt->outfit_id = -1;
+            g_port.board_danger *=
+                nov_board_danger_mult(NOV_BOARD_TAKE_OUTFIT);
+            g_port.board_took = 1;
+        }
+        break;
+    case NOV_PLN_ENERGY:
+        if (lt->fuel > 0) {
+            int room = g_sim.vitals.max_fuel - g_sim.vitals.fuel;
+            int take = lt->fuel < room ? lt->fuel : room;
+
+            g_sim.vitals.fuel += take;
+            snprintf(msg, sizeof(msg), "You took %d units of fuel.", take);
+            nov_message_post(msg);
+            lt->fuel = 0;
+            g_port.board_danger *= nov_board_danger_mult(NOV_BOARD_TAKE_FUEL);
+            g_port.board_took = 1;
+        }
+        break;
+    default:
+        break;
     }
 }
 
@@ -2403,59 +2540,35 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 nov_traffic_find_boardable(&g_sim.traffic, g_sim.player.body.x,
                                            g_sim.player.body.y, 200.0f);
             if (bi < 0) {
-                printf("Board: no disabled ship in range "
-                       "(armor below 33%%/10%%, crew>0).\n");
+                nov_message_post("No disabled ship in range.");
             } else {
+                /*
+                 * Open the plunder dialog rather than resolving the whole
+                 * boarding on the keypress. The PE rolls what the victim
+                 * carries once, then lets you take things one at a time,
+                 * each raising the odds its crew scuttles the ship.
+                 */
                 nov_npc *bn = &g_sim.traffic.npcs[bi];
-                int loot = 0;
-                int outcome;
-                int pcrew =
-                    g_sim.player.cls.crew > 0 ? (int)g_sim.player.cls.crew : 5;
-                int pstr = g_sim.player.cls.strength > 0
-                               ? (int)g_sim.player.cls.strength
-                               : 100;
-                printf("Boarding %s (crew %d vs %d)…\n", bn->name,
-                       pcrew, (int)bn->cls.crew);
-                outcome = nov_traffic_board_attempt(
-                    &g_sim.traffic, bi, pcrew, pstr,
-                    (unsigned)SDL_GetTicks() + (unsigned)bi * 17u,
-                    &loot);
-                /* ShipGoal BOARD + PickupMode BOARD cargo pickup. */
-                if (outcome == 1 || outcome == 2) {
-                    nov_misn_world mw;
+                nov_board_in *in = &g_port.board_in;
 
-                    nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
-                                        0, &g_sim.cal);
-                    mw.ranks = &ranks;
-                    mw.legal = &g_sim.legal;
-                    mw.legal_map = &legal_map;
-                    nov_misn_note_boarded(&g_sim.missions, &g_sim.pilot,
-                                          bn->role, &mw);
-                }
-                if (outcome == 1 && nov_escort_can_hire(&g_sim.escorts)) {
-                    int cr = g_sim.pilot.credits;
-                    int slot = nov_escort_hire(
-                        &g_sim.escorts, &store, bn->ship_id, 0, &cr);
-                    if (slot >= 0) {
-                        g_sim.pilot.credits =
-                            cr + g_sim.escorts.slots[slot].hire_cost;
-                        g_sim.escorts.slots[slot].hire_cost = 0;
-                        printf("  Captured as escort %s.\n",
-                               g_sim.escorts.slots[slot].name);
-                    } else {
-                        printf("  Capture won but escort hire failed.\n");
-                    }
-                } else if (outcome == 1) {
-                    printf("  Captured but escort roster full "
-                           "(plunder salvage).\n");
-                    g_sim.pilot.credits += 1000;
-                } else if (outcome == 2) {
-                    g_sim.pilot.credits += loot;
-                    printf("  Plundered %d cr.\n", loot);
-                } else {
-                    printf("  Boarding failed (repelled).\n");
-                }
-                nov_traffic_despawn(&g_sim.traffic, bi);
+                memset(in, 0, sizeof(*in));
+                in->target = &bn->cls;
+                in->booty = bn->booty;
+                in->capturable = bn->cls.crew > 0;
+                in->escort_roster_full = !nov_escort_can_hire(&g_sim.escorts);
+                in->player_crew = g_sim.player.cls.crew > 0
+                                      ? (int)g_sim.player.cls.crew
+                                      : 5;
+                in->player_strength = g_sim.player.cls.strength > 0
+                                          ? (int)g_sim.player.cls.strength
+                                          : 100;
+                in->player_marines = g_sim.pilot.marines;
+                in->roll = (unsigned)SDL_GetTicks() + (unsigned)bi * 17u;
+                nov_board_roll(in, &g_port.board_loot);
+                g_port.board_loot.capture_pct = nov_board_capture_pct(in);
+                g_port.board_danger = nov_board_start_danger(in->roll);
+                g_port.board_took = 0;
+                g_port.board_npc = bi;
             }
         } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&
             ev.key.keysym.sym == SDLK_RETURN) {
@@ -2904,6 +3017,7 @@ mw.legal_map = &legal_map;
                 nov_traffic_init(&g_sim.traffic);
                 g_sim.target = -1;
                 g_sim.stellar_target = -1;
+                g_port.board_npc = -1;
                 /*
                  * A fresh pool knows nothing about this g_sim.pilot, and its
                  * counters are read as lifetime totals by the rating, by

@@ -9,6 +9,7 @@
 
 #include "nov_asteroid.h"
 #include "nov_misn.h"
+#include "nov_board.h"
 #include "nov_char.h"
 #include "nov_combat.h"
 #include "nov_cron.h"
@@ -447,6 +448,18 @@ typedef struct port_state {
     nov_misn              pending_misn;
     nov_i16               pending_misn_id;
     int                   escort_hail_npc;
+    /*
+     * The plunder dialog (PE FUN_00482940, DLOG 1011 + PICT 8515). The
+     * boarding is a conversation, not a single roll: each thing you take
+     * raises the chance the crew scuttles the ship under you, so the
+     * victim, what it turned out to be carrying and the running danger
+     * all have to persist between button presses.
+     */
+    int                   board_npc; /* NPC slot, -1 when not boarding */
+    nov_board_loot        board_loot;
+    nov_board_in          board_in;
+    float                 board_danger;
+    int                   board_took; /* anything taken yet */
 } port_state;
 
 extern port_state g_port;

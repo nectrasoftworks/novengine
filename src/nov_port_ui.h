@@ -6,6 +6,7 @@
 #include "nov_escort.h"
 #include "nov_galaxy.h"
 #include "nov_misn.h"
+#include "nov_board.h"
 #include "nov_port.h"
 #include "nov_store.h"
 #include "nov_strl.h"
@@ -36,6 +37,9 @@ enum {
     /* Shipyard "Info": DLOG 1019 "Shipyard Info + photo" + PICT 8507. */
     NOV_DLOG_SHIPINFO = 1019,
     NOV_PICT_SHIPINFO = 8507,
+    /* Plunder: DLOG 1011 + PICT 8515, PE FUN_00482940. */
+    NOV_DLOG_PLUNDER = 1011,
+    NOV_PICT_PLUNDER = 8515,
     NOV_PICT_SPACEPORT = 8500,
     NOV_PICT_SHIPYARD = 8501,
     NOV_PICT_OUTFIT = 8502,
@@ -78,6 +82,21 @@ enum {
     NOV_SINF_STATS = 5,
     NOV_SINF_PIC = 7,
     NOV_SINF_WEAPONS = 8
+};
+
+/*
+ * PE DITL 1011 "Plunder Dialog": a text panel over two rows of take
+ * buttons, then Capture Ship and Abort. Item numbers are the dialog's,
+ * not reading order — the rows run 6/2/4 then 3/7, with Abort below.
+ */
+enum {
+    NOV_PLN_ABORT = 1,
+    NOV_PLN_CARGO = 2,
+    NOV_PLN_CREDITS = 3,
+    NOV_PLN_AMMO = 4,
+    NOV_PLN_PANEL = 5,
+    NOV_PLN_ENERGY = 6,
+    NOV_PLN_CAPTURE = 7
 };
 
 /* PE DITL 1012 item indices (FUN_00446150 hit local_12). */
@@ -205,6 +224,7 @@ typedef struct nov_port_ui {
     nov_port_dlg   news;
     nov_port_dlg   escorts; /* PE DLOG 1012 */
     nov_port_dlg   shipinfo; /* PE DLOG 1019 */
+    nov_port_dlg   plunder;  /* PE DLOG 1011 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
@@ -232,6 +252,18 @@ int nov_port_ui_load_all(nov_port_ui *p, SDL_Renderer *ren, const nov_store *sto
  */
 void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n,
                           int *hub_sel);
+
+/*
+ * The plunder dialog, drawn over the flight view while a boarding is in
+ * progress (PE DLOG 1011 + PICT 8515).
+ */
+void nov_port_ui_draw_plunder(SDL_Renderer *ren,
+                              nov_port_ui *p,
+                              int view_w,
+                              int view_h,
+                              const nov_board_loot *loot,
+                              int capture_pct,
+                              const nov_store *store);
 
 void nov_port_dlg_layout(nov_port_dlg *d, int view_w, int view_h);
 void nov_port_dlg_item_rect(const nov_port_dlg *d, int item1, SDL_Rect *r);

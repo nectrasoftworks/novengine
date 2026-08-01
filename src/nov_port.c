@@ -850,6 +850,7 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->map_jumps = 0;
         pilot->hyper_speed_mod = 0;
         pilot->interference_mod = 0;
+        pilot->marines = 0;
         pilot->murk_mod = 0;
         pilot->cloak_scan = 0;
         pilot->multi_jump = 0;
@@ -935,6 +936,9 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 break;
             case NOV_MOD_INTERFERENCE:
                 pilot->interference_mod += item.mod_val * c;
+                break;
+            case NOV_MOD_MARINES:
+                pilot->marines += item.mod_val * c;
                 break;
             case NOV_MOD_MURK:
                 pilot->murk_mod += item.mod_val * c;

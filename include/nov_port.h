@@ -86,6 +86,7 @@ typedef struct nov_pilot {
     int         map_jumps;         /* 16: jumps of galaxy revealed */
     int         hyper_speed_mod;   /* 22: +/- days per jump */
     int         interference_mod;  /* 24 */
+    int         marines;           /* 25: extra crew for boarding */
     int         murk_mod;          /* 28 */
     int         cloak_scan;        /* 30: bit 0 radar, bit 1 on screen */
     int         multi_jump;        /* 32: extra jumps per entry */

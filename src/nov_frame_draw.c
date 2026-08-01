@@ -1021,6 +1021,11 @@ void world_frame(int win_w, int win_h, int frame,
         }
     }
 
+    /* The plunder dialog sits over the flight view while boarding. */
+    if (mode == MODE_SPACE && g_port.board_npc >= 0) {
+        nov_port_ui_draw_plunder(ren, &pui, view_w, win_h, &g_port.board_loot,
+                                 g_port.board_loot.capture_pct, &store);
+    }
     draw_message_line(win_h);
     {
         nov_status_target tg;

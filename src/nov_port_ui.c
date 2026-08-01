@@ -145,6 +145,7 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->news);
     port_dlg_free(&p->escorts);
     port_dlg_free(&p->shipinfo);
+    port_dlg_free(&p->plunder);
     if (p->btn_l) {
         SDL_DestroyTexture(p->btn_l);
     }
@@ -312,6 +313,10 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     }
     if (port_dlg_load(&p->shipinfo, ren, store, NOV_DLOG_SHIPINFO,
                       NOV_PICT_SHIPINFO) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->plunder, ren, store, NOV_DLOG_PLUNDER,
+                      NOV_PICT_PLUNDER) == NOV_OK) {
         n_ok++;
     }
     p->escort_sel = 0;
@@ -937,6 +942,103 @@ static void draw_port_outfit(SDL_Renderer *ren,
                       nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
     port_dlg_draw_btn(ren, p, d, NOV_OUT_UP, "^", 0);
     port_dlg_draw_btn(ren, p, d, NOV_OUT_DN, "v", 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/*
+ * The plunder dialog — PE FUN_00482940, DLOG 1011 over PICT 8515.
+ *
+ * A boarding is a conversation rather than one roll: the panel lists what
+ * this ship turned out to be carrying, and each thing you take raises the
+ * chance its crew scuttles it under you. Buttons for a category the ship
+ * has none of are drawn greyed rather than hidden, which is what the PE
+ * does everywhere (see the spaceport hub).
+ *
+ * Strings are STR# 2002 [109] "Select what to plunder from this ship:",
+ * [110] Cargo:, [111] Ammo:, [112] Capture Odds:, [7] Energy:, and the
+ * button labels are STR# 150 [40]-[44] with [35] Abort.
+ */
+void nov_port_ui_draw_plunder(SDL_Renderer *ren,
+                              nov_port_ui *p,
+                              int view_w,
+                              int view_h,
+                              const nov_board_loot *loot,
+                              int capture_pct,
+                              const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect panel;
+    char buf[96];
+    char line[160];
+    int y;
+    int row_h = NOV_FONT_CELL_H + 4;
+
+    if (p == NULL || !p->plunder.loaded || loot == NULL) {
+        return;
+    }
+    d = &p->plunder;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+    nov_port_dlg_item_rect(d, NOV_PLN_PANEL, &panel);
+
+    y = panel.y + 2;
+    SDL_SetRenderDrawColor(ren, 235, 240, 250, 255);
+    if (nov_strl_get_one(store, 2002, 109, buf, sizeof(buf)) == NOV_OK) {
+        nov_font_draw_clip(ren, panel.x + 4, y, buf, 1, panel.x, panel.y,
+                           panel.w, panel.h);
+    }
+    y += row_h + 2;
+    SDL_SetRenderDrawColor(ren, 200, 215, 235, 255);
+    if (nov_strl_get_one(store, 2002, 110, buf, sizeof(buf)) == NOV_OK) {
+        snprintf(line, sizeof(line), "%s %d", buf,
+                 loot->cargo_type >= 0 ? loot->cargo_qty : 0);
+        nov_font_draw_clip(ren, panel.x + 4, y, line, 1, panel.x, panel.y,
+                           panel.w, panel.h);
+    }
+    y += row_h;
+    /* STR# 150 [41] is the Credits button label; reused as the row label. */
+    snprintf(line, sizeof(line), "%s %d",
+             nov_strl_get(&p->btn_labels, NOV_BTN_CREDITS),
+             loot->credits > 0 ? loot->credits : 0);
+    nov_font_draw_clip(ren, panel.x + 4, y, line, 1, panel.x, panel.y, panel.w,
+                       panel.h);
+    y += row_h;
+    if (nov_strl_get_one(store, 2002, 111, buf, sizeof(buf)) == NOV_OK) {
+        snprintf(line, sizeof(line), "%s %d", buf,
+                 loot->outfit_id >= 0 ? loot->outfit_count : 0);
+        nov_font_draw_clip(ren, panel.x + 4, y, line, 1, panel.x, panel.y,
+                           panel.w, panel.h);
+    }
+    y += row_h;
+    if (nov_strl_get_one(store, 2002, 7, buf, sizeof(buf)) == NOV_OK) {
+        snprintf(line, sizeof(line), "%s %d", buf, loot->fuel);
+        nov_font_draw_clip(ren, panel.x + 4, y, line, 1, panel.x, panel.y,
+                           panel.w, panel.h);
+    }
+    y += row_h;
+    if (nov_strl_get_one(store, 2002, 112, buf, sizeof(buf)) == NOV_OK) {
+        snprintf(line, sizeof(line), "%s %d%%", buf, capture_pct);
+        SDL_SetRenderDrawColor(ren, 235, 240, 250, 255);
+        nov_font_draw_clip(ren, panel.x + 4, y, line, 1, panel.x, panel.y,
+                           panel.w, panel.h);
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_ENERGY,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_ENERGY),
+                      loot->fuel <= 0);
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_CARGO,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_CARGO),
+                      loot->cargo_type < 0 || loot->cargo_qty <= 0);
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_AMMO,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_AMMO),
+                      loot->outfit_id < 0 || loot->outfit_count <= 0);
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_CREDITS,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_CREDITS),
+                      loot->credits <= 0);
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_CAPTURE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_CAPTURE_SHIP),
+                      capture_pct <= 0);
+    port_dlg_draw_btn(ren, p, d, NOV_PLN_ABORT,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_ABORT), 0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 

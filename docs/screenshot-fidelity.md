@@ -201,14 +201,32 @@ Buttons: Hide Borders, Clear Route, Find, zoom, Done.
 We already draw border blobs and system dots. Audit each piece against
 `nov_mapui.c` before assuming any of it is missing.
 
-### 8. Boarding/plunder dialog
+### 8. Boarding/plunder dialog — DONE, unverified visually
 
-Panel headed "Select what to plunder from this ship:" over Cargo, Credits,
-Ammo, Energy rows with amounts, plus "Capture Odds: 0% (Unregistered!)".
-Button grid: Energy, Cargo, Ammo, Credits, Capture Ship, Abort — greyed
-rather than hidden when there is nothing to take. We have the boarding
-logic, so this is likely presentation; check whether capture odds and the
-capture path exist at all.
+Capture odds and the capture path both existed: `include/nov_board.h` is a
+complete model of `FUN_00482940` — the loot roll, the four take actions,
+the danger multiplier per action, the scuttle check and
+`nov_board_capture_pct`. It had simply never been wired to a UI. `B` used
+to resolve the whole boarding in one keypress and despawn the victim.
+
+Now `B` opens DLOG 1011 over PICT 8515 and the boarding is the
+conversation the PE makes it: the panel lists what the ship turned out to
+be carrying, each take rolls the scuttle check first and then raises the
+danger, and Capture Ship rolls against the odds. Buttons for a category
+the ship has none of are greyed, not hidden. Strings are STR# 2002 [109],
+[110], [111], [112], [7] and [113]; button labels STR# 150 [40]–[44] and
+[35].
+
+ModType 25 (marines) is now summed onto the pilot — the capture formula
+wanted it and nothing had ever aggregated it.
+
+**Unverified visually:** photographing it needs a disabled ship in range,
+which needs a fight; the nearest NPC in the test save is thousands of
+pixels away. The entry path is confirmed — `B` with nothing boardable
+posts the PE's refusal.
+
+**Still open:** "(Unregistered!)" beside the odds is a CE shareware nag
+and is not in STR# 2002; it will be in the `-Reg Strings` resources.
 
 ### 9. Hail dialog dressing *(unblocked)*
 
