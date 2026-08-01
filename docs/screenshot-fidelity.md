@@ -242,6 +242,15 @@ box; and draws the panel text in the red pair carried by `cölr` rather than
 in pale blue. The earlier justification for using the flight sprite was
 written against the corrupt decode, not against the art.
 
+## Missing runtime plumbing
+
+Several of the gaps above are the same two PE runtime tables seen from
+different angles — the mïsn runtime and the escort slot array. They are
+tracked in **[docs/re/MISSING-RUNTIME.md](re/MISSING-RUNTIME.md)** with
+what each one blocks and where its writers are, so the next person to hit
+one does not re-derive it. Add to that file whenever a feature has to
+approximate because a record is missing.
+
 ## A process note
 
 Two agents were launched at these tasks and both were stopped as

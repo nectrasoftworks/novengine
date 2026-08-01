@@ -143,6 +143,7 @@ Ghidra 12 headless needs **Java** scripts here (PyGhidra not enabled for plain `
 | **[GHIDRA-BIBLE.md](GHIDRA-BIBLE.md)** | Full engine bible from RE (start here) |
 | [physics-and-landing.md](physics-and-landing.md) | Short physics / land cheat sheet |
 | [keys.md](keys.md) | All 34 rebindable actions, defaults, target selection |
+| [MISSING-RUNTIME.md](MISSING-RUNTIME.md) | PE runtime tables we do not carry, and what they block |
 | [engine-vs-ghidra.md](engine-vs-ghidra.md) | novengine vs original scorecard |
 
 ## Legal
