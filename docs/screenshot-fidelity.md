@@ -189,17 +189,30 @@ Guns, Turrets, Space, Length, Mass, Crew, Standard Weapons.
 "m"); we do not parse a length field on shïp, and the row is left out
 rather than filled with something else.
 
-### 7. Star map contents
+### 7. Star map contents — audited, partly done
 
-Several separable pieces: an orange/yellow triangle marking the current
-mission's destination system; a green route line with green square markers
-along the plotted course; a right-hand info panel with Destination System,
-Government, Legal Status, Goods Traded and Services; two lines under the map
-reading "Ports:" and "Navigation Hazards:", with the date bottom-right.
-Buttons: Hide Borders, Clear Route, Find, zoom, Done.
+The audit, piece by piece:
 
-We already draw border blobs and system dots. Audit each piece against
-`nov_mapui.c` before assuming any of it is missing.
+| Piece | State |
+|-------|-------|
+| Mission destination markers | **Done** — real cicn 15000/15001 art now |
+| Right panel: Destination | was already there |
+| Right panel: Government | **Done** |
+| Border blobs, system dots, links | were already there |
+| Selection brackets, zoom, Find, route plotting | were already there (keys, not buttons) |
+| Green route **line** with square markers | **missing** |
+| Right panel: Legal Status | **missing** — needs a mapping |
+| Right panel: Goods Traded, Services | **missing** — needs the system's spöb list |
+| "Ports:" / "Navigation Hazards:" lines | **missing** |
+| Date bottom-right | **missing** |
+| On-screen buttons for the above | **missing** — the actions exist as keys |
+
+Two notes on what "missing" costs. **Legal Status** comes from STR# 134
+("No Record" … "Public Enemy"); which entry a record score maps to is a
+threshold table nobody has reversed, so the row is left out rather than
+guessed. The **mission markers** were placeholder coloured squares with a
+comment saying we had no cicn decoder — we do now (task 3), so they draw
+the real art.
 
 ### 8. Boarding/plunder dialog — DONE, unverified visually
 

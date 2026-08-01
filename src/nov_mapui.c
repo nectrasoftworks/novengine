@@ -4,6 +4,7 @@
  * App layer — links only into novengine.
  */
 #include "nov_app.h"
+#include "nov_cicn.h"
 
 #include "nov_font.h"
 #include "nov_dominate.h"
@@ -80,6 +81,61 @@ const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
         return "Unexplored System";
     }
     return g->sys[i].visited ? g->sys[i].name : "Unexplored System";
+}
+
+/*
+ * The app's resource store. Reached through a function so the extern
+ * stays inside a scope that has no `store` parameter of its own — this
+ * file has several, and a file-scope extern would shadow them all.
+ */
+static const nov_store *map_store(void)
+{
+    extern nov_store store;
+
+    return &store;
+}
+
+/*
+ * A mission marker (cicn 15000 travel / 15001 return), cached one per id.
+ * `right_align` places it by its right edge, since the return marker sits
+ * to the right of the dot.
+ */
+static void map_draw_marker(SDL_Renderer *rr,
+                            const nov_store *st,
+                            nov_i16 id,
+                            int x,
+                            int y,
+                            int right_align)
+{
+    static SDL_Texture *mk_tex[2];
+    static int tw[2];
+    static int th[2];
+    static int tried[2];
+    int slot = (id == 15000) ? 0 : 1;
+    SDL_Rect d;
+
+    if (st == NULL) {
+        return;
+    }
+    if (!tried[slot]) {
+        nov_image img;
+
+        tried[slot] = 1;
+        if (nov_cicn_load(&img, st, id) == NOV_OK) {
+            mk_tex[slot] = image_texture(rr, &img);
+            tw[slot] = img.width;
+            th[slot] = img.height;
+            nov_image_free(&img);
+        }
+    }
+    if (mk_tex[slot] == NULL) {
+        return;
+    }
+    d.w = tw[slot];
+    d.h = th[slot];
+    d.x = right_align ? x : x - d.w;
+    d.y = y - d.h;
+    SDL_RenderCopy(rr, mk_tex[slot], NULL, &d);
 }
 
 /* Government table; a PE global too, and needed by the rank price lookup. */
@@ -725,10 +781,10 @@ void draw_galaxy_full(SDL_Renderer *ren,
             SDL_RenderDrawLine(ren, sx + k, sy + k, sx + k, sy + k - t);
         }
         /*
-         * Mission destinations. PE draws cicn 15000 at the dot's upper
-         * left and 15001 at its upper right; we have no cicn decoder, so
-         * the markers are drawn as glyphs in those two corners. Which
-         * systems get marked is the part that matters and is exact.
+         * Mission destinations: the PE draws cicn 15000 at the dot's
+         * upper left and 15001 at its upper right. Both are real art
+         * now — this used to draw coloured squares because no cicn
+         * decoder existed.
          */
         if (missions != NULL && s->visited) {
             int mi;
@@ -751,24 +807,12 @@ void draw_galaxy_full(SDL_Renderer *ren,
                 }
             }
             if (travel) {
-                SDL_Rect mk;
-
-                mk.x = sx - dot_r - 4;
-                mk.y = sy - dot_r - 4;
-                mk.w = 3;
-                mk.h = 3;
-                SDL_SetRenderDrawColor(ren, 255, 230, 60, 255);
-                SDL_RenderFillRect(ren, &mk);
+                map_draw_marker(ren, map_store(), 15000, sx - dot_r - 4,
+                                sy - dot_r - 4, 1);
             }
             if (ret) {
-                SDL_Rect mk;
-
-                mk.x = sx + dot_r + 1;
-                mk.y = sy - dot_r - 4;
-                mk.w = 3;
-                mk.h = 3;
-                SDL_SetRenderDrawColor(ren, 120, 200, 255, 255);
-                SDL_RenderFillRect(ren, &mk);
+                map_draw_marker(ren, map_store(), 15001, sx + dot_r + 1,
+                                sy - dot_r - 4, 0);
             }
         }
 
@@ -814,6 +858,34 @@ void draw_galaxy_full(SDL_Renderer *ren,
             snprintf(line, sizeof(line), "Route  %d hop%s", ms->route_len,
                      ms->route_len == 1 ? "" : "s");
             nov_font_draw(ren, panel.x + 6, ty, line, 1);
+            ty += 18;
+        }
+        /*
+         * Government and legal standing for the selected system, which
+         * the PE lists in this panel beside the destination. Goods
+         * Traded and Services need the spöb list for the system and are
+         * still missing (see docs/screenshot-fidelity.md task 7).
+         */
+        if (ms->selected >= 0) {
+            int si = nov_galaxy_find(gal, ms->selected);
+            nov_i16 gov = si >= 0 ? gal->sys[si].govt : (nov_i16)-1;
+            const nov_govt *gv =
+                gt != NULL && gov >= 128 ? nov_govt_get(gt, gov) : NULL;
+
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Government", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            nov_font_draw(ren, panel.x + 6, ty,
+                          gv != NULL ? gv->name : "Independent", 1);
+            ty += 18;
+            /*
+             * The PE also lists Legal Status here, from STR# 134 ("No
+             * Record" … "Public Enemy"). Which entry a given record
+             * score maps to is a threshold table nobody has reversed
+             * yet, so the row is left out rather than guessed.
+             */
+            (void)lg;
         }
     }
 

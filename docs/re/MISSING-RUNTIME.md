@@ -63,6 +63,17 @@ with `[244]` "m" as the unit, and we leave the row out.
 **To reverse:** the disk offset. `FUN_004bd3c0` copies it somewhere in
 the type record; find the write that feeds the info dialog's Length row.
 
+## Legal-status naming (STR# 134)
+
+The star map and the player-info panel both name your standing with a
+government — "No Record", "Minor Offender", … "Public Enemy", STR# 134
+entries 1-12. We store the numeric record per government but have no
+mapping from score to entry.
+
+**To reverse:** the threshold table. `nov_legal_get` has the score; find
+where the PE turns one into an STR# 134 index — the player-info screen
+(`00499c10`) and the map panel both do it.
+
 ## spöb approach state — `DAT_00597a0e` / `DAT_00597a10`
 
 Not a table, but engine state we substitute for. `+0x0e` is an approach
