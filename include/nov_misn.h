@@ -84,6 +84,12 @@ typedef struct nov_misn {
     nov_i16 comp_govt;
     nov_i16 comp_reward;
     /*
+     * Bible BriefText @disk 52: "the desc to show in the dialog that
+     * comes up when you accept a mission". A dësc id, or -1 for none —
+     * distinct from nov_misn_desc_id(), which is the offer text.
+     */
+    nov_i16 brief_text;
+    /*
      * Bible Flags @disk +0x50 / Flags2 @+0x52 (PE loader 0043bbb0 →
      * mission table +0x18/+0x1a). Verified bits used by the offer
      * dialog and the auto-abort rules.

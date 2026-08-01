@@ -243,10 +243,25 @@ Price / You Have / Item Mass / Available, and a status line ("Can't have any
 more!"). Scroll arrows as two red circles. Buy greys out when unavailable.
 Compare against ours before scoping — the panel exists.
 
-### 12. Mission briefing modal
+### 12. Mission briefing modal — DONE
 
-Multi-paragraph wrapped narrative in a bordered panel over the landed
-screen, single Okay button. We have the text; it goes to stdout.
+Two different things were conflated here. The *offer* text already drew in
+a bordered panel with Accept/Cancel (`LAND_OFFER`) and always had. What
+went to stdout was the **post-accept briefing** — Bible `BriefText`, "the
+desc to show in the dialog that comes up when you accept a mission" —
+which is a separate dësc id at disk +52 that `nov_misn.c` did not parse
+at all.
+
+It parses now, and every one that is set resolves to a real dësc (misn 129
+→ 5351, 130 → 5352, and so on). Accepting a mission with one shows it in
+a wrapped modal with a single Okay, over whatever screen you accepted
+from.
+
+**Still open:** the PE builds these panels from PICT 8524–8526, a
+three-slice stretchable frame, and we draw our own panel because no
+stretch-blit path exists yet. Also unverified visually — the generated
+"Ferry Passengers" missions the test save offers have no BriefText, so
+reaching one needs a storyline mission.
 
 ### 13. Intro story sequence
 

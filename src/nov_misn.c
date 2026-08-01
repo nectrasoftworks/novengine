@@ -275,6 +275,17 @@ int nov_misn_parse(nov_misn *out,
         out->comp_govt = (cg >= 128) ? cg : (nov_i16)-1;
         out->comp_reward = nov_read_be16s(data + 0x30);
     }
+    /*
+     * Bible BriefText @52 (0x34): the dësc shown in the dialog that comes
+     * up when you accept. Separate from the offer text, which is
+     * nov_misn_desc_id().
+     */
+    out->brief_text = -1;
+    if (size >= 0x36u) {
+        nov_i16 bt = nov_read_be16s(data + 0x34);
+
+        out->brief_text = bt >= 128 ? bt : (nov_i16)-1;
+    }
     /* Flags / Flags2 (PE loader 0043bbb0: disk +0x50 and +0x52). */
     out->flags = 0;
     out->flags2 = 0;

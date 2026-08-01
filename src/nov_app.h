@@ -460,6 +460,14 @@ typedef struct port_state {
     nov_board_in          board_in;
     float                 board_danger;
     int                   board_took; /* anything taken yet */
+    /*
+     * The post-accept briefing (Bible BriefText). Held as expanded text
+     * because the dësc is resolved once, at accept, when the mission's
+     * substitution context is still to hand.
+     */
+    char                  brief_title[96];
+    char                  brief_text[NOV_DESC_MAX];
+    int                   brief_return; /* screen to restore on Okay */
 } port_state;
 
 extern port_state g_port;

@@ -946,6 +946,64 @@ static void draw_port_outfit(SDL_Renderer *ren,
 }
 
 /*
+ * The post-accept mission briefing (Bible BriefText) and anything else
+ * that is just prose plus an Okay. The PE assembles these from PICT
+ * 8524-8526, a three-slice panel stretched to fit; we draw the same
+ * shape with the dialog chrome we already have, because the slices need
+ * a stretch-blit path that does not exist yet.
+ */
+void nov_port_ui_draw_brief(SDL_Renderer *ren,
+                            nov_port_ui *p,
+                            int view_w,
+                            int view_h,
+                            const char *title,
+                            const char *body)
+{
+    SDL_Rect box;
+    SDL_Rect btn;
+    const char *okay;
+    int tw;
+
+    if (ren == NULL || body == NULL) {
+        return;
+    }
+    box.w = (view_w * 3) / 4;
+    box.h = (view_h * 3) / 5;
+    box.x = (view_w - box.w) / 2;
+    box.y = (view_h - box.h) / 2;
+
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(ren, 10, 14, 26, 236);
+    SDL_RenderFillRect(ren, &box);
+    SDL_SetRenderDrawColor(ren, 120, 140, 180, 255);
+    SDL_RenderDrawRect(ren, &box);
+
+    if (title != NULL && title[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 225, 235, 250, 255);
+        nov_font_draw_clip(ren, box.x + 12, box.y + 10, title, 2, box.x, box.y,
+                           box.w - 24, 24);
+    }
+    SDL_SetRenderDrawColor(ren, 200, 212, 230, 255);
+    (void)nov_font_draw_wrapped(ren, box.x + 12, box.y + 40, box.w - 24,
+                                box.h - 90, body, 1);
+
+    /* Okay is STR# 150 [27]; centred on the panel's bottom edge. */
+    okay = p != NULL ? nov_strl_get(&p->btn_labels, NOV_BTN_OKAY) : "Okay";
+    tw = nov_font_text_w(okay, 1);
+    btn.w = tw + 28;
+    btn.h = 22;
+    btn.x = box.x + (box.w - btn.w) / 2;
+    btn.y = box.y + box.h - btn.h - 12;
+    SDL_SetRenderDrawColor(ren, 60, 24, 24, 255);
+    SDL_RenderFillRect(ren, &btn);
+    SDL_SetRenderDrawColor(ren, 190, 90, 90, 255);
+    SDL_RenderDrawRect(ren, &btn);
+    SDL_SetRenderDrawColor(ren, 235, 220, 220, 255);
+    nov_font_draw(ren, btn.x + 14, btn.y + 7, okay, 1);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/*
  * The plunder dialog — PE FUN_00482940, DLOG 1011 over PICT 8515.
  *
  * A boarding is a conversation rather than one roll: the panel lists what

@@ -69,7 +69,8 @@ enum {
     LAND_PLAYER = 9,
     LAND_MAPINFO = 10,
     LAND_ESCORTS = 11,
-    LAND_SHIPINFO = 12
+    LAND_SHIPINFO = 12,
+    LAND_BRIEF = 13
 };
 
 /*
@@ -257,6 +258,19 @@ void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n,
  * The plunder dialog, drawn over the flight view while a boarding is in
  * progress (PE DLOG 1011 + PICT 8515).
  */
+/*
+ * A generic wrapped-text modal with a single Okay button — the PE builds
+ * these from the three-slice PICT 8524-8526 "Generic text/briefing" art,
+ * sized to the text. Used for the post-accept mission briefing (Bible
+ * BriefText).
+ */
+void nov_port_ui_draw_brief(SDL_Renderer *ren,
+                            nov_port_ui *p,
+                            int view_w,
+                            int view_h,
+                            const char *title,
+                            const char *body);
+
 void nov_port_ui_draw_plunder(SDL_Renderer *ren,
                               nov_port_ui *p,
                               int view_w,

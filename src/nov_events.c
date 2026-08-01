@@ -10,6 +10,7 @@
 #include "nov_bits.h"
 #include "nov_board.h"
 #include "nov_desc.h"
+#include "nov_desc_expand.h"
 #include "nov_dude.h"
 #include "nov_font.h"
 #include "nov_hail.h"
@@ -329,6 +330,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     }
                 }
             }
+        } else if (g_port.screen == LAND_BRIEF) {
+            /* Single Okay button; any click dismisses it. */
+            g_port.screen = g_port.brief_return;
         } else if (g_port.screen == LAND_SHIPINFO) {
             /* Modal: Done, or anywhere off the dialog, returns. */
             if (nov_port_dlg_hit(&pui.shipinfo, mx, my) == NOV_SINF_DONE) {
@@ -1182,6 +1186,40 @@ static void plunder_action(int item)
     }
 }
 
+/*
+ * Show the post-accept briefing if the mission has one (Bible
+ * BriefText). The dësc is expanded here, while the mission's
+ * substitution context is still to hand, and the modal only holds text.
+ */
+static void show_mission_brief(const nov_misn *m)
+{
+    nov_desc dc;
+    nov_desc_ctx ctx;
+
+    g_port.brief_text[0] = '\0';
+    if (m == NULL || m->brief_text < 128) {
+        return;
+    }
+    memset(&dc, 0, sizeof(dc));
+    if (nov_desc_load(&dc, &store, m->brief_text) != NOV_OK ||
+        dc.text[0] == '\0') {
+        return;
+    }
+    nov_desc_ctx_defaults(&ctx);
+    ctx.player_name = g_sim.pilot.name;
+    ctx.ship_type = g_sim.player.cls.name;
+    ctx.ship_name = g_sim.pilot.ship_name;
+    if (nov_desc_expand(g_port.brief_text, sizeof(g_port.brief_text), dc.text,
+                        &ctx) != NOV_OK) {
+        snprintf(g_port.brief_text, sizeof(g_port.brief_text), "%s", dc.text);
+    }
+    snprintf(g_port.brief_title, sizeof(g_port.brief_title), "%s", m->name);
+    if (mode == MODE_LANDED) {
+        g_port.brief_return = g_port.screen;
+        g_port.screen = LAND_BRIEF;
+    }
+}
+
 /* Name the selected stellar, or say there is none. */
 static void stellar_announce(void)
 {
@@ -1243,6 +1281,8 @@ static void game_keydown(SDL_Event ev)
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
                                   : LAND_MISSIONS;
+            } else if (g_port.screen == LAND_BRIEF) {
+                g_port.screen = g_port.brief_return;
             } else if (g_port.screen == LAND_SHIPINFO) {
                 g_port.screen = LAND_SHIPYARD;
             } else if (g_port.screen == LAND_GAMBLE ||
@@ -2853,6 +2893,7 @@ mw.legal_map = &legal_map;
                     nov_misn_set_kill_baseline(&g_sim.missions, slot,
                                                g_sim.traffic.kill_count);
                     printf("Accepted: %s\n", m->name);
+                    show_mission_brief(m);
                     printf("  travel spob %d  return spob %d  "
                            "pay %d  day %d\n",
                            (int)a->travel_spob, (int)a->return_spob,
