@@ -2,9 +2,7 @@
 """Minimal MCP streamable-http client for pyghidra-mcp.
 
 Server (see docs/re/ghidra.md):
-  GHIDRA_INSTALL_DIR=/home/slava/tools/ghidra \
-    pyghidra-mcp -t streamable-http -p 8765 \
-    --project-path /home/slava/ghidra_projects/session.gpr
+  tools/ghidra/start_mcp_server.sh
 
 Usage:
   mcp_client.py list-tools
@@ -12,7 +10,7 @@ Usage:
 
 Examples:
   mcp_client.py call decompile_function \
-    '{"binary_name": "/EV Nova.exe-009211", "name": "FUN_0043b020"}'
+    '{"binary_name": "/EV Nova.exe-009211", "name_or_address": "FUN_0043b020"}'
 """
 
 import json

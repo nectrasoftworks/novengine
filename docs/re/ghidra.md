@@ -22,16 +22,29 @@ Headless / GUI (optional):
 Prefer **MCP decompile** for agent work. Server + client:
 
 ```sh
-# Start server (background; JVM + analysis load takes minutes on first open)
-GHIDRA_INSTALL_DIR=/home/slava/tools/ghidra \
-  pyghidra-mcp -t streamable-http -p 8765 \
-  --project-path /home/slava/ghidra_projects/session.gpr
+# Start server in the background (~45 s: JVM boot + project open)
+./tools/ghidra/start_mcp_server.sh          # LOG=… PORT=… to override
 
 # Talk to it without an MCP-capable client
 python3 tools/ghidra/mcp_client.py list-tools
 python3 tools/ghidra/mcp_client.py call decompile_function \
   '{"binary_name": "/EV Nova.exe-009211", "name_or_address": "GetMaxSpeed"}'
 ```
+
+Three things the launcher exists to get right:
+
+- `pyghidra-mcp` is a **uv tool** (`~/.local/share/uv/tools/pyghidra-mcp`), not
+  a system-python package — `import pyghidra_mcp` under `python3` fails and
+  always will. Use `~/.local/bin/pyghidra-mcp`.
+- Ghidra 12 needs **JDK 21**; the default `java` is 1.8, so `JAVA_HOME` must be
+  forced to `/home/slava/tools/jdk-21`.
+- It serves a **copy** of the project, `session-mcp.gpr`, so a Ghidra GUI can
+  hold `session.gpr` at the same time. Re-clone by deleting `session-mcp.rep`.
+
+`--wait-for-analysis` is required even though the project is already analysed:
+it does not re-run analysis (log says `Analysis already complete.. skipping`),
+it only marks the program analysed before serving. Without it every tool call
+returns `Analysis incomplete for binary …`.
 
 `.mcp.json` registers the same server (HTTP) for Claude Code sessions; the
 server must already be running. Stale `session.lock` with no live Ghidra
