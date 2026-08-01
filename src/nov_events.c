@@ -259,6 +259,11 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 (void)nov_sound_play("snd-600"); /* press, vol 10 */
             }
         }
+    } else if (mode == MODE_SPACE && g_port.comm_npc >= 0) {
+        /* Any of the three replies closes the channel for now. */
+        if (nov_port_dlg_hit(&pui.comm, ev.button.x, ev.button.y) > 0) {
+            g_port.comm_npc = -1;
+        }
     } else if (mode == MODE_SPACE && g_port.board_npc >= 0) {
         /* The plunder dialog is modal over the flight view. */
         plunder_action(nov_port_dlg_hit(&pui.plunder, ev.button.x,
@@ -915,6 +920,7 @@ static void menu_keydown(SDL_Event ev)
             g_sim.target = -1; /* fresh pool: the slot means someone else */
             g_sim.stellar_target = -1; /* and a fresh stellar list */
             g_port.board_npc = -1;
+            g_port.comm_npc = -1;
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
                                    g_sim.player.body.x, g_sim.player.body.y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
@@ -2094,6 +2100,34 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                      sizeof(line)) == NOV_OK &&
                     line[0] != '\0') {
                     printf("%s: %s\n", tn->name, line);
+                    /*
+                     * PE DLOG 1007: the reply opens the comms dialog
+                     * rather than only being narrated.
+                     */
+                    snprintf(g_port.comm_msg, sizeof(g_port.comm_msg), "%s",
+                             line);
+                    {
+                        const nov_govt *cg =
+                            tn->gov >= 128 ? nov_govt_get(&govts, tn->gov)
+                                           : NULL;
+
+                        snprintf(g_port.comm_class,
+                                 sizeof(g_port.comm_class), "%s%s%s%s",
+                                 tn->cls.name, cg != NULL ? " (" : "",
+                                 cg != NULL ? cg->name : "",
+                                 cg != NULL ? ")" : "");
+                    }
+                    snprintf(g_port.comm_status, sizeof(g_port.comm_status),
+                             "%s",
+                             tn->disabled      ? "Disabled"
+                             : tn->role == 1   ? "Escort"
+                             : tn->fof == NOV_FOF_HOSTILE ? "Hostile"
+                                                          : "Neutral");
+                    g_port.comm_pict =
+                        tn->ship_id >= 128
+                            ? (nov_i16)(5000 + tn->ship_id - 128)
+                            : (nov_i16)-1;
+                    g_port.comm_npc = ti;
                 }
                 /*
                  * Alt+Y = comm button 3, "ask for info".
@@ -3059,6 +3093,7 @@ mw.legal_map = &legal_map;
                 g_sim.target = -1;
                 g_sim.stellar_target = -1;
                 g_port.board_npc = -1;
+                g_port.comm_npc = -1;
                 /*
                  * A fresh pool knows nothing about this g_sim.pilot, and its
                  * counters are read as lifetime totals by the rating, by

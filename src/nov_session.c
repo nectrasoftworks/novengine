@@ -864,6 +864,7 @@ int do_hyper_jump(game_ship *player,
     g_sim.target = -1;
     g_sim.stellar_target = -1;
     g_port.board_npc = -1;
+    g_port.comm_npc = -1;
     place_after_hyper(player, world, from_gx, from_gy);
     refresh_nebula_tex(ren, nebulae, &world->syst, active_nebu, nebu_tex,
                        nebu_w, nebu_h);

@@ -146,6 +146,7 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->escorts);
     port_dlg_free(&p->shipinfo);
     port_dlg_free(&p->plunder);
+    port_dlg_free(&p->comm);
     if (p->btn_l) {
         SDL_DestroyTexture(p->btn_l);
     }
@@ -317,6 +318,10 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     }
     if (port_dlg_load(&p->plunder, ren, store, NOV_DLOG_PLUNDER,
                       NOV_PICT_PLUNDER) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->comm, ren, store, NOV_DLOG_COMM, NOV_PICT_COMM) ==
+        NOV_OK) {
         n_ok++;
     }
     p->escort_sel = 0;
@@ -1000,6 +1005,69 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
     SDL_RenderDrawRect(ren, &btn);
     SDL_SetRenderDrawColor(ren, 235, 220, 220, 255);
     nov_font_draw(ren, btn.x + 14, btn.y + 7, okay, 1);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
+/*
+ * Ship-to-ship comms — PE DLOG 1007 over PICT 8511. The hailed ship's
+ * reply sits top-left (item 10), its class and status in the box under
+ * that (item 12), the three replies stack below (items 3/2/1) and the
+ * portrait fills the right half (item 11), which is the PICT 5000+ art
+ * the shipyard preview already uses.
+ *
+ * Status draws green, as the screenshots show; the PE reserves that
+ * colour for it and leaves the class line in the ordinary text colour.
+ */
+void nov_port_ui_draw_comm(SDL_Renderer *ren,
+                           nov_port_ui *p,
+                           int view_w,
+                           int view_h,
+                           const char *msg,
+                           const char *klass,
+                           const char *status,
+                           nov_i16 portrait_pict,
+                           const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect r;
+
+    if (p == NULL || !p->comm.loaded) {
+        return;
+    }
+    d = &p->comm;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+
+    if (portrait_pict >= 128) {
+        nov_port_dlg_item_rect(d, NOV_COMM_PORTRAIT, &r);
+        port_preview_ensure(p, ren, store, portrait_pict);
+        port_preview_draw(ren, p, &r);
+    }
+
+    nov_port_dlg_item_rect(d, NOV_COMM_MSG, &r);
+    if (msg != NULL && msg[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 225, 235, 250, 255);
+        (void)nov_font_draw_wrapped(ren, r.x + 4, r.y + 2, r.w - 8, r.h - 4,
+                                    msg, 1);
+    }
+
+    nov_port_dlg_item_rect(d, NOV_COMM_IDENT, &r);
+    if (klass != NULL && klass[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 210, 220, 235, 255);
+        nov_font_draw_clip(ren, r.x + 4, r.y + 4, klass, 1, r.x, r.y, r.w,
+                           r.h);
+    }
+    if (status != NULL && status[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 120, 230, 130, 255);
+        nov_font_draw_clip(ren, r.x + 4, r.y + 4 + NOV_FONT_CELL_H + 3, status,
+                           1, r.x, r.y, r.w, r.h);
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_COMM_GREET,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_GREETINGS), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_COMM_ASSIST,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_REQUEST_ASSIST), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_COMM_CLOSE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_CLOSE_CHANNEL), 0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 

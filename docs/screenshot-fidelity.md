@@ -228,12 +228,18 @@ posts the PE's refusal.
 **Still open:** "(Unregistered!)" beside the odds is a CE shareware nag
 and is not in STR# 2002; it will be in the `-Reg Strings` resources.
 
-### 9. Hail dialog dressing *(unblocked)*
+### 9. Hail dialog dressing — DONE
 
-Two columns: message text, a box reading "Class: … (government)" and
-"Status: …" with the status in green, then Greetings / Request Assistance /
-Close Channel. On the right a large colour portrait — the PICT 5000+ art the
-shipyard preview uses.
+DLOG 1007 "Communications" over PICT 8511, and its DITL maps onto the
+screenshot exactly: item 10 the reply text top-left, item 12 the
+class/status box under it, items 3/2/1 the three stacked replies, item 11
+the 200×200 portrait filling the right half. Button labels are STR# 150
+[21]–[23]. Status draws green, as the PE has it.
+
+**Still open:** the three replies all just close the channel. Greetings
+and Request Assistance have their own PE paths (the assistance one is the
+fee/repair negotiation at `0047f9c0`), and the escort command menu is a
+different dialog again.
 
 ### 11. Outfitter panel
 

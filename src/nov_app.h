@@ -468,6 +468,15 @@ typedef struct port_state {
     char                  brief_title[96];
     char                  brief_text[NOV_DESC_MAX];
     int                   brief_return; /* screen to restore on Okay */
+    /*
+     * The comms dialog (PE DLOG 1007). Open while hailing a ship: the
+     * NPC slot, the reply it gave, and the class/status lines beside it.
+     */
+    int                   comm_npc; /* NPC slot, -1 when closed */
+    char                  comm_msg[240];
+    char                  comm_class[96];
+    char                  comm_status[64];
+    nov_i16               comm_pict;
 } port_state;
 
 extern port_state g_port;

@@ -40,6 +40,9 @@ enum {
     /* Plunder: DLOG 1011 + PICT 8515, PE FUN_00482940. */
     NOV_DLOG_PLUNDER = 1011,
     NOV_PICT_PLUNDER = 8515,
+    /* Ship-to-ship comms: DLOG 1007 + PICT 8511. */
+    NOV_DLOG_COMM = 1007,
+    NOV_PICT_COMM = 8511,
     NOV_PICT_SPACEPORT = 8500,
     NOV_PICT_SHIPYARD = 8501,
     NOV_PICT_OUTFIT = 8502,
@@ -83,6 +86,20 @@ enum {
     NOV_SINF_STATS = 5,
     NOV_SINF_PIC = 7,
     NOV_SINF_WEAPONS = 8
+};
+
+/*
+ * PE DITL 1007 "Communications": the hailed ship's message top-left, a
+ * Class/Status box under it, three stacked reply buttons, and the ship's
+ * portrait filling the right half.
+ */
+enum {
+    NOV_COMM_CLOSE = 1,
+    NOV_COMM_ASSIST = 2,
+    NOV_COMM_GREET = 3,
+    NOV_COMM_MSG = 10,
+    NOV_COMM_PORTRAIT = 11,
+    NOV_COMM_IDENT = 12
 };
 
 /*
@@ -226,6 +243,7 @@ typedef struct nov_port_ui {
     nov_port_dlg   escorts; /* PE DLOG 1012 */
     nov_port_dlg   shipinfo; /* PE DLOG 1019 */
     nov_port_dlg   plunder;  /* PE DLOG 1011 */
+    nov_port_dlg   comm;     /* PE DLOG 1007 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
@@ -270,6 +288,20 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
                             int view_h,
                             const char *title,
                             const char *body);
+
+/*
+ * The comms dialog, over the flight view while hailing (PE DLOG 1007 +
+ * PICT 8511). `status` is drawn in green, as the screenshots show.
+ */
+void nov_port_ui_draw_comm(SDL_Renderer *ren,
+                           nov_port_ui *p,
+                           int view_w,
+                           int view_h,
+                           const char *msg,
+                           const char *klass,
+                           const char *status,
+                           nov_i16 portrait_pict,
+                           const nov_store *store);
 
 void nov_port_ui_draw_plunder(SDL_Renderer *ren,
                               nov_port_ui *p,
