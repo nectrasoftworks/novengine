@@ -256,6 +256,23 @@ int main(void)
         }
     }
 
+    /*
+     * Cloak ModVal nibbles. Two PE functions read two different nibbles
+     * of the same field, so a value with distinct nibbles is the only
+     * way to tell them apart: 0x321 gives 2 and 3 respectively.
+     */
+    {
+        expect(nov_outf_cloak_nibble_lo(0x321) == 2,
+               "FUN_00464db0 takes the >>4 nibble");
+        expect(nov_outf_cloak_fuel_drain(0x321) == 3,
+               "FUN_00465090 takes the >>8 nibble, and that is the drain");
+        expect(nov_outf_cloak_fuel_drain(0x0ff) == 0,
+               "a ModVal below 0x100 drains nothing");
+        expect(nov_outf_cloak_nibble_lo(0xfff) == 0xf &&
+                   nov_outf_cloak_fuel_drain(0xfff) == 0xf,
+               "both nibbles saturate at 15");
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;

@@ -141,6 +141,24 @@ nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field);
 /* PE FUN_0046e950: mass tons with optional proportional scale. */
 int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field);
 
+/*
+ * A cloaking device's ModVal is nibble-packed, and TWO different PE
+ * functions read TWO different nibbles out of it:
+ *
+ *   (ModVal >> 4) & 0xf   FUN_00464db0, verified at 00464df9
+ *   (ModVal >> 8) & 0xf   FUN_00465090
+ *
+ * The second is the one that drains fuel. HandleShip calls FUN_00465090
+ * at 0043428f, refuses to cloak when the ship has less fuel than it
+ * returns, and otherwise subtracts it scaled by 0.0333 per frame. Our
+ * own notes had the >>4 nibble labelled "fuel drain"; that is the other
+ * one, and what it feeds is still open — see docs/re/MISSING-RUNTIME.md.
+ *
+ * PE: FUN_00465090 / FUN_00464db0 — match, one nibble each.
+ */
+int nov_outf_cloak_fuel_drain(nov_i16 mod_val);
+int nov_outf_cloak_nibble_lo(nov_i16 mod_val);
+
 #ifdef __cplusplus
 }
 #endif

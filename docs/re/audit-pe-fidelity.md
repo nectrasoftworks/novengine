@@ -168,7 +168,12 @@ Gaps:
      `nov_pilot_fuel_regen_rate` + space-tick accumulator (player).
      NPC fuel is untracked in the engine (their jumps don't spend it).
    - `GetCloakFuelDrain 00464db0`: ModType **17** cloak, ModVal
-     nibble-packed ((val>>4)&0xf = fuel drain). **Since implemented**
+     nibble-packed. Corrected: `00464db0` reads `(val>>4)&0xf` (verified
+     at `00464df9`), but the nibble that actually drains fuel is
+     `(val>>8)&0xf`, read by `FUN_00465090` — HandleShip calls it at
+     `0043428f`, refuses the cloak when fuel is below it, and subtracts
+     it scaled by `0.0333`. What the `>>4` nibble feeds is still open.
+     **Since implemented**
      for NPCs: `nov_npc.has_cloak` / `cloak` / `cloak_dir` with
      `nov_npc_cloaked` reproducing IsCloaked `0046c7a0`, and both target
      selectors skipping cloaked ships. Still open: the *player* has no

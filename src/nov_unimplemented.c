@@ -240,31 +240,13 @@ void nov_unimpl_00415e80(void)
  *
  * void FUN_00432ea0(void)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:248.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:253.
  *
  * PE: FUN_00432ea0 — absent.
  */
 void nov_unimpl_00432ea0(void)
 {
     nov_unimplemented("00432ea0", "FUN_00432ea0");
-}
-
-/*
- * PE 00465090
- *
- * 
- * 00463550/004637a0/00463680/004638e0/00463a20/00463b30/00464db0/00465090
- * · stat getters (shield/armor/recharge/fuel) · A5
- *
- * ushort FUN_00465090(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:188.
- *
- * PE: FUN_00465090 — absent.
- */
-void nov_unimpl_00465090(void)
-{
-    nov_unimplemented("00465090", "FUN_00465090");
 }
 
 /*

@@ -169,3 +169,21 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
     }
     return mass;
 }
+
+/*
+ * PE: FUN_00465090 — match: the ModVal nibble HandleShip drains fuel by.
+ */
+int nov_outf_cloak_fuel_drain(nov_i16 mod_val)
+{
+    return (mod_val >> 8) & 0xf;
+}
+
+/*
+ * PE: FUN_00464db0 — match: the neighbouring nibble, whose consumer is
+ * not yet traced. Kept separate rather than folded into the one above,
+ * because they are genuinely different values from the same field.
+ */
+int nov_outf_cloak_nibble_lo(nov_i16 mod_val)
+{
+    return (mod_val >> 4) & 0xf;
+}
