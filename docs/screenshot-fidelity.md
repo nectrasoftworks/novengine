@@ -81,33 +81,56 @@ its "nearest hostile" stand-in; it hails the actual target.
 Still open here: the PE also keeps a *stellar* selection (`+0x6a`/`+0x6c`)
 that the star map and the land key share. That is task 7's business.
 
-### 2. HUD target panel *(unblocked)*
+### 2. HUD target panel — DONE
 
-Name in bright text, class subtitle under it, the red targeting picture,
-then a status row — "Shield: 100%" and government abbreviation, or
-"Disabled" / "Derelict". "No Target" centred when nothing is selected.
+`FUN_0045f530`, reached through the dirty-flag pump at `0045d320`. Name,
+`SubTitle` under it, PICT 3000+gfx composited additively, shield/armour
+state bottom-left, government bottom-right, "No Target" (STR# 2002 [349])
+when nothing is selected. Screenshot-checked against the original.
 
-Ours (`src/nov_status.c` ~line 500) is text-only and shows the nearest
-landable stellar with "approach" / "ready L land", which is a different
-thing entirely. The picture half is unblocked: PICT 3000+ decodes correctly
-now. Draw it additively — the art marks transparency with black.
+Two shïp flags gate the status line, both named verbatim in the Bible:
+`0x0100` shows % armour instead of "Shields Down", `0x0200` hides the
+state entirely. `SubTitle` was an unparsed C string at disk `+0x6e6`;
+`nov_ship` carries it now.
 
-### 3. Targeting corner brackets *(unblocked)*
+Still simplified: përs and mission-ship names override the class name in
+the PE (`+0xc8d2` / `+0xc8d0` chains) and we always show the class.
 
-Four corner brackets at the target's bounding box, in the interface set's
-colour — blue in the screenshot because that shot is on the blue skin, so
-the colour comes from the ïntf. They surround stellars as well as ships.
-Nothing like this exists today.
+### 3. Targeting corner brackets — DONE for ships
 
-### 4. Bottom-left message line
+`FUN_0042ede0`. The colour does **not** come from the ïntf, as this doc
+assumed — it is fixed cicn art, four corners × four states: cicn
+10008-10011 red (attacking you), 10012-10015 yellow, 10016-10019 green
+(your own escorts and their fighters), 10020-10023 grey (disabled). The
+manual calls the second band blue; the shipped art is olive-yellow, so
+the art wins.
 
-Fully specified — see the STR# 2002 evidence above. Needs a message slot in
-the app state, a post function, a decay timeout, drawing bottom-left in
-flight and on the map, and routing the player-facing messages to it.
+This needed a cicn decoder, which did not exist — `nov_mapui.c` had a
+note about not being able to draw the mission markers for the same
+reason. `nov_cicn.c` + `nov-test-cicn`; the trap is that pixelSize is at
+PixMap`+0x20` here, not `+0x2c`.
 
-Judgement call to make explicitly: most current `printf`/`nov_log` calls are
-developer diagnostics — spawn logs, weapon dumps — and must not appear on
-screen. Only what a player is meant to read.
+**Still open:** the stellar brackets. cicn 10000-10007 are a separate,
+wider pair of bands (blue and green) drawn on the selected *stellar*,
+which needs the stellar selection in task 7. Also unphotographed: every
+NPC in the test save spawns far outside the viewport, so the ship
+brackets are confirmed numerically rather than visually.
+
+### 4. Bottom-left message line — DONE, needs more callers
+
+`FUN_0047e2d0` posts, `FUN_0042f1b0` counts down: one slot, 240 ticks
+(eight seconds), white 12pt, no queue — a new message replaces the old.
+`nov_message_post` plus `post_launch_message` / `post_arrival_message`,
+which compose from STR# 2002 with the random lead fragment through
+`nov_rnd`.
+
+The judgement call was made as the doc asked: only player-facing text is
+routed to the line, and the spawn/weapon diagnostics stay on stdout.
+
+**Still open:** only launch and hyperspace arrival post so far. The
+refusal messages ([30]/[31] hyperspace range, [35]–[42] disable/bomb/jump,
+[49]–[54] stellar/escort/hail, [61]–[70] fees and too-far/too-fast) are
+all still `printf`, and each is a one-line change at its site.
 
 ### 5. HUD interface set switching
 
@@ -178,6 +201,13 @@ A video plays over the landing screen. The original used QuickTime, so this
 is media decode rather than UI. Worth deciding to skip deliberately.
 
 ## Already fixed
+
+**Target display, brackets and message line** (tasks 2/3/4 above) — see
+each entry for what remains.
+
+**cicn decoding.** The PE decodes colour icons for the targeting brackets
+and the map's mission markers; we had no decoder, so neither could be
+drawn. `nov_cicn.c` with `nov-test-cicn` over all 29 shipped icons.
 
 **Planar PICT decoding.** QuickDraw packType 4 stores a row as colour planes
 — all red bytes, then green, then blue — and we read it as interleaved
