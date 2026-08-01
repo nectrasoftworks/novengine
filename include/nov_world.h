@@ -230,6 +230,25 @@ const nov_stellar *nov_world_nearest(const nov_world *w,
                                      float *out_dist);
 
 /*
+ * Stellar selection — the PE's nav mode 2 (ship +0x6a = 2, +0x6c = the
+ * spöb). See docs/re/keys.md.
+ *
+ * nov_world_select_best is FUN_00462db0, what the PE's F5 runs: the
+ * nearest stellar you can land or dock at (spöb Flags 0x0001), with
+ * hypergates and wormholes eligible only inside
+ * NOV_STELLAR_GATE_SELECT_R. Returns an index into `stellars`, or -1.
+ */
+#define NOV_STELLAR_GATE_SELECT_R 500.0f
+
+int nov_world_select_best(const nov_world *w, float x, float y);
+
+/*
+ * The stellar in slot `n` of the system's own list, which is what the
+ * PE's number keys pick, or -1 when that slot is empty.
+ */
+int nov_world_stellar_slot(const nov_world *w, int n);
+
+/*
  * Port land target (inhabited CanLand only):
  *   AABB |dx|<R && |dy|<R, |vx| and |vy| each <= vmax
  * Pass vmax_cs <= 0 to use NOV_LAND_VMAX_CS.

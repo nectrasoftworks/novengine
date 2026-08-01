@@ -838,10 +838,17 @@ void map_frame(int win_w, int win_h,
             ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic,
             &g_sim.vitals, &g_sim.combat, &g_sim.pilot,
             g_sim.player.cls.name, &tg, g_sim.player.body.x,
-            g_sim.player.body.y, map.nav_mode,
-            map_syst_name(&galaxy,
-                          nov_map_dest_syst(&map,
-                                            g_sim.world.syst.hyperlinks)),
+            g_sim.player.body.y,
+            /*
+             * A selected stellar owns the nav readout (PE nav mode 2);
+             * otherwise it shows the hyperspace destination, as before.
+             */
+            nov_stellar_target() != NULL ? NOV_NAV_STELLAR : map.nav_mode,
+            nov_stellar_target() != NULL
+                ? nov_stellar_target()->spob.name
+                : map_syst_name(&galaxy,
+                                nov_map_dest_syst(
+                                    &map, g_sim.world.syst.hyperlinks)),
             hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
                              &g_sim.pilot, &store));
     }
@@ -936,8 +943,7 @@ void world_frame(int win_w, int win_h, int frame,
             }
         }
         draw_stellars(ren, &g_sim.world, g_disp.cam_x, g_disp.cam_y, view_w,
-                      win_h, land_near ? land_near : nearest, g_sim.land_tgt,
-                      g_disp.stellar);
+                      win_h, nov_stellar_target(), g_disp.stellar);
 
         if (mode == MODE_SPACE || mode == MODE_HYPER) {
             int ni;
@@ -999,10 +1005,17 @@ void world_frame(int win_w, int win_h, int frame,
             ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic,
             &g_sim.vitals, &g_sim.combat, &g_sim.pilot,
             g_sim.player.cls.name, &tg, g_sim.player.body.x,
-            g_sim.player.body.y, map.nav_mode,
-            map_syst_name(&galaxy,
-                          nov_map_dest_syst(&map,
-                                            g_sim.world.syst.hyperlinks)),
+            g_sim.player.body.y,
+            /*
+             * A selected stellar owns the nav readout (PE nav mode 2);
+             * otherwise it shows the hyperspace destination, as before.
+             */
+            nov_stellar_target() != NULL ? NOV_NAV_STELLAR : map.nav_mode,
+            nov_stellar_target() != NULL
+                ? nov_stellar_target()->spob.name
+                : map_syst_name(&galaxy,
+                                nov_map_dest_syst(
+                                    &map, g_sim.world.syst.hyperlinks)),
             hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
                              &g_sim.pilot, &store));
     }

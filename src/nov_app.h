@@ -93,6 +93,12 @@ typedef struct player_accum {
     float fuel_regen_accum;
     int   fuel_tenths;
     float land_dwell;     /* seconds held steady over a landing target */
+    /*
+     * Desired heading in degrees while the turn-toward key is held (PE
+     * ship +0x68, written at 0044c0b1), or < 0 for none. The frame
+     * steers toward it at the hull's turn rate; a manual turn key wins.
+     */
+    float turn_to;
 } player_accum;
 
 /*
@@ -145,6 +151,13 @@ typedef struct player_frame {
     int                *reinforce_blocked;
     player_accum       *acc;
     player_render       render;
+    /*
+     * The current selections, for the turn-toward key: an NPC slot and a
+     * stellar index, each -1 for none. Passed in rather than reached for,
+     * so a headless caller can drive them.
+     */
+    int                 target;
+    int                 stellar_target;
 } player_frame;
 
 enum {
@@ -221,7 +234,7 @@ void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius);
 void fill_circle(SDL_Renderer *ren, int cx, int cy, int radius);
 void draw_stellars(SDL_Renderer *ren, const nov_world *world, float cam_x,
                    float cam_y, int win_w, int win_h,
-                   const nov_stellar *highlight, const nov_stellar *landable,
+                   const nov_stellar *selected,
                    const nov_disp *disp);
 int load_landscape_tex(SDL_Renderer *ren, const nov_store *store,
                        nov_i16 pict_id, SDL_Texture **out_tex);
@@ -292,6 +305,8 @@ typedef struct display_pass {
      * px/sec (0042ede0), so the brackets fly in on the new target.
      */
     float target_flash;
+    /* The stellar brackets' own copy of it — PE DAT_00735490. */
+    float stellar_flash;
 } display_pass;
 
 extern display_pass g_disp;
@@ -374,6 +389,12 @@ typedef struct sim_state {
      * traffic_forget_slot is.
      */
     int                target;
+    /*
+     * The selected stellar — PE nav mode 2, player record +0x6a/+0x6c.
+     * An index into world.stellars, or -1. Reloading the system rebuilds
+     * that array, so this is cleared wherever the world is.
+     */
+    int                stellar_target;
 } sim_state;
 
 extern sim_state g_sim;
@@ -385,6 +406,14 @@ extern sim_state g_sim;
  * ship that used to hold it.
  */
 int nov_target_current(void);
+
+/*
+ * g_sim.stellar_target, bounds-checked against the current system, or -1.
+ * Same discipline as nov_target_current: the array is rebuilt on every
+ * system change, so nothing reads the field directly.
+ */
+int nov_stellar_target_current(void);
+const nov_stellar *nov_stellar_target(void);
 
 /*
  * The spaceport: which screen is up and what it is showing.

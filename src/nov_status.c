@@ -378,11 +378,15 @@ static void status_draw_text_area(SDL_Renderer *ren,
         return;
     }
     status_map_rect(sb, area, &r);
+    /*
+     * Double-size only when the line actually fits. The PE draws these
+     * in a proportional face that fits "Stellar Navigation" in the nav
+     * box; our fixed-cell font at scale 2 would run past the edge and
+     * get clipped mid-word.
+     */
     scale = 1;
-    if (r.h >= 20) {
-        scale = 2;
-    }
-    if (r.h >= 36) {
+    if (r.h >= 20 && line1 != NULL &&
+        nov_font_text_w(line1, 2) <= r.w - 4) {
         scale = 2;
     }
     SDL_SetRenderDrawColor(ren, color->r, color->g, color->b, 255);

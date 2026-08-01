@@ -46,6 +46,12 @@ void space_tick(float dt, int win_w, int win_h)
             g_disp.target_flash = 0.0f;
         }
     }
+    if (g_disp.stellar_flash > 0.0f) {
+        g_disp.stellar_flash -= dt * 60.0f;
+        if (g_disp.stellar_flash < 0.0f) {
+            g_disp.stellar_flash = 0.0f;
+        }
+    }
     /* Message line countdown — PE FUN_0042f1b0. */
     if (g_msg_time > 0.0f) {
         g_msg_time -= dt;
@@ -85,6 +91,8 @@ void space_tick(float dt, int win_w, int win_h)
         .reinforce_cooldown = &g_tick.reinforce_cooldown,
         .reinforce_blocked = &g_tick.reinforce_blocked,
         .acc = &g_player_acc,
+        .target = nov_target_current(),
+        .stellar_target = nov_stellar_target_current(),
         .render = { ren, &nebu_tex, &nebu_w, &nebu_h, &tex, &last_frame }
     };
 

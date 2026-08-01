@@ -895,6 +895,7 @@ static void menu_keydown(SDL_Event ev)
             nov_traffic_free(&g_sim.traffic);
             nov_traffic_init(&g_sim.traffic);
             g_sim.target = -1; /* fresh pool: the slot means someone else */
+            g_sim.stellar_target = -1; /* and a fresh stellar list */
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
                                    g_sim.player.body.x, g_sim.player.body.y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
@@ -992,6 +993,35 @@ int nov_target_current(void)
         g_sim.target = -1;
     }
     return g_sim.target;
+}
+
+int nov_stellar_target_current(void)
+{
+    if (g_sim.stellar_target >= 0 &&
+        (g_sim.stellar_target >= g_sim.world.stellar_count ||
+         !g_sim.world.stellars[g_sim.stellar_target].valid)) {
+        g_sim.stellar_target = -1;
+    }
+    return g_sim.stellar_target;
+}
+
+const nov_stellar *nov_stellar_target(void)
+{
+    int i = nov_stellar_target_current();
+
+    return i < 0 ? NULL : &g_sim.world.stellars[i];
+}
+
+/* Name the selected stellar, or say there is none. */
+static void stellar_announce(void)
+{
+    const nov_stellar *st = nov_stellar_target();
+
+    if (st == NULL) {
+        printf("No stellar selected.\n");
+        return;
+    }
+    printf("Destination: %s.\n", st->spob.name);
 }
 
 /* Announce the selection the way the PE's status panel names it. */
@@ -2245,6 +2275,48 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             target_announce();
         }
         break;
+    /*
+     * Stellar selection — PE nav mode 2 (0044ba04 … 0044df50). The
+     * number keys and F1-F4 pick the system's nth stellar; the PE's F5
+     * picks the nearest landable one (FUN_00462db0).
+     *
+     * F5 is this engine's quick-save, so "select nearest" is on `5`
+     * instead — the one deliberate deviation here. `5` is otherwise
+     * unused in flight: it belongs to the block the PE suppresses while
+     * the escort menu is up, and only 1-4 drive stellar slots.
+     */
+    case SDLK_1:
+    case SDLK_2:
+    case SDLK_3:
+    case SDLK_4:
+    case SDLK_F1:
+    case SDLK_F2:
+    case SDLK_F3:
+    case SDLK_F4:
+    case SDLK_5:
+        if (mode == MODE_SPACE) {
+            int slot;
+
+            switch (canon) {
+            case SDLK_1: case SDLK_F1: slot = 0; break;
+            case SDLK_2: case SDLK_F2: slot = 1; break;
+            case SDLK_3: case SDLK_F3: slot = 2; break;
+            case SDLK_4: case SDLK_F4: slot = 3; break;
+            default:                   slot = -1; break;
+            }
+            g_sim.stellar_target =
+                slot >= 0 ? nov_world_stellar_slot(&g_sim.world, slot)
+                          : nov_world_select_best(&g_sim.world,
+                                                  g_sim.player.body.x,
+                                                  g_sim.player.body.y);
+            /*
+             * The stellar brackets converge like the ship ones, from
+             * their own copy of the offset (PE DAT_00735490).
+             */
+            g_disp.stellar_flash = g_sim.stellar_target >= 0 ? 256.0f : 0.0f;
+            stellar_announce();
+        }
+        break;
     case SDLK_b:
     case SDLK_RETURN:
         if (mode == MODE_MAP && ev.key.keysym.sym == SDLK_b) {
@@ -2750,6 +2822,7 @@ mw.legal_map = &legal_map;
                 nov_traffic_free(&g_sim.traffic);
                 nov_traffic_init(&g_sim.traffic);
                 g_sim.target = -1;
+                g_sim.stellar_target = -1;
                 /*
                  * A fresh pool knows nothing about this g_sim.pilot, and its
                  * counters are read as lifetime totals by the rating, by

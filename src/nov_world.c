@@ -624,6 +624,63 @@ void nov_world_step(nov_world *w, float dt)
     }
 }
 
+/*
+ * PE FUN_00462db0 — what F5 selects: the nearest stellar you can land or
+ * dock at. A hypergate or wormhole counts only when you are already
+ * close to it, since selecting a distant gate is never what you meant.
+ *
+ * Distances are compared squared, as the PE does, so no sqrt runs in the
+ * scan at all.
+ */
+int nov_world_select_best(const nov_world *w, float x, float y)
+{
+    int best = -1;
+    float best_d2 = 0.0f;
+    int i;
+
+    if (w == NULL) {
+        return -1;
+    }
+    for (i = 0; i < w->stellar_count; i++) {
+        const nov_stellar *st = &w->stellars[i];
+        float dx;
+        float dy;
+        float d2;
+
+        if (!st->valid || (st->spob.flags1 & NOV_SPOB_CAN_LAND) == 0u) {
+            continue;
+        }
+        dx = x - st->wx;
+        dy = y - st->wy;
+        d2 = dx * dx + dy * dy;
+        if ((st->spob.flags2 &
+             (NOV_SPOB2_HYPERGATE | NOV_SPOB2_WORMHOLE)) != 0u &&
+            d2 > NOV_STELLAR_GATE_SELECT_R * NOV_STELLAR_GATE_SELECT_R) {
+            continue;
+        }
+        if (best < 0 || d2 < best_d2) {
+            best = i;
+            best_d2 = d2;
+        }
+    }
+    return best;
+}
+
+/*
+ * The PE's number keys index the system's own spöb slot list. Our
+ * stellars are built from that list in order but skip entries whose
+ * resource is missing, so on a scenario with a broken reference slot N
+ * here is the Nth stellar that actually loaded rather than the Nth slot.
+ * That only differs on data the PE would warn about anyway.
+ */
+int nov_world_stellar_slot(const nov_world *w, int n)
+{
+    if (w == NULL || n < 0 || n >= w->stellar_count) {
+        return -1;
+    }
+    return w->stellars[n].valid ? n : -1;
+}
+
 const nov_stellar *nov_world_nearest(const nov_world *w,
                                      float x,
                                      float y,

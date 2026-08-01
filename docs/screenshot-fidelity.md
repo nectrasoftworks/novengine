@@ -117,13 +117,20 @@ these replaced the placeholder chrome that used to mark planets: a green
 double-rect on the landing target, an orange rect on a landable
 neighbour, a grey circle on everything else, none of it in the original.
 
-**Still open:** the PE brackets the stellar selected in nav mode 2
-(`+0x6a`/`+0x6c`); we bracket the approach/nearest stellar instead, until
-task 7 gives us a real stellar selection. Stellars also do not get the
-256 px convergence flash the ships do (`DAT_00735490`, its own copy of
-the ship one). And the ship brackets are still unphotographed — every NPC
-in the test save spawns far outside the viewport — though the stellar
-brackets going up through the same blit is good evidence for them.
+Stellar selection now exists (PE nav mode 2), so the brackets follow the
+actual selection and carry their own convergence flash, as the PE's do.
+Keys `1`-`4` and F1-F4 pick the system's nth stellar, `5` picks the
+nearest landable one — the PE uses F5 for that, which is this engine's
+quick-save, and that is the one deliberate deviation. The nav readout
+shows "Stellar Navigation" over the destination, a branch that had been
+written but was dead because nothing ever set mode 2.
+
+**Still open:** the land key is still proximity-driven (fly into the
+box), where the PE lands on the selection and refuses with the
+too-far/too-fast strings. The ship brackets are also still
+unphotographed — every NPC in the test save spawns far outside the
+viewport — though the stellar ones going up through the same blit is
+good evidence for them.
 
 ### 4. Bottom-left message line — DONE, needs more callers
 

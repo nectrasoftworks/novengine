@@ -927,8 +927,7 @@ void draw_stellars(SDL_Renderer *ren,
                           float cam_y,
                           int win_w,
                           int win_h,
-                          const nov_stellar *highlight,
-                          const nov_stellar *landable,
+                          const nov_stellar *selected,
                           const nov_disp *disp)
 {
     int i;
@@ -1015,16 +1014,15 @@ void draw_stellars(SDL_Renderer *ren,
          * inhabited stellar, green for an uninhabited one (spöb runtime
          * +0x46, which FUN_004b4220 derives from Flags 0x0020).
          *
-         * What used to be here was placeholder chrome: a green
-         * double-rect on the landing target, an orange rect on a
-         * landable neighbour and a grey circle on everything else. None
-         * of it is in the original.
+         * Only the selection is bracketed, as in the original: with
+         * nothing selected no stellar is marked at all.
          */
-        if (st == landable || st == highlight) {
+        if (st == selected) {
             int band = (st->spob.flags1 & NOV_SPOB_UNINHABITED) != 0u ? 1 : 0;
+            int half = (half_w > half_h ? half_w : half_h) +
+                       (int)g_disp.stellar_flash;
 
-            draw_corner_brackets(ren, &g_stellar_corners, band, sx, sy,
-                                 (half_w > half_h ? half_w : half_h));
+            draw_corner_brackets(ren, &g_stellar_corners, band, sx, sy, half);
         }
     }
 }

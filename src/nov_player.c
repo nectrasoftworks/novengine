@@ -13,6 +13,7 @@
  * named apart from it rather than shadowing. App layer only.
  */
 #include "nov_app.h"
+#include "nov_ai_move.h"
 #include "nov_ion.h"
 
 #include <stdio.h>
@@ -105,6 +106,48 @@ void update_player(player_frame *pf)
             }
             if (held(keys, km, NOV_KEY_RIGHT)) {
                 player->body.turn += 1;
+            }
+            /*
+             * PE 0044c0b1: while the turn-toward key is held the frame
+             * steers to face the selection — the targeted ship, or the
+             * selected stellar when no ship is targeted. Held, not a
+             * one-shot, so releasing it simply hands control back.
+             * Steering by hand wins while it is held.
+             */
+            pf->acc->turn_to = -1.0f;
+            if (held(keys, km, NOV_KEY_TURN_TO)) {
+                float tx = 0.0f;
+                float ty = 0.0f;
+                int have = 0;
+
+                if (pf->target >= 0 && pf->target < NOV_MAX_NPCS &&
+                    traffic->npcs[pf->target].alive) {
+                    tx = traffic->npcs[pf->target].body.x;
+                    ty = traffic->npcs[pf->target].body.y;
+                    have = 1;
+                } else if (pf->stellar_target >= 0 &&
+                           pf->stellar_target < world->stellar_count) {
+                    tx = world->stellars[pf->stellar_target].wx;
+                    ty = world->stellars[pf->stellar_target].wy;
+                    have = 1;
+                }
+                if (have) {
+                    float deg = atan2f(tx - player->body.x,
+                                       -(ty - player->body.y)) *
+                                (float)(180.0 / M_PI);
+
+                    while (deg < 0.0f) {
+                        deg += 360.0f;
+                    }
+                    pf->acc->turn_to = deg;
+                }
+            }
+            if (player->body.turn == 0 && pf->acc->turn_to >= 0.0f) {
+                float turn_dps = 30.0f;
+
+                nov_ship_motion_params(&player->cls, NULL, NULL, &turn_dps);
+                (void)nov_ai_face(&player->body, pf->acc->turn_to, turn_dps,
+                                  dt, 0.0f);
             }
             if (held(keys, km, NOV_KEY_THRUST)) {
                 player->body.thrust += 1;

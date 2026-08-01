@@ -860,6 +860,9 @@ int do_hyper_jump(game_ship *player,
     nov_combat_clear_shots(combat);
     nov_traffic_free(traffic);
     nov_traffic_init(traffic);
+    /* Both selections index arrays this jump has just rebuilt. */
+    g_sim.target = -1;
+    g_sim.stellar_target = -1;
     place_after_hyper(player, world, from_gx, from_gy);
     refresh_nebula_tex(ren, nebulae, &world->syst, active_nebu, nebu_tex,
                        nebu_w, nebu_h);

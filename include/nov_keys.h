@@ -60,6 +60,7 @@ typedef enum nov_key_action {
     NOV_KEY_TARGET_NEAREST,/* PE: R — nearest, alt to include disabled */
     NOV_KEY_TARGET_CLEAR,  /* PE: alt-N; plain N clears the destination */
     NOV_KEY_DEST_CYCLE,    /* PE: \ — cycle the hyperspace destination */
+    NOV_KEY_TURN_TO,       /* PE: A — face the target, else the stellar */
     NOV_KEY_COUNT
 } nov_key_action;
 

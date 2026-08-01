@@ -60,7 +60,7 @@ dispatcher reads it.
 | 2 | `DAT_0059150e` | `0x64` | Right | Turn right | `0044c96a` |
 | 3 | `DAT_0059150c` | `0x63` | Left | Turn left | `0044c954` |
 | 4 | `DAT_00591516` | `0x2c` | Z | Afterburner | `0044c9b2` |
-| 5 | `DAT_005914f4` | `0x1e` | A | **Turn toward target** | `0044c0b1` |
+| 5 | `DAT_005914f4` | `0x1e` | A | **Turn toward target** (held) | `0044c0b1` |
 | 6 | `DAT_005914fe` | `0x23` | H | Arm hyperspace nav | `0044b85b` |
 | 7 | `DAT_00591500` | `0x2b` | \\ | **Cycle hyperspace destination** | `0044b8b9` |
 | 8 | `DAT_00591502` | `0x24` | J | Jump | `0044c195` |
@@ -106,6 +106,10 @@ fixed:
 - `0x0059153c`–`0x00591544` = keys `1`–`5` (`0x02`–`0x06`), escort **group**
   select. `FUN_00469ca0` suppresses exactly these five while a menu is up
   (`DAT_007354b4 > 0`), which is why it exists as a wrapper over `FUN_004f1900`.
+
+  In flight the same keys do double duty: `1`–`4` and F1–F4 select the
+  system's nth **stellar**, and F5 selects the nearest landable one. See
+  the stellar selection section below.
 - `0x00591522` Insert, `0x00591524` Delete, `0x00591526` Home, `0x0059152c` F6,
   `0x0059152e` `4`, `0x00591530` End, `0x00591532` PgUp, `0x00591534` PgDn.
   `0x00591528` / `0x0059152a` are `0xff` — reserved and unbound.
@@ -172,6 +176,32 @@ need them:
 The manual documents the bracket colours the brackets task needs: red for a
 threatening ship, blue for friendly or neutral, grey for disabled, green for
 fighters and escorts.
+
+## Stellar selection
+
+The other half of nav mode 2. `0044ba04`–`0044df50`: keys `1`–`4` (and
+F1–F4, a fixed second binding) resolve to slots 0–3 of the system's own
+spöb list (`syst+0x2a`, 16 entries); F5 resolves to `FUN_00462db0`. The
+chosen spöb is verified to be in the player's system, then
+
+```
+ship+0x6a = 2          nav mode: stellar
+ship+0x6c = spobIndex
+DAT_00735490 = 256.0   bracket convergence, decays at 60 px/sec
+```
+
+**`FUN_00462db0(player)` — the nearest one you can use.** Walks the
+system's 16 spöb slots and keeps the nearest by squared distance where
+the stellar exists (`+0x44`) and carries spöb Flags `0x0001` "can
+land/dock here". A **hypergate or wormhole** (Flags2 `0x3000`) qualifies
+only within `_DAT_00575750`, a *double* holding 250000 — so a radius of
+**500 px**. Selecting a gate across the system is never what you meant;
+picking one by its slot key still works at any range.
+
+The brackets on the result are `FUN_0042eac0`, cicn 10000–10007 — see the
+bracket notes above. `+0x46` chooses the colour and is not a selection
+flag: `FUN_004b4220` and `FUN_004b4690` both derive it from spöb Flags
+`0x0020` "uninhabited".
 
 ## Legal
 
