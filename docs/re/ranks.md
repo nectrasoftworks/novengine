@@ -441,18 +441,24 @@ produces `"A, and B"`).
 
 ## Engine status (`novengine`)
 
-`src/nov_rmap.c:107` already maps the `"rank"` type name to `r\x8Ank`.
-`src/nov_bits.c:440-445` already parses `K`/`L` into
-`nov_bits_fx.rank_on[]` / `rank_off[]`. Both are **dead ends** — the only
-consumer is a `printf` in `src/nov_misn.c:781`. There is no `ränk` parser, no
-rank table, no rank state in the pilot, and `src/nov_desc_expand.c:23-24`
-hard-codes `<PRK>`/`<SRK>`/`<RRK>` to `"captain"`.
+Updated 2026-08-01. The `ränk` **parser and table now exist** —
+`nov_rank_parse` / `nov_rank_table_load` in `src/nov_rank.c`, loaded at
+boot from `src/main.c` — so the first item of the list below is done.
+This section previously said there was no parser at all; that had been
+true and stopped being true without the doc noticing.
+
+What still stands: there is **no rank state on the pilot**, so nothing
+ever awards or revokes one. `src/nov_bits.c` parses `K`/`L` into
+`nov_bits_fx.rank_on[]` / `rank_off[]` and the only consumer is a
+`printf`. Nothing assigns `nov_desc_ctx.rank_long` / `rank_short`, so
+`<PRK>`/`<SRK>`/`<RRK>` still resolve to their `"captain"` default.
 `docs/re/spaceport.md` gap #11 already records the missing PriceMod.
 
 ### Prioritised implementation list
 
-1. **`ränk` resource parser + 128-slot table** (record layout §1, PriceMod
-   clamp `<1 → 100`, AffilGovt `<128 → −1`, `;`-truncated name). Nothing else
+1. ~~**`ränk` resource parser + 128-slot table**~~ — **done**
+   (`src/nov_rank.c`). Record layout §1, PriceMod
+   clamp `<1 → 100`, AffilGovt `<128 → −1`, `;`-truncated name. Nothing else
    can be built without it.
 2. **Activate/deactivate + wire up `rank_on`/`rank_off`** (§5), including the
    0x0001/0x0002/0x0010/0x0020 sweeps, the 0x0008 exemption and the

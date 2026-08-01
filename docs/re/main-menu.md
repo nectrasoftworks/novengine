@@ -137,7 +137,7 @@ with PE-local coordinates, and `main.c` draws them.
 | 10 | Check | Smoke Trails | `DAT_005914d5` | `smoke_trails` |
 | 11 | Check | Run in a window | `DAT_005914d9` | `windowed` |
 | 12–15 | Check | Ship Animations / Engine Glows / Running Lights / Weapon Effects | `DAT_005914da/db/dd/dc` | `ship_anims`, `engine_glows`, `running_lights`, `weapon_fx` |
-| 16 | Button | Key Settings → `FUN_004c7820` | — | shown disabled (no remap UI yet) |
+| 16 | Button | Key Settings → DITL 4002 | — | live: opens the key dialog (`build_keys_dialog`) |
 | 18 | Check | Parallax Starfield | `DAT_005914d7` | `parallax` |
 | 20 | Check | Ambient Sounds | `DAT_005914de` | `ambient_snd` |
 | 21 | Check | Hyperspace Effects | `DAT_005914e0` | `hyper_fx` |

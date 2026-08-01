@@ -71,4 +71,6 @@ Cached in `_DAT_007356b0`; cache invalidated by setting < `_DAT_005757d8`(0).
 - Player AB state in `main.c` flight tick: engage per conditions above,
   cap = max_speed × `NOV_AFTERBURN_SPEED_MULT` (1.8f), drain
   ModVal × dt (already units/sec in continuous time).
-- NPC AB (state 17) deferred to T5 AiType work.
+- NPC AB: **shipped** — `nov_traffic_ai.c` passes `has_afterburner` into
+  the movement layer, derived from the hull's default outfits at spawn.
+  (This line previously read "deferred to T5 AiType work".)

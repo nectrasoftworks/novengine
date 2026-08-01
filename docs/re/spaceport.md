@@ -54,8 +54,8 @@ touches 12 of them.
 | DITL | Rect (l,t,r,b) | Purpose |
 |-----:|----------------|---------|
 | 1 | 242,551,442,576 (off-window) | pseudo-item: mouse-down event → `0049fe10` hover/press tracking |
-| 2 | 452,549,520,579 (off-window) | pseudo-item: **Map** (`00499c10`, DLOG 2000) — key only |
-| 3 | 159,297,462,315 | stellar **name**, spöb`+0x48`, font `DAT_0085fb12` size 18. Also pseudo-item **Player Info** (`004a3aa0`, DLOG 1017) — key only |
+| 2 | 452,549,520,579 (off-window) | pseudo-item: **Map** (`004a3aa0`, DLOG 2000) — key only |
+| 3 | 159,297,462,315 | stellar **name**, spöb`+0x48`, font `DAT_0085fb12` size 18. Also pseudo-item **Player Info** (`00499c10`, DLOG 1017) — key only |
 | 4 | **471,416,616,441** | button **Recharge** |
 | 5 | 3,3,615,288 | **landscape** picture well; click replays the ambient sound |
 | 6 | 160,327,461,512 | **description** well (styled text) |
@@ -117,8 +117,14 @@ Off-screen pseudo-items reached only by the configurable in-flight keys
 (`00469d10` key-pref test): `DAT_005914f8` → **Map** (default `M`),
 `DAT_00591518` → **Player Info** (default `P`), `DAT_00591536` → Escorts
 (default `I`). These first two were written the wrong way round here; the
-full binding table is [keys.md](keys.md). The Escorts item additionally requires ≥ 1 live
-escort slot without flag `0x400` (`DAT_005914b8`, 16 slots × 0x14).
+full binding table is [keys.md](keys.md). The Escorts item additionally
+requires ≥ 1 live escort slot without flag `0x400` (`DAT_005914b8`, 16
+slots × 0x14).
+
+Corrected 2026-08-01: the DITL rows above had the two dialog *addresses*
+crossed as well. Verified in the binary — `00499c10` calls
+`NewDialog(0x3f9 = 1017)`, so it is Player Info, and `004a3aa0` calls
+`NewDialog(2000)`, so it is the Map.
 
 ### Text and assets
 

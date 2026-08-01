@@ -41,7 +41,7 @@ Each section: PE anchors (census **doc** unless `skip:*`) · clean-room rules ·
 | Main menu | PE splash 131 + title 8000 + spïn 600–610 + cölr128 + `00486ed0` | `nov_menu_*` + MODE_MENU **Match** (R16) |
 | dësc bit dual-string | Bible `{bN}` | `nov_desc_expand` **Match** (R20) |
 | Shipyard Availability | CE +108 | tech + bits gate **Match** (R21) |
-| Radio / hail | person table | **RE-first** (R22) |
+| Radio / hail | `FUN_00454910`, STR# 3000/3001, DLOG 1007 | **Close** (R22 closed; `nov_hail.c` + comms dialog) |
 
 **Notes:** `docs/re/escorts.md`, combat in `nov_traffic.c` / `nov_combat.c`.
 
@@ -104,7 +104,7 @@ Each section: PE anchors (census **doc** unless `skip:*`) · clean-room rules ·
 | 10000 bits b0–b9999 | Bible | `NOV_BITS_MAX` **Match** |
 | Test: bN ! & \| () G P O E | Bible | `nov_bits_eval_ctx` **Match** |
 | Set: bN !bN ^bN R() S G D K X A F… | Bible | `nov_bits_apply_ctx` **Match** |
-| PE VM address | §17 #4; string `"propagating mission bit effects"` in `00416100` | **RE-first** (R4; grammar complete from Bible) |
+| PE VM address | `FUN_00447f20` validate → `FUN_00449020` evaluate; set `FUN_00448020` → `FUN_00449370`; bits `DAT_005914cc` | **Match** (R4 closed 2026-08-01) |
 
 **Notes:** `docs/re/control-bits.md`.
 
@@ -137,9 +137,9 @@ Each section: PE anchors (census **doc** unless `skip:*`) · clean-room rules ·
 | Bar 1013/8503 | `0047c8e0`+`004a2810` | **Match** layout |
 | Gamble 1023 | `0047dc50` | **Close** (MVP; card art non-goal) |
 | Holovid | `0047d180` | **Close** |
-| Player info 2000 | `004a3aa0` | **Close** (text float MVP) |
+| Player info 1017 | `00499c10` | **Close** (text float MVP) |
 | Escorts 1012 | `00446150` | **Close** LAND_ESCORTS list+Dismiss |
-| Map/info 1017 | `00499c10` | **Close** (galaxy map MVP) |
+| Map 2000 | `004a3aa0` | **Close** (galaxy map MVP) |
 
 **Notes:** `docs/re/port-ui-s10.md`, `decomp/PORT_DIALOGS.md`. Pixel chrome / DITL leave polish is Close-with-note (non-goal).
 
@@ -206,7 +206,7 @@ Each section: PE anchors (census **doc** unless `skip:*`) · clean-room rules ·
 | 1 | Per-frame ship integrator | **Match** — HandleShip + ThrustVelWriter `0043b020` (R1) |
 | 2 | Hypergate destination UI | **Close** — hub opens hyper list (R2) |
 | 3 | Projectile step+hit | **Match** — HandleShot ABS AABB + damage order (R3) |
-| 4 | Control-bit VM address | **RE-first** — Bible grammar implemented; PE entry not named (R4) |
+| 4 | Control-bit VM address | **Closed 2026-08-01** — `00447f20` / `00449020` / `00448020`, cited in `src/nov_bits.c` |
 
 ---
 

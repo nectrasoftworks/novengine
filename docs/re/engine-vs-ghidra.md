@@ -39,7 +39,11 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | `004ca2c0` | DebugDumpFuel | — | **Close** | PE pilotlog debug; non-goal |
 | `00428340` | HandleShipDisplay | `main.c` ship/NPC draw | **Close** | SDL presentation path |
 
-**Missing among curated roots:** none. Gaps are **RE-first** (need PE facts) or **Close** (intentional MVP/chrome).
+**Missing among curated roots:** none. As of 2026-08-01 no curated root is
+**RE-first** either — R4, R10 and R22 all closed. The remaining gaps are
+**Close** (intentional MVP or chrome) plus the wider inventory in
+[MISSING-RUNTIME.md](MISSING-RUNTIME.md), which this fifteen-row scorecard
+was never meant to cover.
 
 ---
 
@@ -73,7 +77,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Nebula on system | yes | yes | **Match** |
 | JumpIn / multi-day hyper | chrome | instant | **Close** (non-goal cinematic) |
 | Control-bit test/set grammar | Bible full | `nov_bits_eval_ctx` / `apply_ctx` | **Match** |
-| Control-bit PE VM entry | §17 #4; string in `00416100` | address open only | **RE-first** (R4) |
+| Control-bit PE VM entry | `FUN_00447f20` validate → `FUN_00449020` evaluate; set path `FUN_00448020` → `FUN_00449370`; bits at `DAT_005914cc` | `nov_bits_*` | **Match** (R4 closed 2026-08-01) |
 | Afterburner | `0044c8d0` + `0046e060` (renamed in Ghidra) | Tab + `nov_body_step_boost` ×1.8 + ModVal/sec drain | **Match** (R5; [afterburner.md](afterburner.md)) |
 | Named integrator | HandleShip `00433050` + ThrustVelWriter `0043b020` | `nov_body_step` PE write | **Match** (R1) |
 | Main menu | splash 131→title 8000; `00486ed0` n/o/q/e/p/a; spïn 600–610; cölr128; pixel-mask hits `00475e20`; rollover panel `0048c210/0048c580`; STR# 128 names `00489d70`; PICT 3000+idx thumbnail `004aeda0/004873b0` | `nov_menu_*` + `MODE_MENU` + `menu_hit_mask6` + rollover neutral-idle + random name defaults + additive thumbnail | **Match** (R16; residuals: pilot-file name prompt, dead-pilot 0x115 string, DLOG chrome) |
@@ -82,7 +86,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Radar FOF colors | fof / escort role | `status_draw_radar` | **Match** (R19) |
 | dësc `{b}/{G}/{P}` | Bible dual-string | `nov_desc_expand` | **Match** (R20) |
 | Shipyard Availability | CE ship +108 | `nov_port_build_ships` | **Match** (R21 Avail) |
-| Radio / hail | HandleShip person | — | **RE-first** (R22) |
+| Radio / hail | `FUN_00454910` + STR# 3000/3001, DLOG 1007 | `nov_hail.c` + the comms dialog | **Close** (R22 closed; see hail.md) |
 
 ---
 
@@ -121,7 +125,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Mission AvailRecord / AvailRating | Bible + CE @4/@6 | `nov_misn_avail_*` | **Match** |
 | Mission OnRefuse | CE @0x15b | `nov_misn_refuse` | **Match** |
 | Control bits array 10k | Bible | `nov_bits` | **Match** |
-| Pilot save/load | CE format incomplete (R10) | NOVP v2 F5/F9 + missions/meta | **Close** NOVP multi-session; CE layout **RE-first** |
+| Pilot save/load | CE block A read (R10) | NOVP v2 F5/F9 + missions/meta + `.plt` import | **Close** — block B (ranks, tribute) still unread |
 | Sound / music | loading-sounds strings | cue counters | **Close** MVP; mixer **RE-first**/non-goal |
 | Boarding | `00482940` + disable thresholds | `nov_traffic_board_attempt` | **Close** |
 
@@ -134,13 +138,13 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | R1 | Thrust writer (+0x20/+0x24) | FUN_0043b020 + DAT_005754ac=4.0 | `nov_body_thrust_write_pf` | **Match** — PE writer + tests |
 | R2 | Hypergate dest UI | §17 #2 | hyper dest list in `main.c` | **Close** — playable list; PE chrome open |
 | R3 | HandleShot hit detail | `00435830` **doc** | `nov_combat_step` / `apply_hits` | **Match** — ABS AABB + damage order |
-| R4 | Control-bit VM **address** | §17 #4, string `00416100` | `nov_bits_*` | **RE-first** address; grammar **Match** |
+| R4 | Control-bit VM **address** | `00447f20` / `00449020` / `00448020` | `nov_bits_*` | **Match** — address located 2026-08-01 |
 | R5 | Afterburner formula | `PlayerMovementInput`/`GetAfterburnerFuelRate`; DATs read | `nov_body_step_boost` + `nov_pilot_afterburn_rate` | **Match** — [afterburner.md](afterburner.md); NPC AB state 17 → T5 |
 | R6 | Full AI odds graph | CalcAIOdds `004133f0` + AI_Routines **doc** | `nov_ai_calc_odds` | **Match** — PE ratio write; courage armor-flee only (no invented odds→FLEE) |
 | R7 | Special ship spawn | Bible ShipSyst/Dude @34/@36 | `nov_misn_spawn_specials` role=2 | **Match** (closed) |
 | R8 | Outfit Availability/OnPurchase | CE @0x2e/@0x12e, PE shop | shop gate + buy apply | **Match** (closed) |
 | R9 | Escorts DITL 1012 chrome | `00446150` | LAND_ESCORTS + dismiss_nth | **Close** |
-| R10 | CE pilot file format | Pilots/ incomplete | NOVP v2 multi-session | **RE-first** CE layout; NOVP v2 playthrough state **Match** |
+| R10 | CE pilot file format | block A read; block B open | `nov_plt` import + NOVP v2 | **Close** — format Match per pilot-file-ce.md; block B still unread |
 | R11 | Land dwell PE timer | TryLandOrDock | `NOV_LAND_DWELL_S` 0.5s | **Close** (timer unexported) |
 | R12 | Bit ops O/E/R/S/G/K… | Bible | implemented in VM | **Match** (closed) |
 | R13 | AvailRecord/AvailRating | Bible + CE @4/@6 | `nov_misn_avail_*` | **Match** (closed) |
@@ -152,7 +156,7 @@ All PE addresses below are census-**doc** unless noted. Do not describe them as 
 | Kind | Count | IDs |
 |------|------:|-----|
 | **Missing** | 0 | — |
-| **RE-first** | 3 | R4, R10, R22 |
+| **RE-first** | 0 | — (R4, R10 and R22 all closed 2026-08-01) |
 | **Close** (open polish) | 3 | R2, R9, R11 |
 | **Match** (closed) | 9 | R1, R3, R6, R7, R8, R12, R13, R14, R15 |
 
