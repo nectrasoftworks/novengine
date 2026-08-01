@@ -17,7 +17,7 @@ set-string operators lines **405/409**, desc tags lines **3395–3421**.
 | `00427df0` | **ActivateRank(rank\*)** — logs `"activating rank "`, flags 0x0001 / 0x0010 |
 | `00427f40` | **DeactivateRank(rank\*)** — logs `"deactivating rank "`, flags 0x0002 / 0x0020 |
 | `00449370` | control-bit **set-string evaluator** — `case 'K'` @`00449d1d`, `case 'L'` @`00449d64` |
-| `00448020` / `00448050` | set-string entry points: `00449370()` then `0046d4b0()` |
+| `00448020` / `00448050` | set-string entry points: `00449370()` then `0046d4b0()`. They differ by one argument — `00448050` takes a **mission slot** and stashes it in `DAT_00776b00` for the duration, clearing it to −1 on return. The only operator that reads it is `Q`, which expands the message's `<...>` tags against that slot (`FUN_004444f0`). So the same `Qnnn` shows raw tags from a crön and resolved ones from a mission. Ported as `nov_bits_ctx.misn_slot` / `nov_bits_msg_expands` |
 | `0046d4b0` | **RecomputeGovtPlayerFlags** — rank flags 0x0100 / 0x0200 → govt`+0x84` / `+0x85` |
 | `0046e860` | `GetGovtPlayerFlag(govt, which)` — `which=0` → `+0x84`, `which=1` → `+0x85` |
 | `0046cca0` | **GetPlayerContribute(\*lo, \*hi)** — ship + ranks + missions + outfits |

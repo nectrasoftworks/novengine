@@ -88,6 +88,27 @@ void nov_bits_ctx_init(nov_bits_ctx *ctx)
     memset(ctx, 0, sizeof(*ctx));
     ctx->gender = 1;
     ctx->paid = 1;
+    /*
+     * No mission in scope. The PE's own default is the same: FUN_00448050
+     * writes DAT_00776b00 back to -1 the moment its evaluator returns, so
+     * anything reached by another route sees no slot.
+     */
+    ctx->misn_slot = -1;
+}
+
+/*
+ * Should a Qnnn message reached through this context have its <...> tags
+ * expanded? Only when a mission slot is in scope and inside 0..15.
+ *
+ * PE: FUN_00449370 — subset, the guard at 00449d97 on its 'Q' arm.
+ */
+int nov_bits_msg_expands(const nov_bits_ctx *ctx)
+{
+    if (ctx == NULL) {
+        return 0;
+    }
+    return (ctx->misn_slot >= 0 && ctx->misn_slot < NOV_BITS_MISN_SLOTS) ? 1
+                                                                        : 0;
 }
 
 /*
@@ -530,8 +551,11 @@ static int apply_one(nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         case 'p': /* play sound */
             (void)push_fx(ctx->play_sound, &ctx->n_play_sound, bit);
             break;
+        case 'q': /* show message string */
+            (void)push_fx(ctx->show_msg, &ctx->n_show_msg, bit);
+            break;
         default:
-            /* C/E/H ship change, M/N move, Y/U stellar, Q leave, T title — sink */
+            /* C/E/H ship change, M/N move, Y/U stellar, T title — sink */
             break;
         }
         return 0;

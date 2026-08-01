@@ -9,6 +9,7 @@
 #include "nov_legal.h"
 #include "nov_rank.h"
 #include "nov_store.h"
+#include "nov_strl.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -400,6 +401,69 @@ int main(void)
         t.active[144 - NOV_RANK_FIRST_ID] = 0;
         expect(nov_rank_grants(&t, &gt, 133, NOV_RANK_F_NO_AUTO_ATTACK) == 0,
                "an inactive rank grants nothing");
+    }
+
+    /*
+     * Resource-name comment stripping (PE FUN_004cd230). The scan runs
+     * backwards, which is not the same as cutting at the first ';'.
+     */
+    {
+        char buf[64];
+
+        strcpy(buf, "Federation Naval Rank; internal note");
+        nov_strl_strip_comment(buf);
+        expect(strcmp(buf, "Federation Naval Rank") == 0,
+               "a trailing comment goes");
+
+        strcpy(buf, "Rank    ; note");
+        nov_strl_strip_comment(buf);
+        expect(strcmp(buf, "Rank") == 0,
+               "and the spaces before it go with it");
+
+        /* Backwards: only the LAST comment is removed. */
+        strcpy(buf, "Alpha; Beta; note");
+        nov_strl_strip_comment(buf);
+        expect(strcmp(buf, "Alpha; Beta") == 0,
+               "an earlier semicolon survives — the scan runs backwards");
+
+        strcpy(buf, "No comment here");
+        nov_strl_strip_comment(buf);
+        expect(strcmp(buf, "No comment here") == 0,
+               "a name without one is untouched");
+
+        strcpy(buf, "; all comment");
+        nov_strl_strip_comment(buf);
+        expect(buf[0] == '\0', "a name that is only a comment goes empty");
+
+        strcpy(buf, "");
+        nov_strl_strip_comment(buf);
+        expect(buf[0] == '\0', "an empty name stays empty");
+        nov_strl_strip_comment(NULL);
+        expect(1, "NULL is safe");
+    }
+
+    /* Pascal to C, in place (PE FUN_0046d250). */
+    {
+        unsigned char p[16];
+
+        memcpy(p, "\x05Hello", 7);
+        nov_strl_pascal_to_c(p);
+        expect(strcmp((char *)p, "Hello") == 0, "a Pascal string converts");
+
+        p[0] = 0;
+        nov_strl_pascal_to_c(p);
+        expect(p[0] == '\0', "a zero-length one becomes empty");
+
+        /*
+         * Long enough to cross the PE's eight-byte unrolled run. The
+         * length byte is spelled as its own literal: "\x0cabc" would be
+         * read as the single hex escape 0xCABC, since C hex escapes are
+         * greedy and 'a' through 'f' are hex digits.
+         */
+        memcpy(p, "\x0c" "abcdefghijkl", 14);
+        nov_strl_pascal_to_c(p);
+        expect(strcmp((char *)p, "abcdefghijkl") == 0,
+               "and one past the unrolled run converts whole");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

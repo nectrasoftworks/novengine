@@ -51,7 +51,30 @@ typedef struct nov_bits_ctx {
     int n_fail_misn;
     int play_sound[NOV_BITS_FX_MAX];
     int n_play_sound;
+    /*
+     * Qnnn: show message string nnn. The PE loads the string, converts
+     * it Pascal-to-C, and — only when a mission slot is in scope — runs
+     * it through ExpandDescTags (FUN_004444f0) against that slot before
+     * displaying, so <PRK> and the mission tags resolve.
+     */
+    int show_msg[NOV_BITS_FX_MAX];
+    int n_show_msg;
+
+    /*
+     * Which mission slot the expression is being applied on behalf of,
+     * 0..15, or -1 for none. This is FUN_00448050's second argument:
+     * that entry point stashes it in DAT_00776b00, runs the evaluator,
+     * and clears it again, and the only operator that reads it is Q.
+     * FUN_00448020 is the same call with no slot in scope.
+     *
+     * So a Qnnn inside a mission's OnAccept expands its tags, and the
+     * identical string reached from a crön does not.
+     */
+    int misn_slot;
 } nov_bits_ctx;
+
+/* The PE only honours a mission slot in 0..15 (tested at 00449d97). */
+#define NOV_BITS_MISN_SLOTS 16
 
 void nov_bits_clear_all(nov_bits *b);
 int nov_bits_test(const nov_bits *b, int bit);
@@ -75,6 +98,14 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx);
  */
 int nov_bits_apply(nov_bits *b, const char *expr);
 int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx);
+
+/*
+ * Whether a Qnnn message collected through `ctx` should have its <...>
+ * tags expanded before display — true only with a mission slot in scope.
+ *
+ * PE: FUN_00449370 — subset, the guard on its 'Q' arm.
+ */
+int nov_bits_msg_expands(const nov_bits_ctx *ctx);
 
 #ifdef __cplusplus
 }

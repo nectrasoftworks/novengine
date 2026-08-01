@@ -3,6 +3,7 @@
 #include "nov_endian.h"
 #include "nov_legal.h"
 #include "nov_rmap.h"
+#include "nov_strl.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -42,8 +43,7 @@ static void copy_field(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
  * Decode one 152-byte ränk record. Field order is the loader's, not the
  * Bible's — see docs/re/ranks.md §1.
  *
- * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, its ränk pass; PE also
- * strips the name at the last ';' rather than the first.
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, its ränk pass.
  */
 int nov_rank_parse(nov_rank *out,
                    nov_i16 id,
@@ -60,14 +60,14 @@ int nov_rank_parse(nov_rank *out,
     memset(out, 0, sizeof(*out));
     out->id = id;
     if (name != NULL) {
-        const char *semi;
-
         snprintf(out->name, sizeof(out->name), "%s", name);
-        /* PE strips a ';' comment from the resource name. */
-        semi = strchr(out->name, ';');
-        if (semi != NULL) {
-            out->name[semi - out->name] = '\0';
-        }
+        /*
+         * PE FUN_004cd230, called from the loader at 004c618f. It scans
+         * back from the end rather than cutting at the first ';', so a
+         * name with two semicolons keeps everything up to the last one,
+         * and the spaces before it go too.
+         */
+        nov_strl_strip_comment(out->name);
     }
     out->weight = nov_read_be16s(data + 0x00);
     /*

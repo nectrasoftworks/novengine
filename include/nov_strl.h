@@ -67,6 +67,36 @@ enum {
     NOV_BTN_NO = 51
 };
 
+/*
+ * Strip a designer's trailing ";" comment from a resource name, in place.
+ *
+ * The PE scans BACKWARDS from the end, which is not the same as cutting
+ * at the first ';'. Two consequences worth having:
+ *
+ *   "Federation; navy; rank"  keeps "Federation; navy" — only the LAST
+ *                             comment goes, not everything after the
+ *                             first semicolon;
+ *   "Rank   ; note"           keeps "Rank" — the run of spaces before
+ *                             the semicolon is eaten too, so names do
+ *                             not come out with invisible padding.
+ *
+ * A name that is nothing but a comment collapses to empty.
+ *
+ * PE: FUN_004cd230 — match.
+ */
+void nov_strl_strip_comment(char *s);
+
+/*
+ * Convert a Mac Pascal string (leading length byte) to a C string in
+ * place: every byte shifts down one and a NUL goes on the end. `s` must
+ * have room for the terminator, which it does — the length byte it
+ * overwrites is the room.
+ *
+ * PE: FUN_0046d250 — match; the PE unrolls the copy eight bytes at a
+ * time, which changes nothing but the instruction count.
+ */
+void nov_strl_pascal_to_c(unsigned char *s);
+
 #ifdef __cplusplus
 }
 #endif

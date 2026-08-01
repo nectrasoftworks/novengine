@@ -144,3 +144,64 @@ int nov_strl_get_one(const nov_store *store,
     }
     return NOV_ERR_NOTFOUND;
 }
+
+/*
+ * PE: FUN_004cd230 — match.
+ *
+ * The PE walks a Pascal string backwards and rewrites its length byte;
+ * we walk a C string backwards and place a NUL. Same traversal, same
+ * stopping rule: once a ';' has been seen, keep retreating over spaces
+ * and further semicolons, and stop at the first character that is
+ * neither.
+ */
+void nov_strl_strip_comment(char *s)
+{
+    size_t n;
+    size_t i;
+    int seen_semi = 0;
+    size_t cut;
+
+    if (s == NULL) {
+        return;
+    }
+    n = strlen(s);
+    if (n == 0) {
+        return;
+    }
+    cut = n;
+    for (i = n; i > 0; i--) {
+        char c = s[i - 1];
+
+        if (seen_semi) {
+            if (c == ' ' || c == ';') {
+                cut = i - 1;
+            } else {
+                break;
+            }
+        } else if (c == ';') {
+            seen_semi = 1;
+            cut = i - 1;
+        }
+    }
+    if (seen_semi) {
+        s[cut] = '\0';
+    }
+}
+
+/*
+ * PE: FUN_0046d250 — match.
+ */
+void nov_strl_pascal_to_c(unsigned char *s)
+{
+    unsigned int n;
+    unsigned int i;
+
+    if (s == NULL) {
+        return;
+    }
+    n = s[0];
+    for (i = 0; i < n; i++) {
+        s[i] = s[i + 1];
+    }
+    s[n] = 0;
+}

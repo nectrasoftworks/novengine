@@ -925,23 +925,6 @@ void nov_unimpl_00447d90(void)
 }
 
 /*
- * PE 00448050
- *
- * 00448020 / 00448050 · set-string entry points: 00449370() then
- * 0046d4b0()
- *
- * void FUN_00448050(undefined4 param_1,undefined2 param_2)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:20.
- *
- * PE: FUN_00448050 — absent.
- */
-void nov_unimpl_00448050(void)
-{
-    nov_unimplemented("00448050", "FUN_00448050");
-}
-
-/*
  * PE 00463260
  *
  * path that also sets three globals and calls 00463260 + 0046d4b0. Not
@@ -955,23 +938,6 @@ void nov_unimpl_00448050(void)
 void nov_unimpl_00463260(void)
 {
     nov_unimplemented("00463260", "FUN_00463260");
-}
-
-/*
- * PE 0046d250
- *
- * ; (also eating the spaces before it), FUN_0046d250 converts Pascal →
- * C,
- *
- * void FUN_0046d250(byte *param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:108.
- *
- * PE: FUN_0046d250 — absent.
- */
-void nov_unimpl_0046d250(void)
-{
-    nov_unimplemented("0046d250", "FUN_0046d250");
 }
 
 /*
@@ -1038,23 +1004,6 @@ void nov_unimpl_0049c050(void)
 void nov_unimpl_004c7dd0(void)
 {
     nov_unimplemented("004c7dd0", "FUN_004c7dd0");
-}
-
-/*
- * PE 004cd230
- *
- * resource name as a Pascal string, FUN_004cd230 truncates it at the
- * last
- *
- * void FUN_004cd230(byte *param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:107.
- *
- * PE: FUN_004cd230 — absent.
- */
-void nov_unimpl_004cd230(void)
-{
-    nov_unimplemented("004cd230", "FUN_004cd230");
 }
 
 /*

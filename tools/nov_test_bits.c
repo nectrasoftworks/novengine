@@ -198,6 +198,35 @@ int main(void)
     }
 
 
+    /* Qnnn and the mission slot it expands against (PE FUN_00448050). */
+    {
+        nov_bits qb;
+        nov_bits_ctx qctx;
+
+        nov_bits_clear_all(&qb);
+        nov_bits_ctx_init(&qctx);
+        expect(qctx.misn_slot == -1, "a fresh context has no mission in scope");
+        expect(!nov_bits_msg_expands(&qctx),
+               "so a Q message does not expand its tags");
+
+        (void)nov_bits_apply_ctx(&qb, "Q200", &qctx);
+        expect(qctx.n_show_msg == 1 && qctx.show_msg[0] == 200,
+               "Q collects the message string index");
+
+        /*
+         * FUN_00448050's second argument is the slot. Only 0..15 counts,
+         * which is what separates a mission's own OnAccept from the same
+         * string reached by a crön.
+         */
+        qctx.misn_slot = 0;
+        expect(nov_bits_msg_expands(&qctx), "slot 0 is in scope");
+        qctx.misn_slot = NOV_BITS_MISN_SLOTS - 1;
+        expect(nov_bits_msg_expands(&qctx), "and so is the last slot");
+        qctx.misn_slot = NOV_BITS_MISN_SLOTS;
+        expect(!nov_bits_msg_expands(&qctx), "one past the last is not");
+        expect(!nov_bits_msg_expands(NULL), "NULL is safe");
+    }
+
     if (fails == 0) {
         printf("nov_test_bits: ALL PASS\n");
         return 0;
