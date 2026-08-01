@@ -229,6 +229,28 @@ int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
 }
 
 /*
+ * PE: FUN_004652a0 — match.
+ *
+ * The PE re-walks the outfit list on every call, testing each entry's
+ * ModType against 0x1e; pilot->cloak_scan is that walk already done, so
+ * this is the same predicate over a cached OR rather than a fresh scan.
+ */
+int nov_pilot_sees_cloaked(const nov_pilot *p, int kind, int scanned_marker)
+{
+    int bit;
+
+    if (scanned_marker) {
+        return 1;
+    }
+    if (p == NULL) {
+        return 0;
+    }
+    /* Kind 0 wants bit 0x2 and kind 1 wants bit 0x1 — see the header. */
+    bit = (kind == NOV_PE_CLOAKSEE_RADAR) ? 0x1 : 0x2;
+    return ((p->cloak_scan & bit) != 0) ? 1 : 0;
+}
+
+/*
  * Summed ModType 23 contribution to the no-jump radius. May be negative.
  *
  * PE: FUN_00465610 [JumpRadiusSq] — subset, PE folds the standard

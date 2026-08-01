@@ -118,26 +118,6 @@ void nov_unimpl_004ca120(void)
 }
 
 /* --------------------------------------------------------------------
- * From docs/re/afterburner.md
- */
-
-/*
- * PE 0046df70
- *
- * IsInertialess 0046df70, GetAccel 004640a0, GetMaxSpeed 004642e0,
- *
- * undefined4 FUN_0046df70(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/afterburner.md:6.
- *
- * PE: FUN_0046df70 — absent.
- */
-void nov_unimpl_0046df70(void)
-{
-    nov_unimplemented("0046df70", "FUN_0046df70");
-}
-
-/* --------------------------------------------------------------------
  * From docs/re/ai-and-npcs.md
  */
 
@@ -1154,22 +1134,6 @@ void nov_unimpl_00464700(void)
 void nov_unimpl_00464a90(void)
 {
     nov_unimplemented("00464a90", "FUN_00464a90");
-}
-
-/*
- * PE 004652a0
- *
- * 00428340 (FUN_004652a0 per kind), interceptor buzz 00403de0,
- *
- * undefined4 FUN_004652a0(int param_1,short param_2)
- *
- * TODO(RE): not implemented. See docs/re/police-scan.md:5.
- *
- * PE: FUN_004652a0 — absent.
- */
-void nov_unimpl_004652a0(void)
-{
-    nov_unimplemented("004652a0", "FUN_004652a0");
 }
 
 /* --------------------------------------------------------------------

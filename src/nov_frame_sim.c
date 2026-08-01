@@ -480,8 +480,10 @@ void space_tick(float dt, int win_w, int win_h)
     (void)nov_world_gravity_step(
         &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
         &g_sim.player.body.vx, &g_sim.player.body.vy, dt,
-        nov_world_grav_exempt(g_sim.pilot.has_inertial_damp,
-                              g_sim.pilot.has_grav_resist));
+        nov_world_grav_exempt(
+            nov_ship_inertialess(&g_sim.player.cls, 1,
+                                 g_sim.pilot.has_inertial_damp),
+            g_sim.pilot.has_grav_resist));
     {
         int gi;
 
@@ -491,9 +493,17 @@ void space_tick(float dt, int win_w, int win_h)
             if (!gn->alive) {
                 continue;
             }
-            (void)nov_world_gravity_step(&g_sim.world, gn->body.x,
-                                         gn->body.y, &gn->body.vx,
-                                         &gn->body.vy, dt, 0);
+            /*
+             * An NPC is exempt only through its hull: FUN_0046df70
+             * returns 0 for anyone but the player before it ever looks
+             * at outfits, so ModType 38 cannot help it. Passing 0 here
+             * would also miss the hull flag, which does apply.
+             */
+            (void)nov_world_gravity_step(
+                &g_sim.world, gn->body.x, gn->body.y, &gn->body.vx,
+                &gn->body.vy, dt,
+                nov_world_grav_exempt(
+                    nov_ship_inertialess(&gn->cls, 0, 0), 0));
         }
     }
     /*

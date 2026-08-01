@@ -234,6 +234,30 @@ int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store);
  *
  * PE: FUN_00465610 [JumpRadiusSq] — subset, the ModType sum only.
  */
+/*
+ * Which way of seeing a cloaked ship is being asked about. The PE passes
+ * these as the second argument to FUN_004652a0 and — note the crossover —
+ * maps kind 0 onto ModVal bit 0x2 and kind 1 onto bit 0x1, so the caller's
+ * numbering is the reverse of the bit numbering. Getting that backwards
+ * gives a scanner that works everywhere except where it should.
+ */
+enum {
+    NOV_PE_CLOAKSEE_SCREEN = 0, /* ModVal bit 0x2: drawn in the world */
+    NOV_PE_CLOAKSEE_RADAR = 1   /* ModVal bit 0x1: a blip on the radar */
+};
+
+/*
+ * Can this pilot see cloaked ships, in the sense `kind` asks about?
+ *
+ * `scanned_marker` is the PE's ship+0xc8d0 == 0x3ff test, which short
+ * circuits to true regardless of outfits; pass 0 unless you are modelling
+ * that. Everything else comes from the summed ModVal of the pilot's
+ * ModType 30 outfits.
+ *
+ * PE: FUN_004652a0 — match.
+ */
+int nov_pilot_sees_cloaked(const nov_pilot *p, int kind, int scanned_marker);
+
 int nov_pilot_jump_radius_bonus(const nov_pilot *p, const nov_store *store);
 
 /*

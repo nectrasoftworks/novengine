@@ -362,6 +362,32 @@ int main(void)
             }
         }
 
+    /*
+     * Inertialess (PE FUN_0046df70): the hull flag settles it for anyone,
+     * and only the player can earn it from an outfit.
+     */
+    {
+        nov_ship_class plain;
+        nov_ship_class floaty;
+
+        memset(&plain, 0, sizeof(plain));
+        memset(&floaty, 0, sizeof(floaty));
+        floaty.flags2 = NOV_SHIP_FLAG2_INERTIALESS;
+
+        expect("inertialess hull, flown by the player",
+               nov_ship_inertialess(&floaty, 1, 0) == 1);
+        expect("inertialess hull, flown by an NPC",
+               nov_ship_inertialess(&floaty, 0, 0) == 1);
+        expect("ordinary hull is not inertialess",
+               nov_ship_inertialess(&plain, 1, 0) == 0);
+        expect("player's dampener makes an ordinary hull inertialess",
+               nov_ship_inertialess(&plain, 1, 1) == 1);
+        expect("an NPC's dampener does not",
+               nov_ship_inertialess(&plain, 0, 1) == 0);
+        expect("no class is not inertialess",
+               nov_ship_inertialess(NULL, 1, 0) == 0);
+    }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

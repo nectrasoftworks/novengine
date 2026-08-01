@@ -262,6 +262,25 @@ int nov_ship_parse(nov_ship_class *out,
 }
 
 /*
+ * PE: FUN_0046df70 [IsInertialess] — match.
+ *
+ * The hull flag is tested first and settles it for anyone. Only after it
+ * fails does the PE ask whether this is the player, and only the player
+ * gets to be inertialess by outfit: FUN_0046df70 returns 0 outright for a
+ * ship with a non-zero owner field. So an NPC that somehow mounted a
+ * dampener still carries its inertia.
+ */
+int nov_ship_inertialess(const nov_ship_class *cls,
+                         int is_player,
+                         int has_inertial_damp)
+{
+    if (cls != NULL && (cls->flags2 & NOV_SHIP_FLAG2_INERTIALESS) != 0u) {
+        return 1;
+    }
+    return (is_player && has_inertial_damp) ? 1 : 0;
+}
+
+/*
  * PE: Bible shïp Flags 0x0010 — match, disable at 10% of armor instead
  * of the usual 33%.
  */

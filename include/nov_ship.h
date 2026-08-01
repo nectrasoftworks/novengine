@@ -115,6 +115,29 @@ typedef struct nov_ship_class {
 /* Bible Flags: "Don't show armor or shield state on status display". */
 #define NOV_SHIP_FLAG_HIDE_STATUS 0x0200
 
+/* Bible shïp Flags2 0x0040: the hull is inherently inertialess. */
+#define NOV_SHIP_FLAG2_INERTIALESS 0x0040u
+
+/*
+ * Is this ship inertialess right now? Two independent sources, and the
+ * PE checks the hull's first:
+ *
+ *   - the hull carries Flags2 0x0040, which settles it for anyone flying
+ *     it, player or NPC;
+ *   - otherwise, only the player can become inertialess, by carrying a
+ *     ModType 38 inertial dampener. An NPC without the hull flag is never
+ *     inertialess however it is outfitted.
+ *
+ * `is_player` and `has_inertial_damp` describe the pilot; pass 0 for both
+ * when asking about an NPC.
+ *
+ * PE: FUN_0046df70 [IsInertialess] — match. (Ghidra has no function
+ * defined at that address; the listing is the source here.)
+ */
+int nov_ship_inertialess(const nov_ship_class *cls,
+                         int is_player,
+                         int has_inertial_damp);
+
 /* Armor fraction at which ship is disabled (boardable). */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls);
 
