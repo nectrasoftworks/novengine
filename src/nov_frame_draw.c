@@ -565,27 +565,38 @@ void menu_frame(int win_w, int win_h)
         int px;
         int py;
         /*
-         * Pilot-panel ship image.
+         * Pilot-panel ship image: the target-display picture, PICT
+         * 3000 + id − 128, which is what the PE draws here and what the
+         * shipyard (FUN_004903c0) and outfitter (FUN_0048ea70) show.
          *
-         * The PE draws the target-display pict (PICT 3000+id−128)
-         * here, and it comes out wrong: that art is a 128x64
-         * schematic with the ship sitting off to one side of a
-         * striped panel, so on the menu it reads as a squashed
-         * sliver pushed left of centre. The original has the same
-         * problem — its PICT 3000+ uses live in the outfitter
-         * (FUN_0048ea70) and shipyard (FUN_004903c0), where that
-         * framing suits the target display it was drawn for.
-         *
-         * This is a deliberate departure: draw the hull the way
-         * the game draws it in space, centred in the gap between
-         * the two columns of panel text.
+         * This used to draw the flight sprite instead, on the grounds
+         * that the target picture was "a schematic with the ship off to
+         * one side" and read as a squashed sliver. That description was
+         * of a decode bug rather than of the art: packType 4 stores the
+         * row as colour planes and we were reading it as pixels, so the
+         * image came out as noise bunched into the left of the canvas.
+         * Decoded properly the ship is a red three-quarter view filling
+         * most of its 128x64 frame, which is exactly what belongs here.
          */
         {
-            int fr = 0;
-            SDL_Texture *stex;
+            static SDL_Texture *ship_tex;
+            static nov_i16 ship_tex_id = -1;
+            SDL_Texture *stex = NULL;
 
-            if (g_sim.player.sprite.frame_count > 0) {
-                stex = frame_texture_cached(ren, &g_sim.player.sprite, fr);
+            if (g_sim.player.id >= 128) {
+                if (ship_tex_id != g_sim.player.id) {
+                    if (ship_tex != NULL) {
+                        SDL_DestroyTexture(ship_tex);
+                        ship_tex = NULL;
+                    }
+                    (void)load_landscape_tex(
+                        ren, &store,
+                        (nov_i16)(3000 + g_sim.player.id - 128), &ship_tex);
+                    ship_tex_id = g_sim.player.id;
+                }
+                stex = ship_tex;
+            }
+            {
                 if (stex != NULL) {
                     SDL_Rect dst;
                     int lw = 0;
@@ -621,42 +632,84 @@ void menu_frame(int win_w, int win_h)
                     cx = (gap_l + 632) / 2;
                     cy = (634 + 730) / 2;
                     nov_menu_xform_apply(&menu_xf, cx, cy, &tx, &ty);
-                    dst.w = (int)((float)g_sim.player.sprite.width *
-                                      menu_xf.scale + 0.5f);
-                    dst.h = (int)((float)g_sim.player.sprite.height *
-                                      menu_xf.scale + 0.5f);
+                    {
+                        int iw = 0;
+                        int ih = 0;
+
+                        SDL_QueryTexture(stex, NULL, NULL, &iw, &ih);
+                        dst.w = (int)((float)iw * menu_xf.scale + 0.5f);
+                        dst.h = (int)((float)ih * menu_xf.scale + 0.5f);
+                    }
                     dst.x = tx - dst.w / 2;
                     dst.y = ty - dst.h / 2;
-                    SDL_SetTextureBlendMode(stex, SDL_BLENDMODE_BLEND);
+                    /*
+                     * The art marks transparency with black rather than
+                     * with alpha, so it has to be added to the panel
+                     * rather than laid over it — otherwise the ship
+                     * arrives inside a black rectangle. Adding also suits
+                     * what it is: a lit readout glowing on the console.
+                     */
+                    SDL_SetTextureBlendMode(stex, SDL_BLENDMODE_ADD);
                     SDL_RenderCopy(ren, stex, NULL, &dst);
                 }
             }
         }
-        SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
-#define MENU_PNL(axc, ayc, s)                                            \
-    do {                                                                 \
-nov_menu_xform_apply(&menu_xf, (axc), (ayc), &px, &py);          \
-nov_font_draw(ren, px, py, (s), 1);                              \
+        /*
+         * The panel is a red readout, not white text: cölr carries a
+         * bright colour for the values and a dimmer one for the labels
+         * above them, and the shipped scenario sets those to full and half
+         * red. Falling back to the same pair keeps the look if a plug-in
+         * ships a cölr too short to hold them.
+         */
+        {
+            nov_u32 bright = menu_colr.loaded && menu_colr.text_bright != 0u
+                                 ? menu_colr.text_bright
+                                 : 0x00ff0000u;
+            nov_u32 dim = menu_colr.loaded && menu_colr.text_dim != 0u
+                              ? menu_colr.text_dim
+                              : 0x00800000u;
+#define MENU_COL(c)                                                          \
+    SDL_SetRenderDrawColor(ren, (Uint8)(((c) >> 16) & 0xffu),                \
+                           (Uint8)(((c) >> 8) & 0xffu), (Uint8)((c) & 0xffu),\
+                           255)
+#define MENU_PNL(axc, ayc, s)                                                \
+    do {                                                                     \
+        nov_menu_xform_apply(&menu_xf, (axc), (ayc), &px, &py);              \
+        nov_font_draw(ren, px, py, (s), 1);                                  \
     } while (0)
-        MENU_PNL(322, 634, menu_pnl_lbl[0]); /* 251 g_sim.pilot label */
-        MENU_PNL(327, 646,
-                 g_sim.pilot.name[0] != '\0' ? g_sim.pilot.name : "(unnamed)");
-        MENU_PNL(322, 670, menu_pnl_lbl[1]); /* 255 ship label */
-        MENU_PNL(327, 682,
-                 g_sim.pilot.ship_name[0] != '\0' ? g_sim.pilot.ship_name
-                                            : g_sim.player.cls.name);
-        MENU_PNL(322, 706, menu_pnl_lbl[2]); /* 256 class label */
-        MENU_PNL(327, 718, g_sim.player.cls.name);
-        MENU_PNL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
-        MENU_PNL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
-        MENU_PNL(637, 658, g_sim.world.syst.name);
-        MENU_PNL(632, 682, menu_pnl_lbl[5]); /* 254 rating label */
-        snprintf(valbuf, sizeof(valbuf), "%d", g_sim.pilot.combat_rating);
-        MENU_PNL(637, 694, valbuf);
-        MENU_PNL(632, 718, menu_pnl_lbl[6]); /* 252 date label */
-        snprintf(valbuf, sizeof(valbuf), "Day %d", g_sim.cal.day + 1);
-        MENU_PNL(637, 730, valbuf);
+#define MENU_LBL(axc, ayc, s)                                                \
+    do {                                                                     \
+        MENU_COL(dim);                                                       \
+        MENU_PNL((axc), (ayc), (s));                                         \
+    } while (0)
+#define MENU_VAL(axc, ayc, s)                                                \
+    do {                                                                     \
+        MENU_COL(bright);                                                    \
+        MENU_PNL((axc), (ayc), (s));                                         \
+    } while (0)
+            MENU_LBL(322, 634, menu_pnl_lbl[0]); /* 251 pilot label */
+            MENU_VAL(327, 646, g_sim.pilot.name[0] != '\0' ? g_sim.pilot.name
+                                                           : "(unnamed)");
+            MENU_LBL(322, 670, menu_pnl_lbl[1]); /* 255 ship label */
+            MENU_VAL(327, 682,
+                     g_sim.pilot.ship_name[0] != '\0' ? g_sim.pilot.ship_name
+                                                      : g_sim.player.cls.name);
+            MENU_LBL(322, 706, menu_pnl_lbl[2]); /* 256 class label */
+            MENU_VAL(327, 718, g_sim.player.cls.name);
+            MENU_LBL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
+            MENU_LBL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
+            MENU_VAL(637, 658, g_sim.world.syst.name);
+            MENU_LBL(632, 682, menu_pnl_lbl[5]); /* 254 rating label */
+            snprintf(valbuf, sizeof(valbuf), "%d", g_sim.pilot.combat_rating);
+            MENU_VAL(637, 694, valbuf);
+            MENU_LBL(632, 718, menu_pnl_lbl[6]); /* 252 date label */
+            snprintf(valbuf, sizeof(valbuf), "Day %d", g_sim.cal.day + 1);
+            MENU_VAL(637, 730, valbuf);
+#undef MENU_VAL
+#undef MENU_LBL
 #undef MENU_PNL
+#undef MENU_COL
+        }
     } else if (!menu_pilot_loaded && menu_anim.slide_done &&
                menu_pnl_nopilot[0] != '\0' && g_menu_art.title.tex != NULL) {
         /*

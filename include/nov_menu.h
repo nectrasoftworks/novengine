@@ -98,6 +98,14 @@ typedef struct nov_menu_colr_layout {
     int logo2_y;
     int slide_x[3];
     int slide_y[3];
+    /*
+     * The pilot panel's two text colours, as 0x00RRGGBB quads at +0x4e and
+     * +0x52 — bright for the values, dim for the labels above them. The
+     * shipped scenario sets them to full and half red, which is what gives
+     * the main screen's readout its colour.
+     */
+    nov_u32 text_bright;
+    nov_u32 text_dim;
     int loaded;
 } nov_menu_colr_layout;
 

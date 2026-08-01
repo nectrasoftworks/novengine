@@ -83,6 +83,13 @@ int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store)
         out->slide_x[i] = nov_read_be16s(blob + 0xe8 + (size_t)i * 4u);
         out->slide_y[i] = nov_read_be16s(blob + 0xea + (size_t)i * 4u);
     }
+    /*
+     * Colours are 0x00RRGGBB quads. The block after the font name and size
+     * holds the pilot panel's pair: the value colour then the label colour
+     * one step down from it. CE sets them to full and half red.
+     */
+    out->text_bright = nov_read_be32(blob + 0x4e) & 0x00ffffffu;
+    out->text_dim = nov_read_be32(blob + 0x52) & 0x00ffffffu;
     out->loaded = 1;
     return NOV_OK;
 }
