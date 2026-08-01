@@ -31,7 +31,6 @@ void nov_unimpl_0048b280(void);
 void nov_unimpl_004976b0(void);
 void nov_unimpl_0049e8e0(void);
 void nov_unimpl_004826a0(void);
-void nov_unimpl_00443760(void);
 void nov_unimpl_00413990(void);
 void nov_unimpl_00420d30(void);
 void nov_unimpl_00421500(void);
@@ -44,7 +43,6 @@ void nov_unimpl_0044eed5(void);
 void nov_unimpl_00477c40(void);
 void nov_unimpl_00477c70(void);
 void nov_unimpl_0044eab4(void);
-void nov_unimpl_0046ca60(void);
 void nov_unimpl_00469030(void);
 void nov_unimpl_0048b250(void);
 void nov_unimpl_00467970(void);
@@ -70,7 +68,6 @@ void nov_unimpl_00419210(void);
 void nov_unimpl_004216b0(void);
 void nov_unimpl_0044d371(void);
 void nov_unimpl_00456ca0(void);
-void nov_unimpl_004623d0(void);
 void nov_unimpl_004b4690(void);
 
 #ifdef __cplusplus

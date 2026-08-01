@@ -1039,6 +1039,12 @@ void space_tick(float dt, int win_w, int win_h)
             mw.ranks = &ranks;
     mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
+    /*
+     * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one per
+     * mission slot, each checking that slot's ship goal and logging
+     * "mission ship goal complete". frame-order.md had it down as tiny
+     * with no counterpart; it is the goal tick, and this is ours.
+     */
     nov_misn_update_combat_goals(&g_sim.missions, g_sim.traffic.kill_count,
                                  escort_alive, &g_sim.pilot, &mw);
     nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,

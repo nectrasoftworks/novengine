@@ -251,6 +251,20 @@ int nov_pilot_sees_cloaked(const nov_pilot *p, int kind, int scanned_marker)
 }
 
 /*
+ * PE: FUN_0046ca60 — match.
+ *
+ * The player-only guard is the PE's first test, before it looks at a
+ * single outfit, so an NPC carrying the same device gets nothing.
+ */
+int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player)
+{
+    if (!is_player || p == NULL) {
+        return 0;
+    }
+    return ((p->cloak_scan & NOV_PE_CLOAKSCAN_BIT3) != 0) ? 1 : 0;
+}
+
+/*
  * Summed ModType 23 contribution to the no-jump radius. May be negative.
  *
  * PE: FUN_00465610 [JumpRadiusSq] — subset, PE folds the standard

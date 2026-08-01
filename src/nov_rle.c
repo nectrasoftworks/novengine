@@ -320,3 +320,31 @@ int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
     }
     return NOV_OK;
 }
+
+/*
+ * PE: FUN_004623d0 [SpriteHeight] — match.
+ */
+int nov_sprite_pe_height(const nov_sprite *sp, int frame)
+{
+    if (sp == NULL || sp->pixels == NULL || sp->height <= 0) {
+        return NOV_PE_SPRITE_FALLBACK;
+    }
+    if (frame < 0 || frame >= sp->frame_count) {
+        return NOV_PE_SPRITE_FALLBACK;
+    }
+    return sp->height;
+}
+
+/*
+ * PE: FUN_00462390 [SpriteWidth] — match, the height function's peer.
+ */
+int nov_sprite_pe_width(const nov_sprite *sp, int frame)
+{
+    if (sp == NULL || sp->pixels == NULL || sp->width <= 0) {
+        return NOV_PE_SPRITE_FALLBACK;
+    }
+    if (frame < 0 || frame >= sp->frame_count) {
+        return NOV_PE_SPRITE_FALLBACK;
+    }
+    return sp->width;
+}

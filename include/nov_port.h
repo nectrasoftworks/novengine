@@ -247,6 +247,25 @@ enum {
 };
 
 /*
+ * A third ModType 30 capability, bit 0x8, with its own PE function
+ * (FUN_0046ca60) rather than a `kind` argument. Two things distinguish
+ * it: the PE asks only for the player — it returns false immediately for
+ * a ship with a non-zero owner field — and it caches the answer in
+ * DAT_007356c0 across frames instead of rescanning the outfits.
+ *
+ * Its readers are UpdatePlayer and two draw helpers (FUN_00461bd0,
+ * FUN_00461f60), so it gates something the player sees rather than
+ * something the simulation does. Exactly what is not yet traced.
+ *
+ * PE: FUN_0046ca60 — match, the bit and the player-only restriction; the
+ * cache is an optimisation we do not need, since ours is already a
+ * precomputed OR.
+ */
+#define NOV_PE_CLOAKSCAN_BIT3 0x8
+
+int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
+
+/*
  * Can this pilot see cloaked ships, in the sense `kind` asks about?
  *
  * `scanned_marker` is the PE's ship+0xc8d0 == 0x3ff test, which short

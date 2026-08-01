@@ -396,26 +396,6 @@ void nov_unimpl_004826a0(void)
 }
 
 /* --------------------------------------------------------------------
- * From docs/re/frame-order.md
- */
-
-/*
- * PE 00443760
- *
- * 10 · 00443760 · tiny (158 chars) · no counterpart needed
- *
- * void FUN_00443760(void)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:22.
- *
- * PE: FUN_00443760 — absent.
- */
-void nov_unimpl_00443760(void)
-{
-    nov_unimplemented("00443760", "FUN_00443760");
-}
-
-/* --------------------------------------------------------------------
  * From docs/re/functions/GAME-LOOP.md
  */
 
@@ -627,22 +607,6 @@ void nov_unimpl_00477c70(void)
 void nov_unimpl_0044eab4(void)
 {
     nov_unimplemented("0044eab4", "FUN_0044eab4");
-}
-
-/*
- * PE 0046ca60
- *
- * via FUN_0046ca60), and pass FUN_004159c0.
- *
- * undefined4 FUN_0046ca60(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/keys.md:153.
- *
- * PE: FUN_0046ca60 — absent.
- */
-void nov_unimpl_0046ca60(void)
-{
-    nov_unimplemented("0046ca60", "FUN_0046ca60");
 }
 
 /* --------------------------------------------------------------------
@@ -1074,23 +1038,6 @@ void nov_unimpl_0044d371(void)
 void nov_unimpl_00456ca0(void)
 {
     nov_unimplemented("00456ca0", "FUN_00456ca0");
-}
-
-/*
- * PE 004623d0
- *
- * h = SpriteHeight(spr) (FUN_004623d0). Both are 5 for the star
- * sprite.
- *
- * short FUN_004623d0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/starfield.md:274.
- *
- * PE: FUN_004623d0 — absent.
- */
-void nov_unimpl_004623d0(void)
-{
-    nov_unimplemented("004623d0", "FUN_004623d0");
 }
 
 /*

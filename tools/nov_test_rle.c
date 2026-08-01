@@ -169,6 +169,36 @@ int main(void)
                "a blob too short to hold a header is rejected");
     }
 
+    /* Sprite extents and the PE's 32 fallback (FUN_004623d0 / 00462390). */
+    {
+        nov_sprite sp;
+        nov_u8 px[4];
+
+        memset(&sp, 0, sizeof(sp));
+        expect(nov_sprite_pe_height(NULL, 0) == NOV_PE_SPRITE_FALLBACK,
+               "no sprite at all measures 32, not 0");
+        expect(nov_sprite_pe_width(NULL, 0) == NOV_PE_SPRITE_FALLBACK,
+               "and so does its width");
+        expect(nov_sprite_pe_height(&sp, 0) == NOV_PE_SPRITE_FALLBACK,
+               "a sprite with no image measures 32");
+
+        sp.pixels = px;
+        sp.width = 7;
+        sp.height = 5;
+        sp.frame_count = 3;
+        expect(nov_sprite_pe_height(&sp, 0) == 5, "a real frame measures");
+        expect(nov_sprite_pe_width(&sp, 2) == 7, "at either end of the sheet");
+        /*
+         * Out of range falls back rather than clamping — a caller sizing
+         * something from a bad frame gets a placeholder, not a zero.
+         */
+        expect(nov_sprite_pe_height(&sp, 3) == NOV_PE_SPRITE_FALLBACK,
+               "one past the last frame falls back");
+        expect(nov_sprite_pe_height(&sp, -1) == NOV_PE_SPRITE_FALLBACK,
+               "and so does a negative frame");
+        sp.pixels = NULL; /* not ours to free */
+    }
+
     if (fails == 0) {
         printf("nov_test_rle: ALL PASS\n");
         return 0;
