@@ -54,6 +54,15 @@ infers ownership from our own `role`/`parent` rather than from this table.
 **To reverse:** `FUN_004b4220` and the escort-hire path write it;
 `00451c87` (the `I` key site) and `00450b4e` (the `E` key site) read it.
 
+## shïp Length
+
+Not a runtime table — a resource field we simply do not parse. The ship
+info dialog (DLOG 1019) shows it in metres, STR# 2002 `[235]` "Length:"
+with `[244]` "m" as the unit, and we leave the row out.
+
+**To reverse:** the disk offset. `FUN_004bd3c0` copies it somewhere in
+the type record; find the write that feeds the info dialog's Length row.
+
 ## spöb approach state — `DAT_00597a0e` / `DAT_00597a10`
 
 Not a table, but engine state we substitute for. `+0x0e` is an approach

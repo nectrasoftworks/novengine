@@ -606,10 +606,11 @@ int main(int argc, char **argv)
         /*
          * Debug: NOV_KEYS="p" injects hotkeys, one per frame, so headless
          * captures can drive the UI (screenshot/CI only). It runs on the
-         * main menu and, once a game is under way, in flight — which is
-         * what lets an in-flight key like J be checked without a display.
+         * main menu, in flight, and while landed — the landed screens are
+         * half the UI and were unreachable to a capture until they were
+         * included here.
          */
-        if (menu_phase == 1 || mode == MODE_SPACE) {
+        if (menu_phase == 1 || mode == MODE_SPACE || mode == MODE_LANDED) {
             const char *inject = getenv("NOV_KEYS");
             /* One key per frame: modals consume input the frame they open. */
             if (inject != NULL && keys_injected < (int)strlen(inject)) {

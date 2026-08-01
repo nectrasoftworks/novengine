@@ -171,13 +171,23 @@ gövt `Interface` (disk `+0xac`).
 All seven load and each brings its own PICT 700–706, so the bottom
 decoration changes with the colours, as the screenshots show.
 
-### 6. Ship info dialog (shipyard Info button)
+### 6. Ship info dialog (shipyard Info button) — DONE
 
-Large modal: full-bleed beauty shot (PICT 20000+id, which
-`src/nov_port_ui.c` already knows as a preview fallback), a title bar with
-the full name, a three-column stats grid — Speed/Accel/Turn/Shields/Armor/
-Guns/Turrets, Space/Cargo/Energy/Length/Mass/Crew, Standard Weapons — and a
-Done button. Check first whether our Info button exists and does nothing.
+The Info button did not exist at all, so there was nothing doing nothing.
+
+It is DLOG 1019 "Shipyard Info + photo" over PICT 8507, a modal drawn on
+top of the shipyard: item 7 the full-bleed beauty shot (PICT 20000+id),
+item 3 the title bar, item 5 the stats in three columns, item 8 the
+standard weapons, item 1 Done. The shipyard's own Info button is DITL 1004
+item 10, and its label is STR# 150 [48] "Info". Reachable by clicking it
+or with `I`.
+
+Labels are STR# 2002 [229]–[242], not invented — Speed, Accel, Turn,
+Guns, Turrets, Space, Length, Mass, Crew, Standard Weapons.
+
+**Still open:** the PE also shows **Length** in metres ([235] + [244]
+"m"); we do not parse a length field on shïp, and the row is left out
+rather than filled with something else.
 
 ### 7. Star map contents
 

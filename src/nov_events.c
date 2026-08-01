@@ -322,11 +322,18 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     }
                 }
             }
+        } else if (g_port.screen == LAND_SHIPINFO) {
+            /* Modal: Done, or anywhere off the dialog, returns. */
+            if (nov_port_dlg_hit(&pui.shipinfo, mx, my) == NOV_SINF_DONE) {
+                g_port.screen = LAND_SHIPYARD;
+            }
         } else if (g_port.screen == LAND_SHIPYARD &&
                    pui.shipyard.loaded && g_port.ship_shop.count > 0) {
             int hit = nov_port_dlg_hit(&pui.shipyard, mx, my);
             if (hit == NOV_SHY_DONE) {
                 g_port.screen = LAND_HUB;
+            } else if (hit == NOV_SHY_INFO) {
+                g_port.screen = LAND_SHIPINFO;
             } else if (hit == NOV_SHY_UP) {
                 g_port.ship_shop.selected =
                     (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
@@ -1099,6 +1106,8 @@ static void game_keydown(SDL_Event ev)
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
                                   : LAND_MISSIONS;
+            } else if (g_port.screen == LAND_SHIPINFO) {
+                g_port.screen = LAND_SHIPYARD;
             } else if (g_port.screen == LAND_GAMBLE ||
                        g_port.screen == LAND_NEWS ||
                        g_port.screen == LAND_PLAYER ||
@@ -2793,6 +2802,15 @@ mw.legal_map = &legal_map;
                                          &g_port.hub_sel);
                 }
             }
+        }
+        break;
+    case SDLK_i:
+        /* Shipyard "Info" (STR# 150 [48]) — DLOG 1019 over the shipyard. */
+        if (mode == MODE_LANDED && g_port.screen == LAND_SHIPYARD &&
+            g_port.ship_shop.count > 0) {
+            g_port.screen = LAND_SHIPINFO;
+        } else if (mode == MODE_LANDED && g_port.screen == LAND_SHIPINFO) {
+            g_port.screen = LAND_SHIPYARD;
         }
         break;
     case SDLK_a:

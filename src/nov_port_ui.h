@@ -33,6 +33,9 @@ enum {
     /* PE FUN_00446150: FUN_004cf760(0x3f4)=1012, FUN_004b9050(0x2145)=8517 */
     NOV_DLOG_ESCORTS = 1012,
     NOV_PICT_ESCORTS = 8517,
+    /* Shipyard "Info": DLOG 1019 "Shipyard Info + photo" + PICT 8507. */
+    NOV_DLOG_SHIPINFO = 1019,
+    NOV_PICT_SHIPINFO = 8507,
     NOV_PICT_SPACEPORT = 8500,
     NOV_PICT_SHIPYARD = 8501,
     NOV_PICT_OUTFIT = 8502,
@@ -61,7 +64,20 @@ enum {
     LAND_NEWS = 8,
     LAND_PLAYER = 9,
     LAND_MAPINFO = 10,
-    LAND_ESCORTS = 11
+    LAND_ESCORTS = 11,
+    LAND_SHIPINFO = 12
+};
+
+/*
+ * PE DITL 1019 "Shipyard Info + photo": a full-bleed beauty shot over a
+ * title bar, two stat blocks and a Done button.
+ */
+enum {
+    NOV_SINF_DONE = 1,
+    NOV_SINF_TITLE = 3,
+    NOV_SINF_STATS = 5,
+    NOV_SINF_PIC = 7,
+    NOV_SINF_WEAPONS = 8
 };
 
 /* PE DITL 1012 item indices (FUN_00446150 hit local_12). */
@@ -105,6 +121,7 @@ enum {
     NOV_SHY_LIST = 5,
     NOV_SHY_DESC = 6,
     NOV_SHY_DONE = 7,
+    NOV_SHY_INFO = 10,
     NOV_SHY_PREVIEW = 8,
     NOV_SHY_UP = 12,
     NOV_SHY_DN = 13
@@ -187,6 +204,7 @@ typedef struct nov_port_ui {
     nov_port_dlg   gamble;
     nov_port_dlg   news;
     nov_port_dlg   escorts; /* PE DLOG 1012 */
+    nov_port_dlg   shipinfo; /* PE DLOG 1019 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;

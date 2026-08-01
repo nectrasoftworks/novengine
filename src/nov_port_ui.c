@@ -144,6 +144,7 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->gamble);
     port_dlg_free(&p->news);
     port_dlg_free(&p->escorts);
+    port_dlg_free(&p->shipinfo);
     if (p->btn_l) {
         SDL_DestroyTexture(p->btn_l);
     }
@@ -307,6 +308,10 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     /* PE FUN_00446150 escort fleet dialog */
     if (port_dlg_load(&p->escorts, ren, store, NOV_DLOG_ESCORTS,
                       NOV_PICT_ESCORTS) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->shipinfo, ren, store, NOV_DLOG_SHIPINFO,
+                      NOV_PICT_SHIPINFO) == NOV_OK) {
         n_ok++;
     }
     p->escort_sel = 0;
@@ -935,6 +940,153 @@ static void draw_port_outfit(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
+/*
+ * Ship info — PE DLOG 1019 "Shipyard Info + photo" over PICT 8507. The
+ * beauty shot fills the top (DITL item 7), the full name sits in the
+ * title bar under it (item 3), and the stats go in two blocks: item 5
+ * carries the numbers in three columns, item 8 the standard weapons.
+ *
+ * Labels are STR# 2002 [229]-[241], not invented: Speed, Accel, Turn,
+ * Guns, Turrets, Space, Length, Mass, Crew, Standard Weapons.
+ */
+static void draw_port_shipinfo(SDL_Renderer *ren,
+                               port_ui *p,
+                               int view_w,
+                               int view_h,
+                               const nov_ship_class *cls,
+                               const nov_store *store)
+{
+    port_dlg *d;
+    SDL_Rect pic;
+    SDL_Rect title;
+    SDL_Rect stats;
+    SDL_Rect weap;
+    char line[320];
+    int col_w;
+    int row_h = NOV_FONT_CELL_H + 4;
+    int i;
+
+    if (p == NULL || !p->shipinfo.loaded || cls == NULL) {
+        return;
+    }
+    d = &p->shipinfo;
+    port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+    nov_port_dlg_item_rect(d, NOV_SINF_PIC, &pic);
+    nov_port_dlg_item_rect(d, NOV_SINF_TITLE, &title);
+    nov_port_dlg_item_rect(d, NOV_SINF_STATS, &stats);
+    nov_port_dlg_item_rect(d, NOV_SINF_WEAPONS, &weap);
+
+    /* Beauty shot: PICT 20000 + id, the same art the preview falls back to. */
+    port_preview_ensure(p, ren, store, (nov_i16)(20000 + (int)cls->id));
+    port_preview_draw(ren, p, &pic);
+
+    SDL_SetRenderDrawColor(ren, 235, 240, 250, 255);
+    nov_font_draw_clip(ren, title.x + 6, title.y + 4, cls->name, 2, title.x,
+                       title.y, title.w, title.h);
+
+    /*
+     * Three columns. The PE lays these out from the dialog rect rather
+     * than at fixed pixels, so a plug-in that resizes the item still
+     * gets a grid.
+     */
+    col_w = stats.w / 3;
+    for (i = 0; i < 3; i++) {
+        static const int lbl[3][7] = {
+            { 229, 230, 231, 11, 16, 232, 233 },  /* Speed..Turrets */
+            /*
+             * Space, Cargo, Energy, Mass, Crew. The PE also shows
+             * Length ([235], in metres [244]); we do not parse a length
+             * field, and showing Mass under both labels would be worse
+             * than showing neither.
+             */
+            { 234, 110, 7, 236, 237, -1, -1 },
+            { -1, -1, -1, -1, -1, -1, -1 }
+        };
+        int r;
+
+        if (i == 2) {
+            break;
+        }
+        for (r = 0; r < 7; r++) {
+            char lbuf[48];
+            int x = stats.x + i * col_w + 4;
+            int y = stats.y + 2 + r * row_h;
+            int val = 0;
+
+            if (lbl[i][r] < 0) {
+                continue;
+            }
+            if (nov_strl_get_one(store, 2002, lbl[i][r], lbuf, sizeof(lbuf)) !=
+                NOV_OK) {
+                continue;
+            }
+            switch (lbl[i][r]) {
+            case 229: val = cls->speed; break;
+            case 230: val = cls->accel; break;
+            case 231: val = cls->turn; break;
+            case 11:  val = cls->shields; break;
+            case 16:  val = cls->armor; break;
+            case 232: val = cls->max_gun; break;
+            case 233: val = cls->max_tur; break;
+            case 234: val = cls->free_mass; break;
+            case 110: val = cls->cargo < 0 ? -cls->cargo : cls->cargo; break;
+            case 7:   val = cls->fuel; break;
+            case 236: val = cls->mass; break;
+            case 237: val = cls->crew; break;
+            default: break;
+            }
+            snprintf(line, sizeof(line), "%s %d", lbuf, val);
+            SDL_SetRenderDrawColor(ren, 200, 215, 235, 255);
+            nov_font_draw_clip(ren, x, y, line, 1, stats.x, stats.y, stats.w,
+                               stats.h);
+        }
+    }
+
+    /* Standard weapons: [241] heading, [242] when the hull carries none. */
+    {
+        char head[48];
+        int y = weap.y + 2;
+        int any = 0;
+
+        if (nov_strl_get_one(store, 2002, 241, head, sizeof(head)) == NOV_OK) {
+            SDL_SetRenderDrawColor(ren, 235, 240, 250, 255);
+            nov_font_draw_clip(ren, weap.x + 4, y, head, 1, weap.x, weap.y,
+                               weap.w, weap.h);
+            y += row_h;
+        }
+        SDL_SetRenderDrawColor(ren, 200, 215, 235, 255);
+        for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+            nov_type tw;
+            const nov_res_ref *wref;
+
+            if (cls->weapons[i].weap_id < 128 || cls->weapons[i].count <= 0) {
+                continue;
+            }
+            /* The wëap resource's own name is the display name. */
+            (void)nov_type_parse("weap", &tw);
+            wref = nov_store_find(store, &tw, cls->weapons[i].weap_id);
+            if (wref == NULL) {
+                continue;
+            }
+            snprintf(line, sizeof(line), "%d %s", (int)cls->weapons[i].count,
+                     wref->name);
+            nov_font_draw_clip(ren, weap.x + 4, y, line, 1, weap.x, weap.y,
+                               weap.w, weap.h);
+            y += row_h;
+            any = 1;
+        }
+        if (!any &&
+            nov_strl_get_one(store, 2002, 242, head, sizeof(head)) == NOV_OK) {
+            nov_font_draw_clip(ren, weap.x + 4, y, head, 1, weap.x, weap.y,
+                               weap.w, weap.h);
+        }
+    }
+
+    port_dlg_draw_btn(ren, p, d, NOV_SINF_DONE,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+}
+
 /* Shipyard: PE FUN_00492f30 → DLOG 1004 + PICT 8501. */
 static void draw_port_shipyard(SDL_Renderer *ren,
                                port_ui *p,
@@ -1038,6 +1190,8 @@ static void draw_port_shipyard(SDL_Renderer *ren,
                       nov_strl_get(&p->btn_labels, NOV_BTN_BUY_SHIP), 0);
     port_dlg_draw_btn(ren, p, d, NOV_SHY_DONE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+    port_dlg_draw_btn(ren, p, d, NOV_SHY_INFO,
+                      nov_strl_get(&p->btn_labels, NOV_BTN_INFO), 0);
     port_dlg_draw_btn(ren, p, d, NOV_SHY_UP, "^", 0);
     port_dlg_draw_btn(ren, p, d, NOV_SHY_DN, "v", 0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
@@ -1962,6 +2116,14 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                    ships != NULL && ships->count > 0) {
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store,
                                pilot != NULL ? &pilot->bits : NULL);
+        } else if (land_screen == LAND_SHIPINFO && ships != NULL &&
+                   ships->count > 0 && ships->selected >= 0 &&
+                   ships->selected < ships->count) {
+            /* The shipyard stays behind it; this is a modal over it. */
+            draw_port_shipyard(ren, pui, win_w, win_h, ships, store,
+                               pilot != NULL ? &pilot->bits : NULL);
+            draw_port_shipinfo(ren, pui, win_w, win_h,
+                               &ships->items[ships->selected], store);
         } else if (land_screen == LAND_MISSIONS && pui->mission.loaded) {
             draw_port_missions(ren, pui, win_w, win_h, misn_offers,
                                misn_offer_count, misn_offer_sel, missions, store);
