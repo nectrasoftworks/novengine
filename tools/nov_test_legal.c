@@ -3,6 +3,7 @@
  * (PE FUN_00467140 / FUN_00466fc0). Drives shipped nov_legal.
  */
 #include "nov_legal.h"
+#include "nov_strl.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -206,6 +207,57 @@ int main(void)
     expect(nov_legal_apply(NULL, &map, &gt, 200, 128, NOV_CRIME_KILL) == 0,
            "NULL state is safe");
 
+    /*
+     * The status ladder itself (PE FUN_00468d90). CrimeTol 5 throughout,
+     * so the rungs sit at 5, 20, 80, 320, 1280, 5120 either side of zero.
+     */
+    {
+        const int t = 5;
+
+        expect(nov_legal_status_index(0, t, 0, 0, 0) == 1,
+               "an untouched record is No Record");
+        expect(nov_legal_status_index(-1, t, 0, 0, 0) == 2,
+               "one point down is No Convictions, not an offence");
+        expect(nov_legal_status_index(-6, t, 0, 0, 0) == 3,
+               "past CrimeTol is Minor Offender");
+        expect(nov_legal_status_index(-21, t, 0, 0, 0) == 4,
+               "past 4x CrimeTol is Offender");
+        expect(nov_legal_status_index(-100000, t, 0, 0, 0) == 9,
+               "far enough down is Public Enemy and stays there");
+
+        expect(nov_legal_status_index(1, t, 0, 0, 0) == 10,
+               "one point up is already Citizen");
+        expect(nov_legal_status_index(20, t, 0, 0, 0) == 10,
+               "and 4x CrimeTol exactly is still Citizen");
+        expect(nov_legal_status_index(21, t, 0, 0, 0) == 11,
+               "one past it is Good Citizen");
+        expect(nov_legal_status_index(100000, t, 0, 0, 0) == 15,
+               "far enough up saturates at Virtuous Citizen");
+
+        /*
+         * The ladder is asymmetric on purpose: the criminal side gets a
+         * rung at -CrimeTol that the citizen side has no mirror for, so
+         * a single offence is named and a single good deed is not.
+         */
+        expect(nov_legal_status_index(-6, t, 0, 0, 0) !=
+                   nov_legal_status_index(6, t, 0, 0, 0) - 8,
+               "the two sides do not mirror each other");
+
+        /* Domination outranks the record; xenophobia outranks domination. */
+        expect(nov_legal_status_index(-100000, t, 1, 1, 0) == 16,
+               "holding some of the system beats any record");
+        expect(nov_legal_status_index(-100000, t, 1, 0, 0) == 17,
+               "holding all of it reads differently again");
+        expect(nov_legal_status_index(500, t, 1, 0, 1) == 0,
+               "a xenophobic government overrides both");
+
+        /* CrimeTol 0 collapses every rung onto zero. */
+        expect(nov_legal_status_index(-1, 0, 0, 0, 0) == 9,
+               "CrimeTol 0 makes one point down Public Enemy");
+        expect(nov_legal_status_index(1, 0, 0, 0, 0) == 15,
+               "and one point up Virtuous Citizen");
+    }
+
     /* Real CE data: the map loads and Sol belongs to a government. */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store store;
@@ -229,6 +281,40 @@ int main(void)
                        "a kill in Sol propagates across the galaxy");
                 expect(nov_legal_get(&rl, 130) < 0,
                        "the player is now wanted in Sol");
+            }
+            /*
+             * The status ladder against the shipped wording. This is
+             * what fixes the off-by-one: PE index i names STR# 134
+             * entry i+1, and reading the strings back is the only way
+             * to know that without guessing. Under the other alignment
+             * "record just above zero" would come out "Public Enemy".
+             */
+            {
+                static const struct {
+                    int idx;
+                    const char *want;
+                } k_status[] = {
+                    { 1, "No Record" },
+                    { 2, "No Convictions" },
+                    { 3, "Minor Offender" },
+                    { 9, "Public Enemy" },
+                    { 10, "Citizen" },
+                    { 15, "Virtuous Citizen" },
+                    { 16, "Military Dictator" },
+                    { 17, "Military Governor" }
+                };
+                size_t k;
+                char s[256];
+
+                for (k = 0; k < sizeof(k_status) / sizeof(k_status[0]);
+                     k++) {
+                    int ok = nov_strl_get_one(&store, 134,
+                                              k_status[k].idx + 1, s,
+                                              sizeof(s)) == NOV_OK &&
+                             strcmp(s, k_status[k].want) == 0;
+
+                    expect(ok, k_status[k].want);
+                }
             }
             nov_store_free(&store);
         }

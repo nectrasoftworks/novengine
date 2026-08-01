@@ -126,6 +126,56 @@ double nov_legal_delta(const nov_govt_table *govts,
                        int crime,
                        double scale);
 
+/*
+ * Standing with a government, as the star map and the player-info panel
+ * name it. Returns an index; STR# 134 entry (index + 1) is the wording.
+ *
+ * The ladder is CrimeTol scaled by powers of four, and it is not
+ * symmetric: the criminal side has one more rung than the citizen side
+ * because it starts at -CrimeTol where the citizen side starts at
+ * +4*CrimeTol. So "any offence at all" gets its own name and "any good
+ * deed at all" does not.
+ *
+ *   record < -4096*T  9  Public Enemy        record > 1024*T  15
+ *   record < -1024*T  8  Hunted Fugitive     record >  256*T  14
+ *   record <  -256*T  7  Fugitive            record >   64*T  13
+ *   record <   -64*T  6  Wanted Criminal     record >   16*T  12
+ *   record <   -16*T  5  Criminal            record >    4*T  11
+ *   record <    -4*T  4  Offender            record >      0  10
+ *   record <      -T  3  Minor Offender
+ *   record <       0  2  No Convictions
+ *   record ==      0  1  No Record
+ *
+ * Two overrides sit on top, in this order. Dominating any stellar in the
+ * system replaces the whole thing: 16 when some stellar is still free,
+ * 17 when none is. And a government with Flags 0x0001 (xenophobic) gives
+ * 0, which the PE renders from STR# 2002 rather than this table.
+ *
+ * `crime_tol` is the government's CrimeTol; the PE substitutes govt 0's
+ * when the system's government id is out of range. `dominated` and
+ * `undominated` count the system's stellars — and the PE counts only the
+ * FIRST THREE slots, the same short-slot habit as FUN_00468af0.
+ *
+ * PE: FUN_00468d90 — match.
+ */
+enum {
+    NOV_LEGAL_STATUS_XENOPHOBIC = 0,
+    NOV_LEGAL_STATUS_NO_RECORD = 1,
+    NOV_LEGAL_STATUS_WORST_CRIMINAL = 9,
+    NOV_LEGAL_STATUS_BEST_CITIZEN = 15,
+    NOV_LEGAL_STATUS_DOM_PARTIAL = 16,
+    NOV_LEGAL_STATUS_DOM_TOTAL = 17
+};
+
+/* The PE reads only this many stellar slots when counting domination. */
+#define NOV_LEGAL_STATUS_DOM_SLOTS 3
+
+int nov_legal_status_index(int record,
+                           int crime_tol,
+                           int dominated,
+                           int undominated,
+                           int govt_xenophobic);
+
 #ifdef __cplusplus
 }
 #endif

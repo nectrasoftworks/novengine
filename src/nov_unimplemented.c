@@ -93,7 +93,7 @@ void nov_unimpl_0041f330(void)
  *
  * undefined4 FUN_0049eef0(undefined4 param_1)
  *
- * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:207.
+ * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:218.
  *
  * PE: FUN_0049eef0 — absent.
  */
@@ -822,23 +822,6 @@ void nov_unimpl_00468210(void)
 void nov_unimpl_004682d0(void)
 {
     nov_unimplemented("004682d0", "FUN_004682d0");
-}
-
-/*
- * PE 00468d90
- *
- * (x1+10, y1+119) / (x1+15, y1+132) · 0x146 "Legal Status:" /
- * FUN_00468d90(sel)
- *
- * void FUN_00468d90(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/map.md:590.
- *
- * PE: FUN_00468d90 — absent.
- */
-void nov_unimpl_00468d90(void)
-{
-    nov_unimplemented("00468d90", "FUN_00468d90");
 }
 
 /*

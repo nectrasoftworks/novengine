@@ -143,16 +143,27 @@ Verified against `docs/re/` and absent from all of it:
 - **`fallback_ships[]`** — when the düde pick fails, traffic spawns from
   a hard-coded five-hull list rather than anything the scenario chose.
 
-## Legal-status naming (STR# 134)
+## Legal-status naming (STR# 134) — **done**
 
-The star map and the player-info panel both name your standing with a
-government — "No Record", "Minor Offender", … "Public Enemy", STR# 134
-entries 1-12. We store the numeric record per government but have no
-mapping from score to entry.
+`FUN_00468d90` is the threshold table, ported as `nov_legal_status_index`.
+The ladder is CrimeTol scaled by powers of four and it is **not**
+symmetric — the criminal side has a rung at `-CrimeTol` that the citizen
+side has no mirror for, so a single offence is named ("Minor Offender")
+and a single good deed is not (anything above zero is just "Citizen"
+until `4 × CrimeTol`).
 
-**To reverse:** the threshold table. `nov_legal_get` has the score; find
-where the PE turns one into an STR# 134 index — the player-info screen
-(`00499c10`) and the map panel both do it.
+Two overrides sit on top, in order: dominating any stellar in the system
+replaces the record entirely (16 with some stellar still free, 17 with
+none), and a government with Flags `0x0001` gives 0, which the PE renders
+from STR# 2002 entry 396 rather than from this table. The domination
+count reads only the **first three** stellar slots — the same short-slot
+habit as `FUN_00468af0`, which reads four.
+
+The index is one less than the STR# 134 entry. That offset is pinned by
+`nov_test_legal` against the shipped strings rather than assumed: under
+the other alignment a record one point above zero would come out
+"Public Enemy" instead of "Citizen". Entries 17 and 18 ("Military
+Dictator" / "Military Governor") are the domination pair.
 
 ## spöb approach state — `DAT_00597a0e` / `DAT_00597a10`
 

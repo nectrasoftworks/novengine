@@ -349,3 +349,78 @@ int nov_legal_apply(nov_legal *l,
     memset(l->seen, 0, sizeof(l->seen));
     return legal_walk(l, map, govts, syst_id, victim_govt, crime, 1.0, 0);
 }
+
+/*
+ * PE: FUN_00468d90 — match.
+ *
+ * Written as the PE writes it: a run of independent tests from mildest to
+ * harshest, each overwriting the last, rather than an if/else chain. The
+ * two orderings agree, but the PE's makes the ladder readable as a table
+ * and puts the record == 0 test AFTER the whole negative run, which is
+ * the only reason a record of exactly zero does not come out as
+ * "No Convictions".
+ */
+int nov_legal_status_index(int record,
+                           int crime_tol,
+                           int dominated,
+                           int undominated,
+                           int govt_xenophobic)
+{
+    int t = crime_tol;
+    int idx = 0;
+
+    if (record < 0) {
+        idx = 2;
+    }
+    if (record < -t) {
+        idx = 3;
+    }
+    if (record < t * -4) {
+        idx = 4;
+    }
+    if (record < t * -16) {
+        idx = 5;
+    }
+    if (record < t * -64) {
+        idx = 6;
+    }
+    if (record < t * -256) {
+        idx = 7;
+    }
+    if (record < t * -1024) {
+        idx = 8;
+    }
+    if (record < t * -4096) {
+        idx = 9;
+    }
+    if (record == 0) {
+        idx = 1;
+    }
+    if (record > 0) {
+        idx = 10;
+    }
+    if (record > t * 4) {
+        idx = 11;
+    }
+    if (record > t * 16) {
+        idx = 12;
+    }
+    if (record > t * 64) {
+        idx = 13;
+    }
+    if (record > t * 256) {
+        idx = 14;
+    }
+    if (record > t * 1024) {
+        idx = 15;
+    }
+
+    if (dominated > 0) {
+        idx = (undominated < 1) ? NOV_LEGAL_STATUS_DOM_TOTAL
+                                : NOV_LEGAL_STATUS_DOM_PARTIAL;
+    }
+    if (govt_xenophobic) {
+        idx = NOV_LEGAL_STATUS_XENOPHOBIC;
+    }
+    return idx;
+}
