@@ -165,6 +165,9 @@ tick_scratch g_tick;
 /* Everything a playthrough changes. */
 sim_state g_sim;
 
+/* The spaceport screen and what it is showing. */
+port_state g_port;
+
 nov_govt_table govts;
 
 /*
@@ -249,17 +252,10 @@ Uint32 fps_since = 0;
 nov_dialog map_find_dlg;
 int map_find_open = 0;
 char map_find_text[64];
-nov_misn_offer misn_offers[NOV_MISN_OFFER_MAX];
-int misn_offer_count = 0;
-int misn_offer_sel = 0;
-int misn_offer_loc = NOV_MISN_LOC_COMPUTER;
-nov_port_outfit_list outfit_shop;
-nov_port_ship_list ship_shop;
 SDL_Window *win = NULL;
 SDL_Renderer *ren = NULL;
 SDL_Texture *tex = NULL;
 SDL_Texture *nebu_tex = NULL;
-SDL_Texture *land_tex = NULL;
 nov_status_bar sbar;
 nov_port_ui pui;
 int nebu_w = 0;
@@ -301,9 +297,6 @@ char pilot_file[80];
 /* Captain Hector (flag-gated): prefs "hector" or NOV_HECTOR env. */
 int base_ship_strength = 1; /* shïp 128 Strength (CalcAIOdds scale) */
 /* Pending hail mission offer (PE 00442510 accept/decline). */
-nov_misn pending_misn;
-nov_i16 pending_misn_id = -1;
-int escort_hail_npc = -1; /* escort awaiting a dismissal order */
 int open_sel = 0;
 char open_names[16][64];
 int open_count = 0;
@@ -334,12 +327,7 @@ char menu_pnl_nopilot[128]; /* STR# 2002 idx 0x114 no-pilot notice */
  * (FUN_004aeda0 table DAT_00596d44), drawn additively (QuickDraw
  * addOver) centered on art cx, top at cy+280 (004873b0).
  */
-int land_screen = LAND_HUB;
 /* Ambient spaceport sound: replay timer in seconds, <= 0 means play. */
 float ambient_timer = 0.0f;
-int hub_ids[HUB_MAX];
-int hub_n = 0;
-int hub_sel = 0;
-int trade_sel = 0;
 int running = 1;
 

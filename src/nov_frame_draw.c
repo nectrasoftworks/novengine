@@ -758,11 +758,11 @@ void world_frame(int win_w, int win_h, int frame,
      * the PICT's transparent wells — so skip the g_sim.world entirely here.
      */
     if (mode == MODE_LANDED && g_sim.landed != NULL) {
-        nov_draw_landed_overlay(ren, view_w, win_h, g_sim.landed, land_tex,
-                            land_screen, hub_sel, hub_n, hub_ids,
-                            &outfit_shop, &ship_shop, misn_offers,
-                            misn_offer_count, misn_offer_sel, &g_sim.missions,
-                            &store, &pui, &g_sim.pilot, trade_sel,
+        nov_draw_landed_overlay(ren, view_w, win_h, g_sim.landed, g_port.tex,
+                            g_port.screen, g_port.hub_sel, g_port.hub_n, g_port.hub_ids,
+                            &g_port.outfit_shop, &g_port.ship_shop, g_port.offers,
+                            g_port.offer_count, g_port.offer_sel, &g_sim.missions,
+                            &store, &pui, &g_sim.pilot, g_port.trade_sel,
                             g_sim.pilot.credits, g_sim.pilot.free_mass, &g_sim.world.syst,
                             &galaxy, &g_sim.escorts, g_sim.player.cls.name,
                             g_sim.player.cls.name);

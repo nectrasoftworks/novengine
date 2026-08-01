@@ -404,25 +404,28 @@ void print_desc_preview(const char *label, const char *text)
 }
 
 void enter_landed(const nov_stellar *st,
-                         const nov_store *store,
-                         SDL_Renderer *ren,
-                         SDL_Texture **land_tex,
-                         int *land_screen,
-                         int *hub_ids,
-                         int *hub_n,
-                         int *hub_sel,
-                         nov_player_vitals *vitals,
-                         nov_misn_log *missions,
-                         nov_pilot *pilot,
-                         nov_calendar *cal,
-                         int escort_fleet_count,
-                         nov_i16 syst_id,
-                         nov_misn_offer *misn_offers,
-                         int *misn_offer_count,
-                         int *misn_offer_sel,
-                         int *misn_offer_loc,
-                         float *ambient)
+                  sim_state *sim,
+                  port_state *port,
+                  const nov_store *store,
+                  SDL_Renderer *ren,
+                  int escort_fleet_count,
+                  float *ambient)
 {
+    /* The nineteen it used to take, unpacked from the two it takes now. */
+    SDL_Texture **land_tex = &port->tex;
+    int *land_screen = &port->screen;
+    int *hub_ids = port->hub_ids;
+    int *hub_n = &port->hub_n;
+    int *hub_sel = &port->hub_sel;
+    nov_player_vitals *vitals = &sim->vitals;
+    nov_misn_log *missions = &sim->missions;
+    nov_pilot *pilot = &sim->pilot;
+    nov_calendar *cal = &sim->cal;
+    nov_i16 syst_id = sim->world.syst.id;
+    nov_misn_offer *misn_offers = port->offers;
+    int *misn_offer_count = &port->offer_count;
+    int *misn_offer_sel = &port->offer_sel;
+    int *misn_offer_loc = &port->offer_loc;
     nov_desc d;
 
     if (st == NULL) {
@@ -553,12 +556,13 @@ void enter_landed(const nov_stellar *st,
     }
 }
 
-void leave_landed(int *mode,
-                         const nov_stellar **landed,
-                         int *land_screen,
-                         SDL_Texture **land_tex,
-                         nov_player_vitals *vitals)
+void leave_landed(sim_state *sim, port_state *port, int *mode)
 {
+    const nov_stellar **landed = &sim->landed;
+    int *land_screen = &port->screen;
+    SDL_Texture **land_tex = &port->tex;
+    nov_player_vitals *vitals = &sim->vitals;
+
     /*
      * PE 00455e10 restores shields AND armour to maximum on takeoff,
      * unconditionally and free of charge — there is no repair to buy and
@@ -616,41 +620,40 @@ void shop_offers_on_enter(int loc,
 
 /* Activate a hub service (keyboard Enter or mouse DITL hit). */
 void activate_hub_service(int svc,
-                                 int *mode,
-                                 const nov_stellar **landed,
-                                 int *land_screen,
-                                 SDL_Texture **land_tex,
-                                 const nov_store *store,
-                                 nov_port_outfit_list *outfit_shop,
-                                 nov_port_ship_list *ship_shop,
-                                 game_ship *player,
-                                 nov_pilot *pilot,
-                                 nov_misn_offer *misn_offers,
-                                 int *misn_offer_count,
-                                 int *misn_offer_sel,
-                                 int *misn_offer_loc,
-                                 int *misn_offer_return,
-                                 nov_misn_log *missions,
-                                 const nov_world *world,
-                                 nov_escort_fleet *fleet,
-                                 nov_traffic *traffic,
-                                 float player_x,
-                                 float player_y,
-                                 nov_player_vitals *vitals,
-                                 nov_calendar *cal,
-                                 int *hub_ids,
-                                 int *hub_n)
+                          sim_state *sim,
+                          port_state *port,
+                          const nov_store *store,
+                          int *mode,
+                          int *misn_offer_return)
 {
+    /*
+     * Aliases for the fields this used to take one at a time. Twenty-five
+     * parameters, of which eleven were the simulation and eight were the
+     * port; the body below is unchanged.
+     */
+    const nov_stellar **landed = &sim->landed;
+    int *land_screen = &port->screen;
+    nov_port_outfit_list *outfit_shop = &port->outfit_shop;
+    nov_port_ship_list *ship_shop = &port->ship_shop;
+    game_ship *player = &sim->player;
+    nov_pilot *pilot = &sim->pilot;
+    nov_misn_offer *misn_offers = port->offers;
+    int *misn_offer_count = &port->offer_count;
+    int *misn_offer_sel = &port->offer_sel;
+    int *misn_offer_loc = &port->offer_loc;
+    nov_misn_log *missions = &sim->missions;
+    const nov_world *world = &sim->world;
+    nov_player_vitals *vitals = &sim->vitals;
+    nov_calendar *cal = &sim->cal;
+    int *hub_ids = port->hub_ids;
+    int *hub_n = &port->hub_n;
+
     if (landed == NULL || *landed == NULL) {
         return;
     }
     if (svc == HUB_LEAVE) {
         /* Port Leave must re-form fleet + system traffic (same as Esc/L). */
-        leave_and_form_escorts(mode, landed, land_screen, land_tex, fleet,
-                               traffic, store, missions,
-                               world != NULL ? world->syst.id : 0, player_x,
-                               player_y, pilot != NULL ? pilot->strict : 0,
-                               vitals);
+        leave_and_form_escorts(sim, port, store, mode);
         return;
     }
     if (svc == HUB_RECHARGE) {
@@ -1205,25 +1208,22 @@ int begin_hyper_jump(nov_hyper *h,
 }
 
 /* Call after leave_landed to re-form escort wing + system traffic. */
-void leave_and_form_escorts(int *mode,
-                                   const nov_stellar **landed,
-                                   int *land_screen,
-                                   SDL_Texture **land_tex,
-                                   nov_escort_fleet *fleet,
-                                   nov_traffic *traffic,
-                                   const nov_store *store,
-                                   nov_misn_log *missions,
-                                   nov_i16 syst_id,
-                                   float px,
-                                   float py,
-                                   int strict_play,
-                                   nov_player_vitals *vitals)
+void leave_and_form_escorts(sim_state *sim,
+                            port_state *port,
+                            const nov_store *store,
+                            int *mode)
 {
-    leave_landed(mode, landed, land_screen, land_tex, vitals);
+    nov_i16 syst_id = sim->world.syst.id;
+    float px = sim->player.body.x;
+    float py = sim->player.body.y;
+
+    leave_landed(sim, port, mode);
     /* free+init like hyper/menu — do not stack traffic or ghost escorts. */
-    respawn_system_traffic(traffic, store, syst_id, px, py);
-    respawn_escorts(fleet, traffic, store, px, py, strict_play);
-    respawn_mission_specials(missions, traffic, store, syst_id, px, py);
+    respawn_system_traffic(&sim->traffic, store, syst_id, px, py);
+    respawn_escorts(&sim->escorts, &sim->traffic, store, px, py,
+                    sim->pilot.strict);
+    respawn_mission_specials(&sim->missions, &sim->traffic, store, syst_id, px,
+                             py);
 }
 
 /* Full-screen galaxy chart: all systems + nebulae + links from here. */

@@ -132,8 +132,8 @@ int main(int argc, char **argv)
     nov_misn_log_init(&g_sim.missions);
     nov_calendar_init(&g_sim.cal);
     nov_escort_init(&g_sim.escorts);
-    memset(&outfit_shop, 0, sizeof(outfit_shop));
-    memset(&ship_shop, 0, sizeof(ship_shop));
+    memset(&g_port.outfit_shop, 0, sizeof(g_port.outfit_shop));
+    memset(&g_port.ship_shop, 0, sizeof(g_port.ship_shop));
     memset(&g_sim.pilot, 0, sizeof(g_sim.pilot));
     memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
     memset(&sbar, 0, sizeof(sbar));
@@ -787,17 +787,17 @@ int main(int argc, char **argv)
         }
 
         if (mode == MODE_LANDED && g_sim.landed != NULL) {
-            if (land_screen == LAND_OUTFIT && outfit_shop.count > 0) {
-                const nov_outf *o = &outfit_shop.items[outfit_shop.selected];
+            if (g_port.screen == LAND_OUTFIT && g_port.outfit_shop.count > 0) {
+                const nov_outf *o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
                 snprintf(title, sizeof(title),
                          "OUTFIT %.60s [%d/%d] %.60s  %d cr  mass %d  owned %d | "
                          "credits %d free %dt | Esc back",
-                         g_sim.landed->spob.name, outfit_shop.selected + 1,
-                         outfit_shop.count, o->name, (int)o->cost, (int)o->mass,
+                         g_sim.landed->spob.name, g_port.outfit_shop.selected + 1,
+                         g_port.outfit_shop.count, o->name, (int)o->cost, (int)o->mass,
                          nov_pilot_owned(&g_sim.pilot, o->id), g_sim.pilot.credits,
                          g_sim.pilot.free_mass);
-            } else if (land_screen == LAND_SHIPYARD && ship_shop.count > 0) {
-                const nov_ship_class *c = &ship_shop.items[ship_shop.selected];
+            } else if (g_port.screen == LAND_SHIPYARD && g_port.ship_shop.count > 0) {
+                const nov_ship_class *c = &g_port.ship_shop.items[g_port.ship_shop.selected];
                 int net = (int)c->cost - nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
                 if (net < 0) {
                     net = 0;
@@ -805,43 +805,43 @@ int main(int argc, char **argv)
                 snprintf(title, sizeof(title),
                          "SHIPYARD %.60s [%d/%d] %.60s  net %d cr (list %d) | "
                          "credits %d | Esc back",
-                         g_sim.landed->spob.name, ship_shop.selected + 1,
-                         ship_shop.count, c->name, net, (int)c->cost,
+                         g_sim.landed->spob.name, g_port.ship_shop.selected + 1,
+                         g_port.ship_shop.count, c->name, net, (int)c->cost,
                          g_sim.pilot.credits);
-            } else if (land_screen == LAND_MISSIONS) {
-                if (misn_offer_count > 0) {
-                    const nov_misn *m = &misn_offers[misn_offer_sel].def;
+            } else if (g_port.screen == LAND_MISSIONS) {
+                if (g_port.offer_count > 0) {
+                    const nov_misn *m = &g_port.offers[g_port.offer_sel].def;
                     snprintf(title, sizeof(title),
                              "MISSIONS %.60s [%d/%d] %.60s  pay %d  active %d | "
                              "Enter accept Esc",
-                             g_sim.landed->spob.name, misn_offer_sel + 1,
-                             misn_offer_count, m->name, (int)m->pay_val,
+                             g_sim.landed->spob.name, g_port.offer_sel + 1,
+                             g_port.offer_count, m->name, (int)m->pay_val,
                              g_sim.missions.active_count);
                 } else {
                     snprintf(title, sizeof(title),
                              "MISSIONS %.60s — no offers | Esc",
                              g_sim.landed->spob.name);
                 }
-            } else if (land_screen == LAND_BAR) {
+            } else if (g_port.screen == LAND_BAR) {
                 snprintf(title, sizeof(title),
                          "BAR: %.60s — Done/Gamble/Holovid/Hire/Missions/Info "
                          "| credits %d | Esc hub",
                          g_sim.landed->spob.name, g_sim.pilot.credits);
-            } else if (land_screen == LAND_GAMBLE) {
+            } else if (g_port.screen == LAND_GAMBLE) {
                 snprintf(title, sizeof(title),
                          "GAMBLE — pick a face (stake ≤1000) | credits %d | "
                          "Esc back",
                          g_sim.pilot.credits);
-            } else if (land_screen == LAND_NEWS) {
+            } else if (g_port.screen == LAND_NEWS) {
                 snprintf(title, sizeof(title),
                          "HOLOVID NEWS — click or Esc to close");
-            } else if (land_screen == LAND_PLAYER) {
+            } else if (g_port.screen == LAND_PLAYER) {
                 snprintf(title, sizeof(title),
                          "PILOT INFO — click or Esc to close");
-            } else if (land_screen == LAND_MAPINFO) {
+            } else if (g_port.screen == LAND_MAPINFO) {
                 snprintf(title, sizeof(title),
                          "NAVIGATION — click or Esc to close");
-            } else if (land_screen == LAND_ESCORTS) {
+            } else if (g_port.screen == LAND_ESCORTS) {
                 snprintf(title, sizeof(title),
                          "ESCORTS (%d/%d) — list/Dismiss/Done | Esc bar",
                          g_sim.escorts.count, NOV_ESCORT_MAX);
@@ -850,7 +850,7 @@ int main(int argc, char **argv)
                          "PORT %.60s — %s  tech %d | credits %d fuel %d | "
                          "↑↓ Enter | L leave",
                          g_sim.landed->spob.name,
-                         hub_n > 0 ? hub_name(hub_ids[hub_sel]) : "-",
+                         g_port.hub_n > 0 ? hub_name(g_port.hub_ids[g_port.hub_sel]) : "-",
                          (int)g_sim.landed->spob.tech_level, g_sim.pilot.credits,
                          g_sim.vitals.fuel);
             }
@@ -907,8 +907,8 @@ done:
     if (nebu_tex != NULL) {
         SDL_DestroyTexture(nebu_tex);
     }
-    if (land_tex != NULL) {
-        SDL_DestroyTexture(land_tex);
+    if (g_port.tex != NULL) {
+        SDL_DestroyTexture(g_port.tex);
     }
     if (g_menu_art.title.tex != NULL) {
         SDL_DestroyTexture(g_menu_art.title.tex);

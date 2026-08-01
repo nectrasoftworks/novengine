@@ -311,6 +311,36 @@ typedef struct sim_state {
 
 extern sim_state g_sim;
 
+/*
+ * The spaceport: which screen is up and what it is showing.
+ *
+ * Sixteen globals, and — more to the point — most of the argument list of
+ * every landed helper. activate_hub_service took twenty-five parameters,
+ * of which eleven were fields of the simulation and eight were these. A
+ * function that needs the port needs the port, not eight pieces of it.
+ */
+typedef struct port_state {
+    int                   screen;   /* LAND_* */
+    SDL_Texture          *tex;      /* the landscape behind the chrome */
+    int                   hub_ids[HUB_MAX];
+    int                   hub_n;
+    int                   hub_sel;
+    int                   trade_sel;
+    nov_port_outfit_list  outfit_shop;
+    nov_port_ship_list    ship_shop;
+    /* The mission board, rebuilt by whichever screen was entered last. */
+    nov_misn_offer        offers[NOV_MISN_OFFER_MAX];
+    int                   offer_count;
+    int                   offer_sel;
+    int                   offer_loc;
+    /* A mission offered by hail rather than by the board. */
+    nov_misn              pending_misn;
+    nov_i16               pending_misn_id;
+    int                   escort_hail_npc;
+} port_state;
+
+extern port_state g_port;
+
 /* --- nov_mapui.c --- */
 void map_find_apply(nov_map_state *m, const nov_galaxy *gal, const char *text, const nov_i16 *links);
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id);
@@ -356,10 +386,17 @@ void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx, n
 const char *hub_name(int id);
 void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids, int *hub_n);
 void print_desc_preview(const char *label, const char *text);
-void enter_landed(const nov_stellar *st, const nov_store *store, SDL_Renderer *ren, SDL_Texture **land_tex, int *land_screen, int *hub_ids, int *hub_n, int *hub_sel, nov_player_vitals *vitals, nov_misn_log *missions, nov_pilot *pilot, nov_calendar *cal, int escort_fleet_count, nov_i16 syst_id, nov_misn_offer *misn_offers, int *misn_offer_count, int *misn_offer_sel, int *misn_offer_loc, float *ambient);
-void leave_landed(int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, nov_player_vitals *vitals);
+void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
+                  const nov_store *store, SDL_Renderer *ren,
+                  int escort_fleet_count, float *ambient);
+void leave_landed(sim_state *sim, port_state *port, int *mode);
 void shop_offers_on_enter(int loc, int ret_screen, unsigned seed, const nov_store *store, const nov_stellar *st, nov_pilot *pilot, nov_misn_offer *offers, int *count, int *sel, int *offer_loc, int *offer_return, int *land_screen);
-void activate_hub_service(int svc, int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, const nov_store *store, nov_port_outfit_list *outfit_shop, nov_port_ship_list *ship_shop, game_ship *player, nov_pilot *pilot, nov_misn_offer *misn_offers, int *misn_offer_count, int *misn_offer_sel, int *misn_offer_loc, int *misn_offer_return, nov_misn_log *missions, const nov_world *world, nov_escort_fleet *fleet, nov_traffic *traffic, float player_x, float player_y, nov_player_vitals *vitals, nov_calendar *cal, int *hub_ids, int *hub_n);
+void activate_hub_service(int svc,
+                          sim_state *sim,
+                          port_state *port,
+                          const nov_store *store,
+                          int *mode,
+                          int *misn_offer_return);
 int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat, nov_traffic *traffic, nov_player_vitals *vitals, const nov_store *store, const nov_nebu_set *nebulae, const nov_nebu **active_nebu, SDL_Renderer *ren, SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h, nov_i16 dest_id);
 void after_hyper_calendar(nov_misn_log *missions, nov_calendar *cal, nov_pilot *pilot, const nov_store *store, nov_i16 syst_id);
 void respawn_mission_specials(nov_misn_log *missions, nov_traffic *traffic, const nov_store *store, nov_i16 syst_id, float px, float py);
@@ -375,7 +412,8 @@ void apply_prefs(const nov_prefs *p, SDL_Window *w);
 void apply_save_blob(const nov_save_blob *blob, nov_pilot *pilot, game_ship *player, nov_player_vitals *vitals, nov_combat *combat, nov_misn_log *missions, nov_escort_fleet *escorts, nov_calendar *cal, nov_world *world, const nov_store *store, hyper_dests *hyper);
 int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store);
 int begin_hyper_jump(nov_hyper *h, const game_ship *player, const nov_player_vitals *vitals, const nov_world *world, const nov_pilot *pilot, const nov_store *store, nov_i16 dest_id);
-void leave_and_form_escorts(int *mode, const nov_stellar **landed, int *land_screen, SDL_Texture **land_tex, nov_escort_fleet *fleet, nov_traffic *traffic, const nov_store *store, nov_misn_log *missions, nov_i16 syst_id, float px, float py, int strict_play, nov_player_vitals *vitals);
+void leave_and_form_escorts(sim_state *sim, port_state *port,
+                            const nov_store *store, int *mode);
 
 /* --- nov_player.c --- */
 void update_player(player_frame *pf);

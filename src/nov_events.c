@@ -258,40 +258,33 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
     /* PE: DITL userItem hit-test (GetCursorPos path). */
         int mx = ev.button.x;
         int my = ev.button.y;
-        if (land_screen == LAND_HUB && pui.spaceport.loaded) {
+        if (g_port.screen == LAND_HUB && pui.spaceport.loaded) {
             int act = nov_port_ui_click_hub(&pui, mx, my);
             if (act >= 0) {
                 int hi;
-                for (hi = 0; hi < hub_n; hi++) {
-                    if (hub_ids[hi] == act) {
-                        hub_sel = hi;
+                for (hi = 0; hi < g_port.hub_n; hi++) {
+                    if (g_port.hub_ids[hi] == act) {
+                        g_port.hub_sel = hi;
                         break;
                     }
                 }
-                activate_hub_service(
-                    act, &mode, &g_sim.landed, &land_screen, &land_tex,
-                    &store, &outfit_shop, &ship_shop, &g_sim.player,
-                    &g_sim.pilot, misn_offers, &misn_offer_count,
-                    &misn_offer_sel, &misn_offer_loc,
-                    &pui.offer_return, &g_sim.missions,
-                    &g_sim.world, &g_sim.escorts, &g_sim.traffic, g_sim.player.body.x,
-                    g_sim.player.body.y, &g_sim.vitals, &g_sim.cal, hub_ids,
-                    &hub_n);
+                activate_hub_service(act, &g_sim, &g_port, &store, &mode,
+                                     &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
             }
-        } else if (land_screen == LAND_OUTFIT &&
-                   pui.outfit.loaded && outfit_shop.count > 0) {
+        } else if (g_port.screen == LAND_OUTFIT &&
+                   pui.outfit.loaded && g_port.outfit_shop.count > 0) {
             int hit = nov_port_dlg_hit(&pui.outfit, mx, my);
             if (hit == NOV_OUT_DONE) {
-                land_screen = LAND_HUB;
+                g_port.screen = LAND_HUB;
             } else if (hit == NOV_OUT_UP) {
-                outfit_shop.selected =
-                    (outfit_shop.selected + outfit_shop.count - 1) %
-                    outfit_shop.count;
+                g_port.outfit_shop.selected =
+                    (g_port.outfit_shop.selected + g_port.outfit_shop.count - 1) %
+                    g_port.outfit_shop.count;
             } else if (hit == NOV_OUT_DN) {
-                outfit_shop.selected =
-                    (outfit_shop.selected + 1) % outfit_shop.count;
+                g_port.outfit_shop.selected =
+                    (g_port.outfit_shop.selected + 1) % g_port.outfit_shop.count;
             } else if (hit == NOV_OUT_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -311,33 +304,33 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
                     int row = (my - lr.y - 2) / row_h;
                     int show = lr.h / row_h;
-                    int start = outfit_shop.selected - show / 2;
+                    int start = g_port.outfit_shop.selected - show / 2;
                     if (start < 0) {
                         start = 0;
                     }
-                    if (start + show > outfit_shop.count) {
-                        start = outfit_shop.count - show;
+                    if (start + show > g_port.outfit_shop.count) {
+                        start = g_port.outfit_shop.count - show;
                     }
                     if (start < 0) {
                         start = 0;
                     }
-                    if (row >= 0 && start + row < outfit_shop.count) {
-                        outfit_shop.selected = start + row;
+                    if (row >= 0 && start + row < g_port.outfit_shop.count) {
+                        g_port.outfit_shop.selected = start + row;
                     }
                 }
             }
-        } else if (land_screen == LAND_SHIPYARD &&
-                   pui.shipyard.loaded && ship_shop.count > 0) {
+        } else if (g_port.screen == LAND_SHIPYARD &&
+                   pui.shipyard.loaded && g_port.ship_shop.count > 0) {
             int hit = nov_port_dlg_hit(&pui.shipyard, mx, my);
             if (hit == NOV_SHY_DONE) {
-                land_screen = LAND_HUB;
+                g_port.screen = LAND_HUB;
             } else if (hit == NOV_SHY_UP) {
-                ship_shop.selected =
-                    (ship_shop.selected + ship_shop.count - 1) %
-                    ship_shop.count;
+                g_port.ship_shop.selected =
+                    (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
+                    g_port.ship_shop.count;
             } else if (hit == NOV_SHY_DN) {
-                ship_shop.selected =
-                    (ship_shop.selected + 1) % ship_shop.count;
+                g_port.ship_shop.selected =
+                    (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;
             } else if (hit == NOV_SHY_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -357,38 +350,38 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
                     int row = (my - lr.y - 2) / row_h;
                     int show = lr.h / row_h;
-                    int start = ship_shop.selected - show / 2;
+                    int start = g_port.ship_shop.selected - show / 2;
                     if (start < 0) {
                         start = 0;
                     }
-                    if (start + show > ship_shop.count) {
-                        start = ship_shop.count - show;
+                    if (start + show > g_port.ship_shop.count) {
+                        start = g_port.ship_shop.count - show;
                     }
                     if (start < 0) {
                         start = 0;
                     }
-                    if (row >= 0 && start + row < ship_shop.count) {
-                        ship_shop.selected = start + row;
+                    if (row >= 0 && start + row < g_port.ship_shop.count) {
+                        g_port.ship_shop.selected = start + row;
                     }
                 }
             }
-        } else if (land_screen == LAND_MISSIONS &&
+        } else if (g_port.screen == LAND_MISSIONS &&
                    pui.mission.loaded) {
             int hit = nov_port_dlg_hit(&pui.mission, mx, my);
             if (hit == NOV_MIS_CANCEL) {
-                land_screen = LAND_HUB;
+                g_port.screen = LAND_HUB;
             } else if (hit == NOV_MIS_ACCEPT &&
-                       misn_offer_count > 0) {
+                       g_port.offer_count > 0) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
                 ke.type = SDL_KEYDOWN;
                 ke.key.keysym.sym = SDLK_RETURN;
                 SDL_PushEvent(&ke);
             }
-        } else if (land_screen == LAND_GAMBLE && pui.gamble.loaded) {
+        } else if (g_port.screen == LAND_GAMBLE && pui.gamble.loaded) {
             int hit = nov_port_dlg_hit(&pui.gamble, mx, my);
             if (hit == NOV_GMB_DONE) {
-                land_screen = LAND_BAR;
+                g_port.screen = LAND_BAR;
                 memset(&pui.gmb, 0, sizeof(pui.gmb));
                 pui.gmb.pick = -1;
                 pui.gmb.house = -1;
@@ -402,19 +395,19 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 nov_bar_gamble_play(&pui, &g_sim.pilot, hit - NOV_GMB_PICK0);
                 printf("Gamble: %s\n", pui.gmb.msg);
             }
-        } else if (land_screen == LAND_NEWS) {
+        } else if (g_port.screen == LAND_NEWS) {
             /* Empty DITL — any click dismisses (PE item 1). */
-            land_screen = LAND_BAR;
-        } else if (land_screen == LAND_PLAYER ||
-                   land_screen == LAND_MAPINFO) {
-            land_screen = LAND_BAR;
-        } else if (land_screen == LAND_ESCORTS) {
+            g_port.screen = LAND_BAR;
+        } else if (g_port.screen == LAND_PLAYER ||
+                   g_port.screen == LAND_MAPINFO) {
+            g_port.screen = LAND_BAR;
+        } else if (g_port.screen == LAND_ESCORTS) {
             /* PE FUN_00446150: item1 Done, item5 Dismiss, item2 list. */
             int hit = pui.escorts.loaded
                           ? nov_port_dlg_hit(&pui.escorts, mx, my)
                           : NOV_ESC_DONE;
             if (hit == NOV_ESC_DONE) {
-                land_screen = LAND_BAR;
+                g_port.screen = LAND_BAR;
             } else if (hit == NOV_ESC_DISMISS) {
                 if (nov_escort_dismiss_nth(&g_sim.escorts, pui.escort_sel)) {
                     printf("Dismissed escort; %d left.\n",
@@ -429,9 +422,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 pui.escort_sel =
                     (pui.escort_sel + 1) % g_sim.escorts.count;
             } else if (hit == 0) {
-                land_screen = LAND_BAR;
+                g_port.screen = LAND_BAR;
             }
-        } else if (land_screen == LAND_BAR && pui.bar.loaded) {
+        } else if (g_port.screen == LAND_BAR && pui.bar.loaded) {
             /*
              * PE FUN_0047c8e0: only in-frame items 1/2/3/5 are the
              * bar chrome. Item 6 (mission) is outside the DLOG and
@@ -449,16 +442,16 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             }
             hit = nov_port_dlg_hit(&pui.bar, mx, my);
             /* Desc well = bar person / mission (PE item 6 path). */
-            if (misn_offer_count > 0 && desc_r.w > 0 &&
+            if (g_port.offer_count > 0 && desc_r.w > 0 &&
                 mx >= desc_r.x && mx < desc_r.x + desc_r.w &&
                 my >= desc_r.y && my < desc_r.y + desc_r.h) {
                 pui.offer_return = LAND_BAR;
-                land_screen = LAND_OFFER;
+                g_port.screen = LAND_OFFER;
                 printf("Bar mission: %s\n",
-                       misn_offers[misn_offer_sel].def.name);
+                       g_port.offers[g_port.offer_sel].def.name);
             } else if (hit == NOV_BAR_DONE &&
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
-                land_screen = LAND_HUB;
+                g_port.screen = LAND_HUB;
             } else if (hit == NOV_BAR_GAMBLE &&
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 if (g_sim.pilot.credits < 1) {
@@ -467,7 +460,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     memset(&pui.gmb, 0, sizeof(pui.gmb));
                     pui.gmb.pick = -1;
                     pui.gmb.house = -1;
-                    land_screen = LAND_GAMBLE;
+                    g_port.screen = LAND_GAMBLE;
                     printf("Bar: gambling table.\n");
                 } else {
                     printf("Bar: gamble dialog missing.\n");
@@ -475,7 +468,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit == NOV_BAR_NEWS &&
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 if (pui.news.loaded) {
-                    land_screen = LAND_NEWS;
+                    g_port.screen = LAND_NEWS;
                     printf("Bar: holovid news.\n");
                 } else {
                     printf("Bar: no holovid available.\n");
@@ -514,20 +507,20 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     }
                 }
             } else if (hit == NOV_BAR_PLAYER) {
-                land_screen = LAND_PLAYER;
+                g_port.screen = LAND_PLAYER;
             } else if (hit == NOV_BAR_MAP) {
-                land_screen = LAND_MAPINFO;
+                g_port.screen = LAND_MAPINFO;
             } else if (hit == NOV_BAR_ESCORTS) {
                 /* PE FUN_00446150: open DLOG 1012 escort fleet. */
-                land_screen = LAND_ESCORTS;
+                g_port.screen = LAND_ESCORTS;
                 pui.escort_sel = 0;
                 printf("Escorts dialog: %d wingmen (Done/Dismiss).\n",
                        g_sim.escorts.count);
             }
-        } else if (land_screen == LAND_TRADE && pui.trade.loaded) {
+        } else if (g_port.screen == LAND_TRADE && pui.trade.loaded) {
             int hit = nov_port_dlg_hit(&pui.trade, mx, my);
             if (hit == NOV_TRD_DONE) {
-                land_screen = LAND_HUB;
+                g_port.screen = LAND_HUB;
             } else if (hit == NOV_TRD_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -542,14 +535,14 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 SDL_PushEvent(&ke);
             } else if (hit >= NOV_TRD_ROW0 &&
                        hit < NOV_TRD_ROW0 + NOV_CARGO_TYPES) {
-                trade_sel = hit - NOV_TRD_ROW0;
+                g_port.trade_sel = hit - NOV_TRD_ROW0;
             }
-        } else if (land_screen == LAND_OFFER && pui.offer.loaded) {
+        } else if (g_port.screen == LAND_OFFER && pui.offer.loaded) {
             int hit = nov_port_dlg_hit(&pui.offer, mx, my);
             if (hit == NOV_OFF_REFUSE) {
-                if (misn_offer_count > 0 &&
-                    misn_offer_sel >= 0 &&
-                    misn_offer_sel < misn_offer_count) {
+                if (g_port.offer_count > 0 &&
+                    g_port.offer_sel >= 0 &&
+                    g_port.offer_sel < g_port.offer_count) {
                     nov_misn_world mw;
                     nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
                                         g_sim.landed ? g_sim.landed->spob.id : 0,
@@ -558,10 +551,10 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
                     nov_misn_refuse(&g_sim.missions,
-                                    &misn_offers[misn_offer_sel].def,
+                                    &g_port.offers[g_port.offer_sel].def,
                                     &g_sim.pilot, &mw);
                 }
-                land_screen = pui.offer_return != 0
+                g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
                                   : LAND_MISSIONS;
             } else if (hit == NOV_OFF_ACCEPT) {
@@ -946,25 +939,17 @@ static int landed_hub_hotkey(SDL_Event ev)
     if (want >= 0) {
         int hi;
 
-        for (hi = 0; hi < hub_n; hi++) {
-            if (hub_ids[hi] == want) {
-                hub_sel = hi;
-                activate_hub_service(
-                    want, &mode, &g_sim.landed, &land_screen,
-                    &land_tex, &store, &outfit_shop,
-                    &ship_shop, &g_sim.player, &g_sim.pilot, misn_offers,
-                    &misn_offer_count, &misn_offer_sel,
-                    &misn_offer_loc, &pui.offer_return,
-                    &g_sim.missions, &g_sim.world,
-                    &g_sim.escorts, &g_sim.traffic, g_sim.player.body.x,
-                    g_sim.player.body.y, &g_sim.vitals, &g_sim.cal, hub_ids,
-                    &hub_n);
+        for (hi = 0; hi < g_port.hub_n; hi++) {
+            if (g_port.hub_ids[hi] == want) {
+                g_port.hub_sel = hi;
+                activate_hub_service(want, &g_sim, &g_port, &store, &mode,
+                                     &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
                 break;
             }
         }
-        if (hi < hub_n) {
+        if (hi < g_port.hub_n) {
             return 1;
         }
     }
@@ -1006,10 +991,10 @@ static void game_keydown(SDL_Event ev)
             mode = MODE_SPACE;
             printf("Map closed.\n");
         } else if (mode == MODE_LANDED) {
-            if (land_screen == LAND_OFFER) {
-                if (misn_offer_count > 0 &&
-                    misn_offer_sel >= 0 &&
-                    misn_offer_sel < misn_offer_count) {
+            if (g_port.screen == LAND_OFFER) {
+                if (g_port.offer_count > 0 &&
+                    g_port.offer_sel >= 0 &&
+                    g_port.offer_sel < g_port.offer_count) {
                     nov_misn_world mw;
                     nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
                                         g_sim.landed ? g_sim.landed->spob.id : 0,
@@ -1018,26 +1003,23 @@ static void game_keydown(SDL_Event ev)
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
                     nov_misn_refuse(&g_sim.missions,
-                                    &misn_offers[misn_offer_sel].def,
+                                    &g_port.offers[g_port.offer_sel].def,
                                     &g_sim.pilot, &mw);
                 }
-                land_screen = pui.offer_return != 0
+                g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
                                   : LAND_MISSIONS;
-            } else if (land_screen == LAND_GAMBLE ||
-                       land_screen == LAND_NEWS ||
-                       land_screen == LAND_PLAYER ||
-                       land_screen == LAND_MAPINFO ||
-                       land_screen == LAND_ESCORTS) {
-                land_screen = LAND_BAR;
-            } else if (land_screen != LAND_HUB) {
-                land_screen = LAND_HUB;
+            } else if (g_port.screen == LAND_GAMBLE ||
+                       g_port.screen == LAND_NEWS ||
+                       g_port.screen == LAND_PLAYER ||
+                       g_port.screen == LAND_MAPINFO ||
+                       g_port.screen == LAND_ESCORTS) {
+                g_port.screen = LAND_BAR;
+            } else if (g_port.screen != LAND_HUB) {
+                g_port.screen = LAND_HUB;
                 printf("Port hub.\n");
             } else {
-                leave_and_form_escorts(&mode, &g_sim.landed, &land_screen, &land_tex,
-                                   &g_sim.escorts, &g_sim.traffic, &store, &g_sim.missions, g_sim.world.syst.id,
-                                   g_sim.player.body.x, g_sim.player.body.y,
-                                   g_sim.pilot.strict, &g_sim.vitals);
+                leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
             }
         } else {
             running = 0;
@@ -1047,10 +1029,7 @@ static void game_keydown(SDL_Event ev)
         if (mode == MODE_HYPER || mode == MODE_MAP) {
             mode = MODE_SPACE;
         } else if (mode == MODE_LANDED) {
-            leave_and_form_escorts(&mode, &g_sim.landed, &land_screen, &land_tex,
-                                   &g_sim.escorts, &g_sim.traffic, &store, &g_sim.missions, g_sim.world.syst.id,
-                                   g_sim.player.body.x, g_sim.player.body.y,
-                                   g_sim.pilot.strict, &g_sim.vitals);
+            leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
         } else {
             running = 0;
         }
@@ -1186,31 +1165,31 @@ static void game_keydown(SDL_Event ev)
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
-            if (land_screen == LAND_HUB && hub_n > 0) {
-                hub_sel = (hub_sel + hub_n - 1) % hub_n;
-                printf("Port: %s\n", hub_name(hub_ids[hub_sel]));
-            } else if (land_screen == LAND_OUTFIT &&
-                       outfit_shop.count > 0) {
-                outfit_shop.selected =
-                    (outfit_shop.selected + outfit_shop.count - 1) %
-                    outfit_shop.count;
+            if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
+                g_port.hub_sel = (g_port.hub_sel + g_port.hub_n - 1) % g_port.hub_n;
+                printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
+            } else if (g_port.screen == LAND_OUTFIT &&
+                       g_port.outfit_shop.count > 0) {
+                g_port.outfit_shop.selected =
+                    (g_port.outfit_shop.selected + g_port.outfit_shop.count - 1) %
+                    g_port.outfit_shop.count;
                 {
                     const nov_outf *o =
-                        &outfit_shop.items[outfit_shop.selected];
+                        &g_port.outfit_shop.items[g_port.outfit_shop.selected];
                     printf("Outfit: %s  %d cr  mass %d  tech %d  "
                            "owned %d\n",
                            o->name, (int)o->cost, (int)o->mass,
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (land_screen == LAND_SHIPYARD &&
-                       ship_shop.count > 0) {
-                ship_shop.selected =
-                    (ship_shop.selected + ship_shop.count - 1) %
-                    ship_shop.count;
+            } else if (g_port.screen == LAND_SHIPYARD &&
+                       g_port.ship_shop.count > 0) {
+                g_port.ship_shop.selected =
+                    (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
+                    g_port.ship_shop.count;
                 {
                     const nov_ship_class *c =
-                        &ship_shop.items[ship_shop.selected];
+                        &g_port.ship_shop.items[g_port.ship_shop.selected];
                     int net = (int)c->cost -
                               nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
                     if (net < 0) {
@@ -1220,20 +1199,20 @@ static void game_keydown(SDL_Event ev)
                            c->name, (int)c->cost, net,
                            (int)c->tech_level);
                 }
-            } else if ((land_screen == LAND_MISSIONS ||
-                        land_screen == LAND_BAR) &&
-                       misn_offer_count > 0) {
-                misn_offer_sel =
-                    (misn_offer_sel + misn_offer_count - 1) %
-                    misn_offer_count;
+            } else if ((g_port.screen == LAND_MISSIONS ||
+                        g_port.screen == LAND_BAR) &&
+                       g_port.offer_count > 0) {
+                g_port.offer_sel =
+                    (g_port.offer_sel + g_port.offer_count - 1) %
+                    g_port.offer_count;
                 {
                     const nov_misn *m =
-                        &misn_offers[misn_offer_sel].def;
+                        &g_port.offers[g_port.offer_sel].def;
                     printf("Mission: %s  pay %d\n", m->name,
                            (int)m->pay_val);
                 }
-            } else if (land_screen == LAND_TRADE) {
-                trade_sel = (trade_sel + NOV_CARGO_TYPES - 1) %
+            } else if (g_port.screen == LAND_TRADE) {
+                g_port.trade_sel = (g_port.trade_sel + NOV_CARGO_TYPES - 1) %
                             NOV_CARGO_TYPES;
             }
         }
@@ -1252,29 +1231,29 @@ static void game_keydown(SDL_Event ev)
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
-            if (land_screen == LAND_HUB && hub_n > 0) {
-                hub_sel = (hub_sel + 1) % hub_n;
-                printf("Port: %s\n", hub_name(hub_ids[hub_sel]));
-            } else if (land_screen == LAND_OUTFIT &&
-                       outfit_shop.count > 0) {
-                outfit_shop.selected =
-                    (outfit_shop.selected + 1) % outfit_shop.count;
+            if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
+                g_port.hub_sel = (g_port.hub_sel + 1) % g_port.hub_n;
+                printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
+            } else if (g_port.screen == LAND_OUTFIT &&
+                       g_port.outfit_shop.count > 0) {
+                g_port.outfit_shop.selected =
+                    (g_port.outfit_shop.selected + 1) % g_port.outfit_shop.count;
                 {
                     const nov_outf *o =
-                        &outfit_shop.items[outfit_shop.selected];
+                        &g_port.outfit_shop.items[g_port.outfit_shop.selected];
                     printf("Outfit: %s  %d cr  mass %d  tech %d  "
                            "owned %d\n",
                            o->name, (int)o->cost, (int)o->mass,
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (land_screen == LAND_SHIPYARD &&
-                       ship_shop.count > 0) {
-                ship_shop.selected =
-                    (ship_shop.selected + 1) % ship_shop.count;
+            } else if (g_port.screen == LAND_SHIPYARD &&
+                       g_port.ship_shop.count > 0) {
+                g_port.ship_shop.selected =
+                    (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;
                 {
                     const nov_ship_class *c =
-                        &ship_shop.items[ship_shop.selected];
+                        &g_port.ship_shop.items[g_port.ship_shop.selected];
                     int net = (int)c->cost -
                               nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
                     if (net < 0) {
@@ -1284,19 +1263,19 @@ static void game_keydown(SDL_Event ev)
                            c->name, (int)c->cost, net,
                            (int)c->tech_level);
                 }
-            } else if ((land_screen == LAND_MISSIONS ||
-                        land_screen == LAND_BAR) &&
-                       misn_offer_count > 0) {
-                misn_offer_sel =
-                    (misn_offer_sel + 1) % misn_offer_count;
+            } else if ((g_port.screen == LAND_MISSIONS ||
+                        g_port.screen == LAND_BAR) &&
+                       g_port.offer_count > 0) {
+                g_port.offer_sel =
+                    (g_port.offer_sel + 1) % g_port.offer_count;
                 {
                     const nov_misn *m =
-                        &misn_offers[misn_offer_sel].def;
+                        &g_port.offers[g_port.offer_sel].def;
                     printf("Mission: %s  pay %d\n", m->name,
                            (int)m->pay_val);
                 }
-            } else if (land_screen == LAND_TRADE) {
-                trade_sel = (trade_sel + 1) % NOV_CARGO_TYPES;
+            } else if (g_port.screen == LAND_TRADE) {
+                g_port.trade_sel = (g_port.trade_sel + 1) % NOV_CARGO_TYPES;
             }
         }
         break;
@@ -1348,10 +1327,7 @@ static void game_keydown(SDL_Event ev)
             break;
         }
         if (mode == MODE_LANDED) {
-            leave_and_form_escorts(&mode, &g_sim.landed, &land_screen, &land_tex,
-                                   &g_sim.escorts, &g_sim.traffic, &store, &g_sim.missions, g_sim.world.syst.id,
-                                   g_sim.player.body.x, g_sim.player.body.y,
-                                   g_sim.pilot.strict, &g_sim.vitals);
+            leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
         } else if (mode == MODE_SPACE) {
             float nd = 0.0f;
             const nov_stellar *near;
@@ -1527,14 +1503,9 @@ static void game_keydown(SDL_Event ev)
                 }
                 nov_pilot_spob_mark_visited(&g_sim.pilot,
                                             g_sim.land_tgt->spob.id);
-                enter_landed(g_sim.land_tgt, &store, ren, &land_tex,
-                             &land_screen, hub_ids, &hub_n,
-                             &hub_sel, &g_sim.vitals, &g_sim.missions, &g_sim.pilot,
-                             &g_sim.cal, g_sim.escorts.count, g_sim.world.syst.id,
-                             misn_offers, &misn_offer_count,
-                             &misn_offer_sel, &misn_offer_loc,
-                             &ambient_timer);
-                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
+                enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
+                                 g_sim.escorts.count, &ambient_timer);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
             } else if (near == NULL) {
                 printf("Land: no stellar nearby.\n");
             } else if (nov_spob_is_transit(&near->spob)) {
@@ -1584,10 +1555,10 @@ static void game_keydown(SDL_Event ev)
         break;
     case SDLK_v:
         /* Sell one of selected outfit (50% refund, PE DAT_00575940). */
-        if (mode == MODE_LANDED && land_screen == LAND_OUTFIT &&
-            outfit_shop.count > 0) {
+        if (mode == MODE_LANDED && g_port.screen == LAND_OUTFIT &&
+            g_port.outfit_shop.count > 0) {
             const nov_outf *o =
-                &outfit_shop.items[outfit_shop.selected];
+                &g_port.outfit_shop.items[g_port.outfit_shop.selected];
             nov_i32 unit = 0;
             int removed;
 
@@ -1617,24 +1588,24 @@ static void game_keydown(SDL_Event ev)
                 printf("Sold %s for %d cr (50%%). Credits %d.\n",
                        o->name, refund, g_sim.pilot.credits);
             }
-        } else if (mode == MODE_LANDED && land_screen == LAND_TRADE &&
+        } else if (mode == MODE_LANDED && g_port.screen == LAND_TRADE &&
                    g_sim.landed != NULL) {
             /* PE trade sell: 1 ton of selected commodity. */
             int price =
-                nov_trade_unit_price_mult(&g_sim.landed->spob, trade_sel,
+                nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
                                           g_sim.pilot.legal, 0);
             if (price <= 0) {
                 printf("Trade: not sold here: %s\n",
-                       nov_trade_name(trade_sel));
-            } else if (g_sim.pilot.cargo[trade_sel] <= 0) {
+                       nov_trade_name(g_port.trade_sel));
+            } else if (g_sim.pilot.cargo[g_port.trade_sel] <= 0) {
                 printf("Trade: none of %s in hold\n",
-                       nov_trade_name(trade_sel));
+                       nov_trade_name(g_port.trade_sel));
             } else {
-                g_sim.pilot.cargo[trade_sel]--;
+                g_sim.pilot.cargo[g_port.trade_sel]--;
                 g_sim.pilot.credits += price;
                 printf("Sold 1t %s for %d cr  hold %d  $%d\n",
-                       nov_trade_name(trade_sel), price,
-                       g_sim.pilot.cargo[trade_sel], g_sim.pilot.credits);
+                       nov_trade_name(g_port.trade_sel), price,
+                       g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
             }
         }
         break;
@@ -1644,10 +1615,10 @@ static void game_keydown(SDL_Event ev)
          * its parent, restores the hull's default AiType and
          * sends it out of the system (00410670).
          */
-        if (mode == MODE_SPACE && escort_hail_npc >= 0 &&
-            escort_hail_npc < NOV_MAX_NPCS &&
-            g_sim.traffic.npcs[escort_hail_npc].alive) {
-            nov_npc *en = &g_sim.traffic.npcs[escort_hail_npc];
+        if (mode == MODE_SPACE && g_port.escort_hail_npc >= 0 &&
+            g_port.escort_hail_npc < NOV_MAX_NPCS &&
+            g_sim.traffic.npcs[g_port.escort_hail_npc].alive) {
+            nov_npc *en = &g_sim.traffic.npcs[g_port.escort_hail_npc];
             printf("%s has been dismissed.\n", en->name);
             en->parent = -1;
             en->role = 0;
@@ -1655,39 +1626,39 @@ static void game_keydown(SDL_Event ev)
             en->ai_order = NOV_AIO_HYPOUT;
             en->ai_state = NOV_AI_CRUISE;
             en->fof = NOV_FOF_NEUTRAL;
-            escort_hail_npc = -1;
+            g_port.escort_hail_npc = -1;
         }
         break;
     case SDLK_n:
         /* Decline a pending hail offer (PE runs OnRefuse). */
-        if (mode == MODE_SPACE && pending_misn_id >= 128) {
+        if (mode == MODE_SPACE && g_port.pending_misn_id >= 128) {
             nov_misn_world mw;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
-            nov_misn_refuse(&g_sim.missions, &pending_misn, &g_sim.pilot,
+            nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                             &mw);
             printf("Job declined.\n");
-            pending_misn_id = -1;
+            g_port.pending_misn_id = -1;
         }
         break;
     case SDLK_y:
         /* Accept a pending offer, else hail (00454910). */
-        if (mode == MODE_SPACE && pending_misn_id >= 128) {
+        if (mode == MODE_SPACE && g_port.pending_misn_id >= 128) {
             nov_misn_world mw;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
-            if (nov_misn_accept(&g_sim.missions, &pending_misn, &g_sim.pilot,
+            if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                 &mw) >= 0) {
                 printf("Mission %d accepted.\n",
-                       (int)pending_misn_id);
+                       (int)g_port.pending_misn_id);
                 /* Bible Flags 0x0008: costs 100 fuel. */
-                if ((pending_misn.flags &
+                if ((g_port.pending_misn.flags &
                      NOV_MISN_FLAG_TAKES_FUEL) != 0u) {
                     g_sim.vitals.fuel -= 100;
                     if (g_sim.vitals.fuel < 0) {
@@ -1700,7 +1671,7 @@ mw.legal_map = &legal_map;
                 printf("Cannot accept: no room for the "
                        "cargo.\n");
             }
-            pending_misn_id = -1;
+            g_port.pending_misn_id = -1;
             break;
         }
         if (mode == MODE_SPACE) {
@@ -1760,7 +1731,7 @@ mw.legal_map = &legal_map;
                                                tn->ai_type)) {
                         printf("%s awaits orders. Press D to "
                                "dismiss it.\n", tn->name);
-                        escort_hail_npc = ti;
+                        g_port.escort_hail_npc = ti;
                     } else {
                         int imsg = nov_hail_info(
                             tn->disabled,
@@ -2060,8 +2031,8 @@ mw.legal_map = &legal_map;
                                        "refused).\n",
                                        (int)pr.link_mission);
                             } else {
-                                pending_misn = def;
-                                pending_misn_id =
+                                g_port.pending_misn = def;
+                                g_port.pending_misn_id =
                                     pr.link_mission;
                                 printf("Accept this job? "
                                        "(Y / N)\n");
@@ -2230,15 +2201,15 @@ mw.legal_map = &legal_map;
                 mode = MODE_SPACE;
             }
         } else if (mode == MODE_LANDED && g_sim.landed != NULL) {
-            if (land_screen == LAND_TRADE &&
+            if (g_port.screen == LAND_TRADE &&
                 (ev.key.keysym.sym == SDLK_b ||
                  ev.key.keysym.sym == SDLK_RETURN)) {
                 int price =
-                    nov_trade_unit_price_mult(&g_sim.landed->spob, trade_sel,
+                    nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
                                           g_sim.pilot.legal, 0);
                 if (price <= 0) {
                     printf("Trade: not available: %s\n",
-                           nov_trade_name(trade_sel));
+                           nov_trade_name(g_port.trade_sel));
                 } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
                     printf("Trade: hold full (%d/%d)\n",
                            nov_pilot_cargo_used(&g_sim.pilot),
@@ -2247,27 +2218,20 @@ mw.legal_map = &legal_map;
                     printf("Trade: need %d cr\n", price);
                 } else {
                     g_sim.pilot.credits -= price;
-                    g_sim.pilot.cargo[trade_sel]++;
+                    g_sim.pilot.cargo[g_port.trade_sel]++;
                     printf("Bought 1t %s for %d cr  hold %d  $%d\n",
-                           nov_trade_name(trade_sel), price,
-                           g_sim.pilot.cargo[trade_sel], g_sim.pilot.credits);
+                           nov_trade_name(g_port.trade_sel), price,
+                           g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
                 }
-            } else if (land_screen == LAND_HUB && hub_n > 0) {
-                activate_hub_service(
-                    hub_ids[hub_sel], &mode, &g_sim.landed, &land_screen,
-                    &land_tex, &store, &outfit_shop, &ship_shop,
-                    &g_sim.player, &g_sim.pilot, misn_offers, &misn_offer_count,
-                    &misn_offer_sel, &misn_offer_loc,
-                    &pui.offer_return, &g_sim.missions,
-                    &g_sim.world, &g_sim.escorts, &g_sim.traffic, g_sim.player.body.x,
-                    g_sim.player.body.y, &g_sim.vitals, &g_sim.cal, hub_ids,
-                    &hub_n);
+            } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
+                activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim, &g_port, &store, &mode,
+                                     &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
-            } else if (land_screen == LAND_OUTFIT &&
-                       outfit_shop.count > 0) {
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+            } else if (g_port.screen == LAND_OUTFIT &&
+                       g_port.outfit_shop.count > 0) {
                 const nov_outf *o =
-                    &outfit_shop.items[outfit_shop.selected];
+                    &g_port.outfit_shop.items[g_port.outfit_shop.selected];
                 int owned = nov_pilot_owned(&g_sim.pilot, o->id);
                 nov_i16 smass = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
                                                     : g_sim.player.cls.free_mass;
@@ -2404,10 +2368,10 @@ mw.legal_map = &legal_map;
                     }
                 }
                 }
-            } else if (land_screen == LAND_SHIPYARD &&
-                       ship_shop.count > 0) {
+            } else if (g_port.screen == LAND_SHIPYARD &&
+                       g_port.ship_shop.count > 0) {
                 const nov_ship_class *c =
-                    &ship_shop.items[ship_shop.selected];
+                    &g_port.ship_shop.items[g_port.ship_shop.selected];
                 int trade = nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
                 int net = (int)c->cost - trade;
                 float px = g_sim.player.body.x;
@@ -2466,25 +2430,25 @@ mw.legal_map = &legal_map;
                     printf("Shipyard: failed to load hull %d.\n",
                            (int)c->id);
                 }
-            } else if (land_screen == LAND_MISSIONS &&
-                       misn_offer_count > 0) {
+            } else if (g_port.screen == LAND_MISSIONS &&
+                       g_port.offer_count > 0) {
                 /* PE: open single-mission dialog before begin. */
                 pui.offer_return = LAND_MISSIONS;
-                land_screen = LAND_OFFER;
+                g_port.screen = LAND_OFFER;
                 printf("Mission offer: %s  (Enter accept Esc refuse)\n",
-                       misn_offers[misn_offer_sel].def.name);
-            } else if (land_screen == LAND_BAR &&
-                       misn_offer_count > 0) {
+                       g_port.offers[g_port.offer_sel].def.name);
+            } else if (g_port.screen == LAND_BAR &&
+                       g_port.offer_count > 0) {
                 /* PE: bar mission only via item 6; Enter mirrors it. */
                 pui.offer_return = LAND_BAR;
-                land_screen = LAND_OFFER;
+                g_port.screen = LAND_OFFER;
                 printf("Bar mission: %s\n",
-                       misn_offers[misn_offer_sel].def.name);
-            } else if (land_screen == LAND_OFFER &&
-                       misn_offer_count > 0) {
+                       g_port.offers[g_port.offer_sel].def.name);
+            } else if (g_port.screen == LAND_OFFER &&
+                       g_port.offer_count > 0) {
                 /* PE FUN_00442510 → FUN_0043f100 beginning mission. */
                 const nov_misn *m =
-                    &misn_offers[misn_offer_sel].def;
+                    &g_port.offers[g_port.offer_sel].def;
                 nov_misn_world mw;
                 int slot;
                 nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
@@ -2525,25 +2489,25 @@ mw.legal_map = &legal_map;
                      */
                     {
                         int oi;
-                        for (oi = misn_offer_sel;
-                             oi + 1 < misn_offer_count; oi++) {
-                            misn_offers[oi] = misn_offers[oi + 1];
+                        for (oi = g_port.offer_sel;
+                             oi + 1 < g_port.offer_count; oi++) {
+                            g_port.offers[oi] = g_port.offers[oi + 1];
                         }
-                        if (misn_offer_count > 0) {
-                            misn_offer_count--;
+                        if (g_port.offer_count > 0) {
+                            g_port.offer_count--;
                         }
-                        if (misn_offer_sel >= misn_offer_count) {
-                            misn_offer_sel = misn_offer_count > 0
-                                                 ? misn_offer_count - 1
+                        if (g_port.offer_sel >= g_port.offer_count) {
+                            g_port.offer_sel = g_port.offer_count > 0
+                                                 ? g_port.offer_count - 1
                                                  : 0;
                         }
                     }
                 }
-                land_screen = pui.offer_return != 0
+                g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
                                   : LAND_MISSIONS;
-            } else if (land_screen == LAND_BAR) {
-                land_screen = LAND_HUB;
+            } else if (g_port.screen == LAND_BAR) {
+                g_port.screen = LAND_HUB;
             }
         } else if (mode == MODE_SPACE &&
                    ev.key.keysym.sym == SDLK_RETURN) {
@@ -2557,15 +2521,9 @@ mw.legal_map = &legal_map;
                     g_sim.player.body.vx = 0.0f;
                     g_sim.player.body.vy = 0.0f;
                     g_player_acc.land_dwell = 0.0f;
-                    enter_landed(g_sim.land_tgt, &store, ren, &land_tex,
-                                 &land_screen, hub_ids, &hub_n,
-                                 &hub_sel, &g_sim.vitals, &g_sim.missions,
-                                 &g_sim.pilot, &g_sim.cal, g_sim.escorts.count,
-                                 g_sim.world.syst.id, misn_offers,
-                                 &misn_offer_count,
-                                 &misn_offer_sel, &misn_offer_loc,
-                                 &ambient_timer);
-                    nov_port_ui_bind_hub(&pui, hub_ids, hub_n, &hub_sel);
+                    enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
+                                 g_sim.escorts.count, &ambient_timer);
+                    nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
                 }
             }
         }
@@ -2573,8 +2531,8 @@ mw.legal_map = &legal_map;
     case SDLK_a:
         /* Abort first abortable active mission (T3.c3). */
         if (mode == MODE_LANDED &&
-            (land_screen == LAND_MISSIONS ||
-             land_screen == LAND_HUB || land_screen == LAND_BAR)) {
+            (g_port.screen == LAND_MISSIONS ||
+             g_port.screen == LAND_HUB || g_port.screen == LAND_BAR)) {
             nov_misn_world mw;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
                                 g_sim.landed ? g_sim.landed->spob.id : 0, &g_sim.cal);
@@ -2773,7 +2731,7 @@ void app_on_keydown(SDL_Event ev)
         menu_keydown(ev);
         return;
     }
-    if (mode == MODE_LANDED && land_screen == LAND_HUB && hub_n > 0 &&
+    if (mode == MODE_LANDED && g_port.screen == LAND_HUB && g_port.hub_n > 0 &&
         landed_hub_hotkey(ev)) {
         return;
     }
