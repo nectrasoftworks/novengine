@@ -13,10 +13,27 @@ carries a type that is neither implemented nor a known Mac UI resource.
 ## Scenario data — implemented
 
 `dësc` `mïsn` `sÿst` `përs` `spöb` `shïp` `shän` `rlëD`/`rle8` `oütf`
-`düde` `spïn` `flët` `crön` `wëap` `gövt` `ränk` `röid` `chär` `jünk`
-`nëbu` `öops` `cölr` `bööm` `ïntf` `STR#` `snd ` `PICT` `DLOG` `DITL`
+`düde` `spïn` `flët` `crön` `wëap` `gövt` `ränk` `röid` `chär`
+`nëbu` `cölr` `bööm` `ïntf` `STR#` `snd ` `PICT` `DLOG` `DITL`
 
-That is every resource type the Bible documents.
+## Scenario data — parsed by nothing
+
+| Type | Count | What it is |
+|------|------:|-----------|
+| `jünk` | 23 | specialised commodities, bought and sold at named stellars |
+| `öops` | 19 | planetary disasters that shift one commodity's price |
+
+Both are fully specified in the Bible and neither has a reader. `jünk`'s
+name is looked up once, to expand a mission's `<CT>` token; `öops` is
+never touched. See
+[MISSING-RUNTIME.md](MISSING-RUNTIME.md) for the fields and what they
+block.
+
+Both sat in the "implemented" list above until 2026-08-01, and
+`nov-test-restypes` passed the whole time, because that list is a
+hand-maintained claim and the test only asks whether a type is *listed* —
+never whether anything reads it. This document was written to close the
+"unread resource type" hole and closed only half of it.
 
 ## Engine plumbing — implemented
 

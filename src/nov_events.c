@@ -2811,9 +2811,8 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                g_sim.player.cls.weapon_count);
                     } else if (o->mod_type == NOV_MOD_WEAPON ||
                                o->mod_type == NOV_MOD_AMMO) {
-                        printf("Bought %s (inventory; weapon mount "
-                               "wiring later) −%d cr\n",
-                               o->name, (int)o->cost);
+                        printf("Bought %s −%d cr\n", o->name,
+                               (int)o->cost);
                     } else {
                         printf("Bought %s (mod %d not applied yet) "
                                "−%d cr\n",

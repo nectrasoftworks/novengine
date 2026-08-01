@@ -30,9 +30,19 @@ static void expect(int cond, const char *msg)
 static const char *const IMPLEMENTED[] = {
     "desc", "misn", "syst", "pers", "spob", "ship", "shan", "rled", "rle8",
     "outf", "dude", "spin", "flet", "cron", "weap", "govt", "rank", "roid",
-    "char", "junk", "nebu", "oops", "colr", "boom", "intf", "STR#", "snd ",
+    "char", "nebu", "colr", "boom", "intf", "STR#", "snd ",
     "PICT", "DLOG", "DITL", "ebug", NULL
 };
+
+/*
+ * Scenario types the Bible documents that nothing in the engine reads.
+ * They are NOT implemented — they used to sit in IMPLEMENTED above,
+ * which made this test pass while the systems were entirely absent.
+ * Listing them separately keeps the test green without the list lying;
+ * moving one into IMPLEMENTED is the signal that it got built.
+ * See docs/re/MISSING-RUNTIME.md.
+ */
+static const char *const UNIMPLEMENTED[] = { "junk", "oops", NULL };
 
 /*
  * Mac Toolbox UI chrome. The PE does read cicn and ppat (both reach the
@@ -140,6 +150,11 @@ int main(void)
         name[3] = seen[j].bytes[3];
         name[4] = '\0';
         if (in_list(IMPLEMENTED, &seen[j])) {
+            continue;
+        }
+        if (in_list(UNIMPLEMENTED, &seen[j])) {
+            printf("  (known-unimplemented, MISSING-RUNTIME.md) %s x%d\n",
+                   name, counts[j]);
             continue;
         }
         if (in_list(UI_CHROME, &seen[j])) {

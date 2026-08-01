@@ -63,6 +63,86 @@ with `[244]` "m" as the unit, and we leave the row out.
 **To reverse:** the disk offset. `FUN_004bd3c0` copies it somewhere in
 the type record; find the write that feeds the info dialog's Length row.
 
+## jünk — specialised commodities (23 resources)
+
+**Not a runtime table: a whole trading subsystem that is absent while
+being listed as implemented.**
+
+The Bible: "Junk resources store info on specialized commodities that can
+be bought and sold at a few locations." Each carries `SoldAt1-8` and
+`BoughtAt1-8` stellar ids, a `BasePrice`, a `ScanMask` making it
+contraband to matching governments, an `LCName` for the player-info
+screen, and `Flags` — `0x0001` tribbles (it multiplies in your hold) and
+`0x0002` perishable (it decays away).
+
+The shipped data is live, not dormant: jünk 128 "Vrenna Ice Lizard Pelts"
+sells at spöb 219 and 449 and is bought at six others, base price 750.
+
+**What we do:** read the resource's *name*, in one place, to expand a
+mission's `<CT>` token. Nothing else. `nov_pilot.cargo` has six slots —
+the standard commodities — so a jünk cargo cannot be held at all.
+
+**Blocks:** the specialised-commodity trade entirely; 13 CE missions that
+carry jünk cargo (`walkthrough-conformance.md`); jünk contraband in the
+police scan (`police-scan.md`); the tribbles and perishable behaviours.
+
+**To implement:** no reversing needed — the Bible documents every field.
+It needs a parser, cargo slots beyond the six, and the buy/sell gating on
+SoldAt/BoughtAt.
+
+## öops — planetary disasters (19 resources)
+
+**Also absent, also listed as implemented, and not mentioned anywhere
+else in these docs.**
+
+The Bible: "Oops resources contain info on planetary disasters … these
+occurrences simply affect the price of a single commodity at a planet or
+station, for good or bad. Nova uses the name of the resource in the
+commodity exchange dialog box to indicate that a disaster is currently
+going on at a planet." Fields: `Stellar` (a spöb id, `-1` for any planet
+or station, `-2` for mission news), `Commodity`, `PriceDelta`, `Duration`
+in days, `Freq` percent chance per day, and an `ActivateOn` control-bit
+test.
+
+**What we do:** nothing. The type is registered in `nov_rmap.c` and never
+read.
+
+**To implement:** no reversing needed either. It wants a parser, a daily
+roll against `Freq`, an active-disaster list with expiry, the price delta
+folded into `nov_trade_unit_price`, and the disaster's name shown in the
+commodity exchange.
+
+## The census's "implemented" list is unverified
+
+`docs/re/resource-census.md` lists both of the above under **"Scenario
+data — implemented"**, and `nov-test-restypes` has them in its
+`IMPLEMENTED[]` array, so the test passes.
+
+That array is a hand-maintained claim that nothing checks. The census was
+written to close exactly this class of hole — "an entirely unread
+resource type has no function to find and no table to compare" — but it
+only closed half of it: a type that is *listed* is never verified to be
+*used*. Of the 23 types on that list, `jünk` and `öops` are the two with
+no reader at all. (`spïn`, `cölr` and `bööm` have no dedicated header but
+are genuinely parsed inline, so they are fine.)
+
+## Smaller undocumented gaps found in the same sweep
+
+Verified against `docs/re/` and absent from all of it:
+
+- **sÿst `Visibility` / `OnVisit`** — `map.md` documents the PE mechanism
+  (runtime `+0x1eb`, the duplicate-group active flag written by the sÿst
+  loader) but not that we do not implement it. `nov_galaxy.c` keeps one
+  entry per position with *every* system visible, and the control-bit
+  strings past sÿst `+150` are unparsed, so a scenario that hides or
+  swaps systems by control bit gets neither.
+- **Generic ModTypes inert at purchase** — buying an outfit whose
+  ModType is outside the handled set prints "mod N not applied yet" and
+  does nothing. The set is named in `nov_outf.h` so nothing is silently
+  unrecognised, but "named" is not "acted on".
+- **`fallback_ships[]`** — when the düde pick fails, traffic spawns from
+  a hard-coded five-hull list rather than anything the scenario chose.
+
 ## Legal-status naming (STR# 134)
 
 The star map and the player-info panel both name your standing with a
