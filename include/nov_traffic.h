@@ -189,6 +189,9 @@ typedef struct nov_npc {
 } nov_npc;
 
 /* IsCloaked (PE 0046c7a0) over the engine cloak level/direction. */
+/*
+ * PE: FUN_0046c7a0 — match.
+ */
 int nov_npc_cloaked(const nov_npc *n);
 
 /*
@@ -313,6 +316,8 @@ typedef struct nov_traffic {
  * Spawn an explosion at a point from an ExplodeType field (0-63 -> bööm
  * 128+type, 1000-1063 the same with a scatter, negative -> bööm 128).
  * Shared by weapon impacts, asteroid destruction and stellar destruction.
+ *
+ * PE: Bible ExplodeType — match.
  */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
@@ -323,16 +328,31 @@ int nov_traffic_spawn_explosion(nov_traffic *t,
 /*
  * Spawn an asteroid resource box: needs a mining scoop to collect, and
  * credits the röid's YieldType commodity.
+ *
+ * PE: Bible röid YieldType — close, the slot fill itself carries a
+ * TODO(RE) in nov_traffic.c.
  */
 int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
                           float life, int commodity);
 
+/*
+ * TODO(RE): the PE write side of the pickup table (DAT_005914a8) has not
+ * been located; only the Scoop state's reads are known.
+ */
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
                              float life);
-/* Nearest live pickup to (x,y), or −1. */
+/*
+ * Nearest live pickup to (x,y), or −1.
+ *
+ * PE: FUN_00408150 — subset, the Scoop state's table scan.
+ */
 int nov_traffic_nearest_pickup(const nov_traffic *t, float x, float y,
                                float *out_dist);
-/* Collect a pickup (returns its tons and frees the slot). */
+/*
+ * Collect a pickup (returns its tons and frees the slot).
+ *
+ * PE: FUN_00408150 — subset, the Scoop state's collection.
+ */
 int nov_traffic_take_pickup(nov_traffic *t, int idx);
 
 /* Install the odds context (call after loading govts / changing ship). */
@@ -340,10 +360,15 @@ int nov_traffic_take_pickup(nov_traffic *t, int idx);
  * Seed the player's lifetime kill record. kill_count and rating_points are
  * carried across a system refresh, but a fresh pool — a loaded pilot, a new
  * game — starts at zero and has to be told what the pilot already did.
+ *
+ * PE: none — PE reads the rating from a global (DAT_00735444).
  */
 void nov_traffic_set_player_record(nov_traffic *t, int kills,
                                    int rating_points);
 
+/*
+ * PE: none — hands over what CalcAIOdds reads from globals.
+ */
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,
@@ -356,6 +381,9 @@ void nov_traffic_set_player_info(nov_traffic *t,
  *
  * `dt` seconds; `secs_per_arrival` paces new ships (0 disables arrivals);
  * `max_ships` caps the population. Returns arrivals spawned this call.
+ *
+ * PE: FUN_00408150 — subset, states 3/4 for the departures; the arrival
+ * pacing is ours.
  */
 int nov_traffic_hyper_churn(nov_traffic *t,
                             const nov_store *store,
@@ -370,12 +398,16 @@ int nov_traffic_hyper_churn(nov_traffic *t,
 /*
  * Give an NPC a stellar to fly to (PE order GoStel). Clears on arrival.
  * Returns 1 when the destination was accepted.
+ *
+ * PE: FUN_0040c790 — close, PE's handlers pick the stellar themselves.
  */
 int nov_traffic_set_dest(nov_traffic *t, int index, float x, float y);
 
 /*
  * As nov_traffic_set_dest, remembering which stellar the target is and
  * whether it is a gate (which the ship transits rather than docks at).
+ *
+ * PE: none — bookkeeping around nov_traffic_set_dest.
  */
 int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
                               nov_i16 spob_id, int is_gate);
@@ -383,12 +415,16 @@ int nov_traffic_set_dest_spob(nov_traffic *t, int index, float x, float y,
 /*
  * The gate a ship went through this frame, or -1. The caller owns the
  * world, so it reads this to light the gate up; cleared on read.
+ *
+ * PE: none — hand-off between two modules the PE does not split.
  */
 nov_i16 nov_traffic_take_gate_used(nov_traffic *t);
 
 /*
  * 1 when this NPC has no destination and would otherwise mill about, so the
  * caller can hand it a stellar. Escorts and disabled ships are excluded.
+ *
+ * PE: none — the destination pass is outside the AI here.
  */
 int nov_traffic_wants_dest(const nov_traffic *t, int index);
 
@@ -401,21 +437,49 @@ int nov_traffic_wants_dest(const nov_traffic *t, int index);
  */
 #define NOV_TRAFFIC_SPAWN_MIN 1800.0f
 
-/* Live non-escort NPC count (population for the churn cap). */
+/*
+ * Live non-escort NPC count (population for the churn cap).
+ *
+ * PE: none — counter over our table.
+ */
 int nov_traffic_live_count(const nov_traffic *t);
 
-/* Queue a crime (no-op when the queue is full). */
+/*
+ * Queue a crime (no-op when the queue is full).
+ *
+ * PE: FUN_00466fc0 — close, PE writes the legal record inline.
+ */
 void nov_traffic_push_crime(nov_traffic *t, nov_i16 victim_govt, int crime);
-/* Clear the queue after the caller has applied it. */
+/*
+ * Clear the queue after the caller has applied it.
+ *
+ * PE: none — the queue is ours.
+ */
 void nov_traffic_clear_crimes(nov_traffic *t);
 
+/*
+ * PE: FUN_004b0c20 — subset, the ship-table reset.
+ */
 void nov_traffic_init(nov_traffic *t);
+/*
+ * PE: none — releases our decoded sprites.
+ */
 void nov_traffic_free(nov_traffic *t);
 
+/*
+ * PE: FUN_004b3350 — subset, the player reset's shield/armor/fuel fields.
+ */
 void nov_player_vitals_init(nov_player_vitals *p, const nov_ship_class *cls);
+/*
+ * PE: FUN_004b3350 — subset, the same top-up.
+ */
 void nov_player_vitals_refill(nov_player_vitals *p);
 
-/* Shield/armor recharge from ship fields (ShieldRech: 1000 = 1/frame). */
+/*
+ * Shield/armor recharge from ship fields (ShieldRech: 1000 = 1/frame).
+ *
+ * PE: FUN_00463680 — close, GetShieldRech and GetArmorRech (004638e0).
+ */
 void nov_player_vitals_recharge(nov_player_vitals *p,
                                 const nov_ship_class *cls,
                                 float dt);
@@ -423,6 +487,8 @@ void nov_player_vitals_recharge(nov_player_vitals *p,
 /*
  * Spawn up to `count` NPC ships near (cx,cy) using system dude tables when
  * available; falls back to a few stock Fed/trader hulls.
+ *
+ * PE: FUN_004259b0 — close, PE spawns the system's dëde groups.
  */
 int nov_traffic_spawn_system(nov_traffic *t,
                              const nov_store *store,
@@ -435,6 +501,8 @@ int nov_traffic_spawn_system(nov_traffic *t,
  * Leave/hyper-style system refresh: free + init + spawn_system.
  * Prevents NPC accumulation when re-entering space (must not stack on top of
  * prior traffic). Returns spawn_system result.
+ *
+ * PE: none — pool teardown around nov_traffic_spawn_system.
  */
 int nov_traffic_refresh_system(nov_traffic *t,
                                const nov_store *store,
@@ -449,6 +517,8 @@ int nov_traffic_refresh_system(nov_traffic *t,
  * negative error. Callers that need to dress the new ship must use this
  * rather than scanning the pool for a matching hull: an older ship of the
  * same class in a higher slot will match first.
+ *
+ * PE: FUN_004254b0 — close, PE's ship-slot allocator and field init.
  */
 int nov_traffic_spawn_ship(nov_traffic *t,
                            const nov_store *store,
@@ -460,6 +530,8 @@ int nov_traffic_spawn_ship(nov_traffic *t,
 /*
  * Spawn mission special ship with explicit FOF/role (Bible ShipBehav/ShipGoal).
  * role typically 2 = mission special. Returns slot index or -1.
+ *
+ * PE: none — wrapper that stamps FOF and role.
  */
 int nov_traffic_spawn_special(nov_traffic *t,
                               const nov_store *store,
@@ -476,6 +548,9 @@ int nov_traffic_spawn_special(nov_traffic *t,
  * heading and zero velocity, takes the stellar's government, is marked
  * with `spob_id` (ship+0x8c) and attacks the player. Returns the slot, or
  * -1 when the düde has no ship or the table is full.
+ *
+ * PE: FUN_00421fd0 — close, the hull comes from the dëde's first ship
+ * rather than a weighted pick.
  */
 int nov_traffic_launch_defender(nov_traffic *t,
                                 const nov_store *store,
@@ -486,12 +561,18 @@ int nov_traffic_launch_defender(nov_traffic *t,
                                 float y,
                                 int heading_deg);
 
-/* 1 if any live ship still belongs to this stellar's defence fleet. */
+/*
+ * 1 if any live ship still belongs to this stellar's defence fleet.
+ *
+ * PE: none — scans for the marker the launch set (PE ship+0x8c).
+ */
 int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id);
 
 /*
  * Publish the player's jamming percentages so hostile seekers get rolled
  * against them. Pass NULL to clear. `roll100` must return [0,100).
+ *
+ * PE: none — publishes what PE reads from the outfits at each roll.
  */
 void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
                                 int (*roll100)(void));
@@ -502,6 +583,9 @@ void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
  * spawn the mission's dëde ship in place of `victim`, inheriting its
  * position, velocity and heading, then remove the original. Returns
  * the new slot index, or −1.
+ *
+ * PE: FUN_0041cf40 [MisnShipSpawn] — close, without the mïsn runtime
+ * linkage PE keeps.
  */
 int nov_traffic_swap_mission_ship(nov_traffic *t,
                                   const nov_store *store,
@@ -514,6 +598,8 @@ int nov_traffic_swap_mission_ship(nov_traffic *t,
  * hostile, AiType 4 (interceptor), no government, top speed ×2
  * (GetMaxSpeed `_DAT_005757a8`), damage ×dmg_mult (1/2/3/5 by nag tier).
  * Returns slot index or -1. Callers must ensure only one is alive.
+ *
+ * PE: FUN_0046ac50 — subset, the përs 0x3ff spawn.
  */
 int nov_traffic_spawn_hector(nov_traffic *t,
                              const nov_store *store,
@@ -522,13 +608,19 @@ int nov_traffic_spawn_hector(nov_traffic *t,
                              float y,
                              int dmg_mult);
 
-/* First ship type id from dëde resource, or -1. */
+/*
+ * First ship type id from dëde resource, or -1.
+ *
+ * PE: FUN_004259b0 — subset, PE spawns the whole list by probability.
+ */
 nov_i16 nov_dude_first_ship(const nov_store *store, nov_i16 dude_id);
 
 /*
  * Radar blip RGB for an NPC (PLAY-GAPS R19 / status bar).
  * Escort (role=1) or FOF_FRIENDLY → green; NEUTRAL → amber; else hostile red.
  * Pure rule for unit tests; used by nov_status radar draw.
+ *
+ * PE: FUN_0045d600 [RadarDraw] — subset, the FOF colours.
  */
 void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b);
 
@@ -537,6 +629,9 @@ void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b);
  * heuristic). PE: never-attack → friendly, always-attack / xenophobe /
  * record past CrimeTol → hostile, enemies of the player's own govt →
  * hostile, otherwise neutral. player_gov may be -1 (independent).
+ *
+ * PE: FUN_0040faa0 — close, PE answers per query rather than caching a
+ * three-way verdict.
  */
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               const nov_rank_table *ranks,
@@ -544,7 +639,11 @@ int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               nov_i16 player_gov,
                               int player_legal_record);
 
-/* Apply nov_traffic_fof_from_govt to every live non-escort NPC. */
+/*
+ * Apply nov_traffic_fof_from_govt to every live non-escort NPC.
+ *
+ * PE: none — the cache is ours.
+ */
 void nov_traffic_refresh_fof(nov_traffic *t,
                             const nov_govt_table *govts,
                             const nov_rank_table *ranks,
@@ -556,6 +655,8 @@ void nov_traffic_refresh_fof(nov_traffic *t,
  * with this value in its Class1-4 fields will be fooled into thinking
  * the player is a friendly ship and will not attack." 1 when `npc_gov`
  * carries `class_val` in its class list.
+ *
+ * PE: Bible gövt Class1-4 — match.
  */
 int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
                        nov_i16 class_val);
@@ -570,6 +671,8 @@ int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
  * `inhibit_class` is the player's ModType 44 value, or INT_MIN when they
  * carry no such outfit (-1 is a real value meaning "everyone"). Returns
  * 1 when `npc_gov` may still call for help.
+ *
+ * PE: Bible oütf ModType 44 — match.
  */
 int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
                           int inhibit_class);
@@ -597,6 +700,8 @@ typedef struct nov_reinforce_req {
  *
  * Returns 1 when the fleet may be called. *out_block is set when the
  * inhibitor stopped it, which is what the caller records.
+ *
+ * PE: FUN_00413610 — match, the gates; the spawn is the caller's.
  */
 int nov_reinforce_can_call(const nov_govt_table *govts,
                            const nov_reinforce_req *r,
@@ -609,6 +714,8 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
 /*
  * Per-frame AI + motion. player_heading_deg is for escort form-up slots
  * (0° = up, CW+; same as nov_body). Pass 0 if unknown.
+ *
+ * PE: none — wrapper over nov_traffic_step_v.
  */
 void nov_traffic_step(nov_traffic *t,
                       float dt,
@@ -621,6 +728,8 @@ void nov_traffic_step(nov_traffic *t,
 /*
  * As nov_traffic_step, plus the player velocity so hostile AI can
  * lead-aim its approach (PE FUN_0043b740).
+ *
+ * PE: FUN_004156a0 — close, FrameSimUpdate's per-ship update slot.
  */
 void nov_traffic_step_v(nov_traffic *t,
                         float dt,
@@ -653,6 +762,8 @@ void nov_traffic_step_v(nov_traffic *t,
  *
  * The test is per-axis, not radial: outside `inner` on EITHER axis the
  * escort closes, and outside `outer` on either axis it closes hard.
+ *
+ * PE: FUN_00405590 — subset, FormFly's per-axis bands.
  */
 void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
                       float *out_outer);
@@ -665,6 +776,8 @@ void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
  * mass straight to armour and skips shields entirely. `no_kill` is PE's
  * param_9: a shooter that means to board floors armour at 1 instead of
  * destroying. Exposed so the rule can be tested directly.
+ *
+ * PE: FUN_004192d0 [ApplyShotDamage] — subset, the damage core.
  */
 void nov_damage_apply(float *shields,
                       float *armor,
@@ -679,6 +792,8 @@ void nov_damage_apply(float *shields,
  * wingman=0: hostile traffic vs player (FOF_HOSTILE engages player).
  * wingman=1: escort (role=1) — engage nearest hostile at dist_to_focus; never
  * permanently locked to CRUISE (docs/re/escorts.md).
+ *
+ * PE: none — the engine's own state layer (audit A2).
  */
 void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
@@ -690,6 +805,8 @@ void nov_npc_ai_think(nov_npc *n,
  * nov_ai_decide, writes back npc.ai_order and maps the order onto the motion
  * state (FIGHTSH → ENGAGE, DEFRET/HYPOUT → FLEE, others → CRUISE).
  * govts may be NULL (then MaxOdds defaults to even and retreat is allowed).
+ *
+ * PE: FUN_00401000 [AI_Routines] — subset, the per-frame entry.
  */
 void nov_npc_ai_order_step(nov_npc *n,
                            const nov_govt_table *govts,
@@ -705,6 +822,8 @@ void nov_npc_ai_order_step(nov_npc *n,
  * PE CalcAIOdds 004133f0 (clean-room):
  *   odds = hostile_strength_sum / max(self_strength + ally_strength, 1)
  * Stored at ship+0xc914 in PE (npc.odds here).
+ *
+ * PE: FUN_004133f0 [CalcAIOdds] — subset, the ratio; the caller pools.
  */
 float nov_ai_calc_odds(float self_strength,
                        float ally_strength,
@@ -714,10 +833,16 @@ float nov_ai_calc_odds(float self_strength,
  * PE courage flee only (docs/re/ai-and-npcs.md): armor/max < courage.
  * `odds` is accepted for API stability / future PE export; not used for the
  * flee decision until PE names odds→FLEE constants.
+ *
+ * PE: FUN_00402e50 — close, PE retreats on shields, not armor.
  */
 int nov_ai_should_flee(float armor, float max_armor, float courage, float odds);
 
-/* Heading error deg in [-180,180] toward target point. */
+/*
+ * Heading error deg in [-180,180] toward target point.
+ *
+ * PE: none — helper over FUN_0043b670's bearing.
+ */
 float nov_npc_heading_err(const nov_npc *n, float tx, float ty);
 
 /*
@@ -725,6 +850,8 @@ float nov_npc_heading_err(const nov_npc *n, float tx, float ty);
  * `exclude_index` drops one slot from the search — an NPC asking about its own
  * surroundings passes its slot; the player passes -1, since the player flies
  * outside the NPC pool and so has no slot to exclude.
+ *
+ * PE: FUN_00462bd0 — close, the nearest-ship scan narrowed to hostiles.
  */
 int nov_traffic_nearest_hostile_at(const nov_traffic *t,
                                    float x,
@@ -737,6 +864,8 @@ int nov_traffic_nearest_hostile_at(const nov_traffic *t,
  * -1. This is what hailing wants: the PE hails the player's current target,
  * which may be a friendly trader asking to be paid, or the player's own
  * escort awaiting orders. Cloaked ships stay untargetable.
+ *
+ * PE: FUN_00462bd0 — close, the same scan without the hostile filter.
  */
 int nov_traffic_nearest_ship_at(const nov_traffic *t,
                                 float x,
@@ -744,7 +873,11 @@ int nov_traffic_nearest_ship_at(const nov_traffic *t,
                                 int exclude_index,
                                 float *out_dist);
 
-/* Index of the nearest HOSTILE non-escort NPC to NPC `self_index`, or -1. */
+/*
+ * Index of the nearest HOSTILE non-escort NPC to NPC `self_index`, or -1.
+ *
+ * PE: none — wrapper that reads the ship's own position.
+ */
 int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 int self_index,
                                 float *out_dist);
@@ -756,6 +889,9 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
  * slot, wrapping; returns -1 only when nothing at all qualifies. The PE
  * skips the player's own fighters and escorts unless ctrl is held, which
  * is `include_escorts`; shift reverses the walk, which is `backward`.
+ *
+ * PE: FUN_00461bd0 — close, PE stops at the top slot instead of wrapping
+ * (FUN_00461f60 is its backward twin).
  */
 int nov_traffic_target_cycle(const nov_traffic *t,
                              int cur,
@@ -766,6 +902,9 @@ int nov_traffic_target_cycle(const nov_traffic *t,
  * Nearest targetable NPC to (x,y), or -1. `include_disabled` is the PE's
  * alt modifier: without it a disabled ship is skipped, with it a
  * derelict can be selected so it can be boarded.
+ *
+ * PE: FUN_00462bd0 — match; PE keeps the include-disabled variant as a
+ * second function (FUN_00462850).
  */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,
@@ -777,12 +916,16 @@ int nov_traffic_target_nearest(const nov_traffic *t,
  * Whether a stored target index still refers to a live ship. Slots are
  * reused, so this must be checked every frame that the selection is
  * used; a cloaked or disabled target stays valid, only death clears it.
+ *
+ * PE: none — slot-reuse guard; PE clears ship+0x70 explicitly.
  */
 int nov_traffic_target_valid(const nov_traffic *t, int index);
 
 /*
  * Player-team shots vs NPCs: pilot combat pool + escort (role=1) pools.
  * Wingmen fire NOV_TEAM_PLAYER (docs/re/escorts.md); both must damage hostiles.
+ *
+ * PE: none — PE has one shot pool and needs no such sweep.
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
@@ -797,6 +940,8 @@ int nov_traffic_apply_hits(nov_traffic *t,
  * Apply one combatant's live enemy shots to the player; 1 if the player
  * died. Used for NPC ships and for stellars, which can mount a weapon of
  * their own (Bible spöb Weapon).
+ *
+ * PE: FUN_00435830 [HandleShot] — close, the hit pass aimed at the player.
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
@@ -813,6 +958,9 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          float player_max_speed,
                                          const nov_store *store);
 
+/*
+ * PE: none — fans the per-NPC pools at the player.
+ */
 int nov_traffic_apply_hits_player(nov_traffic *t,
                                   nov_player_vitals *player,
                                   float player_x,
@@ -826,12 +974,16 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
 /*
  * PE disable: armor/max < 0.33 (or 0.10 if ship Flags 0x0010).
  * Bible: crew 0 cannot be boarded.
+ *
+ * PE: FUN_004687b0 — close, PE also uses the outfit flag and escort state.
  */
 int nov_npc_is_disabled(const nov_npc *n);
 
 /*
  * S7 boarding (docs/re/boarding.md, FUN_00482940 DLOG 1011).
  * Nearest disabled, boardable NPC in range. Returns index or -1.
+ *
+ * PE: FUN_00462850 — close, PE's include-disabled target scan.
  */
 int nov_traffic_find_boardable(const nov_traffic *t,
                                float player_x,
@@ -842,6 +994,8 @@ int nov_traffic_find_boardable(const nov_traffic *t,
  * Board attempt. capture_boost 0–100 adds to capture chance (marines MVP).
  * Returns: 0 fail, 1 capture (caller hires escort), 2 plunder (credits in *out_loot).
  * Uses PE-style odds from strength/crew when available; seed for tests.
+ *
+ * PE: FUN_00484230 — subset, the odds and the loot roll.
  */
 int nov_traffic_board_attempt(nov_traffic *t,
                               int npc_index,
@@ -850,7 +1004,12 @@ int nov_traffic_board_attempt(nov_traffic *t,
                               unsigned seed,
                               int *out_loot);
 
-/* Remove NPC after board outcome (capture/plunder/fail). */
+/*
+ * Remove NPC after board outcome (capture/plunder/fail).
+ *
+ * TODO(RE): PE's ship-slot release — the counterpart to FUN_004254b0,
+ * which claims a slot by setting ship+0xb8 — has not been located.
+ */
 void nov_traffic_despawn(nov_traffic *t, int index);
 
 #ifdef __cplusplus

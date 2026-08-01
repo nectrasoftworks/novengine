@@ -9,6 +9,10 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/*
+ * PE: FUN_004254b0 — subset, the movement-state fields of PE's ship-slot
+ * init (+0xc8ca and the timers it clears alongside).
+ */
 void nov_ai_move_init(nov_ai_move *m)
 {
     if (m == NULL) {
@@ -22,9 +26,12 @@ void nov_ai_move_init(nov_ai_move *m)
     m->speed_mult = 1.0f;
 }
 
+/*
+ * PE: FUN_0043b670 [HeadingFromTo] — match.
+ */
 float nov_ai_angle_to(float fx, float fy, float tx, float ty)
 {
-    /* PE FUN_0043b670: 0 = up (−Y), clockwise positive. */
+    /* 0 = up (−Y), clockwise positive. */
     float a = atan2f(tx - fx, -(ty - fy)) * (float)(180.0 / M_PI);
     if (a < 0.0f) {
         a += 360.0f;
@@ -32,6 +39,9 @@ float nov_ai_angle_to(float fx, float fy, float tx, float ty)
     return a;
 }
 
+/*
+ * PE: none — arithmetic helper.
+ */
 float nov_ai_angdiff(float a, float b)
 {
     float d = a - b;
@@ -44,6 +54,10 @@ float nov_ai_angdiff(float a, float b)
     return d;
 }
 
+/*
+ * PE: FUN_00408150 — subset, the turn-toward-desired-heading and
+ * within-turn-plus-slack test every movement state shares.
+ */
 int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
                 float slack_deg)
 {
@@ -64,6 +78,10 @@ int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
     return 0;
 }
 
+/*
+ * PE: FUN_00405590 — subset, FlyStel's arrival radius
+ * (9 − min(turn per frame, 8)) × 8 + 32.
+ */
 float nov_ai_arrival_radius(float turn_dps)
 {
     float turn_pf = turn_dps / 30.0f;
@@ -73,12 +91,20 @@ float nov_ai_arrival_radius(float turn_dps)
     return (9.0f - turn_pf) * 8.0f + 32.0f;
 }
 
-/* damp^(dt×30): PE applies its damps once per 30 Hz frame. */
+/*
+ * damp^(dt×30): PE applies its damps once per 30 Hz frame.
+ *
+ * PE: none — the conversion exists because our step is variable-rate.
+ */
 static float damp_dt(float damp_per_frame, float dt)
 {
     return powf(damp_per_frame, dt * 30.0f);
 }
 
+/*
+ * PE: none — local default around nov_ship_motion_params (PE GetTurnRate
+ * 00463e70).
+ */
 static void motion_params(const nov_ship_class *cls,
                           float *out_turn_dps)
 {
@@ -92,6 +118,10 @@ static void motion_params(const nov_ship_class *cls,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, states 6 T+F, 7 Missle, 16 VeerOff and
+ * 17 AfterBurn; the firing those states drive stays with the caller.
+ */
 void nov_ai_move_attack(nov_ai_move *m,
                         nov_body *b,
                         const nov_ship_class *cls,
@@ -220,6 +250,10 @@ void nov_ai_move_attack(nov_ai_move *m,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 5 RunAwy and its escape into 17
+ * AfterBurn.
+ */
 void nov_ai_move_flee(nov_ai_move *m,
                       nov_body *b,
                       const nov_ship_class *cls,
@@ -248,13 +282,17 @@ void nov_ai_move_flee(nov_ai_move *m,
     ady = fabsf(b->y - ay);
     if (has_afterburner &&
         (adx < NOV_AIM_VEER_DIST || ady < NOV_AIM_VEER_DIST)) {
-        /* PE: attacker close → burn away at ×2.75 / cap ×1.8. */
+        /* PE burns away when the attacker is close: ×2.75 / cap ×1.8. */
         m->state = NOV_MS_AFTERBURN;
         m->thrust_mult = NOV_AIM_AB_THRUST;
         m->speed_mult = NOV_AIM_AB_SPEED;
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 15 Board; the ×0.333 approach cap is
+ * GetMaxSpeed's linked-target term (004642e0, audit A1).
+ */
 int nov_ai_move_board(nov_ai_move *m,
                       nov_body *b,
                       const nov_ship_class *cls,
@@ -331,6 +369,10 @@ int nov_ai_move_board(nov_ai_move *m,
     return 1;
 }
 
+/*
+ * PE: FUN_00408150 — subset, states 2 FlyStel and 1 KillSpd; the docking
+ * that follows belongs to the mapper 00405590.
+ */
 int nov_ai_move_goto(nov_ai_move *m,
                      nov_body *b,
                      const nov_ship_class *cls,
@@ -397,6 +439,9 @@ int nov_ai_move_goto(nov_ai_move *m,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 9 Chase.
+ */
 void nov_ai_move_chase(nov_ai_move *m,
                        nov_body *b,
                        const nov_ship_class *cls,
@@ -441,6 +486,10 @@ void nov_ai_move_chase(nov_ai_move *m,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 18 ChaseSwarm; the leader comes from
+ * the caller rather than from ship+0xc906.
+ */
 void nov_ai_move_chase_swarm(nov_ai_move *m,
                              nov_body *b,
                              const nov_ship_class *cls,
@@ -463,6 +512,10 @@ void nov_ai_move_chase_swarm(nov_ai_move *m,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 21 Scoop's steering and brake; the
+ * pickup itself is picked by the caller.
+ */
 void nov_ai_move_scoop(nov_ai_move *m,
                        nov_body *b,
                        const nov_ship_class *cls,
@@ -511,6 +564,10 @@ void nov_ai_move_scoop(nov_ai_move *m,
     }
 }
 
+/*
+ * PE: FUN_00408150 — subset, state 22 AttkStel's steering; the shot it
+ * takes (FUN_0040d910) is the caller's to fire.
+ */
 int nov_ai_move_attack_stellar(nov_ai_move *m,
                                nov_body *b,
                                const nov_ship_class *cls,
@@ -532,6 +589,10 @@ int nov_ai_move_attack_stellar(nov_ai_move *m,
     return nov_ai_face(b, want, turn_dps, dt, NOV_AIM_SLACK_ATTACK) ? 1 : 0;
 }
 
+/*
+ * PE: none — predicate over our state field; PE sets state 23 EnterHG in
+ * the mapper FUN_00405590 and reads it there.
+ */
 int nov_ai_move_at_hypergate(const nov_ai_move *m)
 {
     return m != NULL && m->state == NOV_MS_ENTERHG;

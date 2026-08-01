@@ -15,6 +15,9 @@ extern "C" {
  * Pure state + hit-testing; drawing lives in main.c so this stays
  * SDL-free and unit-testable. Item rects are in PE dialog-local
  * coordinates (DITL space) and are placed by the caller.
+ *
+ * PE: none — the PE uses the Mac Dialog Manager throughout; the item
+ * array it builds from a DITL (FUN_004cef50) is the closest thing.
  */
 
 enum {
@@ -70,7 +73,7 @@ enum {
 
 void nov_dialog_init(nov_dialog *d, const char *title, int w, int h);
 
-/* Append items; returns the new item's index or -1 when full. */
+/* Append items; returns the new item's index or -1 when full. PE: none. */
 int nov_dialog_add_label(nov_dialog *d, int x, int y, const char *text);
 int nov_dialog_add_button(nov_dialog *d,
                           int x,
@@ -120,22 +123,24 @@ int nov_dialog_add_list(nov_dialog *d,
                         int *selected,
                         int row_count);
 
-/* Item index at dialog-local (mx,my), or -1. */
+/* Item index at dialog-local (mx,my), or -1. PE: none — FindDialogItem. */
 int nov_dialog_hit(const nov_dialog *d, int mx, int my);
 
 /*
  * Click an item: toggles CHECK, sets RADIO, focuses EDIT/LIST, steps a
  * STEPPER (right half = +1, left half = −1), selects a LIST row given the
  * row height. Returns a button's action code, else NOV_DLG_ACT_NONE.
+ *
+ * PE: none — control tracking lives in the Dialog Manager.
  */
 int nov_dialog_click(nov_dialog *d, int index, int mx, int my, int row_h);
 
-/* Type into the focused EDIT item (printable ASCII). */
+/* Type into the focused EDIT item (printable ASCII). PE: none. */
 void nov_dialog_text_input(nov_dialog *d, const char *utf8);
-/* Backspace on the focused EDIT item. */
+/* Backspace on the focused EDIT item. PE: none. */
 void nov_dialog_backspace(nov_dialog *d);
 
-/* Move LIST selection by delta, keeping list_top in view for `visible` rows. */
+/* Move LIST selection by delta, keeping list_top in view. PE: none. */
 void nov_dialog_list_move(nov_dialog *d, int delta, int row_count, int visible);
 
 #ifdef __cplusplus

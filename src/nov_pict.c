@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* PE: none — frees the RGBA buffer nov_pict_decode allocated. */
 void nov_image_free(nov_image *img)
 {
     if (img == NULL) {
@@ -14,7 +15,11 @@ void nov_image_free(nov_image *img)
     memset(img, 0, sizeof(*img));
 }
 
-/* Classic PackBits over bytes (packType 0/1 raw uses other paths; 32-bit). */
+/*
+ * Classic PackBits over bytes (packType 0/1 raw uses other paths; 32-bit).
+ *
+ * PE: Inside Macintosh, QuickDraw "UnpackBits" — match.
+ */
 static int unpack_packbits(const nov_u8 *src,
                            size_t src_len,
                            nov_u8 *dst,
@@ -56,6 +61,8 @@ static int unpack_packbits(const nov_u8 *src,
 /*
  * PackType 3: PackBits over 16-bit words (QuickDraw RGBDirect 16-bit rows).
  * Count byte still rules runs/literals; each unit is 2 bytes.
+ *
+ * PE: Inside Macintosh, QuickDraw packType 3 — match.
  */
 static int unpack_packbits16(const nov_u8 *src,
                              size_t src_len,
@@ -99,6 +106,12 @@ static int unpack_packbits16(const nov_u8 *src,
     return NOV_OK;
 }
 
+/*
+ * 1-5-5-5 -> RGBA, with near-black treated as transparent.
+ *
+ * PE: none — QuickDraw has no alpha in a 16-bit PICT; the transparency
+ * rule is ours, so the nebula art can sit over the starfield.
+ */
 static void put_rgb555(nov_u8 *px, nov_u16 pix)
 {
     nov_u8 r = (nov_u8)(((pix >> 10) & 0x1Fu) << 3);
@@ -118,6 +131,15 @@ static void put_rgb555(nov_u8 *px, nov_u16 pix)
     }
 }
 
+/*
+ * Decode a PICT to RGBA by finding its DirectBitsRect and unpacking the
+ * rows.
+ *
+ * PE: FUN_004fd0a0 [PICT opcode walker] — subset. The PE walks the whole
+ * opcode stream, including 0x0098/0x0099/0x009B, indexed PixMaps with a
+ * colour table, and the clip/pattern opcodes; we scan for 0x009A and
+ * handle 16- and 32-bit direct pixels only.
+ */
 int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
 {
     size_t idx;

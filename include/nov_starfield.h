@@ -54,7 +54,11 @@ typedef int (*nov_star_rnd)(int n);
 void nov_starfield_init(nov_starfield *sf);
 void nov_starfield_free(nov_starfield *sf);
 
-/* Load spïn NOV_STARFIELD_SPIN -> rlëD. Safe to call once at startup. */
+/*
+ * Load spïn NOV_STARFIELD_SPIN -> rlëD. Safe to call once at startup.
+ *
+ * PE: FUN_004ad960 [LoadUISprites] — subset.
+ */
 int nov_starfield_load(nov_starfield *sf, const nov_store *store);
 
 /*
@@ -64,6 +68,8 @@ int nov_starfield_load(nov_starfield *sf, const nov_store *store);
  *
  * PE quirk, reproduced: slots at or past `count` are still marked active
  * and keep their previous position and frame.
+ *
+ * PE: FUN_0046ebf0 [StarfieldSeed] — match.
  */
 void nov_starfield_seed(nov_starfield *sf,
                         int view_w,
@@ -74,13 +80,15 @@ void nov_starfield_seed(nov_starfield *sf,
                         int parallax,
                         nov_star_rnd rnd);
 
-/* Mark every slot inactive (PE FUN_0046ede0). */
+/* Mark every slot inactive. PE: FUN_0046ede0 [StarfieldHide] — match. */
 void nov_starfield_hide(nov_starfield *sf);
 
 /*
  * Per-frame scroll (PE FUN_0046ee50). `dx`/`dy` are previous camera minus
  * current camera — the *delta*, not the position. Stars with depth 0 are
  * left alone, exactly as the PE's `depth > 0` guard does.
+ *
+ * PE: FUN_0046ee50 [StarfieldScroll] — match.
  */
 void nov_starfield_scroll(nov_starfield *sf, float dx, float dy);
 
@@ -88,6 +96,8 @@ void nov_starfield_scroll(nov_starfield *sf, float dx, float dy);
  * Wrap stars that have left the viewport grown by two sprite widths on
  * each side, re-randomising the perpendicular axis on every wrap
  * (PE FUN_0042e590). Call once per frame after the scroll.
+ *
+ * PE: FUN_0042e590 [StarfieldDisplay] — subset, the wrap half.
  */
 void nov_starfield_wrap(nov_starfield *sf,
                         int view_w,
@@ -99,6 +109,8 @@ void nov_starfield_wrap(nov_starfield *sf,
 /*
  * Murk -> RGB scale out of 32 (PE FUN_0042e590): murk 0 is full 32,
  * otherwise round(murk * 0.9) clamped to [2, 29].
+ *
+ * PE: FUN_0042e590 [StarfieldDisplay] — match.
  */
 int nov_starfield_brightness(int murk);
 
@@ -106,6 +118,8 @@ int nov_starfield_brightness(int murk);
  * Screen position of slot `i` (PE 0042e95a). X is centred on the viewport;
  * Y subtracts a whole sprite height rather than half of one — an asymmetry
  * that is in the original, see docs/re/starfield.md §5.3.
+ *
+ * PE: 0042e95a [StarfieldDisplay sprite placement] — match.
  */
 void nov_starfield_screen_pos(const nov_starfield *sf,
                               int i,

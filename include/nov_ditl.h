@@ -8,7 +8,11 @@
 extern "C" {
 #endif
 
-/* Classic Mac DITL item type (low 7 bits). High bit = disabled. */
+/*
+ * Classic Mac DITL item type (low 7 bits). High bit = disabled.
+ *
+ * PE: FUN_004cef50 [DITL walk] — match, it switches on the same values.
+ */
 enum {
     NOV_DITL_USER = 0,
     NOV_DITL_BTN = 4,
@@ -44,7 +48,7 @@ typedef struct nov_ditl {
     nov_i16        bound_right;
 } nov_ditl;
 
-/* DLOG: dialog window size (width/height from rect). */
+/* DLOG: dialog window size (width/height from rect). PE: 008730a1. */
 typedef struct nov_dlog {
     nov_i16 id;
     nov_i16 top;
@@ -55,9 +59,11 @@ typedef struct nov_dlog {
     int     height;
 } nov_dlog;
 
+/* PE: FUN_004cef50 [DITL walk] — subset; loads go through FUN_004cf760. */
 int nov_ditl_parse(nov_ditl *out, nov_i16 id, const nov_u8 *data, size_t size);
 int nov_ditl_load(nov_ditl *out, const nov_store *store, nov_i16 id);
 
+/* PE: 008730a1 [DLOG bounds] — subset; the PE also centres the window. */
 int nov_dlog_parse(nov_dlog *out, nov_i16 id, const nov_u8 *data, size_t size);
 int nov_dlog_load(nov_dlog *out, const nov_store *store, nov_i16 id);
 

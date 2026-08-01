@@ -7,15 +7,21 @@
 #include <string.h>
 
 /*
- * PE FUN_004cd4b0 rebases every id field that indexes a resource table:
- * anything below 0x80 means "unset", otherwise the index is v - 0x80.
+ * Rebase an id field that indexes a resource table: below 0x80 means
+ * unset, otherwise the index is v − 0x80.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — match, its convention.
  */
 static nov_i16 rebase(nov_i16 v)
 {
     return (v < 0x80) ? (nov_i16)-1 : (nov_i16)(v - 0x80);
 }
 
-/* Copy a fixed-width, NUL-padded C string field out of the record. */
+/*
+ * Copy a fixed-width, NUL-padded C string field out of the record.
+ *
+ * PE: none — string plumbing.
+ */
 static void copy_str(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
 {
     size_t i;
@@ -29,6 +35,12 @@ static void copy_str(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
     dst[i] = '\0';
 }
 
+/*
+ * The engine's own defaults, used when no chär resource resolves. Not
+ * scenario data.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — subset, its no-resource branch.
+ */
 void nov_char_fallback(nov_char *out)
 {
     int i;
@@ -52,6 +64,13 @@ void nov_char_fallback(nov_char *out)
     out->start_year = NOV_CHAR_DEF_YEAR;
 }
 
+/*
+ * Decode one chär record.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — close, PE reads the intro picture
+ * sequence in a separate pass (FUN_004cd3b0) and applies the fields
+ * rather than storing them.
+ */
 int nov_char_parse(nov_char *out,
                    nov_i16 id,
                    const char *name,
@@ -139,6 +158,11 @@ int nov_char_parse(nov_char *out,
     return NOV_OK;
 }
 
+/*
+ * Load one chär by resource id.
+ *
+ * PE: FUN_004cd290 — match, the chär resource fetch.
+ */
 int nov_char_load(nov_char *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -163,6 +187,13 @@ int nov_char_load(nov_char *out, const nov_store *store, nov_i16 id)
     return nov_char_parse(out, id, ref->name, blob, (size_t)len);
 }
 
+/*
+ * The template a new pilot starts from: the lowest-numbered chär with
+ * the default flag, else the lowest-numbered chär at all.
+ *
+ * PE: FUN_00489d70 [NewPilot] — subset, PE lists every chär in a popup
+ * and only preselects the flagged one; we take it without asking.
+ */
 int nov_char_default(nov_char *out, const nov_store *store)
 {
     nov_type t;
@@ -218,6 +249,12 @@ int nov_char_default(nov_char *out, const nov_store *store)
     return NOV_ERR_NOTFOUND;
 }
 
+/*
+ * Choose the starting system: rejection-sample the four slots until one
+ * of the populated ones comes up.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — match.
+ */
 nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void))
 {
     int valid = 0;
@@ -232,7 +269,7 @@ nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void))
             valid++;
         }
     }
-    /* PE: with no usable entry the player lands in system index 0. */
+    /* With no usable entry PE lands the player in system index 0. */
     if (valid < 1 || rnd4 == NULL) {
         return 0;
     }
@@ -256,6 +293,13 @@ nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void))
     return 0;
 }
 
+/*
+ * Seed the legal record from the template's Govt/Status pairs: allies of
+ * Govt[i] get +Status[i], enemies −Status[i], everyone else is left
+ * alone. Returns how many systems were set.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — match.
+ */
 int nov_char_apply_legal(const nov_char *c,
                          nov_legal *legal,
                          const nov_legal_map *map,

@@ -47,6 +47,10 @@
  * unset" half of the same test.
  */
 
+/*
+ * PE: FUN_004bd3c0 — subset, the spöb block of the master resource loader;
+ * only the fields the engine reads.
+ */
 int nov_spob_parse(nov_spob *out,
                    nov_i16 id,
                    const char *name,
@@ -217,6 +221,11 @@ int nov_spob_parse(nov_spob *out,
     return NOV_OK;
 }
 
+/*
+ * Total ships in the stellar's defence fleet (Bible DefCount).
+ *
+ * PE: FUN_004bd3c0 — subset, the DefCount wave decode the loader applies.
+ */
 nov_i16 nov_spob_def_fleet(const nov_spob *s)
 {
     nov_i16 n;
@@ -234,6 +243,11 @@ nov_i16 nov_spob_def_fleet(const nov_spob *s)
     return (nov_i16)(n / 10 - 1000);
 }
 
+/*
+ * Ships launched per wave.
+ *
+ * PE: Bible spöb DefCount — match.
+ */
 nov_i16 nov_spob_def_wave(const nov_spob *s)
 {
     if (s == NULL) {
@@ -246,21 +260,34 @@ nov_i16 nov_spob_def_wave(const nov_spob *s)
     return (nov_i16)(s->def_count % 10);
 }
 
+/*
+ * PE: Bible spöb Flags2 0x1000 — match.
+ */
 int nov_spob_is_hypergate(const nov_spob *s)
 {
     return s != NULL && (s->flags2 & NOV_SPOB2_HYPERGATE) != 0u;
 }
 
+/*
+ * PE: Bible spöb Flags2 0x2000 — match.
+ */
 int nov_spob_is_wormhole(const nov_spob *s)
 {
     return s != NULL && (s->flags2 & NOV_SPOB2_WORMHOLE) != 0u;
 }
 
+/*
+ * PE: Bible spöb Flags2 0x3000 — match.
+ */
 int nov_spob_is_transit(const nov_spob *s)
 {
     return nov_spob_is_hypergate(s) || nov_spob_is_wormhole(s);
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the Flags1 half of the
+ * landing gate.
+ */
 int nov_spob_can_land_state(const nov_spob *s, int destroyed)
 {
     if (s == NULL) {
@@ -276,6 +303,10 @@ int nov_spob_can_land_state(const nov_spob *s, int destroyed)
     return nov_spob_can_land(s);
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the CanLand / uninhabited /
+ * transit test.
+ */
 int nov_spob_can_land(const nov_spob *s)
 {
     if (s == NULL) {
@@ -295,6 +326,9 @@ int nov_spob_can_land(const nov_spob *s)
     return 1;
 }
 
+/*
+ * PE: Bible spöb TechLevel / SpecialTech — match.
+ */
 int nov_spob_offers_tech(const nov_spob *s, nov_i16 tech_level)
 {
     int i;
@@ -312,26 +346,41 @@ int nov_spob_offers_tech(const nov_spob *s, nov_i16 tech_level)
     return 0;
 }
 
+/*
+ * PE: Bible spöb Flags1 0x0004 — match.
+ */
 int nov_spob_has_outfit(const nov_spob *s)
 {
     return s != NULL && (s->flags1 & NOV_SPOB_OUTFIT) != 0u;
 }
 
+/*
+ * PE: Bible spöb Flags1 0x0008 — match.
+ */
 int nov_spob_has_shipyard(const nov_spob *s)
 {
     return s != NULL && (s->flags1 & NOV_SPOB_SHIPYARD) != 0u;
 }
 
+/*
+ * PE: Bible spöb Flags1 0x0040 — match.
+ */
 int nov_spob_has_bar(const nov_spob *s)
 {
     return s != NULL && (s->flags1 & NOV_SPOB_BAR) != 0u;
 }
 
+/*
+ * PE: Bible dësc landing IDs — match.
+ */
 nov_i16 nov_spob_landing_desc_id(nov_i16 spob_id)
 {
     return spob_id;
 }
 
+/*
+ * PE: Bible dësc bar IDs — match.
+ */
 nov_i16 nov_spob_bar_desc_id(nov_i16 spob_id)
 {
     /* PE: 10000 + 0-based spob index (id - 128). */

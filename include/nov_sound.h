@@ -14,6 +14,8 @@ int nov_sound_play(const char *tag);
 /*
  * Prefs "Sound Volume" 0..8 (STR# 136 / PE DAT_005914e2). Level 0 mutes:
  * cues are counted but not emitted, so tests can assert silence.
+ *
+ * PE: DAT_005914e2 — close; the PE scales each cue, this only mutes.
  */
 void nov_sound_set_volume(int level);
 int nov_sound_get_volume(void);
@@ -26,12 +28,18 @@ int nov_sound_play_count(const char *tag);
  * offset gives sampleRate as 16.16 Fixed, then either a plain sample count
  * (encode 0x00) or, for the compressed header EV Nova ships (encode 0xFE),
  * a frame count that is 64 ima4 samples each.
+ *
+ * PE: 004b0a07, inside FUN_004b0740 — close; the PE computes the same
+ * quantity in 60 Hz ticks, and only for the two warp-up sounds.
  */
 float nov_sound_duration(const unsigned char *snd, unsigned long size);
 
 /*
  * Play `tag` and remember it as sounding for `dur_s`. nov_sound_tick must
  * be called each frame for nov_sound_playing to mean anything.
+ *
+ * PE: FUN_0046aad0 — subset; the PE asks the mixer (FUN_004d6770)
+ * instead of tracking a duration.
  */
 int nov_sound_play_for(const char *tag, float dur_s);
 void nov_sound_tick(float dt);

@@ -7,6 +7,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Local copy of the image->texture upload, so this file needs nothing from
+ * the app layer.
+ *
+ * PE: none — SDL upload.
+ */
 static SDL_Texture *status_image_texture(SDL_Renderer *ren,
                                          const nov_image *img)
 {
@@ -37,6 +43,7 @@ static SDL_Texture *status_image_texture(SDL_Renderer *ren,
 
 /* Status bar implementation (see nov_status.h). */
 
+/* PE: none — texture teardown. */
 void nov_status_bar_free(nov_status_bar *sb)
 {
     if (sb == NULL) {
@@ -49,6 +56,14 @@ void nov_status_bar_free(nov_status_bar *sb)
     memset(sb, 0, sizeof(*sb));
 }
 
+/*
+ * Adopt one ïntf and its status-bar PICT.
+ *
+ * PE: FUN_004cda50 [ïntf load + status bar blit] — subset. The PE also
+ * chooses the ïntf id itself, from the player's ship's government
+ * (gövt +0x42, else 128), skips the reload when the id has not changed,
+ * and blits the bar as part of the same call.
+ */
 int nov_status_bar_load(nov_status_bar *sb, SDL_Renderer *ren, const nov_store *store,
                            nov_i16 intf_id)
 {
@@ -92,7 +107,13 @@ int nov_status_bar_load(nov_status_bar *sb, SDL_Renderer *ren, const nov_store *
     return NOV_OK;
 }
 
-/* Fit status PICT to window height; pin to the right edge. */
+/*
+ * Fit status PICT to window height; pin to the right edge.
+ *
+ * PE: none — the PE never scales the bar: the PICT is blitted at its own
+ * size against the right edge of the display port (FUN_004cda50), and the
+ * ïntf rects are already in that art's coordinates.
+ */
 void nov_status_bar_layout(nov_status_bar *sb, int win_w, int win_h)
 {
     float sy;
@@ -123,7 +144,12 @@ void nov_status_bar_layout(nov_status_bar *sb, int win_w, int win_h)
     }
 }
 
-/* Game viewport width left of the status strip. */
+/*
+ * Game viewport width left of the status strip.
+ *
+ * PE: none — the PE's flight port rect is a fixed layout rectangle, not
+ * something derived from the bar's width.
+ */
 int nov_status_view_w(const nov_status_bar *sb, int win_w)
 {
     if (sb != NULL && sb->loaded && sb->sw > 0) {
@@ -133,6 +159,12 @@ int nov_status_view_w(const nov_status_bar *sb, int win_w)
     return win_w;
 }
 
+/*
+ * ïntf rect (status-PICT local) -> screen rect.
+ *
+ * PE: none — the scale exists only because we fit the bar to the window;
+ * the PE offsets its ïntf rects by the port origin and nothing else.
+ */
 static void status_map_rect(const nov_status_bar *sb, const nov_rect *src, SDL_Rect *dst)
 {
     float s = sb->scale;
@@ -148,7 +180,12 @@ static void status_map_rect(const nov_status_bar *sb, const nov_rect *src, SDL_R
     }
 }
 
-/* Fill a status indicator: horizontal left→right or vertical bottom→top. */
+/*
+ * Fill a status indicator: horizontal left→right or vertical bottom→top.
+ *
+ * PE: Bible ïntf shield / armor / fuel indicator rects — match; the axis
+ * follows the rect's own shape, so a taller-than-wide rect fills upward.
+ */
 static void status_fill_bar(SDL_Renderer *ren,
                             const nov_status_bar *sb,
                             const nov_rect *area,
@@ -181,7 +218,12 @@ static void status_fill_bar(SDL_Renderer *ren,
     }
 }
 
-/* Fuel: full-jump units in FuelFull, remainder in FuelPartial (Bible). */
+/*
+ * Fuel: full-jump units in FuelFull, remainder in FuelPartial (Bible).
+ *
+ * PE: Bible ïntf FuelFullColor / FuelPartialColor — match; the partial
+ * bar is drawn first and the whole-jump bar over it.
+ */
 static void status_fill_fuel(SDL_Renderer *ren,
                              const nov_status_bar *sb,
                              int fuel,
@@ -231,6 +273,15 @@ static void status_fill_fuel(SDL_Renderer *ren,
     }
 }
 
+/*
+ * The radar scope: stellars, then ships, then the player at the centre.
+ *
+ * PE: FUN_0045d600 [RadarDraw] — subset. Colour by IFF (ModType 14) and
+ * the fat blip for Mass >= 100 with a density scanner are the PE's; the
+ * blip blink and the per-contact interference dropout are not ported, and
+ * the range here is a fixed 2400 units. The whole-frame blanking flag is
+ * rolled by FUN_0045d030.
+ */
 static void status_draw_radar(SDL_Renderer *ren,
                               const nov_status_bar *sb,
                               const nov_world *world,
@@ -364,6 +415,12 @@ static void status_draw_radar(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
+/*
+ * Two lines of text in one ïntf rect: a bright heading and a dim value.
+ *
+ * PE: none — layout for our fixed-cell font. The PE sets the ïntf font and
+ * size and draws each panel's strings at its own baselines.
+ */
 static void status_draw_text_area(SDL_Renderer *ren,
                                   const nov_status_bar *sb,
                                   const nov_rect *area,
@@ -403,7 +460,11 @@ static void status_draw_text_area(SDL_Renderer *ren,
     }
 }
 
-/* Centre `text` horizontally in [x0,x1] at y; returns nothing. */
+/*
+ * Centre `text` horizontally in [x0,x1] at y; returns nothing.
+ *
+ * PE: none — stands in for QuickDraw StringWidth + MoveTo.
+ */
 static void status_text_centered(SDL_Renderer *ren,
                                  const nov_rgb *color,
                                  int x0,
@@ -427,6 +488,10 @@ static void status_text_centered(SDL_Renderer *ren,
  * centred in the box, the shield/armor state bottom-left and the
  * government (or Escort/Fighter) bottom-right. With nothing selected the
  * box reads "No Target" (STR# 2002 [349]) in the dim colour.
+ *
+ * PE: FUN_0045f530 [target display] — close, the strings and the baseline
+ * offsets are the PE's; the "No Target" line is centred in the box rather
+ * than at top+0x2f, because our font is wider than the ïntf face.
  */
 static void status_draw_target(SDL_Renderer *ren,
                                const nov_status_bar *sb,
@@ -526,6 +591,16 @@ static void status_draw_target(SDL_Renderer *ren,
     }
 }
 
+/*
+ * Compose the whole bar: art, the three gauges, radar, and the nav /
+ * weapon / target / cargo panels.
+ *
+ * PE: FUN_0045d320 [status-bar refresh scheduler] — close, the PE puts
+ * each panel on its own timer (nav every 30 ticks, target every 45) and
+ * redraws only the ones it marks dirty, through separate drawers
+ * (FUN_0045d600 radar, FUN_0045e400 nav, FUN_0045f530 target); we redraw
+ * the bar every frame.
+ */
 void nov_status_draw(SDL_Renderer *ren,
                      nov_status_bar *sb,
                             int win_w,

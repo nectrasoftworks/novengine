@@ -6,6 +6,16 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * Read a CE .plt record. Big-endian, fixed offsets, no encryption — the
+ * field map is docs/re/pilot-file-ce.md.
+ *
+ * PE: FUN_004cb260 [PilotFileRead] — subset. Same offsets and the same
+ * "warn and zero an out-of-range id rather than fail" policy, but the
+ * sixteen 0x8e6-byte mission runtime images at +0x295e, the escort/fleet
+ * slots at +0x1a and the per-system tables past +0xe6ce are recognised
+ * and skipped rather than imported.
+ */
 int nov_plt_parse(nov_plt *out, const nov_u8 *data, size_t size)
 {
     int i;
@@ -60,6 +70,14 @@ int nov_plt_parse(nov_plt *out, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Slurp a .plt file and parse it.
+ *
+ * PE: FUN_004c9e90 [OpenPilot] — subset, the PE opens the file through
+ * its resource helpers (FUN_004f1df0 / FUN_004f2310 / FUN_00500120),
+ * loads it whole exactly as here, and then drives the alert dialogs its
+ * return codes select; this just reports an error code.
+ */
 int nov_plt_load(nov_plt *out, const char *path)
 {
     FILE *f;

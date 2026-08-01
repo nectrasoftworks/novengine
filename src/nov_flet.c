@@ -5,6 +5,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Parse one flët record. The PE reads the same fields in its flët loader
+ * block into DAT_005914a4.
+ *
+ * PE: FUN_004bd3c0 — subset, only the fields the engine consumes.
+ */
 int nov_flet_parse(nov_flet *out,
                    nov_i16 id,
                    const char *name,
@@ -72,6 +78,12 @@ int nov_flet_parse(nov_flet *out,
     return NOV_OK;
 }
 
+/*
+ * Read every flët in the store into the table.
+ *
+ * PE: FUN_004bd3c0 — subset, the flët block; the PE resolves ids against
+ * the shïp and gövt tables as it goes and warns about dangling ones.
+ */
 int nov_flet_load(nov_flet_table *t, const nov_store *store)
 {
     nov_type ty;
@@ -106,6 +118,12 @@ int nov_flet_load(nov_flet_table *t, const nov_store *store)
     return t->count;
 }
 
+/*
+ * Does LinkSyst let this fleet appear in this system?
+ *
+ * PE: FUN_00425280 — subset, the LinkSyst band test out of the fleet
+ * spawner.
+ */
 int nov_flet_link(const nov_flet *f,
                   nov_i16 syst_id,
                   nov_i16 syst_govt,
@@ -144,6 +162,12 @@ int nov_flet_link(const nov_flet *f,
     return 0;
 }
 
+/*
+ * LinkSyst plus the AppearOn control-bit test.
+ *
+ * PE: FUN_00425280 — close, the PE reads a cached AppearOn result off the
+ * fleet record rather than evaluating the expression here.
+ */
 int nov_flet_can_appear(const nov_flet *f,
                         nov_i16 syst_id,
                         nov_i16 syst_govt,
@@ -163,6 +187,13 @@ int nov_flet_can_appear(const nov_flet *f,
     return 1;
 }
 
+/*
+ * Roll one fleet's roster: flagship first, then rand(Min..Max) of each
+ * escort type.
+ *
+ * PE: FUN_004259b0 — subset, the roster; the PE also places the ships,
+ * sets their government and rolls freighter cargo.
+ */
 int nov_flet_roster(const nov_flet *f,
                     nov_i16 *out,
                     int max_out,
@@ -195,6 +226,13 @@ int nov_flet_roster(const nov_flet *f,
     return n;
 }
 
+/*
+ * Pick a fleet that may appear here, or NULL.
+ *
+ * PE: FUN_00425280 — close, the PE rolls rand(256) once over the whole
+ * table and gives up when that slot is not eligible; ours picks uniformly
+ * among the eligible fleets.
+ */
 const nov_flet *nov_flet_pick(const nov_flet_table *t,
                               nov_i16 syst_id,
                               nov_i16 syst_govt,
@@ -221,6 +259,9 @@ const nov_flet *nov_flet_pick(const nov_flet_table *t,
     return &t->f[idx[(rnd != NULL) ? rnd(n) % n : 0]];
 }
 
+/*
+ * PE: Bible flët Quote — match.
+ */
 void nov_flet_quote_digits(char *s, int (*rnd)(int))
 {
     size_t i;

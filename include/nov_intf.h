@@ -26,6 +26,8 @@ typedef struct nov_rgb {
 /*
  * ïntf (status bar layout). 166 bytes on disk, big-endian.
  * Rectangles are in status-PICT local coordinates.
+ *
+ * PE: FUN_004cda50 [ïntf load] — match, the fields it reads.
  */
 typedef struct nov_intf {
     nov_rgb  bright_text;
@@ -52,18 +54,18 @@ typedef struct nov_intf {
 
 enum { NOV_INTF_SIZE = 166 };
 
-/* Width/height of a rect (0 if empty/inverted). */
+/* Width/height of a rect (0 if empty/inverted). PE: none. */
 int nov_rect_w(const nov_rect *r);
 int nov_rect_h(const nov_rect *r);
 int nov_rect_empty(const nov_rect *r);
 
-/* Vertical bar when height > width (Bible). */
+/* Vertical bar when height > width. PE: Bible ïntf rects — match. */
 int nov_rect_vertical(const nov_rect *r);
 
-/* Parse ïntf blob. Returns NOV_OK or error. */
+/* Parse ïntf blob. PE: FUN_004cda50 — match. */
 int nov_intf_parse(nov_intf *out, const nov_u8 *data, size_t size);
 
-/* Load ïntf resource by id (default status bar is 128). */
+/* Load ïntf by id (default 128). PE: FUN_004cda50 — subset. */
 int nov_intf_load(nov_intf *out, const nov_store *store, nov_i16 id);
 
 #ifdef __cplusplus

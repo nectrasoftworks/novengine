@@ -5,6 +5,15 @@
 
 #include <string.h>
 
+/*
+ * Walk a DITL item list: count-1, then per item a 4-byte handle slot, the
+ * rect, a type byte whose high bit means disabled, and a Pascal title.
+ *
+ * PE: FUN_004cef50 [DITL -> dialog item array] — subset, the same walk;
+ * the PE goes on to instantiate real controls and TextEdit records for
+ * the button, checkbox, radio, static and edit types, and keeps a
+ * 0x28-byte record per item where we keep the rect, type and title.
+ */
 int nov_ditl_parse(nov_ditl *out, nov_i16 id, const nov_u8 *data, size_t size)
 {
     size_t off;
@@ -82,6 +91,11 @@ int nov_ditl_parse(nov_ditl *out, nov_i16 id, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Fetch DITL `id` and parse it.
+ *
+ * PE: FUN_004cf760 [NewDialog] — subset, its DITL half.
+ */
 int nov_ditl_load(nov_ditl *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -104,6 +118,13 @@ int nov_ditl_load(nov_ditl *out, const nov_store *store, nov_i16 id)
     return nov_ditl_parse(out, id, blob, (size_t)len);
 }
 
+/*
+ * A DLOG's bounds rect, and the window size that falls out of it.
+ *
+ * PE: 008730a1 [DLOG bounds -> centred window] — subset; the PE also
+ * re-centres the rect on the display and returns the DITL id from +0x12,
+ * which nov_ditl_load takes as a parameter instead.
+ */
 int nov_dlog_parse(nov_dlog *out, nov_i16 id, const nov_u8 *data, size_t size)
 {
     if (out == NULL || data == NULL || size < 8u) {
@@ -126,6 +147,11 @@ int nov_dlog_parse(nov_dlog *out, nov_i16 id, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Fetch DLOG `id` and parse it.
+ *
+ * PE: FUN_004cf760 [NewDialog] — subset, its DLOG half.
+ */
 int nov_dlog_load(nov_dlog *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;

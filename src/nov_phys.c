@@ -11,6 +11,10 @@
 /* Below this speed (px/s), reverse mode has nothing left to cancel. */
 #define NOV_REVERSE_STOP_SPEED 8.0f
 
+/*
+ * PE: none — degree wrap helper; PE's angle math indexes the trig table it
+ * builds at startup (FUN_00416100 "building trig table").
+ */
 static float nov_norm_deg(float a)
 {
     while (a >= 360.0f) {
@@ -22,7 +26,11 @@ static float nov_norm_deg(float a)
     return a;
 }
 
-/* Signed shortest turn from -> to in (-180, 180]; positive = clockwise. */
+/*
+ * Signed shortest turn from -> to in (-180, 180]; positive = clockwise.
+ *
+ * PE: none — arithmetic helper.
+ */
 static float nov_angle_delta(float from_deg, float to_deg)
 {
     float d = nov_norm_deg(to_deg - from_deg);
@@ -32,13 +40,23 @@ static float nov_angle_delta(float from_deg, float to_deg)
     return d;
 }
 
-/* Travel direction in heading convention (0 = up / -Y, CW+). */
+/*
+ * Travel direction in heading convention (0 = up / -Y, CW+).
+ *
+ * PE: FUN_0043b670 [HeadingFromTo] — close, PE's heading-from-a-to-b with
+ * the origin as `a` and the velocity vector as `b`.
+ */
 static float nov_vel_heading_deg(float vx, float vy)
 {
     return nov_norm_deg(atan2f(vx, -vy) * (float)(180.0 / M_PI));
 }
 
-/* Move cur toward target by at most step (PE axis blend in 0043b020). */
+/*
+ * Move cur toward target by at most step.
+ *
+ * PE: FUN_0043b020 [ThrustVelWriter] — subset, the per-axis blend PE does
+ * inline for vx and vy.
+ */
 static float approach_axis(float cur, float target, float step)
 {
     if (step < 0.0f) {
@@ -53,6 +71,10 @@ static float approach_axis(float cur, float target, float step)
     return target;
 }
 
+/*
+ * PE: FUN_004254b0 — subset, the position/velocity/heading fields of PE's
+ * ship-slot init.
+ */
 void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 {
     if (b == NULL) {
@@ -67,6 +89,9 @@ void nov_body_init(nov_body *b, float x, float y, float heading_deg)
     b->turn = 0;
 }
 
+/*
+ * PE: FUN_0043b020 [ThrustVelWriter] — match.
+ */
 void nov_body_thrust_write_pf(float *vx_pf,
                               float *vy_pf,
                               float heading_deg,
@@ -106,13 +131,18 @@ void nov_body_thrust_write_pf(float *vx_pf,
     tvx = sin_h * speed_cmd_pf;
     tvy = -cos_h * speed_cmd_pf;
 
-    /* PE: step = GetAccel * DAT_005754ac(4.0) * frame_scale */
+    /* PE step = GetAccel * DAT_005754ac(4.0) * frame_scale */
     step = accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale;
 
     *vx_pf = approach_axis(old_vx, tvx, step);
     *vy_pf = approach_axis(old_vy, tvy, step);
 }
 
+/*
+ * PE: FUN_00433050 [HandleShip] — subset, the disabled-ship velocity damp
+ * (DAT_00575448); PE damps the spin field with it too, which we have no
+ * state for (audit A5).
+ */
 void nov_body_damp_disabled(nov_body *b, float dt)
 {
     float frames;
@@ -130,11 +160,17 @@ void nov_body_damp_disabled(nov_body *b, float dt)
     b->vy *= damp;
 }
 
+/*
+ * PE: none — wrapper; PE has the one integrator (FUN_00433050).
+ */
 void nov_body_step(nov_body *b, const nov_ship_class *cls, float dt)
 {
     nov_body_step_boost(b, cls, dt, 1.0f);
 }
 
+/*
+ * PE: none — wrapper.
+ */
 void nov_body_step_boost(nov_body *b,
                          const nov_ship_class *cls,
                          float dt,
@@ -146,6 +182,10 @@ void nov_body_step_boost(nov_body *b,
 /*
  * PE AI steering scales thrust too (VeerOff ×1.5, AfterBurn ×2.75 —
  * FUN_00408150). accel_mult scales GetAccel; speed_mult the cap.
+ *
+ * PE: FUN_00433050 [HandleShip] — close, the thrust write, position
+ * integrate and bank accumulator match; the reverse-thrust mode (thrust
+ * < 0) is the engine's, PE has no braking command.
  */
 void nov_body_step_boost2(nov_body *b,
                           const nov_ship_class *cls,
@@ -240,7 +280,8 @@ void nov_body_step_boost2(nov_body *b,
 
     /*
      * Thrust: PE FUN_0043b020 in per-frame units.
-     * Continuous ↔ PE: v_pf = v_cs / hz, a_pf = a_cs / hz², max_pf = max_cs / hz.
+     * Continuous ↔ PE units: v_pf = v_cs / hz, a_pf = a_cs / hz²,
+     * max_pf = max_cs / hz.
      */
     vx_pf = b->vx / hz;
     vy_pf = b->vy / hz;
@@ -268,7 +309,7 @@ void nov_body_step_boost2(nov_body *b,
     b->vx = vx_pf * hz;
     b->vy = vy_pf * hz;
 
-    /* PE: p += v_pf * frame_scale ≡ continuous p += v_cs * dt */
+    /* PE does p += v_pf * frame_scale ≡ continuous p += v_cs * dt */
     b->x += b->vx * dt;
     b->y += b->vy * dt;
 
@@ -297,6 +338,10 @@ void nov_body_step_boost2(nov_body *b,
     }
 }
 
+/*
+ * PE: none — the engine's world is a torus of fixed size; PE ship
+ * positions are unbounded floats.
+ */
 void nov_body_wrap(nov_body *b, float world_w, float world_h)
 {
     if (b == NULL || world_w <= 0.0f || world_h <= 0.0f) {
@@ -316,6 +361,10 @@ void nov_body_wrap(nov_body *b, float world_w, float world_h)
     }
 }
 
+/*
+ * PE: FUN_00428340 [HandleShipDisplay] — subset, the heading→frame index;
+ * PE's display pass also picks the bank and animation rows.
+ */
 int nov_body_frame(const nov_body *b, int frames_per)
 {
     float f;

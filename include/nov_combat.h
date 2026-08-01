@@ -102,13 +102,19 @@ typedef struct nov_combat {
 void nov_combat_init(nov_combat *c);
 void nov_combat_free(nov_combat *c);
 
-/* Kill all live projectiles (keep weapon loadout). */
+/*
+ * Kill all live projectiles (keep weapon loadout).
+ *
+ * PE: FUN_004b0c20 — subset, the shot-pool clear.
+ */
 void nov_combat_clear_shots(nov_combat *c);
 
 /* Load weapon defs + optional rleD for a ship's stock loadout. */
 /*
  * Load one wëap into slot 0 (stellars mount a single weapon with
  * unlimited ammunition — Bible spöb Weapon).
+ *
+ * PE: none — PE indexes the global wëap table by id.
  */
 int nov_combat_load_one(nov_combat *c,
                         const nov_store *store,
@@ -118,6 +124,10 @@ int nov_combat_load_ship(nov_combat *c,
                          const nov_store *store,
                          const nov_ship_class *ship);
 
+/*
+ * PE: FUN_00435830 [HandleShot] — subset, reload timers plus shot
+ * advance and expiry.
+ */
 void nov_combat_step(nov_combat *c, float dt);
 
 /*
@@ -131,6 +141,9 @@ void nov_combat_step(nov_combat *c, float dt);
  * (Bible Guidance 3/4/7/8/9/10) aim independently of the hull; pass 0 for
  * plain forward guns. Freefall bombs inherit 80% of the ship velocity.
  * Returns the number of shots created.
+ *
+ * PE: FUN_0041fd30 — close, PE's shot spawner; the inaccuracy roll is
+ * deterministic here.
  */
 int nov_combat_fire_aimed(nov_combat *c,
                           const nov_ship_class *ship,
@@ -150,6 +163,9 @@ int nov_combat_fire_aimed(nov_combat *c,
  *   set/get rounds for a slot (-1 = unlimited)
  *   fuel cost in tenths of a unit for AmmoType <= -1000 weapons
  *   1 when the slot can fire right now (loaded, off cooldown, has ammo)
+ *
+ * PE: Bible wëap AmmoType — match; PE reads the supply from the pilot's
+ * outfit counts rather than a per-slot field.
  */
 void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds);
 int nov_combat_get_ammo(const nov_combat *c, int slot_index);
@@ -159,6 +175,8 @@ int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index);
  * Steer this pool's seeking shots at (tx,ty) for `dt` seconds. A shot
  * jammed into NOV_JAM_TURN_AWAY heads directly away instead. Shots that
  * are not seeking are untouched, so unguided fire is unaffected.
+ *
+ * PE: FUN_00435830 [HandleShot] — subset, the Guidance 1 re-aim.
  */
 void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
                      int has_target);
@@ -168,6 +186,8 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
  * this pool, applying the Bible's Seeker outcomes. Call it right after
  * firing, with the intended target's four jamming percentages.
  * Returns how many shots were defeated.
+ *
+ * PE: Bible wëap JamVuln1-4 / Seeker — match.
  */
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
@@ -177,6 +197,8 @@ int nov_combat_apply_jamming(nov_combat *c,
  * Bible Seeker 0x0008, "confused by sensor interference": a seeker so
  * flagged loses its lock in a system with static, rolled against the
  * effective Interference. Returns how many shots were confused.
+ *
+ * PE: Bible wëap Seeker 0x0008 — match.
  */
 int nov_combat_apply_interference(nov_combat *c,
                                   int effective_interference,

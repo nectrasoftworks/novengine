@@ -13,6 +13,10 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/*
+ * PE: none — our per-ship weapon and shot pools; PE's are process-wide
+ * tables allocated once in Setup.c (FUN_004ac560).
+ */
 void nov_combat_init(nov_combat *c)
 {
     int i;
@@ -28,6 +32,9 @@ void nov_combat_init(nov_combat *c)
     }
 }
 
+/*
+ * PE: none — releases our decoded sprites; PE's tables outlive the ships.
+ */
 void nov_combat_free(nov_combat *c)
 {
     int i;
@@ -40,6 +47,10 @@ void nov_combat_free(nov_combat *c)
     memset(c, 0, sizeof(*c));
 }
 
+/*
+ * PE: FUN_004b0c20 — subset, the shot-pool clear PE does when it resets
+ * its tables.
+ */
 void nov_combat_clear_shots(nov_combat *c)
 {
     if (c == NULL) {
@@ -52,6 +63,9 @@ void nov_combat_clear_shots(nov_combat *c)
 /*
  * Load rleD via spin 3000+graphics:
  *   spin: i16 spritesID, i16 maskID, i16 xSize, i16 ySize, …
+ *
+ * PE: none — resource decode for our renderer; PE hands the same
+ * spïn 3000+Graphic to SpriteWorld at startup.
  */
 static int load_weap_sprite(nov_weapon_runtime *wr, const nov_store *store)
 {
@@ -108,6 +122,9 @@ static int load_weap_sprite(nov_weapon_runtime *wr, const nov_store *store)
  * which mount exactly one weapon with unlimited ammunition (Bible spöb
  * Weapon: "a single projectile or missile type weapon, with unlimited
  * ammunition").
+ *
+ * PE: none — PE indexes the global wëap table (DAT_005912b4) by id
+ * instead of giving a stellar a loadout of its own.
  */
 int nov_combat_load_one(nov_combat *c,
                         const nov_store *store,
@@ -145,6 +162,11 @@ int nov_combat_load_one(nov_combat *c,
     return NOV_OK;
 }
 
+/*
+ * PE: none — copies the class's wëap defs into a per-ship runtime; PE
+ * keeps only the per-slot reload timers on the ship (+0xf8 + i*200) and
+ * reads the defs out of the global table.
+ */
 int nov_combat_load_ship(nov_combat *c,
                          const nov_store *store,
                          const nov_ship_class *ship)
@@ -214,6 +236,11 @@ int nov_combat_load_ship(nov_combat *c,
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_00435830 [HandleShot] — subset, the reload timers plus shot
+ * advance and expiry; PE's integrator also runs blast on expiry,
+ * proximity arming, guided revalidation and frame animation (audit A4).
+ */
 void nov_combat_step(nov_combat *c, float dt)
 {
     int i;
@@ -243,6 +270,10 @@ void nov_combat_step(nov_combat *c, float dt)
     }
 }
 
+/*
+ * PE: FUN_0041fd30 — subset, the free-slot scan of the shot pool
+ * (DAT_005914b0, 0x80 records of 0x48 bytes).
+ */
 static nov_shot *alloc_shot(nov_combat *c)
 {
     int i;
@@ -257,7 +288,12 @@ static nov_shot *alloc_shot(nov_combat *c)
     return NULL;
 }
 
-/* Deterministic ±range degrees (no libc rand; stable across platforms). */
+/*
+ * Deterministic ±range degrees (no libc rand; stable across platforms).
+ *
+ * PE: Bible wëap Inaccuracy — close, PE rolls it randomly at fire; the
+ * sequence here is deterministic so tests reproduce.
+ */
 static float inaccuracy_deg(int seed, int inaccuracy)
 {
     int r;
@@ -269,6 +305,10 @@ static float inaccuracy_deg(int seed, int inaccuracy)
     return (float)(r - inaccuracy);
 }
 
+/*
+ * PE: none — accessor; PE reads the supply straight out of the pilot's
+ * outfit counts (Bible AmmoType).
+ */
 void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds)
 {
     if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
@@ -277,6 +317,9 @@ void nov_combat_set_ammo(nov_combat *c, int slot_index, int rounds)
     c->weapons[slot_index].ammo = rounds;
 }
 
+/*
+ * PE: none — accessor.
+ */
 int nov_combat_get_ammo(const nov_combat *c, int slot_index)
 {
     if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
@@ -285,6 +328,9 @@ int nov_combat_get_ammo(const nov_combat *c, int slot_index)
     return c->weapons[slot_index].ammo;
 }
 
+/*
+ * PE: Bible wëap AmmoType — match, the fuel cost of a slot's weapon.
+ */
 int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index)
 {
     if (c == NULL || slot_index < 0 || slot_index >= NOV_SHIP_MAX_WEAPONS) {
@@ -296,6 +342,10 @@ int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index)
     return nov_weap_ammo_fuel_tenths(&c->weapons[slot_index].def);
 }
 
+/*
+ * PE: FUN_0041fd30 — subset, the reload-timer and supply gates the shot
+ * spawner applies before it takes a slot.
+ */
 int nov_combat_slot_ready(const nov_combat *c, int slot_index)
 {
     const nov_weapon_runtime *wr;
@@ -309,6 +359,9 @@ int nov_combat_slot_ready(const nov_combat *c, int slot_index)
     return wr->ammo == 0 ? 0 : 1;
 }
 
+/*
+ * PE: none — wrapper for callers with no target bearing.
+ */
 int nov_combat_fire(nov_combat *c,
                     const nov_ship_class *ship,
                     const nov_shan *shan,
@@ -324,6 +377,12 @@ int nov_combat_fire(nov_combat *c,
                                  ship_vx, ship_vy, team, 0.0f, 0);
 }
 
+/*
+ * PE: FUN_0041fd30 — close, PE's shot spawner: slot allocation, the
+ * ExitType range check and the exit-point cycling match; the inaccuracy
+ * roll is deterministic here and beams are spawned as zero-velocity
+ * shots rather than handed to the beam resolver 0042f270.
+ */
 int nov_combat_fire_aimed(nov_combat *c,
                           const nov_ship_class *ship,
                           const nov_shan *shan,
@@ -499,6 +558,11 @@ int nov_combat_fire_aimed(nov_combat *c,
     return n;
 }
 
+/*
+ * PE: FUN_00435830 [HandleShot] — subset, the Guidance 1 re-aim; PE also
+ * revalidates the target, handles sub-munitions and arms the proximity
+ * fuse on a delay (audit A4).
+ */
 void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
                      int has_target)
 {
@@ -541,6 +605,10 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
     }
 }
 
+/*
+ * PE: Bible wëap JamVuln1-4 / Seeker — match, the four jam types rolled
+ * against each live seeker and the Seeker outcomes applied.
+ */
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
                              int (*roll100)(void))
@@ -601,6 +669,10 @@ int nov_combat_apply_jamming(nov_combat *c,
     return hit;
 }
 
+/*
+ * PE: Bible wëap Seeker 0x0008 ("confused by sensor interference") —
+ * match.
+ */
 int nov_combat_apply_interference(nov_combat *c,
                                   int effective_interference,
                                   int (*roll100)(void))

@@ -139,6 +139,8 @@ int nov_spob_can_land(const nov_spob *s);
  * The same test plus Flags1 0x00000080, "can only land here if stellar is
  * destroyed first". Callers that know the stellar's runtime state should
  * use this one.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the Flags1 gate.
  */
 int nov_spob_can_land_state(const nov_spob *s, int destroyed);
 
@@ -170,12 +172,16 @@ int nov_spob_offers_tech(const nov_spob *s, nov_i16 tech_level);
  * Returns 0 or less when the stellar has no defence fleet; the PE tests
  * the remaining count with `< 1` rather than normalising, and five CE
  * stellars do author DefCount as -1.
+ *
+ * PE: FUN_004bd3c0 — subset, the DefCount decode the loader applies.
  */
 nov_i16 nov_spob_def_fleet(const nov_spob *s);
 
 /*
  * Ships launched per wave: the whole remaining fleet when DefCount is a
  * plain count, else its last digit (PE: `DefCount % 10`).
+ *
+ * PE: Bible spöb DefCount — match.
  */
 nov_i16 nov_spob_def_wave(const nov_spob *s);
 
@@ -189,6 +195,8 @@ int nov_spob_has_bar(const nov_spob *s);
  * dësc IDs (Nova Bible + PE FUN_004bd3c0 validation):
  *   landing: spob id (128–2175)
  *   bar:     10000 + (spob_id - 128)  when HasBar
+ *
+ * PE: Bible dësc landing / bar IDs — match.
  */
 nov_i16 nov_spob_landing_desc_id(nov_i16 spob_id);
 nov_i16 nov_spob_bar_desc_id(nov_i16 spob_id);

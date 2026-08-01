@@ -75,12 +75,6 @@ typedef struct game_ship {
 } game_ship;
 
 /*
- * The player's frame (PE UpdatePlayer 0044aa70). PE keeps this as one
- * function bracketed by profiler slot 2; ours was spread through the main
- * loop. Same operations in the same order: input, afterburner, physics,
- * the hyperspace departure, vitals recharge and fuel regeneration.
- */
-/*
  * The player's per-frame carry-over: input intents the event handlers set,
  * and the counters the frame accumulates between ticks. Nine loose globals
  * threaded in one at a time until they were recognised as one thing. A
@@ -191,6 +185,9 @@ SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int frame);
  * must not be destroyed by the caller. For the per-frame draw path, where
  * building and tearing down a texture per visible object dominated the
  * frame. Cleared by nov_draw_texcache_clear at shutdown.
+ *
+ * PE: none — SDL texture cache; PE's decoded sprites live in SpriteWorld
+ * for the life of the program.
  */
 SDL_Texture *frame_texture_cached(SDL_Renderer *ren, const nov_sprite *sp,
                                   int frame);
@@ -207,16 +204,20 @@ void draw_npcs(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
 void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
              float cam_y);
 /*
- * Corner brackets on the selected target — PE 0042ede0. Draws cicn
- * 10008–10023 (four corners × attacking red / other yellow / your own
- * green / disabled grey) at the target's bound box, pushed out by
- * g_disp.target_flash (decayed by the tick).
- */
-/*
  * Load the stellar bracket art (cicn 10000-10007) once at startup; the
  * stellar draw has no store to load it from lazily. Safe to call twice.
+ *
+ * PE: none — startup convenience; PE loads each cicn where it draws it.
  */
 void nov_draw_load_brackets(SDL_Renderer *ren, const nov_store *st);
+/*
+ * Corner brackets on the selected target. Draws cicn 10008–10023 (four
+ * corners × attacking red / other yellow / your own green / disabled
+ * grey) at the target's bound box, pushed out by g_disp.target_flash
+ * (decayed by the tick).
+ *
+ * PE: FUN_0042ede0 — match.
+ */
 void draw_target_brackets(SDL_Renderer *ren,
                           const nov_store *st,
                           const nov_traffic *traffic,
@@ -405,6 +406,8 @@ extern sim_state g_sim;
  * named is gone. Everything that reads the selection goes through this
  * rather than the field, so a reused slot cannot be mistaken for the
  * ship that used to hold it.
+ *
+ * PE: none — every PE reader re-validates ship+0x70 in place.
  */
 int nov_target_current(void);
 
@@ -412,12 +415,16 @@ int nov_target_current(void);
  * g_sim.stellar_target, bounds-checked against the current system, or -1.
  * Same discipline as nov_target_current: the array is rebuilt on every
  * system change, so nothing reads the field directly.
+ *
+ * PE: none — same discipline, for PE's nav mode 2.
  */
 int nov_stellar_target_current(void);
 
 /*
  * Reload the status bar if the player's hull calls for a different ïntf
  * (PE FUN_004cda50). Cheap to call every frame — it compares ids first.
+ *
+ * PE: FUN_004cda50 — match.
  */
 void sync_status_bar_intf(void);
 const nov_stellar *nov_stellar_target(void);
@@ -569,6 +576,8 @@ void activate_hub_service(int svc,
  * Not collapsed onto sim_state: update_player calls this and holds a
  * player_frame, not a simulation. Folding sim_state into player_frame is
  * the move that would fix both, and it is a bigger one than this.
+ *
+ * PE: FUN_0044f3d0 — subset, the system swap and arrival.
  */
 int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat,
                   nov_traffic *traffic, nov_player_vitals *vitals,
@@ -588,6 +597,8 @@ void respawn_escorts(nov_escort_fleet *fleet, nov_traffic *traffic,
 /*
  * Give idle traffic somewhere to be. Takes the government table rather
  * than reading the global, so a harness can control what the ships see.
+ *
+ * PE: FUN_0040c790 — close, PE picks per ship as it goes idle.
  */
 void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world,
                                  const nov_govt_table *gt);
@@ -607,6 +618,14 @@ void leave_and_form_escorts(sim_state *sim, port_state *port,
                             const nov_store *store, int *mode);
 
 /* --- nov_player.c --- */
+/*
+ * The player's frame. PE keeps this as one function bracketed by profiler
+ * slot 2; ours was spread through the main loop. Same operations in the
+ * same order: input, afterburner, physics, the hyperspace departure,
+ * vitals recharge and fuel regeneration.
+ *
+ * PE: FUN_0044aa70 [UpdatePlayer] — match.
+ */
 void update_player(player_frame *pf);
 
 #endif /* NOV_APP_H */

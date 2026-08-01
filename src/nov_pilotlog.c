@@ -5,11 +5,23 @@
 #include <stdio.h>
 #include <string.h>
 
+/* PE: none — the PE inlines the "yes"/"no" literals at each site. */
 static const char *yn(int v)
 {
     return v ? "yes" : "no";
 }
 
+/*
+ * Write pilotlog.txt: the debug dump of everything the pilot is carrying.
+ *
+ * PE: FUN_004ca2c0 [DebugDumpFuel] — subset. Every line emitted here is
+ * the PE's own format string, in the PE's order. Missing: the
+ * "Output on %i/%i/%i at " timestamp, the plug-in list, the junk-type
+ * cargo lines, the specialShip / auxShip tail of each mission, and the
+ * mission-bits, escorts, items-owned, dominated, destroyed, ranks,
+ * disasters and cron sections. "Current outfits" here stands in for the
+ * PE's "Items currently owned", which names each outfit.
+ */
 int nov_pilotlog_write(const char *path,
                        const nov_pilot *pilot,
                        const nov_player_vitals *vitals,

@@ -6,6 +6,13 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Parse one dëde record — the pool of hulls, AI type, government and
+ * boarding booty a spawned NPC draws from. The PE reads the same fields
+ * in its düde loader block into DAT_005912cc.
+ *
+ * PE: FUN_004bd3c0 — subset, only the fields the engine consumes.
+ */
 int nov_dude_parse(nov_dude *out,
                    nov_i16 id,
                    const char *name,
@@ -43,6 +50,11 @@ int nov_dude_parse(nov_dude *out,
     return NOV_OK;
 }
 
+/*
+ * Read one dëde by resource id.
+ *
+ * PE: none — the PE has the whole düde table resident; we fetch on demand.
+ */
 int nov_dude_load(nov_dude *out, const nov_store *store, nov_i16 dude_id)
 {
     nov_type t;
@@ -67,6 +79,12 @@ int nov_dude_load(nov_dude *out, const nov_store *store, nov_i16 dude_id)
     return nov_dude_parse(out, dude_id, ref->name, blob, (size_t)len);
 }
 
+/*
+ * Weighted hull pick over the düde's 16 ShipType / Probability pairs.
+ *
+ * PE: FUN_0046b4b0 — close, the same cumulative-probability walk; the PE
+ * returns the slot index and skips hulls its shipclass table disables.
+ */
 nov_i16 nov_dude_pick_ship(const nov_dude *d, unsigned roll)
 {
     int total = 0;

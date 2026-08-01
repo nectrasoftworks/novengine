@@ -8,6 +8,11 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Resource id to table slot, or -1.
+ *
+ * PE: none — PE indexes its 128-slot table by id − 128 inline.
+ */
 static int slot_of(nov_i16 id)
 {
     int s = (int)id - NOV_RANK_FIRST_ID;
@@ -15,6 +20,11 @@ static int slot_of(nov_i16 id)
     return (s >= 0 && s < NOV_RANK_MAX) ? s : -1;
 }
 
+/*
+ * Copy a fixed-width NUL-padded name field.
+ *
+ * PE: none — string plumbing.
+ */
 static void copy_field(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
 {
     size_t i;
@@ -28,6 +38,13 @@ static void copy_field(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
     dst[i] = '\0';
 }
 
+/*
+ * Decode one 152-byte ränk record. Field order is the loader's, not the
+ * Bible's — see docs/re/ranks.md §1.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, its ränk pass; PE also
+ * strips the name at the last ';' rather than the first.
+ */
 int nov_rank_parse(nov_rank *out,
                    nov_i16 id,
                    const char *name,
@@ -79,6 +96,12 @@ int nov_rank_parse(nov_rank *out,
     return NOV_OK;
 }
 
+/*
+ * Empty the table.
+ *
+ * PE: none — PE allocates one global table at setup and disposes it at
+ * teardown; ours is caller-owned.
+ */
 void nov_rank_table_init(nov_rank_table *t)
 {
     if (t == NULL) {
@@ -87,6 +110,12 @@ void nov_rank_table_init(nov_rank_table *t)
     memset(t, 0, sizeof(*t));
 }
 
+/*
+ * Load every ränk in the store. Returns how many were found.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, its ränk pass; a missing
+ * resource leaves the slot unloaded either way.
+ */
 int nov_rank_table_load(nov_rank_table *t, const nov_store *store)
 {
     nov_type ty;
@@ -124,6 +153,11 @@ int nov_rank_table_load(nov_rank_table *t, const nov_store *store)
     return t->count;
 }
 
+/*
+ * Is this rank held?
+ *
+ * PE: none — PE reads the slot's active byte inline.
+ */
 int nov_rank_is_active(const nov_rank_table *t, nov_i16 id)
 {
     int s;
@@ -136,11 +170,13 @@ int nov_rank_is_active(const nov_rank_table *t, nov_i16 id)
 }
 
 /*
- * The four sweeps share this shape: walk every slot, clear the ones that are
- * active, loaded, of the same government and not permanent. `skip_self` is
- * the PE's `slot != self` guard, present on the activate paths only (on the
- * deactivate paths self already fails the active test). `lower_only` adds
- * the Weight comparison used by 0x0010 / 0x0020.
+ * The body all four implicit deactivation sweeps share.
+ *
+ * `lower_only` adds the Weight comparison that flags 0x0010 / 0x0020 want.
+ *
+ * PE: FUN_00427df0 [ActivateRank] — match, this is its loop; the
+ * deactivate copy in FUN_00427f40 differs only in the `slot != self`
+ * guard, which is what `skip_self` selects.
  */
 static void sweep_same_govt(nov_rank_table *t,
                             int self,
@@ -169,6 +205,13 @@ static void sweep_same_govt(nov_rank_table *t,
     }
 }
 
+/*
+ * Grant a rank (control-bit Kxxx) and run the 0x0001 / 0x0010 sweeps.
+ *
+ * PE: FUN_00427df0 [ActivateRank] — close, PE also stamps the
+ * most-recently-activated index that <RRK> reads, and stamps it even
+ * when the rank was already active.
+ */
 void nov_rank_activate(nov_rank_table *t, nov_i16 id)
 {
     int s;
@@ -193,6 +236,13 @@ void nov_rank_activate(nov_rank_table *t, nov_i16 id)
     }
 }
 
+/*
+ * Revoke a rank (Lxxx) and run the 0x0002 / 0x0020 sweeps. An explicit
+ * revoke clears even a permanent rank.
+ *
+ * PE: FUN_00427f40 [DeactivateRank] — close, PE also resets the <RRK>
+ * index when it pointed at this rank.
+ */
 void nov_rank_deactivate(nov_rank_table *t, nov_i16 id)
 {
     int s;
@@ -220,6 +270,13 @@ void nov_rank_deactivate(nov_rank_table *t, nov_i16 id)
     }
 }
 
+/*
+ * Crime-driven revocation: 0x0040 on any crime, 0x0004 on disabling or
+ * destroying an affiliated ship.
+ *
+ * PE: FUN_00466fc0 [CrimeHandler] — subset, the rank half; the legal
+ * record and reinforcement effects live in nov_legal.
+ */
 void nov_rank_on_crime(nov_rank_table *t,
                        int crime,
                        int from_mission,
@@ -256,6 +313,14 @@ void nov_rank_on_crime(nov_rank_table *t,
     }
 }
 
+/*
+ * Product of PriceMod/100 over every held rank allied with the stellar's
+ * government. Ranks stack multiplicatively.
+ *
+ * PE: FUN_00491f30 [SpaceportDialog] — close, PE computes this once on
+ * entering a spaceport into two globals (one for outfits, one for ships,
+ * always equal) and leaves them stale elsewhere; we compute on demand.
+ */
 float nov_rank_price_mult(const nov_rank_table *t,
                           const nov_govt_table *govts,
                           nov_i16 spob_govt)
@@ -279,6 +344,12 @@ float nov_rank_price_mult(const nov_rank_table *t,
     return mult;
 }
 
+/*
+ * Shelf price: the low-tech discount, then the rank multiplier, then
+ * rounding to a presentable number.
+ *
+ * PE: FUN_0049d640 [AdjustPrice] — match.
+ */
 nov_i32 nov_rank_adjust_price(nov_i32 base,
                               float mult,
                               int item_tech,
@@ -315,6 +386,12 @@ nov_i32 nov_rank_adjust_price(nov_i32 base,
     return v;
 }
 
+/*
+ * Salary credited for one game day, honouring each rank's cap.
+ *
+ * PE: FUN_00466cb0 [AdvanceOneDay] — subset, its salary loop; the rest
+ * of the daily tick lives elsewhere.
+ */
 nov_i32 nov_rank_daily_salary(const nov_rank_table *t, nov_i32 credits)
 {
     nov_i32 total = 0;
@@ -346,6 +423,14 @@ nov_i32 nov_rank_daily_salary(const nov_rank_table *t, nov_i32 credits)
     return total;
 }
 
+/*
+ * Does any held rank grant `flag` for this government or an ally of it?
+ *
+ * PE: FUN_0046d4b0 [RecomputeGovtPlayerFlags] — close, PE precomputes
+ * flags 0x0100 / 0x0200 into govt +0x84 / +0x85 and reads 0x0400 /
+ * 0x0800 inline in HailShip; we answer the question on demand, which
+ * also avoids PE's staleness when a rank changes outside a set string.
+ */
 int nov_rank_grants(const nov_rank_table *t,
                     const nov_govt_table *govts,
                     nov_i16 govt,

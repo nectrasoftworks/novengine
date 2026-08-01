@@ -108,6 +108,9 @@ typedef struct nov_ai_out {
  *   1 wimpy trader  00402860   2 brave trader 00402bd0
  *   3 warship       00402e50   4 interceptor  00403de0
  *   5 escort/other  004048a0 (treated as warship-like, PE shares most rules)
+ *
+ * PE: FUN_00401000 [AI_Routines] — subset, the order layer of the
+ * per-AiType handlers.
  */
 void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out);
 
@@ -115,6 +118,8 @@ void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out);
  * Retreat rules, split out for testing.
  * Shield rule (all warship-ish types): shields < max × class fraction, no
  * parent, and the govt retreats → DEFRET.
+ *
+ * PE: FUN_00402e50 — match.
  */
 int nov_ai_retreat_on_shields(float shields,
                               float max_shields,
@@ -124,6 +129,9 @@ int nov_ai_retreat_on_shields(float shields,
 /*
  * Odds rule: only while shields are below half, and only when the govt
  * retreats — flee when the enemy/friend strength ratio exceeds MaxOdds.
+ *
+ * PE: FUN_00402e50 — close, PE can double the tolerated odds when a
+ * system defence fleet is on call.
  */
 int nov_ai_retreat_on_odds(float shields,
                            float max_shields,
@@ -131,7 +139,12 @@ int nov_ai_retreat_on_odds(float shields,
                            float govt_max_odds,
                            int govt_retreats);
 
-/* Shield fraction at which courage_class retreats (0 = never). */
+/*
+ * Shield fraction at which courage_class retreats (0 = never).
+ *
+ * PE: FUN_00402e50 — subset, the class thresholds; PE prefers an
+ * attached përs's own fraction.
+ */
 float nov_ai_retreat_fraction(int courage_class);
 
 #ifdef __cplusplus

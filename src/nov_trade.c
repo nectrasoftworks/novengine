@@ -13,8 +13,14 @@ static const char *k_abbr[NOV_CARGO_TYPES] = {
     "Food", "IndGds", "MedGds", "LuxGds", "Metal", "Equpt"
 };
 
-/* PE mult default 1.25 (double 0x3ff40000 in FUN_0048c730). */
-
+/*
+ * Does this stellar actually trade? A commodity exchange with nothing
+ * priced is not one.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — close, PE gates the button on
+ * spöb Flags 0x0002 alone (0049fe10) and lets the dialog show six empty
+ * rows; we also require a priced commodity.
+ */
 int nov_spob_has_trade(const nov_spob *s)
 {
     int t;
@@ -29,6 +35,12 @@ int nov_spob_has_trade(const nov_spob *s)
     return 0;
 }
 
+/*
+ * Price level for one commodity: 0 none, 1 low, 2 medium, 4 high, read
+ * out of the spöb Flags nibbles.
+ *
+ * PE: FUN_00469d30 [TradeLevel] — match.
+ */
 int nov_trade_level(const nov_spob *spob, int cargo_type)
 {
     nov_u32 f;
@@ -110,6 +122,12 @@ int nov_trade_level(const nov_spob *spob, int cargo_type)
     return 0;
 }
 
+/*
+ * Base price before the spread.
+ *
+ * PE: none — PE reads the six figures from STR# 4004 at run time; these
+ * are the CE values compiled in.
+ */
 int nov_trade_base_price(int cargo_type)
 {
     if (cargo_type < 0 || cargo_type >= NOV_CARGO_TYPES) {
@@ -118,6 +136,12 @@ int nov_trade_base_price(int cargo_type)
     return k_base[cargo_type];
 }
 
+/*
+ * The spread: 1.25 normally, 1.10 for a criminal, 1.50 where the player
+ * has dominated the stellar.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its preamble.
+ */
 float nov_trade_mult(int legal_record, int wide_spread)
 {
     /* PE order: wide-spread flag wins, then criminal record, else default. */
@@ -130,6 +154,13 @@ float nov_trade_mult(int legal_record, int wide_spread)
     return NOV_TRADE_MULT_DEFAULT;
 }
 
+/*
+ * Unit price at this stellar: base ÷ spread, base, or base × spread,
+ * with a five-credit floor.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — subset, the crön and
+ * mission-cargo price adjustments PE applies on top are not ported.
+ */
 int nov_trade_unit_price_mult(const nov_spob *spob,
                              int cargo_type,
                              int legal_record,
@@ -161,11 +192,25 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
     return ip;
 }
 
+/*
+ * Unit price with a clean record and the ordinary spread.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — subset, see
+ * nov_trade_unit_price_mult.
+ */
 int nov_trade_unit_price(const nov_spob *spob, int cargo_type)
 {
     return nov_trade_unit_price_mult(spob, cargo_type, 0, 0);
 }
 
+/*
+ * How much one Buy or Sell click moves, clamped by what is affordable
+ * and what fits.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — close, its items 0xd / 0xe;
+ * PE's modifier opens an amount dialog rather than lifting the ten-unit
+ * cap in place.
+ */
 int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held)
 {
     int n;
@@ -185,6 +230,12 @@ int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held)
     return n;
 }
 
+/*
+ * Full commodity name.
+ *
+ * PE: none — PE reads STR# 4000 at run time; these are the CE strings
+ * compiled in.
+ */
 const char *nov_trade_name(int cargo_type)
 {
     if (cargo_type < 0 || cargo_type >= NOV_CARGO_TYPES) {
@@ -193,6 +244,12 @@ const char *nov_trade_name(int cargo_type)
     return k_names[cargo_type];
 }
 
+/*
+ * Short commodity name for the trade rows.
+ *
+ * PE: none — PE reads STR# 4002 at run time; these are the CE strings
+ * compiled in.
+ */
 const char *nov_trade_abbrev(int cargo_type)
 {
     if (cargo_type < 0 || cargo_type >= NOV_CARGO_TYPES) {

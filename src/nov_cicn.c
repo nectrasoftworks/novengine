@@ -20,6 +20,14 @@
  *         pixel data   (pixmap rowBytes × height, indexed)
  */
 
+/*
+ * cicn -> RGBA, mask as alpha.
+ *
+ * PE: FUN_004d2bd0 [cicn decode] — match: the same PixMap bounds and
+ * pixelSize, the same mask/1-bit skip to the colour table, the same 1/2/4/8
+ * bpp unpack. The PE keeps the mask as its own plane; we fold it into the
+ * alpha channel.
+ */
 int nov_cicn_decode(nov_image *img, const nov_u8 *data, size_t size)
 {
     int pm_rb;
@@ -137,6 +145,11 @@ int nov_cicn_decode(nov_image *img, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Fetch cicn `id` and decode it.
+ *
+ * PE: FUN_004bbb80 [cicn resource load] — match.
+ */
 int nov_cicn_load(nov_image *img, const nov_store *store, nov_i16 id)
 {
     nov_type t;

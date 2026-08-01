@@ -25,6 +25,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * List the pilot files under <root>/Pilots.
+ *
+ * PE: none — the PE puts up the host file dialog over the same folder.
+ */
 int scan_pilot_files(const char *root,
                             char names[][64],
                             int max_names)
@@ -54,6 +59,12 @@ int scan_pilot_files(const char *root,
     return n;
 }
 
+/*
+ * Captain Hector's hull, from përs 1151's ShipType.
+ *
+ * PE: none — the PE reads it out of the loaded përs table; the engine
+ * keeps no përs table, so this re-reads the resource.
+ */
 nov_i16 hector_ship_id(const nov_store *store, nov_i16 player_ship)
 {
     nov_type t;
@@ -76,7 +87,11 @@ nov_i16 hector_ship_id(const nov_store *store, nov_i16 player_ship)
     return player_ship;
 }
 
-/* PE saves pilots under the game dir; create Pilots/ on demand. */
+/*
+ * PE saves pilots under the game dir; create Pilots/ on demand.
+ *
+ * PE: none — host filesystem plumbing.
+ */
 void ensure_pilots_dir(const char *root)
 {
     char path[520];
@@ -89,6 +104,9 @@ void ensure_pilots_dir(const char *root)
  * Sanitize a pilot-file display name into "<name>.npil". PE lets the
  * name-entry dialog (FUN_00497900) pass anything the OS allows; the
  * engine strips path separators only.
+ *
+ * PE: none — file naming; the PE hands the typed name straight to the host
+ * save dialog.
  */
 static void pilot_file_path(char *out,
                             size_t out_sz,
@@ -120,6 +138,9 @@ static void pilot_file_path(char *out,
  * so confirming the default has a 1-in-3 chance of colliding with an
  * earlier pilot — and the PE's save dialog would prompt before
  * replacing, which our dialog cannot. "<name> 2.npil" onward instead.
+ *
+ * PE: none — collision avoidance our own dialog needs; the PE's save
+ * dialog prompts before it replaces a file.
  */
 void pilot_file_path_new(char *out,
                                 size_t out_sz,
@@ -142,6 +163,9 @@ void pilot_file_path_new(char *out,
     }
 }
 
+/*
+ * PE: none — menu plumbing.
+ */
 int pilot_save_exists(const char *root)
 {
     char names[1][64];
@@ -149,7 +173,11 @@ int pilot_save_exists(const char *root)
     return scan_pilot_files(root, names, 1) > 0;
 }
 
-/* Duration in seconds of snd `id`, or 0 when the resource is missing. */
+/*
+ * Duration in seconds of snd `id`, or 0 when the resource is missing.
+ *
+ * PE: none — SDL audio; the PE asks the Sound Manager for the length.
+ */
 float snd_duration(const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -172,6 +200,10 @@ float snd_duration(const nov_store *store, nov_i16 id)
     return nov_sound_duration(blob, (unsigned long)len);
 }
 
+/*
+ * PE: Bible oütf escape pod — subset, the message only; the respawn is
+ * the caller's.
+ */
 int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 {
     nov_desc d;
@@ -195,6 +227,8 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store)
  * does rank flag 0x0200 for the spöb's government (or an ally). The
  * PE also consults the Require/Contribute gate here; the engine does
  * not model Contribute bits yet.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the MinStatus clearance.
  */
 int land_status_ok(const nov_spob *sp,
                           const nov_misn_log *missions,
@@ -229,6 +263,8 @@ int land_status_ok(const nov_spob *sp,
 /*
  * PE TryLandOrDock denial: STR# 2002 line 81 for a hypergate, 82 for a
  * station dock, 83 for a landing.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the denial strings.
  */
 void land_status_deny(const nov_store *store, const nov_spob *sp)
 {
@@ -264,6 +300,11 @@ void land_status_deny(const nov_store *store, const nov_spob *sp)
  */
 #define NOV_BOMB_FUSE_S 300.0f
 
+/*
+ * PE: FUN_0044b120 — close, the fuse and both detonations; the arming half
+ * lives in FUN_0046d4b0 and we rebuild the bomb kind on every stats
+ * rebuild rather than keeping a runtime flag.
+ */
 int check_bombs(nov_pilot *pil,
                        const nov_store *store,
                        nov_traffic *tr,
@@ -354,17 +395,23 @@ int check_bombs(nov_pilot *pil,
 }
 
 /*
- * Bring a flët in from hyperspace. Bible: a fleet is "a collection of
- * ships that can be made to appear randomly throughout the galaxy" — the
- * flagship and its rolled escorts arrive together, all under the fleet's
- * government, and the fleet's Quote (with '#' replaced by a random digit)
- * is announced as they come through.
+ * PE: none — an adapter so nov_flet_* can reach the engine RNG.
  */
 int flet_rnd(int n)
 {
     return nov_rnd(n);
 }
 
+/*
+ * Bring a flët in from hyperspace. Bible: a fleet is "a collection of
+ * ships that can be made to appear randomly throughout the galaxy" — the
+ * flagship and its rolled escorts arrive together, all under the fleet's
+ * government, and the fleet's Quote (with '#' replaced by a random digit)
+ * is announced as they come through.
+ *
+ * PE: FUN_004259b0 — close, the roster, government and Quote; the PE's
+ * arrival geometry and its freighter cargo roll are not modelled.
+ */
 void spawn_fleet(nov_traffic *tr,
                  const nov_store *store,
                  const nov_world *w,
@@ -421,20 +468,29 @@ void spawn_fleet(nov_traffic *tr,
 }
 
 /*
- * One game day of crön evaluation. The Contribute flags an active cron
- * publishes feed the next day's Require tests, which is how a chain of
- * events gates itself.
+ * PE: none — an adapter over the engine RNG.
  */
 int jam_roll(void)
 {
     return nov_rnd(100);
 }
 
+/*
+ * PE: none — an adapter over the engine RNG (the PE rolls FUN_004683b0).
+ */
 static int cron_rnd100(void)
 {
     return nov_rnd(100);
 }
 
+/*
+ * One game day of crön evaluation. The Contribute flags an active cron
+ * publishes feed the next day's Require tests, which is how a chain of
+ * events gates itself.
+ *
+ * PE: FUN_00439500 [CronDayTick] — subset, the day driver; the PE gathers
+ * Contribute from the player's ship, ranks and outfits too (FUN_0046cca0).
+ */
 void run_cron_day(nov_cron_table *ct, const nov_calendar *cal,
                   nov_pilot *pilot)
 {
@@ -454,6 +510,9 @@ void run_cron_day(nov_cron_table *ct, const nov_calendar *cal,
  * (Bible: "the stellar's tribute payout when dominated"; the 1000 x
  * TechLevel default is already expanded by the spöb parser). Returns the
  * credits added.
+ *
+ * PE: FUN_00423540 — close, the same per-dominated-stellar payout; ours
+ * re-reads each spöb from the store and floors the tribute at zero.
  */
 nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
 {
@@ -505,6 +564,9 @@ nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot)
  * STR# 3002 lines, with the station wording one index above the planet
  * wording throughout: 0x1a/0x1b surrender, 0x24/0x25 release, and index 2
  * for the refusal.
+ *
+ * PE: FUN_00480030 — close, the demand-tribute branch of the stellar comm
+ * dialog; the dialog chrome and the defender launch (FUN_00421fd0) differ.
  */
 void demand_tribute(nov_stellar *ws,
                     nov_traffic *tr,

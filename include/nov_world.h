@@ -118,6 +118,8 @@ typedef struct nov_world {
  * the caller should run its OnDestroy string, show its ExplodType and
  * apply the legal penalty. PE 00437e20 charges the destroy crime TEN times
  * against the stellar's government.
+ *
+ * PE: FUN_00437e20 [StellarTick] — subset, the damage half.
  */
 #define NOV_STELLAR_DESTROY_CRIMES 10
 
@@ -128,6 +130,8 @@ int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage);
  * 0042cd10, which asks "is it destroyed?" and then picks Type or DeadType.
  * Returns NULL when there is no art. *out_w / *out_h receive the display
  * size that goes with it.
+ *
+ * PE: FUN_0042cd10 — subset, the Type / DeadType choice.
  */
 const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
                                              int *out_w,
@@ -138,6 +142,8 @@ const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
  * "the stellar's graphic is animated after it's been destroyed and static
  * when it is not destroyed. The normal behavior is the opposite of this."
  * The PE reads the flag and the destroyed state and XORs them.
+ *
+ * PE: FUN_0042cd10 — subset, the animate-or-not test.
  */
 int nov_stellar_animates(const nov_stellar *st);
 
@@ -147,6 +153,9 @@ int nov_stellar_animates(const nov_stellar *st);
  * the two frame-order flags: 0x0001 returns to frame 0 between frames,
  * 0x0002 picks the next frame at random, never twice in a row. `rnd`
  * takes an exclusive upper bound.
+ *
+ * PE: FUN_0042cd10 — close, frame timing done per stellar rather than
+ * through the PE's sprite library.
  */
 void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int));
 
@@ -155,6 +164,8 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int));
  * has one, is not destroyed, is not dominated (PE 004629e0 refuses for a
  * stellar the player holds), and — with Flags2 0x0200 — has been
  * provoked by a demand for tribute.
+ *
+ * PE: FUN_004629e0 — subset, the willing-to-shoot predicate.
  */
 int nov_stellar_can_fire(const nov_stellar *st);
 
@@ -163,6 +174,8 @@ int nov_stellar_can_fire(const nov_stellar *st);
  * (tx,ty) — PE 0042d890. Each stellar counts down its own reload, then
  * fires when the target is hostile and inside the shot's reach. Returns
  * how many fired this step.
+ *
+ * PE: FUN_0042d890 — close, the PE picks its own target.
  */
 int nov_world_stellar_fire(nov_world *w,
                            float dt,
@@ -189,6 +202,8 @@ int nov_world_stellar_fire(nov_world *w,
  * Adds the pull for one step to (*vx, *vy). Returns 1 if any stellar
  * actually pulled, which is the PE's DAT_0073548c "gravity is live this
  * frame" flag. `exempt` skips the ship entirely — see nov_world_grav_exempt.
+ *
+ * PE: FUN_0043adb0 — match.
  */
 int nov_world_gravity_step(const nov_world *w,
                            float x,
@@ -201,6 +216,8 @@ int nov_world_gravity_step(const nov_world *w,
 /*
  * PE 0046e120: a ship is exempt from gravity when it is inertialess or
  * carries Bible ModType 41 "gravity resistance".
+ *
+ * PE: FUN_0046e120 — match.
  */
 int nov_world_grav_exempt(int inertialess, int has_grav_resist);
 
@@ -208,6 +225,8 @@ int nov_world_grav_exempt(int inertialess, int has_grav_resist);
  * Advance destroyed stellars toward regeneration. Returns the index of one
  * that regenerated this step (so the caller can run OnRegen), else -1.
  * Bible DeadTime: 0 regenerates at the end of every day, -1 never.
+ *
+ * PE: FUN_00437e20 [StellarTick] — close, the DeadTime countdown.
  */
 int nov_world_regen_step(nov_world *w, float dt);
 
@@ -217,6 +236,9 @@ void nov_world_clear(nov_world *w);
 /*
  * Load system by resource ID (e.g. 130 = Sol). Places stellars in a large
  * world with system (0,0) at the center. Loads planet/station sprites.
+ *
+ * PE: none — the PE has every sÿst and spöb resident and only moves an
+ * index.
  */
 int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id);
 
@@ -237,6 +259,8 @@ const nov_stellar *nov_world_nearest(const nov_world *w,
  * nearest stellar you can land or dock at (spöb Flags 0x0001), with
  * hypergates and wormholes eligible only inside
  * NOV_STELLAR_GATE_SELECT_R. Returns an index into `stellars`, or -1.
+ *
+ * PE: FUN_00462db0 — match.
  */
 #define NOV_STELLAR_GATE_SELECT_R 500.0f
 
@@ -245,6 +269,8 @@ int nov_world_select_best(const nov_world *w, float x, float y);
 /*
  * The stellar in slot `n` of the system's own list, which is what the
  * PE's number keys pick, or -1 when that slot is empty.
+ *
+ * PE: none — the PE's number keys index sÿst+0x2a directly.
  */
 int nov_world_stellar_slot(const nov_world *w, int n);
 
@@ -254,6 +280,8 @@ int nov_world_stellar_slot(const nov_world *w, int n);
  * Pass vmax_cs <= 0 to use NOV_LAND_VMAX_CS.
  * If dwell_s > 0, caller must have held conditions for that long (use
  * nov_world_land_approach to track).
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the box and speed gate.
  */
 const nov_stellar *nov_world_land_target(const nov_world *w,
                                          float x,
@@ -281,6 +309,8 @@ const nov_stellar *nov_world_transit_target(const nov_world *w,
 /*
  * Update approach dwell for port landing. Returns current land target if
  * dwell satisfied, else NULL. Resets dwell when leaving box or too fast.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — close, the PE's dwell runs longer.
  */
 const nov_stellar *nov_world_land_update(nov_world *w,
                                          float x,

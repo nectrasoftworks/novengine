@@ -62,6 +62,12 @@ static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
     "B",     "`",    "R",    "N",     "\\",    "A"
 };
 
+/*
+ * PE: FUN_004b4400 — subset. That function writes the factory bindings
+ * into the PE's 54 live key globals; this installs the 18 of the PE's 34
+ * rebindable actions the engine currently routes, translated from set-1
+ * scancodes to SDL keycodes (docs/re/keys.md).
+ */
 void nov_keys_defaults(nov_keymap *m)
 {
     int i;
@@ -74,6 +80,13 @@ void nov_keys_defaults(nov_keymap *m)
     }
 }
 
+/*
+ * Reverse lookup: which action, if any, this keycode drives.
+ *
+ * PE: none — the PE never asks the question. Each site tests its own
+ * binding against the pressed-key array (FUN_004f1900) where it needs
+ * it, so there is nothing to invert.
+ */
 nov_key_action nov_keys_action(const nov_keymap *m, int keycode)
 {
     int i;
@@ -89,6 +102,15 @@ nov_key_action nov_keys_action(const nov_keymap *m, int keycode)
     return NOV_KEY_COUNT;
 }
 
+/*
+ * Bind one action, taking the key away from whatever else held it — a
+ * key drives exactly one action here, because nov_keys_action inverts
+ * the map.
+ *
+ * PE: FUN_00466a30 — close, the PE commits the whole 34-slot dialog
+ * array to the live globals at once (FUN_00466850 is the copy the other
+ * way, live to dialog); this binds a single action.
+ */
 void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode)
 {
     int i;
@@ -105,6 +127,7 @@ void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode)
     m->key[action] = keycode;
 }
 
+/* PE: FUN_004b4400 — subset, one action's factory binding. */
 int nov_keys_default_for(nov_key_action a)
 {
     if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
@@ -113,6 +136,14 @@ int nov_keys_default_for(nov_key_action a)
     return k_defaults[a];
 }
 
+/*
+ * Map a pressed key back to the default key for whatever action it now
+ * drives, so code written against the stock bindings keeps working under
+ * a remap.
+ *
+ * PE: none — engine plumbing. The PE dispatches on the live binding
+ * global at each site, so it has nothing to canonicalise.
+ */
 int nov_keys_canonical(const nov_keymap *m, int keycode)
 {
     nov_key_action a = nov_keys_action(m, keycode);
@@ -123,6 +154,10 @@ int nov_keys_canonical(const nov_keymap *m, int keycode)
     return k_defaults[a];
 }
 
+/*
+ * PE: none — these names exist to key the prefs text file. The PE
+ * identifies an action by the address of its binding global.
+ */
 const char *nov_keys_action_name(nov_key_action a)
 {
     if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
@@ -131,6 +166,14 @@ const char *nov_keys_action_name(nov_key_action a)
     return k_names[a];
 }
 
+/*
+ * Spell a keycode for display.
+ *
+ * PE: none — SDL keycodes have no PE counterpart. The names chosen here
+ * are the ones the PE's own table at 0x005776dc uses (a NULL-terminated
+ * list of {char *name, u32 code} pairs over set-1 scancodes), so the two
+ * builds read alike.
+ */
 const char *nov_keys_key_name(int keycode, char *buf, size_t n)
 {
     if (buf == NULL || n == 0) {
@@ -168,6 +211,10 @@ const char *nov_keys_key_name(int keycode, char *buf, size_t n)
     return buf;
 }
 
+/*
+ * PE: FUN_004b4400 — subset, the same factory bindings as key names, for
+ * showing what the original engine would have bound.
+ */
 const char *nov_keys_pe_default(nov_key_action a)
 {
     if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
@@ -176,6 +223,14 @@ const char *nov_keys_pe_default(nov_key_action a)
     return k_pe_defaults[a];
 }
 
+/*
+ * Read a default out of STR# 129 "Keys".
+ *
+ * PE: none — and deliberately so: docs/re/keys.md shows STR# 129 is the
+ * *Mac* build's keycode-name table, whose entry i names Mac keycode
+ * i+7. The CE engine takes its defaults from FUN_004b4400 instead, so
+ * this is only good for showing what the shipped data claims.
+ */
 int nov_keys_ce_default(const nov_store *store, int index)
 {
     char s[64];

@@ -66,6 +66,8 @@ int nov_syst_parse(nov_syst *out,
 /*
  * Ships to place now: AvgShips ±50 % (Bible), 0 for an empty system.
  * `roll` seeds the variation so callers stay deterministic.
+ *
+ * PE: Bible sÿst AvgShips — match.
  */
 int nov_syst_ship_count(const nov_syst *s, unsigned roll);
 

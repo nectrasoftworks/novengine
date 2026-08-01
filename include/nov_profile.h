@@ -29,10 +29,19 @@ void nov_profile_end(int slot);
 const char *nov_profile_name(int slot);
 double nov_profile_total_us(int slot);
 long nov_profile_count(int slot);
-/* Slot currently innermost, or -1. */
+/*
+ * Slot currently innermost, or -1.
+ *
+ * PE: none — accessor over the parent chain.
+ */
 int nov_profile_current(void);
 
-/* Human-readable dump of every slot with a non-zero count. */
+/*
+ * Human-readable dump of every slot with a non-zero count.
+ *
+ * TODO(RE): PE writes the same figures to profile.txt; the writer is not
+ * located.
+ */
 void nov_profile_dump(void *fp);
 
 #ifdef __cplusplus

@@ -6,7 +6,11 @@
 #include "nov_app.h"
 #include "nov_cicn.h"
 
-/* Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits. */
+/*
+ * Debug: NOV_SHOT="ms:file.bmp" dumps the framebuffer at ms, then quits.
+ *
+ * PE: none — test seam for the screenshot harness.
+ */
 void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
 {
     const char *shot = getenv("NOV_SHOT");
@@ -35,6 +39,9 @@ void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running)
 /*
  * Finish a frame: prefs "Brightness" dim (PE gamma ramp), optional debug
  * capture, then present. Every draw path ends here so the setting is global.
+ *
+ * PE: none — SDL present. The dim stands in for the PE's screen gamma set
+ * (FUN_00467d60), which changes the display's ramp rather than the frame.
  */
 void present_frame(SDL_Renderer *ren, int win_w, int win_h,
                           int *running)
@@ -92,6 +99,12 @@ static struct {
     int          frame;
 } g_frame_tex[FRAME_TEX_CACHE];
 
+/*
+ * Drop every cached texture. Called when the renderer goes away.
+ *
+ * PE: none — the cache exists only because we upload pixels to a GPU; the
+ * PE blits rlëD tokens straight to the port every frame.
+ */
 void nov_draw_texcache_clear(void)
 {
     int i;
@@ -109,6 +122,8 @@ void nov_draw_texcache_clear(void)
 /*
  * Borrowed, not owned: valid until the same cache slot is reused, which
  * cannot happen before the next call. Never destroy the result.
+ *
+ * PE: none — SDL texture cache.
  */
 SDL_Texture *frame_texture_cached(SDL_Renderer *ren,
                                   const nov_sprite *sp,
@@ -136,6 +151,11 @@ SDL_Texture *frame_texture_cached(SDL_Renderer *ren,
     return g_frame_tex[slot].tex;
 }
 
+/*
+ * One decoded sprite frame -> a texture the caller owns.
+ *
+ * PE: none — SDL upload.
+ */
 SDL_Texture *frame_texture(SDL_Renderer *ren,
                            const nov_sprite *sp,
                            int frame)
@@ -166,6 +186,11 @@ SDL_Texture *frame_texture(SDL_Renderer *ren,
     return tex;
 }
 
+/*
+ * A decoded PICT / cicn -> a texture the caller owns.
+ *
+ * PE: none — SDL upload.
+ */
 SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img)
 {
     SDL_Surface *surf;
@@ -195,7 +220,13 @@ SDL_Texture *image_texture(SDL_Renderer *ren, const nov_image *img)
     return tex;
 }
 
-/* Full-screen nebula PICT with slow parallax; transparent holes show stars. */
+/*
+ * Full-screen nebula PICT with slow parallax; transparent holes show stars.
+ *
+ * PE: none — an invention. The Bible calls nëbu a star-map decoration and
+ * the binary has no in-flight nebula bitmap at all; the only per-system
+ * backdrop cues are BkgndColor and Murk (docs/re/starfield.md §7.1).
+ */
 void draw_nebula(SDL_Renderer *ren,
                         SDL_Texture *nebu_tex,
                         int img_w,
@@ -265,7 +296,14 @@ void draw_nebula(SDL_Renderer *ren,
     }
 }
 
-/* Engine glow under the hull when thrusting (forward or reverse). */
+/*
+ * Engine glow under the hull when thrusting (forward or reverse). The art
+ * is the shän GlowImageID sheet, one frame per heading like the hull.
+ *
+ * PE: none — blit only. The PE keeps the glow as its own sprite in the
+ * ship's sprite list, made visible by the display pass (FUN_00428340) and
+ * drawn by BlitPixie (FUN_00470ee0).
+ */
 void draw_engine_glow(SDL_Renderer *ren,
                              const nov_sprite *glow,
                              int glow_w,
@@ -302,10 +340,13 @@ void draw_engine_glow(SDL_Renderer *ren,
 }
 
 /*
- * Animation frame for one NPC (PE ship display updater 0042d890): heading
- * to frame, plus the shän banking / sequence / state row. Factored out so
- * the display pass can compute it inside the frame and the blit can just
- * read the result.
+ * Animation frame for one NPC: heading to frame, plus the shän banking /
+ * sequence / state row. Factored out so the display pass can compute it
+ * inside the frame and the blit can just read the result.
+ *
+ * PE: FUN_00428340 [HandleShipDisplay] — subset, the frame-selection half
+ * only; the PE's slot also drives cloak fade, sprite visibility and the
+ * per-ship sprite-list bookkeeping (docs/re/frame-order.md slot 3).
  */
 int npc_display_frame(const nov_npc *n)
 {
@@ -364,9 +405,13 @@ int npc_display_frame(const nov_npc *n)
 
 /*
  * Blit only: visibility, position and frame were computed by the display
- * pass (PE 0042d890) inside the frame. The remaining per-ship art —
- * engine glow, running lights, weapon mounts — hangs off that position,
+ * pass (PE FUN_00428340) inside the frame. The remaining per-ship art —
+ * engine glow, running lights, alt sprites — hangs off that position,
  * which is the same grouping PE's updater uses.
+ *
+ * PE: none — the PE has no per-ship blit function; its sprite list is
+ * walked once for the whole scene and each sprite draws through
+ * BlitPixie (FUN_00470ee0 / FUN_004711e0).
  */
 void draw_npcs(SDL_Renderer *ren,
                       const nov_traffic *traffic,
@@ -506,6 +551,14 @@ void draw_npcs(SDL_Renderer *ren,
     }
 }
 
+/*
+ * Explosion sprites: age -> frame at FrameAdvance, falling back to an
+ * expanding wire box when the bööm has no art.
+ *
+ * PE: none — blit only; the PE's explosion updater FUN_0042e160 sets the
+ * frame and the fade alpha and the sprite list draws it
+ * (docs/re/frame-order.md slot 19).
+ */
 void draw_fx(SDL_Renderer *ren,
                     const nov_traffic *traffic,
                     float cam_x,
@@ -565,6 +618,8 @@ void draw_fx(SDL_Renderer *ren,
  * play when the weapon fires" — a snd resource id. Every weapon used to
  * share one generic cue, so a blaster and a torpedo sounded alike.
  * Falls back to that cue when the weapon names no sound.
+ *
+ * PE: Bible wëap "Sound" — match, including the -1 "silent but deadly" case.
  */
 void play_weapon_sound(const nov_combat *c, int slot)
 {
@@ -583,6 +638,13 @@ void play_weapon_sound(const nov_combat *c, int slot)
     (void)nov_sound_play(tag);
 }
 
+/*
+ * Draw one beam shot, per the wëap fields described above.
+ *
+ * PE: Bible wëap BeamLength / CoreWidth / BeamColor / CoronaColor /
+ * Falloff / LiDensity / LiAmplitude — close, the corona is four alpha
+ * steps rather than the PE's per-pixel falloff curve.
+ */
 void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x,
                       float cam_y)
 {
@@ -658,6 +720,14 @@ void draw_beam(SDL_Renderer *ren, const nov_shot *s, float cam_x,
     }
 }
 
+/*
+ * Projectiles: the weapon's own sprite rotated to the shot heading, or a
+ * bare pip when the wëap has no art. Beams go through draw_beam.
+ *
+ * PE: none — blit only; the PE's shot display updater FUN_0042c660 walks
+ * the shot pool and the sprite list draws it
+ * (docs/re/frame-order.md slot 21).
+ */
 void draw_shots(SDL_Renderer *ren,
                        const nov_combat *combat,
                        float cam_x,
@@ -733,6 +803,9 @@ void draw_shots(SDL_Renderer *ren,
  * PE starfield (docs/re/starfield.md): 20 slots of the 5x5 spïn 700 sprite,
  * tinted by the system's Murk. Positions come from nov_starfield, which
  * ports the seed/scroll/wrap arithmetic verbatim.
+ *
+ * PE: FUN_0042e590 [StarfieldDisplay] — subset, the blit half only; the
+ * wrap and the murk shading are nov_starfield_wrap and the display pass.
  */
 
 void draw_stars(SDL_Renderer *ren,
@@ -777,6 +850,13 @@ void draw_stars(SDL_Renderer *ren,
     }
 }
 
+/*
+ * Flat colour for a stellar with no art, hashed off its graphics index so
+ * two planets in a system do not come out the same shade.
+ *
+ * PE: none — an invention. A stellar with no loadable sprite is a load
+ * error in the PE (FUN_004b0a30 logs it), never a coloured disc.
+ */
 void stellar_color(const nov_spob *s, Uint8 *r, Uint8 *g, Uint8 *b)
 {
     unsigned h = (unsigned)s->graphics * 37u + (unsigned)s->id * 17u;
@@ -811,6 +891,11 @@ void stellar_color(const nov_spob *s, Uint8 *r, Uint8 *g, Uint8 *b)
     }
 }
 
+/*
+ * Ring / disc of `radius` about (cx, cy), a point at a time.
+ *
+ * PE: none — stands in for QuickDraw FrameOval and PaintOval.
+ */
 void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius)
 {
     int x;
@@ -826,6 +911,7 @@ void draw_circle(SDL_Renderer *ren, int cx, int cy, int radius)
     }
 }
 
+/* PE: none — stands in for QuickDraw PaintOval. */
 void fill_circle(SDL_Renderer *ren, int cx, int cy, int radius)
 {
     int x;
@@ -852,6 +938,12 @@ typedef struct corner_set {
     int          loaded;
 } corner_set;
 
+/*
+ * Load one bracket family into a cache, once, on the first draw.
+ *
+ * PE: FUN_004ad960 [LoadUISprites] — subset, it loads the whole UI cicn
+ * and spïn set at startup; we load just the bracket families, lazily.
+ */
 static void corner_set_load(SDL_Renderer *ren,
                             const nov_store *st,
                             corner_set *cs,
@@ -879,6 +971,9 @@ static void corner_set_load(SDL_Renderer *ren,
 /*
  * Corners run TL, TR, BR, BL, each sitting just outside `half` of the
  * subject's centre so the four together read as a box around it.
+ *
+ * PE: none — the shared blit both bracket drawers (FUN_0042ede0 ships,
+ * FUN_0042eac0 stellars) inline for themselves.
  */
 static void draw_corner_brackets(SDL_Renderer *ren,
                                  const corner_set *cs,
@@ -916,11 +1011,24 @@ static void draw_corner_brackets(SDL_Renderer *ren,
  */
 static corner_set g_stellar_corners;
 
+/*
+ * Warm the stellar bracket cache before the first frame that needs it.
+ *
+ * PE: FUN_004ad960 [LoadUISprites] — subset, cicn 10000-10007 only.
+ */
 void nov_draw_load_brackets(SDL_Renderer *ren, const nov_store *st)
 {
     corner_set_load(ren, st, &g_stellar_corners, 10000, 8);
 }
 
+/*
+ * The system's stellars, plus the selection's corner brackets. Type or
+ * DeadType art is picked by nov_stellar_current_sprite.
+ *
+ * PE: none — blit only. The stellar display updater FUN_0042cd10 chooses
+ * the sprite and its position, and FUN_0042eac0 draws the brackets
+ * (docs/re/frame-order.md slot 16).
+ */
 void draw_stellars(SDL_Renderer *ren,
                           const nov_world *world,
                           float cam_x,
@@ -1029,6 +1137,13 @@ void draw_stellars(SDL_Renderer *ren,
 
 
 
+/*
+ * Decode one PICT into a texture the caller owns, replacing whatever was
+ * in *out_tex. Used for the landing view and other single-image art.
+ *
+ * PE: FUN_004b9050 [PICT load] — close, the PE keeps a PicHandle and
+ * re-draws it through QuickDraw; we decode once to an SDL texture.
+ */
 int load_landscape_tex(SDL_Renderer *ren,
                               const nov_store *store,
                               nov_i16 pict_id,
@@ -1067,6 +1182,10 @@ int load_landscape_tex(SDL_Renderer *ren,
 /*
  * PE main-menu logo/slides: spïn points at a PICT vertical strip
  * (x_tiles=1, y_tiles=N, y_size=frame height). Build one texture per frame.
+ *
+ * PE: FUN_00474ab0 [sprite-from-PICT loader, Sprite.c:0x2cf] — subset, we
+ * cut a 1xN vertical strip; the PE tiles an arbitrary xTiles x yTiles grid
+ * and pairs it with a mask PICT.
  */
 int load_pict_strip_frames(SDL_Renderer *ren,
                                   const nov_store *store,
@@ -1153,6 +1272,13 @@ int load_pict_strip_frames(SDL_Renderer *ren,
 }
 
 
+/*
+ * Pick the nëbu whose map rect contains the current system and upload its
+ * art, for draw_nebula's flight backdrop.
+ *
+ * PE: none — follows draw_nebula: the PE has no in-flight nebula, so it
+ * never asks which nebula a system sits in.
+ */
 void refresh_nebula_tex(SDL_Renderer *ren,
                                const nov_nebu_set *nebulae,
                                const nov_syst *syst,
@@ -1194,7 +1320,12 @@ void refresh_nebula_tex(SDL_Renderer *ren,
 }
 
 
-/* Hollow ring, the PE's system marker (FrameOval over a filled disc). */
+/*
+ * Hollow ring, the PE's system marker (FrameOval over a filled disc).
+ *
+ * PE: none — stands in for QuickDraw FrameOval; the map's own ring is
+ * drawn inline by FUN_004a8100 (docs/re/map.md §3.3).
+ */
 void draw_ring(SDL_Renderer *ren, int cx, int cy, int r)
 {
     int i;
@@ -1215,6 +1346,8 @@ void draw_ring(SDL_Renderer *ren, int cx, int cy, int r)
  * outside the target's bound box, pushed a further `target_flash` px
  * out — the flash starts at 256 when an off-screen target is selected
  * and decays at 60 px/sec, so the brackets converge onto the new lock.
+ *
+ * PE: FUN_0042ede0 [ship target brackets] — match.
  */
 void draw_target_brackets(SDL_Renderer *ren,
                           const nov_store *st,

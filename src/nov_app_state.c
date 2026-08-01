@@ -175,6 +175,11 @@ sim_state g_sim;
 char  g_msg_text[256];
 float g_msg_time;
 
+/*
+ * Replace the message line and re-arm its timer.
+ *
+ * PE: FUN_0047e2d0 — match.
+ */
 void nov_message_post(const char *text)
 {
     if (text == NULL || text[0] == '\0') {
@@ -190,6 +195,10 @@ void nov_message_post(const char *text)
  * fragment picked at random from [55..59] (they all mean the same thing;
  * the PE varies them for flavour), the stellar, [60] "on", the date.
  * nov_rnd keeps the pick reproducible under a pinned sequence.
+ *
+ * PE: FUN_00455e10 — subset, only the line PE composes on takeoff: STR#
+ * 2002 0x37 + random(5), the stellar name, 0x3c, then FormatDate, posted
+ * through 0047e2d0.
  */
 void post_launch_message(const nov_store *st,
                          const char *spob_name,
@@ -217,6 +226,10 @@ void post_launch_message(const nov_store *st,
  * "Jumping into the Sol system on ..." — lead by how you arrived:
  * STR# 2002 [43] normal entry, [44] hyperjump, [45] plain arrival, [46]
  * hypergate, [47] wormhole; then the system, [48] "system on", the date.
+ *
+ * PE: FUN_0044f3d0 — subset, only the arrival line: STR# 2002 0x2b + the
+ * how-selector, the system name, 0x30, then FormatDate, posted through
+ * 0047e2d0.
  */
 void post_arrival_message(const nov_store *st,
                           const char *syst_name,
@@ -253,6 +266,8 @@ void post_arrival_message(const nov_store *st,
  * govt is equal to this govt type" — and the shipped data agrees exactly:
  * Federation hulls give ïntf 130 "Federation Status bar", pirate hulls
  * 133 "Pirate status bar". Anything unresolved falls back to 128.
+ *
+ * PE: FUN_004cda50 — match.
  */
 void sync_status_bar_intf(void)
 {
@@ -297,6 +312,10 @@ nov_legal_map legal_map;
  * clicks must fall through. Maps the window point back into frame-0 pixels
  * (buttons are drawn scaled by the cover transform) and tests alpha.
  * Sprites missing → rect test (text-fallback menu).
+ *
+ * PE: FUN_00475e20 [SpritePtInMask] — close, PE's predicate takes one
+ * sprite; this walks the six main-screen buttons and adds the rect
+ * fallback for when the rlëDs are absent.
  */
 int menu_hit_mask6(int mx,
                           int my,

@@ -21,6 +21,9 @@
  * each slot does are in neither the Bible, CE's resources nor the
  * executable — so the rows below are this engine's actions in
  * nov_keys.h order. The dialog geometry still comes from DITL 4002.
+ *
+ * PE: DITL 4002 "new key prefs" — subset, geometry only; what each of the
+ * PE's own slots binds is not recoverable from the material to hand.
  */
 void build_keys_dialog(nov_dialog *d,
                               const nov_keymap *keys,
@@ -74,7 +77,13 @@ void build_keys_dialog(nov_dialog *d,
                                 NOV_DLG_ACT_KEYS);
 }
 
-/* Prefs from DITL 4003 rects when the resource is present, else a grid. */
+/*
+ * Prefs from DITL 4003 rects when the resource is present, else a grid.
+ *
+ * PE: FUN_00488650 [Preferences, DLOG/DITL 4003] — subset. Every checkbox
+ * maps to the PE's own global; the two arrow pairs become steppers, and
+ * the PE has no Cancel here (docs/re/main-menu.md).
+ */
 void build_prefs_dialog(nov_dialog *d,
                                nov_prefs *p,
                                const nov_ditl *ditl,
@@ -232,6 +241,9 @@ void build_prefs_dialog(nov_dialog *d,
 /*
  * System Finder, PE DLOG/DITL 3005: a prompt, an edit field and Find /
  * Cancel. Item 4's text is the resource's own wording.
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, the dialog only; the matching
+ * is nov_map_name_matches and the PICT 199 icon is not drawn.
  */
 void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz)
 {
@@ -244,6 +256,13 @@ void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz)
     (void)nov_dialog_add_button(d, 150, 80, 70, 20, "Find", NOV_DLG_ACT_OK);
 }
 
+/*
+ * New Pilot: name, ship name, gender, strict play, pilot-file name.
+ *
+ * PE: FUN_0048a7e0 [New Pilot dialog] — close, the PE collects the first
+ * four and then asks for the file name in a separate 0x40-length prompt
+ * (FUN_00497900); we fold that in as a fifth field.
+ */
 void build_new_pilot_dialog(nov_dialog *d,
                                    char *name,
                                    size_t name_sz,
@@ -277,6 +296,13 @@ void build_new_pilot_dialog(nov_dialog *d,
 
 /* PE GetOpenFileNameA (004c9e90) → list of .npil files under Pilots/. */
 
+/*
+ * Open Pilot: a scrollable list of the .npil files under Pilots/, with
+ * Open and Cancel.
+ *
+ * PE: FUN_004c9e90 [GetOpenFileNameA] — close, the PE hands the job to the
+ * system file dialog; ours is in-engine so it needs no host picker.
+ */
 void build_open_pilot_dialog(nov_dialog *d, int *sel, int row_count)
 {
     nov_dialog_init(d, "Open Pilot", 340, 240);
@@ -287,6 +313,12 @@ void build_open_pilot_dialog(nov_dialog *d, int *sel, int row_count)
                                 NOV_DLG_ACT_CANCEL);
 }
 
+/*
+ * About box.
+ *
+ * PE: FUN_00486120 [About] — subset, static credits; the PE builds its
+ * text blob at run time and hides a Konami-style easter egg in it.
+ */
 void build_about_dialog(nov_dialog *d)
 {
     /* Font is ASCII-only: no em-dashes here. */
@@ -299,7 +331,12 @@ void build_about_dialog(nov_dialog *d)
     (void)nov_dialog_add_button(d, 270, 164, 70, 20, "OK", NOV_DLG_ACT_OK);
 }
 
-/* ALRT stand-in: message + Yes/No (PE STR# 140 idx 8 new-pilot, 10 quit). */
+/*
+ * ALRT stand-in: message + Yes/No (PE STR# 140 idx 8 new-pilot, 10 quit).
+ *
+ * PE: FUN_004977d0 [yes/no confirm, DLOG 3002] — close, same two answers
+ * (its items 1 and 5); the PE outlines item 1 as the default button.
+ */
 void build_confirm_dialog(nov_dialog *d, const char *msg)
 {
     nov_dialog_init(d, "Confirm", 380, 160);
@@ -308,7 +345,12 @@ void build_confirm_dialog(nov_dialog *d, const char *msg)
     (void)nov_dialog_add_button(d, 210, 122, 70, 20, "No", NOV_DLG_ACT_CANCEL);
 }
 
-/* Dialog origin: centered in the view (PE centers DLOGs on the screen). */
+/*
+ * Dialog origin: centered in the view (PE centers DLOGs on the screen).
+ *
+ * PE: FUN_004cf760 [NewDialog] — match; it re-centres the DLOG's own
+ * bounds rect on the display, ignoring the stored top-left.
+ */
 void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox,
                           int *oy)
 {
@@ -321,6 +363,12 @@ void dialog_origin(const nov_dialog *d, int win_w, int win_h, int *ox,
 }
 
 
+/*
+ * Draw a dialog: dimmed backdrop, panel, title bar, then every item.
+ *
+ * PE: none — our own chrome. The PE draws through the Mac Dialog Manager,
+ * with PICT 7500-7502 supplying the button art.
+ */
 void draw_dialog(SDL_Renderer *ren,
                         const nov_dialog *d,
                         int win_w,

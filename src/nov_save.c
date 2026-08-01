@@ -9,6 +9,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * The NOVP container is little-endian throughout, unlike every resource
+ * the game reads.
+ *
+ * PE: none — clean-room save format; the CE pilot file is a fixed-size
+ * big-endian struct written by the PE with no per-field helpers
+ * (docs/re/pilot-file-ce.md).
+ */
 static void wr_u16(FILE *f, unsigned v)
 {
     unsigned char b[2];
@@ -17,6 +25,7 @@ static void wr_u16(FILE *f, unsigned v)
     fwrite(b, 1, 2, f);
 }
 
+/* PE: none — NOVP container primitive, see wr_u16. */
 static void wr_i32(FILE *f, int v)
 {
     unsigned char b[4];
@@ -28,6 +37,7 @@ static void wr_i32(FILE *f, int v)
     fwrite(b, 1, 4, f);
 }
 
+/* PE: none — NOVP container primitive, see wr_u16. */
 static int rd_u16(FILE *f, unsigned *out)
 {
     unsigned char b[2];
@@ -38,6 +48,7 @@ static int rd_u16(FILE *f, unsigned *out)
     return 1;
 }
 
+/* PE: none — NOVP container primitive, see wr_u16. */
 static int rd_i32(FILE *f, int *out)
 {
     unsigned char b[4];
@@ -51,6 +62,13 @@ static int rd_i32(FILE *f, int *out)
     return 1;
 }
 
+/*
+ * Copy the pilot's identity and standing into the save blob.
+ *
+ * PE: none — marshalling step for the NOVP layout. The PE writes the
+ * same state straight out of its globals into fixed offsets of the .plt
+ * record (FUN_004cb260 is the reading half).
+ */
 void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
 {
     if (blob == NULL || p == NULL) {
@@ -68,6 +86,7 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     blob->strict = (nov_i16)p->strict;
 }
 
+/* PE: none — marshalling step, see nov_save_pack_pilot_meta. */
 void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
 {
     if (blob == NULL || p == NULL) {
@@ -85,6 +104,15 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     p->strict = blob->strict != 0;
 }
 
+/*
+ * Flatten the active-mission table into the blob's fixed slot array,
+ * preferring live per-instance values over the mission definition's.
+ *
+ * PE: FUN_004cb260 [PilotFileRead] — close, in reverse: the CE record
+ * carries 16 mission slots as a 0x14-byte status block plus a full
+ * 0x8e6-byte runtime image of the mïsn each, so the PE stores the whole
+ * definition where this stores the id and re-parses on load.
+ */
 void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
 {
     int i;
@@ -138,6 +166,15 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
     blob->mission_count = n;
 }
 
+/*
+ * Rebuild the active-mission table. The definition is re-parsed from the
+ * store when the id still resolves, so a plug-in's edited On* strings
+ * take effect on load; the saved copy is the fallback.
+ *
+ * PE: FUN_004cb260 [PilotFileRead] — close, the PE restores the runtime
+ * image it saved rather than re-reading the mïsn, and validates ids by
+ * warning and zeroing rather than falling back.
+ */
 void nov_save_unpack_missions(const nov_save_blob *blob,
                               nov_misn_log *log,
                               const nov_store *store)
@@ -219,6 +256,7 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
     }
 }
 
+/* PE: none — NOVP mission record, see nov_save_pack_missions. */
 static void wr_misn(FILE *f, const nov_save_misn *m)
 {
     wr_u16(f, (unsigned)m->misn_id);
@@ -248,6 +286,7 @@ static void wr_misn(FILE *f, const nov_save_misn *m)
     wr_i32(f, m->specials_spawned);
 }
 
+/* PE: none — NOVP mission record, see nov_save_pack_missions. */
 static int rd_misn(FILE *f, nov_save_misn *m)
 {
     unsigned u;
@@ -315,6 +354,13 @@ static int rd_misn(FILE *f, nov_save_misn *m)
     return 1;
 }
 
+/*
+ * Store the per-system legal records sparsely — most systems are zero.
+ *
+ * PE: FUN_004cb260 [PilotFileRead] — close, the CE record holds the
+ * same thing as a dense 0x40-entry i16 array at +0xe6ce; this drops the
+ * zeroes and caps at 128 entries.
+ */
 void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l)
 {
     int i;
@@ -332,6 +378,7 @@ void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l)
     }
 }
 
+/* PE: none — the reverse of nov_save_pack_legal's sparse encoding. */
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
 {
     int i;
@@ -346,6 +393,13 @@ void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
     }
 }
 
+/*
+ * Write a NOVP pilot file. Each version appended a tail rather than
+ * changing what came before, so old files still load (nov_save_read).
+ *
+ * PE: none — clean-room format. The PE writes the fixed ~0xE952-byte
+ * big-endian .plt record instead; nov_plt reads that one directly.
+ */
 int nov_save_write(const char *path, const nov_save_blob *s)
 {
     FILE *f;
@@ -410,6 +464,14 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     return NOV_OK;
 }
 
+/*
+ * Read a NOVP pilot file of any version this build knows, defaulting the
+ * tails a file predates. Everything read is treated as untrusted: counts
+ * are clamped to the arrays they index before the loop that fills them.
+ *
+ * PE: none — clean-room format, see nov_save_write. The PE's reader is
+ * FUN_004cb260 over the .plt record.
+ */
 int nov_save_read(const char *path, nov_save_blob *s)
 {
     FILE *f;

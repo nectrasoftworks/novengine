@@ -6,6 +6,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * PE: none — C89 has no strdup and the tree does not depend on POSIX;
+ * the PE uses its own BurgerLib allocator for the same job.
+ */
 static char *nov_strdup(const char *s)
 {
     size_t n;
@@ -23,6 +27,13 @@ static char *nov_strdup(const char *s)
     return d;
 }
 
+/*
+ * Release everything the open owns. Safe on a zeroed struct, and safe
+ * after nov_store_add_rez has stolen the file image.
+ *
+ * PE: FUN_00500f80 — match, the PE likewise frees each cached payload,
+ * then the directory and the name table, and zeroes the counts.
+ */
 void nov_rez_close(nov_rez *rez)
 {
     size_t i;
@@ -42,6 +53,18 @@ void nov_rez_close(nov_rez *rez)
     rez->map_index = (size_t)-1;
 }
 
+/*
+ * Read a whole BRGR archive into memory and parse the old-format
+ * directory (see docs/formats/rez.md). Entry index is base_id + i, and
+ * both come from the file, so every derived size is bounds-checked
+ * before anything is allocated for it.
+ *
+ * PE: FUN_00500d80 — close, same 'BRGR' magic, same "codec byte < 0x20
+ * means old directory" test and the same 12-byte root. The PE streams
+ * payloads on demand and keeps a byte-order flag for archives written
+ * big-endian; this loads the file whole and only handles the
+ * little-endian form Nova ships.
+ */
 int nov_rez_open(nov_rez *rez, const char *path)
 {
     FILE *fp;
@@ -228,6 +251,13 @@ fail:
     return rc;
 }
 
+/*
+ * Look an entry up by its directory name — in practice only ever
+ * "resource.map".
+ *
+ * PE: FUN_00501eb0 — match, name lookup returning the resource index
+ * (the PE's FUN_00501710 wraps it to return the loaded payload).
+ */
 const nov_rez_entry *nov_rez_find_name(const nov_rez *rez, const char *name)
 {
     size_t i;

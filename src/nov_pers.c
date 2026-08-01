@@ -6,6 +6,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Parse one përs record. The PE reads the same fields in the përs block
+ * of its master resource loader, into the table at DAT_005912d4.
+ *
+ * PE: FUN_004bd3c0 — subset, only the fields the engine consumes.
+ */
 int nov_pers_parse(nov_pers *out,
                    nov_i16 id,
                    const char *name,
@@ -48,6 +54,11 @@ int nov_pers_parse(nov_pers *out,
     return NOV_OK;
 }
 
+/*
+ * Read one përs by resource id.
+ *
+ * PE: none — the PE has every përs resident from load; we fetch on demand.
+ */
 int nov_pers_load(nov_pers *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -72,6 +83,11 @@ int nov_pers_load(nov_pers *out, const nov_store *store, nov_i16 id)
     return nov_pers_parse(out, id, ref->name, blob, (size_t)len);
 }
 
+/*
+ * Does hailing this person put its LinkMission on the table?
+ *
+ * PE: FUN_00454910 — subset, the LinkMission + flag 0x0200 gate.
+ */
 int nov_pers_offers_mission(const nov_pers *p)
 {
     if (p == NULL || p->link_mission < 128) {

@@ -47,6 +47,8 @@ typedef enum nov_jam_result {
  * 50% of the standard InherentJam value for warships (AiType 3) of the
  * same government." `ai_type` is the ship's, and `out` receives four
  * percentages.
+ *
+ * PE: Bible gövt InhJam1-4 and Flags 0x0080 — match.
  */
 void nov_jam_from_govt(const nov_govt *g, int ai_type, int *out);
 
@@ -56,6 +58,9 @@ void nov_jam_from_govt(const nov_govt *g, int ai_type, int *out);
  * Each type is rolled independently — the effective chance for a type is
  * min(JamVuln, jamming), since a weapon that is not vulnerable to a type
  * cannot be stopped by it however strong it is.
+ *
+ * PE: Bible wëap Seeker flags 0x0010 and 0x8000 — match; the min() is
+ * this engine's reading, see the TODO(RE) on nov_jam_chance.
  */
 nov_jam_result nov_jam_check(const nov_weap *w,
                              const int *jam,

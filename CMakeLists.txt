@@ -83,6 +83,7 @@ set(NOV_CORE_SOURCES
   src/nov_dude.c
   src/nov_legal.c
   src/nov_board.c
+  src/nov_unimplemented.c
 )
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})

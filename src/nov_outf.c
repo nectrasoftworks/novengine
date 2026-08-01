@@ -20,6 +20,13 @@
  * 0x12e OnPurchase (set expr)      — CE scan; PE runtime +0x169 region
  * 0x22e OnSell (set expr)
  */
+
+/*
+ * Copy a NUL-terminated string field out of the record, bounded by both
+ * the destination and what is left of the resource.
+ *
+ * PE: none — string plumbing.
+ */
 static void copy_cstr(char *dst, size_t dst_sz, const nov_u8 *src, size_t rem)
 {
     size_t i;
@@ -39,6 +46,13 @@ static void copy_cstr(char *dst, size_t dst_sz, const nov_u8 *src, size_t rem)
     dst[i] = '\0';
 }
 
+/*
+ * Decode one oütf resource.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, the oütf pass of the big
+ * loader; we read the fields the shop and the stats rebuild need and
+ * leave the rest on disk.
+ */
 int nov_outf_parse(nov_outf *out,
                    nov_i16 id,
                    const char *name,
@@ -96,11 +110,22 @@ int nov_outf_parse(nov_outf *out,
     return NOV_OK;
 }
 
+/*
+ * The description resource for an outfit.
+ *
+ * PE: Bible dësc 3000–3767 "Outfit item descriptions" — match.
+ */
 nov_i16 nov_outf_desc_id(nov_i16 outf_id)
 {
     return (nov_i16)(3000 + ((int)outf_id - 128));
 }
 
+/*
+ * Catalog price, scaled by the hull's mass field when oütf Flags 0x0200
+ * is set.
+ *
+ * PE: FUN_0046e910 [OutfitPrice] — match.
+ */
 nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field)
 {
     nov_i32 price;
@@ -118,6 +143,12 @@ nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field)
     return price;
 }
 
+/*
+ * Mass in tons, scaled proportionally to the hull when oütf Flags 0x0400
+ * is set.
+ *
+ * PE: FUN_0046e950 [OutfitMass] — match.
+ */
 int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
 {
     int mass;
@@ -130,7 +161,7 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
         return 0;
     }
     if ((item->flags & NOV_OUTF_FLAG_MASS_X_SHIP) != 0 && ship_mass_field > 0) {
-        /* PE: round(mass * ship_field * 0.01), not below base mass. */
+        /* PE rounds mass * ship_field * 0.01, never below the base mass. */
         scaled = (int)((float)mass * (float)ship_mass_field * 0.01f + 0.5f);
         if (scaled > mass) {
             mass = scaled;

@@ -22,6 +22,10 @@
 /*
  * Is the key bound to `a` held down? The binding table stores keycodes;
  * SDL's held-key state is indexed by scancode, so this converts.
+ *
+ * PE: none — SDL glue. PE's binding globals are set-1 scancodes already
+ * and index its own pressed-key array (FUN_004f1900, docs/re/keys.md), so
+ * there is nothing to convert there.
  */
 static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
 {
@@ -41,6 +45,14 @@ static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
 
 
 
+/*
+ * The player's whole frame: held controls, the turn-toward override,
+ * afterburner drain, ionization decay, physics, the hyperspace departure
+ * and its arrival work, vitals recharge, fuel regeneration, the landing
+ * dwell and weapon fire — in that order.
+ *
+ * PE: FUN_0044aa70 [UpdatePlayer] — match.
+ */
 void update_player(player_frame *pf)
 {
     const Uint8 *keys = pf->keys;

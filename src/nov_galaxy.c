@@ -6,6 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * PE: none — our own compacted map table; the PE's sÿst table is fixed.
+ */
 void nov_galaxy_init(nov_galaxy *g)
 {
     if (g == NULL) {
@@ -15,6 +18,9 @@ void nov_galaxy_init(nov_galaxy *g)
     g->selected = -1;
 }
 
+/*
+ * PE: none — same.
+ */
 void nov_galaxy_free(nov_galaxy *g)
 {
     nov_galaxy_init(g);
@@ -38,6 +44,10 @@ void nov_galaxy_free(nov_galaxy *g)
  * We keep one galaxy entry per position, which is that resolution with
  * every system visible. Systems whose Visibility hides them would need the
  * expression evaluated per system, which we do not do yet.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the PE resolves a duplicate group
+ * at runtime through the Visibility flag; we collapse the group at load
+ * with every member visible.
  */
 static int find_by_pos(const nov_galaxy *g, nov_i16 gx, nov_i16 gy)
 {
@@ -54,6 +64,10 @@ static int find_by_pos(const nov_galaxy *g, nov_i16 gx, nov_i16 gy)
     return -1;
 }
 
+/*
+ * PE: none — index lookup over our compacted table; the PE indexes sÿst by
+ * id directly.
+ */
 int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id)
 {
     int i;
@@ -68,7 +82,13 @@ int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id)
     return -1;
 }
 
-/* Resolve any system resource id to a galaxy index via name (handles 531→Sol). */
+/*
+ * Resolve any system resource id to a galaxy index by its galaxy position
+ * (handles 531→Sol).
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the same duplicate-group
+ * resolution, done by galaxy position over our compacted table.
+ */
 static int resolve_index(const nov_galaxy *g,
                          const nov_store *store,
                          nov_i16 syst_id)
@@ -100,6 +120,13 @@ static int resolve_index(const nov_galaxy *g,
     return find_by_pos(g, s.galaxy_x, s.galaxy_y);
 }
 
+/*
+ * Build the map: every sÿst in the store, one entry per galaxy position,
+ * with its links re-resolved to the entry that survived the collapse.
+ *
+ * PE: FUN_004bd3c0 — subset, the sÿst block plus the duplicate-group scan
+ * at 004beb49..004bef75; the PE keeps every record and resolves later.
+ */
 int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
 {
     nov_type t;
@@ -248,6 +275,9 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store)
     return g->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+/*
+ * PE: Bible oütf ModType 16 "map" — match.
+ */
 int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
 {
     static unsigned char seen[NOV_GALAXY_MAX];
@@ -307,6 +337,11 @@ int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
     return revealed;
 }
 
+/*
+ * PE: FUN_00432470 [RebuildSystemState] — subset, marking one system known;
+ * the PE recomputes syst+0x1ec for every system and lights each visited
+ * system's neighbours too.
+ */
 void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
 {
     int i = nov_galaxy_find(g, syst_id);
@@ -317,6 +352,9 @@ void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
     g->selected = i;
 }
 
+/*
+ * PE: none — a hyperlink lookup over our compacted table.
+ */
 int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id)
 {
     int fi;
@@ -336,6 +374,10 @@ int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id)
     return 0;
 }
 
+/*
+ * PE: none — keyboard cycling of the map selection; the PE's map picks by
+ * mouse hit test (FUN_004a3aa0).
+ */
 void nov_galaxy_select_delta(nov_galaxy *g,
                              nov_i16 from_id,
                              int delta,

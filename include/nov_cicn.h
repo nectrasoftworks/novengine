@@ -22,10 +22,12 @@ extern "C" {
  * (mask and 1-bit fallback), a placeholder handle, then mask bits, the
  * 1-bit bits, a colour table, and the indexed pixel data. The mask
  * becomes the alpha channel.
+ *
+ * PE: FUN_004d2bd0 [cicn decode] — match.
  */
 int nov_cicn_decode(nov_image *img, const nov_u8 *data, size_t size);
 
-/* Load + decode cicn resource `id`. */
+/* Load + decode cicn resource `id`. PE: FUN_004bbb80 — match. */
 int nov_cicn_load(nov_image *img, const nov_store *store, nov_i16 id);
 
 #ifdef __cplusplus

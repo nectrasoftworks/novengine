@@ -87,6 +87,8 @@ void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode);
  * while still honouring a remap. Keys bound to nothing pass through, and
  * a key that is *itself* a default for some other action still resolves
  * to its own binding first.
+ *
+ * PE: none — the PE dispatches on the live binding global at each site.
  */
 int nov_keys_canonical(const nov_keymap *m, int keycode);
 
@@ -99,6 +101,9 @@ const char *nov_keys_action_name(nov_key_action a);
 /*
  * Printable name of a keycode ("A", "Space", "Left"), into `buf`.
  * Returns buf.
+ *
+ * PE: none — SDL keycodes have no PE counterpart; the names match the
+ * PE's own table at 0x005776dc.
  */
 const char *nov_keys_key_name(int keycode, char *buf, size_t n);
 
@@ -106,6 +111,8 @@ const char *nov_keys_key_name(int keycode, char *buf, size_t n);
  * The name of the key the PE binds `a` to out of the box ("`", "R",
  * "Space"), or NULL for an action the PE has no slot for. Recovered
  * from FUN_004b4400; see docs/re/keys.md.
+ *
+ * PE: FUN_004b4400 — subset, 18 of the PE's 34 rebindable actions.
  */
 const char *nov_keys_pe_default(nov_key_action a);
 
@@ -116,6 +123,8 @@ const char *nov_keys_pe_default(nov_key_action a);
  * Kept for the prefs UI only. STR# 129 turned out to be the Mac build's
  * keycode->name table rather than a per-slot default list, so this does
  * NOT yield a binding for an action; use nov_keys_pe_default for that.
+ *
+ * PE: none — the CE engine takes its defaults from FUN_004b4400.
  */
 int nov_keys_ce_default(const nov_store *store, int index);
 

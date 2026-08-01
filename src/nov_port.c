@@ -6,6 +6,14 @@
 
 #include <string.h>
 
+/*
+ * Zero a pilot and seed it from the hull it starts in: credits, the
+ * hull's expansion space, its hold. Gender defaults to male, the first
+ * of the {G} dësc pair.
+ *
+ * PE: FUN_00489d70 [NewPilot] — subset, PE also collects the two names
+ * and the strict-play flag and runs the chär template through 004cd4b0.
+ */
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
 {
     int cap;
@@ -24,6 +32,12 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
     nov_bits_clear_all(&p->bits);
 }
 
+/*
+ * Tons sitting in the six standard holds.
+ *
+ * PE: FUN_0046a5d0 [GetCargoUsed] — subset, PE also counts mission cargo
+ * and, for the player, what the escort roster is carrying.
+ */
 int nov_pilot_cargo_used(const nov_pilot *p)
 {
     int i;
@@ -37,6 +51,12 @@ int nov_pilot_cargo_used(const nov_pilot *p)
     return n;
 }
 
+/*
+ * Hold space left, floored at zero.
+ *
+ * PE: none — derived; PE compares capacity against 0046a5d0 at each
+ * call site rather than having a function for it.
+ */
 int nov_pilot_cargo_free(const nov_pilot *p)
 {
     int free;
@@ -47,6 +67,14 @@ int nov_pilot_cargo_free(const nov_pilot *p)
     return free > 0 ? free : 0;
 }
 
+/*
+ * Bible ModType 27 "increase maximum": every owned outfit pointing at
+ * `outf_id` multiplies that item's Max.
+ *
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — subset, its ModType-0x1b
+ * multiplier only; the ammo and mount ceilings in the same function are
+ * nov_pilot_ammo_for_weapon and nov_port_weapon_mount_fits.
+ */
 int nov_pilot_effective_max(const nov_pilot *p,
                             const nov_store *store,
                             nov_i16 outf_id,
@@ -90,11 +118,25 @@ int nov_pilot_effective_max(const nov_pilot *p,
 
 static int g_port_day;
 
+/*
+ * The game day the shops roll BuyRandom against.
+ *
+ * PE: none — PE has no such setter; its stock lives in per-item runtime
+ * counters instead (see nov_port_buy_available).
+ */
 void nov_port_set_day(int day)
 {
     g_port_day = day;
 }
 
+/*
+ * A hull recruiting escorts at this stellar today: of everything the
+ * stellar's tech reaches and HireRandom allows, the priciest.
+ *
+ * PE: FUN_00469e90 [BuildShipyardList] — subset, PE builds the whole
+ * hire list with the same function (hire mode reads shïp +0xa26 rather
+ * than the +0xa28 buy counter) and shows it in the shipyard dialog.
+ */
 nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob)
 {
     nov_type t;
@@ -137,6 +179,16 @@ nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob)
     return best;
 }
 
+/*
+ * Bible BuyRandom, shared by shïp and oütf. Rolled as a hash of day,
+ * stellar and item rather than a live draw, so walking out of the shop
+ * and back in does not reshuffle the shelf.
+ *
+ * TODO(RE): PE does not roll this when it builds the list. Both
+ * FUN_0046a220 and FUN_00469e90 gate stock on a pair of runtime counters
+ * (oütf +0x1c against +0x1e, shïp +0xa28 against +0xa2c); find where the
+ * day advance seeds them and this hash can go.
+ */
 int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
                            nov_i16 item_id)
 {
@@ -156,6 +208,12 @@ int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
     return (int)(h % 100u) < buy_random;
 }
 
+/*
+ * How many of an outfit the pilot has.
+ *
+ * PE: none — an accessor over our sparse inventory; PE indexes a dense
+ * per-outfit count table instead.
+ */
 int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
 {
     int i;
@@ -170,6 +228,12 @@ int nov_pilot_owned(const nov_pilot *p, nov_i16 outf_id)
     return 0;
 }
 
+/*
+ * Summed ModType 23 contribution to the no-jump radius. May be negative.
+ *
+ * PE: FUN_00465610 [JumpRadiusSq] — subset, PE folds the standard
+ * 1000 px in and returns the squared radius; we return only the sum.
+ */
 int nov_pilot_jump_radius_bonus(const nov_pilot *p, const nov_store *store)
 {
     int total = 0;
@@ -207,6 +271,12 @@ int nov_pilot_jump_radius_bonus(const nov_pilot *p, const nov_store *store)
     return total;
 }
 
+/*
+ * Afterburner drain from the first owned ModType 15 outfit.
+ *
+ * PE: FUN_0046e060 [GetAfterburnerFuelRate] — close, PE returns
+ * ModVal/30 per tick; ours is the same figure in units per second.
+ */
 int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
 {
     int i;
@@ -240,6 +310,13 @@ int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
     return 0;
 }
 
+/*
+ * Fuel regeneration per second: the hull's FuelRegen when it carries a
+ * scoop, plus one share per owned ModType 18 ramscoop.
+ *
+ * PE: FUN_00463b30 [GetFuelRegen] — close, PE works in units per 30 Hz
+ * frame; we scale to units per second.
+ */
 float nov_pilot_fuel_regen_rate(const nov_pilot *p,
                                 const nov_store *store,
                                 const nov_ship_class *cls)
@@ -284,6 +361,15 @@ float nov_pilot_fuel_regen_rate(const nov_pilot *p,
     return rate;
 }
 
+/*
+ * Per-stellar "have I landed here" bits, which we use to charge a
+ * landing fee only once.
+ *
+ * PE: none — PE has no visited table. TryLandOrDock charges the fee
+ * (spöb +0x38) on every landing at a stellar the player has not
+ * dominated, and the 0x800-byte pilot-file block that looks like this
+ * one holds the dominated flags (docs/re/spaceport.md).
+ */
 int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
@@ -293,6 +379,12 @@ int nov_pilot_spob_visited(const nov_pilot *p, nov_i16 spob_id)
     return (p->visited[idx / 8] >> (idx % 8)) & 1;
 }
 
+/*
+ * Has the player taken tribute from this stellar?
+ *
+ * PE: FUN_00480030 [StellarComm] — close, PE keeps a whole byte per
+ * stellar at spöb +0x46; we pack a bit.
+ */
 int nov_pilot_spob_dominated(const nov_pilot *p, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
@@ -303,6 +395,12 @@ int nov_pilot_spob_dominated(const nov_pilot *p, nov_i16 spob_id)
     return (p->dominated[idx / 8] >> (idx % 8)) & 1;
 }
 
+/*
+ * Set or clear the domination flag for one stellar.
+ *
+ * PE: FUN_00480030 [StellarComm] — close, PE writes spöb +0x46 to 1 when
+ * the defence fleet is beaten and back to 0 when domination lapses.
+ */
 void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on)
 {
     int idx = (int)spob_id - 128;
@@ -317,6 +415,11 @@ void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on)
     }
 }
 
+/*
+ * Does the player dominate anything at all?
+ *
+ * PE: FUN_00441b40 [MisnAvail] — match, its AvailRecord −32001 test.
+ */
 int nov_pilot_dominates_any(const nov_pilot *p)
 {
     size_t i;
@@ -332,6 +435,11 @@ int nov_pilot_dominates_any(const nov_pilot *p)
     return 0;
 }
 
+/*
+ * Record that the player has landed here.
+ *
+ * PE: none — see nov_pilot_spob_visited.
+ */
 void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
@@ -341,6 +449,13 @@ void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id)
     p->visited[idx / 8] |= (unsigned char)(1u << (idx % 8));
 }
 
+/*
+ * Add n of an outfit, remembering what was paid so a later sale or
+ * trade-in can value it.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — subset, the bookkeeping half of
+ * its buy path; the purchase's OnPurchase set string is the caller's.
+ */
 int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
 {
     int i;
@@ -366,6 +481,13 @@ int nov_pilot_add_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 unit_price)
     return NOV_OK;
 }
 
+/*
+ * Remove up to n; returns how many went, and the unit price they were
+ * carrying.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — subset, the bookkeeping half of
+ * its sell path.
+ */
 int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_price)
 {
     int i;
@@ -397,6 +519,12 @@ int nov_pilot_remove_outf(nov_pilot *p, nov_i16 outf_id, int n, nov_i32 *out_pri
     return 0;
 }
 
+/*
+ * Shop ordering: higher DispWeight first, ties broken by id.
+ *
+ * PE: FUN_0046a220 [BuildOutfitShopList] — match, its selection sort
+ * emits the highest DispWeight first.
+ */
 static int outf_disp_cmp(const void *a, const void *b)
 {
     const nov_outf *oa = (const nov_outf *)a;
@@ -408,6 +536,16 @@ static int outf_disp_cmp(const void *a, const void *b)
     return (int)oa->id - (int)ob->id;
 }
 
+/*
+ * Build the outfitter's shelf for a stellar: tech, BuyRandom,
+ * Availability, and the two rules that surface an owned item so it can
+ * be sold back (oütf Flags 0x0800, spöb Flags2 0x0400).
+ *
+ * PE: FUN_0046a220 [BuildOutfitShopList] — close, PE leaves pricing to
+ * the dialog (0048ea70 calls AdjustPrice per row) and drops later items
+ * that share a DispWeight when oütf Flags 0x1000 is set; we price here
+ * and do not dedupe.
+ */
 int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                const nov_store *store,
                                const nov_spob *spob,
@@ -501,6 +639,13 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
     return list->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+/*
+ * Build the shipyard catalog: tech, BuyRandom and Availability.
+ *
+ * PE: FUN_00469e90 [BuildShipyardList] — close, PE prices in the dialog
+ * and drops later hulls sharing a DispWeight (shïp Flags 0x4000); we
+ * price here and do not.
+ */
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
@@ -560,6 +705,12 @@ int nov_port_build_ships(nov_port_ship_list *list,
     return list->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+/*
+ * Add a weapon to the assembled hull, stacking onto a matching slot.
+ *
+ * PE: none — bookkeeping for our single apply pass; PE never assembles a
+ * modified hull (see nov_port_apply_outf).
+ */
 static int append_weapon_slot(nov_ship_class *cls, nov_i16 weap_id, int count)
 {
     int i;
@@ -587,6 +738,13 @@ static int append_weapon_slot(nov_ship_class *cls, nov_i16 weap_id, int count)
     return 0;
 }
 
+/*
+ * Guns and turrets currently mounted, counted from the outfits' WeapFlag
+ * bits.
+ *
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — subset, its tally of oütf
+ * Flags 0x0001 / 0x0002 across the inventory.
+ */
 int nov_pilot_count_weapon_mounts(const nov_pilot *p,
                                   const nov_store *store,
                                   int *out_guns,
@@ -634,6 +792,12 @@ int nov_pilot_count_weapon_mounts(const nov_pilot *p,
     return guns + turrets;
 }
 
+/*
+ * Would one more of this outfit fit in the hull's mounts?
+ *
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — subset, its mount ceiling:
+ * the hull's MaxGun / MaxTur plus every ModType 45 / 46 aboard.
+ */
 int nov_port_weapon_mount_fits(const nov_ship_class *cls,
                                const nov_pilot *p,
                                const nov_store *store,
@@ -667,6 +831,14 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
     }
 }
 
+/*
+ * Rounds held for a weapon that draws from an ammo outfit. -1 when the
+ * weapon needs none.
+ *
+ * PE: FUN_00462ec0 [RebuildWeaponAmmo] — close, PE caches rounds in a
+ * per-weapon array on the player record and rebuilds it from the
+ * ModType 3 outfits; we count the owning outfit on demand.
+ */
 int nov_pilot_ammo_for_weapon(const nov_pilot *p,
                               const nov_store *store,
                               const struct nov_weap *w)
@@ -714,6 +886,14 @@ int nov_pilot_ammo_for_weapon(const nov_pilot *p,
     return 0;
 }
 
+/*
+ * Spend rounds from the ammo stack. Returns how many were actually
+ * available.
+ *
+ * TODO(RE): the pool is right — FUN_00462ec0 builds it from the
+ * ModType 3 outfits — but the decrement site is not located. Find what
+ * writes the player's per-weapon ammo array when a shot leaves the tube.
+ */
 int nov_pilot_consume_ammo(nov_pilot *p,
                            const nov_store *store,
                            const struct nov_weap *w,
@@ -765,6 +945,14 @@ int nov_pilot_consume_ammo(nov_pilot *p,
     return spent;
 }
 
+/*
+ * Fold one outfit's ModType into the assembled hull. Returns 1 when the
+ * ModType was one of the numeric ones.
+ *
+ * PE: none — PE never assembles a modified hull; each derived stat
+ * rescans the inventory when it is asked for (GetMaxShield 00463550,
+ * GetMaxArmor 004637a0, GetMaxFuel 00463a20).
+ */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     if (cls == NULL || item == NULL) {
@@ -806,6 +994,16 @@ int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
     }
 }
 
+/*
+ * Reload the base hull and re-apply every owned outfit: the numeric
+ * stats onto the class, the flag-like modifiers onto the pilot, and the
+ * mass and hold ceilings that fall out of both.
+ *
+ * PE: FUN_0046d4b0 [RecomputePlayerOutfitState] — close, PE's pass
+ * caches only the flag-like modifiers (bombs, inhibitors, govt
+ * attitudes) and leaves the numbers to their own scans; ours folds the
+ * two into one rebuild.
+ */
 int nov_port_rebuild_ship(nov_ship_class *out_cls,
                           const nov_store *store,
                           nov_i16 ship_id,
@@ -1016,15 +1214,26 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
     return NOV_OK;
 }
 
+/*
+ * What the yard allows for the bare hull.
+ *
+ * PE: FUN_00469100 [TradeInValue] — subset, its hull term only.
+ */
 int nov_port_trade_in_value(const nov_ship_class *current)
 {
-    /* PE FUN_004bd3c0: hull trade-in = round(cost * 0.25) (DAT_00575e80). */
+    /* PE 00469100: hull trade-in = round(cost * 0.25) (_DAT_005757f0). */
     if (current == NULL || current->cost <= 0) {
         return 0;
     }
     return (int)((float)current->cost * 0.25f + 0.5f);
 }
 
+/*
+ * The outfit that supplies a stock weapon, and what it costs.
+ *
+ * PE: none — a reverse lookup for our stock-weapon seeding; PE's
+ * trade-in reads the owned-outfit table directly.
+ */
 static int outf_price_for_weap(const nov_store *store,
                                nov_i16 weap_id,
                                nov_i16 ship_mass,
@@ -1060,6 +1269,13 @@ static int outf_price_for_weap(const nov_store *store,
     return 0;
 }
 
+/*
+ * Hull plus everything installed, at half what it cost.
+ *
+ * PE: FUN_00469100 [TradeInValue] — close, PE skips outfits marked
+ * permanent and re-prices each one with OutfitPrice; we use the price
+ * recorded at purchase.
+ */
 int nov_port_trade_in_full(const nov_ship_class *current,
                            const nov_pilot *pilot,
                            const nov_store *store)
@@ -1081,6 +1297,13 @@ int nov_port_trade_in_full(const nov_ship_class *current,
     return trade;
 }
 
+/*
+ * What selling one unit back returns.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, PE halves the shelf price
+ * it just ran through AdjustPrice; we halve the price recorded at
+ * purchase.
+ */
 int nov_port_sell_refund(nov_i32 unit_price)
 {
     if (unit_price <= 0) {
@@ -1089,6 +1312,13 @@ int nov_port_sell_refund(nov_i32 unit_price)
     return (int)((float)unit_price * 0.5f + 0.5f);
 }
 
+/*
+ * Push a hull's standard weapons into the inventory, valued through the
+ * outfit that supplies them, so a trade-in counts them.
+ *
+ * PE: none — PE leaves stock weapons on the hull record and values them
+ * in place; the inventory round-trip is ours.
+ */
 void nov_pilot_seed_stock(nov_pilot *p,
                           const nov_store *store,
                           const nov_ship_class *cls)
@@ -1114,6 +1344,12 @@ void nov_pilot_seed_stock(nov_pilot *p,
     }
 }
 
+/*
+ * Fuel units the Recharge button buys, given the tank and the purse.
+ * One credit per unit, partial fills allowed, free where dominated.
+ *
+ * PE: FUN_00491f30 [SpaceportDialog] — match, its Recharge branch.
+ */
 int nov_port_refuel_units(int fuel, int max_fuel, int credits, int dominated)
 {
     int deficit = max_fuel - fuel;

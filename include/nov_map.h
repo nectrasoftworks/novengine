@@ -97,6 +97,8 @@ void nov_map_init(nov_map_state *m);
 /*
  * Galaxy point -> canvas pixel. `cx`/`cy` are the canvas centre, which the
  * PE computes as left + ((right - left) + 1) >> 1.
+ *
+ * PE: FUN_004a8100 [MapDrawSpace] — match.
  */
 void nov_map_project(const nov_map_state *m,
                      int cx,
@@ -106,7 +108,11 @@ void nov_map_project(const nov_map_state *m,
                      int *out_x,
                      int *out_y);
 
-/* Canvas pixel -> galaxy point (the inverse, for click hit-testing). */
+/*
+ * Canvas pixel -> galaxy point (the inverse, for click hit-testing).
+ *
+ * PE: none — the PE hit-tests forward, never inverting the transform.
+ */
 void nov_map_unproject(const nov_map_state *m,
                        int cx,
                        int cy,
@@ -119,14 +125,16 @@ void nov_map_unproject(const nov_map_state *m,
  * Zoom one notch. PE gates the step: zooming in is refused at or below
  * NOV_MAP_SCALE_MIN and zooming out at or above NOV_MAP_SCALE_MAX, which
  * makes exactly seven reachable levels. Returns 1 if the scale changed.
+ *
+ * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match.
  */
 int nov_map_zoom_in(nov_map_state *m);
 int nov_map_zoom_out(nov_map_state *m);
 
-/* Are system names drawn at the current zoom? */
+/* Are names drawn at this zoom? PE: FUN_004a8100 — subset. */
 int nov_map_names_visible(const nov_map_state *m);
 
-/* The map's zoom percentage, which is 1 / scale. */
+/* Zoom percentage, 1 / scale. PE: FUN_004a51f0 — close (debug only). */
 float nov_map_zoom_percent(const nov_map_state *m);
 
 /*
@@ -135,6 +143,8 @@ float nov_map_zoom_percent(const nov_map_state *m);
  * hyperlink array; entries below 0 are empty. `dir` is +1 or -1. Sets
  * nav_mode to NOV_NAV_HYPER and nav_index to the chosen slot, or leaves
  * the mode off when the system has no links.
+ *
+ * PE: 004a78b6 [MapFilter Tab branch] — close, forward only in the PE.
  */
 void nov_map_cycle_dest(nov_map_state *m, const nov_i16 *links, int dir);
 
@@ -142,12 +152,14 @@ void nov_map_cycle_dest(nov_map_state *m, const nov_i16 *links, int dir);
  * Select a system: if it is one of the current system's links, record it
  * as the hyperspace destination; otherwise clear the destination but keep
  * the system highlighted (the PE writes nav_index = -1).
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, its click branch.
  */
 void nov_map_select(nov_map_state *m,
                     nov_i16 syst_id,
                     const nov_i16 *links);
 
-/* The destination system id, or -1. */
+/* The destination system id, or -1. PE: none — an accessor. */
 nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links);
 
 /*
@@ -155,18 +167,24 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links);
  * the route is capped at NOV_MAP_ROUTE_MAX. nov_map_route_commit turns the
  * first hop into the jump destination, which is what the PE does when the
  * map closes.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] + FUN_004a8080 [RouteToNavTarget] — subset.
  */
 /*
  * Political-boundary splat radius for one system, in canvas pixels
  * (PE FUN_004aa070). A government marked "minor" in Flags2 projects a
  * smaller boundary; one flagged as contributing none is skipped by the
  * caller. The radius grows as you zoom in because it is divided by SCALE.
+ *
+ * PE: FUN_004aa070 [border splat] — match.
  */
 float nov_map_border_radius(float scale, nov_u16 govt_flags2);
 
 /*
  * Cell size of the boundary raster. PE refines progressively from coarse
  * to 1; we rasterise at the final 2x2 in one pass.
+ *
+ * PE: FUN_004aa620 [BordersBlit] — close, one pass instead of a refine.
  */
 #define NOV_MAP_BORDER_CELL 2
 
@@ -175,6 +193,8 @@ float nov_map_border_radius(float scale, nov_u16 govt_flags2);
  * group (PE 004aa25e: the incoming government is merged into the first
  * slot it is allied with, keeping the larger weight; otherwise it takes a
  * free slot). The cell is painted from whichever slot ends up strongest.
+ *
+ * PE: 004aa25e [slot merge] — match.
  */
 #define NOV_MAP_BORDER_SLOTS 4
 
@@ -185,24 +205,32 @@ float nov_map_border_radius(float scale, nov_u16 govt_flags2);
  * with K = 0.4 for a "minor" government and 0.2 otherwise
  * (_DAT_00575a48 / _DAT_00575a50, both verified doubles). Returns 0 when
  * the cell is outside the disc.
+ *
+ * PE: FUN_004aa070 [border splat] — match.
  */
 int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2);
 
 /*
  * Brightness the winning slot's theme colour is painted at (PE 004aa850):
  * component * weight * 0.5, normalised here to a 0..1 factor.
+ *
+ * PE: FUN_004aa620 [BordersBlit] — match.
  */
 float nov_map_border_shade(int weight);
 
 /*
  * System Finder match (DLOG 3005): case-insensitive prefix. An empty
  * prefix matches nothing, so pressing Find on an empty field is a no-op.
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, longest-prefix in the PE.
  */
 int nov_map_name_matches(const char *name, const char *prefix);
 
 /*
  * Enter or leave hypergate mode. On entry the nav selection is cleared, as
  * PE FUN_00456480 does before opening the dialog.
+ *
+ * PE: FUN_00456480 [HypergateUse] — subset.
  */
 void nov_map_gate_begin(nov_map_state *m,
                         const nov_i16 *dests,
@@ -212,6 +240,8 @@ void nov_map_gate_end(nov_map_state *m);
 /*
  * Select in hypergate mode: only one of the gate's own destinations is
  * accepted, and it sets nav mode 4 with the system id itself.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — match, its hypergate click branch.
  */
 int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id);
 
@@ -223,6 +253,8 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
  * Arriving in `syst_id` consumes the leading hop of a plotted route and
  * re-commits, so the next jump continues the same course. Returns 1 when
  * a hop was consumed. `links` are the new system's hyperlinks.
+ *
+ * PE: FUN_004a7e80 [RouteCompact] — close.
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,

@@ -9,6 +9,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * PE: none — the PE's equivalent is the lazily created archive list
+ * DAT_00864f38 (FUN_004ff850, first call into LoadResourceMap); this
+ * engine hands the store around explicitly instead of using a global.
+ */
 void nov_store_init(nov_store *store)
 {
     if (store == NULL) {
@@ -17,6 +22,10 @@ void nov_store_init(nov_store *store)
     memset(store, 0, sizeof(*store));
 }
 
+/*
+ * PE: none — the PE never unloads its archives; the process exit is the
+ * teardown. This exists so the tools and tests can run a load twice.
+ */
 void nov_store_free(nov_store *store)
 {
     size_t i;
@@ -37,6 +46,11 @@ void nov_store_free(nov_store *store)
     memset(store, 0, sizeof(*store));
 }
 
+/*
+ * PE: none — growth policy for the flat ref array. The PE sizes its
+ * per-type tables exactly once from the catalog's own counts
+ * (LoadResourceMap FUN_004ce4d0) and never grows them.
+ */
 static int store_ensure_ref_cap(nov_store *store, size_t need)
 {
     nov_res_ref *nr;
@@ -58,7 +72,15 @@ static int store_ensure_ref_cap(nov_store *store, size_t need)
     return NOV_OK;
 }
 
-/* Returns 1 and writes *out_index if found. */
+/*
+ * Returns 1 and writes *out_index if found.
+ *
+ * PE: FUN_004cdfa0 — close, same (type, id) lookup. The PE walks the
+ * loaded-archive list (DAT_00864f38) through a per-type table per
+ * archive and returns the first hit; this scans one flat array, which is
+ * why nov_store_add_rez overwrites an existing pair in place rather than
+ * appending.
+ */
 static int store_find_index(const nov_store *store,
                             const nov_type *type,
                             nov_i16 id,
@@ -76,6 +98,19 @@ static int store_find_index(const nov_store *store,
     return 0;
 }
 
+/*
+ * Open one .rez, parse its resource.map, and merge the catalog into the
+ * store. A later archive redefining a (type, id) pair overwrites the
+ * earlier ref, which is what gives plug-ins their precedence.
+ *
+ * PE: FUN_004ce4d0 [LoadResourceMap] — close, same sequence: open the
+ * BRGR container, find the entry named "resource.map", parse it
+ * big-endian, and register the archive. The PE keeps the catalog as
+ * per-type tables hanging off the archive and resolves precedence by
+ * walking the archive list at lookup time; this flattens it at load
+ * time. The entry-density guard here has no PE counterpart — the PE
+ * trusts its own data files.
+ */
 int nov_store_add_rez(nov_store *store, const char *path)
 {
     nov_rez rez;
@@ -221,6 +256,11 @@ int nov_store_add_rez(nov_store *store, const char *path)
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_0046f500 — match, the PE's directory walk also reports a bad
+ * archive (" - failed or has no resource fork") and keeps going rather
+ * than aborting the load.
+ */
 static int add_rez_cb(const char *path, void *user)
 {
     nov_store *store = (nov_store *)user;
@@ -233,6 +273,16 @@ static int add_rez_cb(const char *path, void *user)
     return NOV_OK;
 }
 
+/*
+ * Load a whole game folder: Nova.rez, then "Nova Files", then the
+ * plug-in folder — plug-ins last so they win.
+ *
+ * PE: FUN_004bd160 — close, the same folders in the same order (the PE
+ * loads Nova.rez earlier, from WinMain FUN_004d2a80, and quits with an
+ * alert when "Nova Files" is missing). This also accepts being pointed
+ * at a bare folder of .rez files, and treats a missing plug-in folder as
+ * nothing to do.
+ */
 int nov_store_load_game_dir(nov_store *store, const char *root)
 {
     char sub[1024];
@@ -281,6 +331,10 @@ int nov_store_load_game_dir(nov_store *store, const char *root)
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_004cdfa0 — match (see store_find_index); the PE returns the
+ * catalog entry itself, as this does.
+ */
 const nov_res_ref *nov_store_find(const nov_store *store,
                                   const nov_type *type,
                                   nov_i16 id)
@@ -295,6 +349,14 @@ const nov_res_ref *nov_store_find(const nov_store *store,
     return &store->refs[i];
 }
 
+/*
+ * Borrow the payload bytes behind a ref. Valid until the store is freed.
+ *
+ * PE: FUN_00501740 — close, the PE reads the payload off disk on first
+ * use and caches it behind a lock count (FUN_004ce250 is the
+ * find-then-fetch pair this and nov_store_find make up); the whole
+ * archive is already resident here, so this is a pointer into it.
+ */
 const nov_u8 *nov_store_data(const nov_store *store,
                              const nov_res_ref *ref,
                              nov_u32 *out_len)
@@ -317,6 +379,10 @@ const nov_u8 *nov_store_data(const nov_store *store,
     return sf->data + sf->offsets[ref->rez_index];
 }
 
+/*
+ * PE: none — census helper for the tools and tests. The PE keeps the
+ * per-type counts in its tables and never has to count.
+ */
 size_t nov_store_count_type(const nov_store *store, const nov_type *type)
 {
     size_t i;

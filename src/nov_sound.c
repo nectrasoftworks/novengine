@@ -14,6 +14,10 @@ static struct {
     float remain[NOV_SOUND_TAGS]; /* seconds left of the last play */
 } g_snd;
 
+/*
+ * PE: none — tag table lookup. The PE addresses a sound by its snd
+ * resource handle, held in a global per cue (DAT_00591550 and friends).
+ */
 static int snd_slot(const char *tag)
 {
     int i;
@@ -30,6 +34,17 @@ static int snd_slot(const char *tag)
     return -1;
 }
 
+/*
+ * Length in seconds of a Mac format-1 'snd ' resource: follow the
+ * bufferCmd's param2 to the sampled sound header, then either numFrames
+ * x 64 (ima4) or the byte length, over the 16.16 sample rate.
+ *
+ * PE: 004b0a07, inside FUN_004b0740 — close. The PE computes the same
+ * quantity as numFrames x 60 / sampleRate, i.e. in 60 Hz ticks rather
+ * than seconds, and only for the two warp-up sounds, caching the result
+ * at DAT_007354c0 (docs/re/hyperspace.md 3.2). Its header walk has not
+ * been read field by field; this one follows the Mac 'snd ' layout.
+ */
 float nov_sound_duration(const unsigned char *snd, unsigned long size)
 {
     unsigned long off;
@@ -87,6 +102,13 @@ float nov_sound_duration(const unsigned char *snd, unsigned long size)
     }
 }
 
+/*
+ * Play a cue and remember how long it should last, so nov_sound_playing
+ * can answer without a mixer.
+ *
+ * PE: FUN_0046aad0 — subset, the PE hands the resource to the mixer and
+ * asks it later (FUN_004d6770); duration never enters the picture.
+ */
 int nov_sound_play_for(const char *tag, float dur_s)
 {
     int n = nov_sound_play(tag);
@@ -98,6 +120,10 @@ int nov_sound_play_for(const char *tag, float dur_s)
     return n;
 }
 
+/*
+ * PE: none — this is the clock that stands in for the mixer. The PE has
+ * no equivalent because the mixer keeps its own.
+ */
 void nov_sound_tick(float dt)
 {
     int i;
@@ -115,6 +141,12 @@ void nov_sound_tick(float dt)
     }
 }
 
+/*
+ * PE: FUN_004d6770 — close, same question ("is this cue still
+ * sounding?"), answered from the countdown nov_sound_play_for started
+ * rather than from the mixer. The hyperspace jump gate is the caller
+ * that needs it.
+ */
 int nov_sound_playing(const char *tag)
 {
     int slot = snd_slot(tag);
@@ -122,6 +154,11 @@ int nov_sound_playing(const char *tag)
     return (slot >= 0 && g_snd.remain[slot] > 0.0f) ? 1 : 0;
 }
 
+/*
+ * PE: FUN_00416100 — subset, the PE's init chain loads every snd
+ * resource here (its progress line is "loading sounds"); this only
+ * clears the counters and sets the default level.
+ */
 int nov_sound_init(void)
 {
     memset(&g_snd, 0, sizeof(g_snd));
@@ -130,6 +167,11 @@ int nov_sound_init(void)
     return 0;
 }
 
+/*
+ * PE: DAT_005914e2 — close, the PE's prefs Sound Volume global, 0..8
+ * over STR# 136 (docs/re/main-menu.md, DITL 4003 items 4/5). The PE
+ * scales each cue by it; here only 0 does anything, muting outright.
+ */
 void nov_sound_set_volume(int level)
 {
     if (level < 0) {
@@ -141,16 +183,30 @@ void nov_sound_set_volume(int level)
     g_snd.volume = level;
 }
 
+/* PE: DAT_005914e2 — match, read of the same prefs level. */
 int nov_sound_get_volume(void)
 {
     return g_snd.volume;
 }
 
+/*
+ * PE: FUN_004acac0 — subset, the PE's cleanup pass disposes the loaded
+ * snd resources ("disposing sounds"); there is nothing here but
+ * counters to clear.
+ */
 void nov_sound_shutdown(void)
 {
     memset(&g_snd, 0, sizeof(g_snd));
 }
 
+/*
+ * Emit one cue, counted by tag. Volume 0 emits nothing at all, which is
+ * what makes the mute preference observable in tests.
+ *
+ * PE: FUN_0046aad0 — subset, the PE plays the snd resource through the
+ * mixer with a volume and a stereo position; this only records that the
+ * cue fired, so the whole simulation stays testable headless.
+ */
 int nov_sound_play(const char *tag)
 {
     int i;
@@ -179,6 +235,7 @@ int nov_sound_play(const char *tag)
     return 0;
 }
 
+/* PE: none — test affordance; nothing in the PE counts cues. */
 int nov_sound_play_count(const char *tag)
 {
     int i;
@@ -193,6 +250,7 @@ int nov_sound_play_count(const char *tag)
     return 0;
 }
 
+/* PE: none — test affordance, see nov_sound_play_count. */
 int nov_sound_total_plays(void)
 {
     return g_snd.total;

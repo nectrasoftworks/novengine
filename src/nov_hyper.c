@@ -7,7 +7,11 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-/* Signed shortest angular difference a - b, in (-180, 180]. PE 0046b210. */
+/*
+ * Signed shortest angular difference a - b, in (-180, 180].
+ *
+ * PE: FUN_0046b210 [AngDiff] — match.
+ */
 static float ang_diff(float a, float b)
 {
     float d = fmodf(a - b, 360.0f);
@@ -21,6 +25,11 @@ static float ang_diff(float a, float b)
     return d;
 }
 
+/*
+ * PE: none — the PE keeps headings in range by construction (its angles
+ * come out of the 360-entry sin/cos tables built at FUN_00461830); this
+ * engine works in floats and has to normalise.
+ */
 static float wrap360(float a)
 {
     a = fmodf(a, 360.0f);
@@ -30,7 +39,13 @@ static float wrap360(float a)
     return a;
 }
 
-/* PE AddPolar 0043b4a0: x += sin(ang) * amt, y -= cos(ang) * amt. */
+/*
+ * Step a point by amt along a heading. 0 degrees is up, clockwise
+ * positive.
+ *
+ * PE: FUN_0043b4a0 [AddPolar] — match: x += sin(ang) * amt,
+ * y -= cos(ang) * amt.
+ */
 static void add_polar(float ang, float amt, float *x, float *y)
 {
     float r = ang * (float)(M_PI / 180.0);
@@ -39,6 +54,11 @@ static void add_polar(float ang, float amt, float *x, float *y)
     *y -= cosf(r) * amt;
 }
 
+/*
+ * PE: none — this engine keeps the jump in its own struct; the PE keeps
+ * it in player-ship fields (+0x50 phase timer, +0x6a nav mode, +0x6c
+ * hyperlink index) that are zeroed with the rest of the ship.
+ */
 void nov_hyper_init(nov_hyper *h)
 {
     if (h == NULL) {
@@ -48,6 +68,15 @@ void nov_hyper_init(nov_hyper *h)
     h->dest_id = -1;
 }
 
+/*
+ * The ship class's jump-speed factor, which doubles as the warp-up
+ * sound's playback rate.
+ *
+ * PE: 004c24c0, inside the ship loader FUN_004bd3c0 — match. The Bible
+ * lists 75 / 125 / 150 %; the code really uses 0.7 / 1.3 / 1.6 scaled by
+ * 1.3, so the stored factor is 0.91 / 1.3 / 1.69 / 2.08, with a negative
+ * result forced to 0.5.
+ */
 float nov_hyper_jump_speed(nov_u16 ship_flags)
 {
     float v;
@@ -72,12 +101,27 @@ float nov_hyper_jump_speed(nov_u16 ship_flags)
     return v;
 }
 
+/*
+ * PE: FUN_0046d080 [HasFastJump] — match, shïp Flags2 0x0020 or any
+ * owned outfit of ModType 37.
+ */
 int nov_hyper_has_fast_jump(nov_u16 ship_flags2, int has_fastjump_outfit)
 {
     return ((ship_flags2 & NOV_SHIP_FLAG2_FAST_JUMP) != 0u) ||
            has_fastjump_outfit != 0;
 }
 
+/*
+ * The no-jump zone test. Distance is measured to the system origin, not
+ * to the individual stellars, even though the rule is phrased in terms
+ * of them.
+ *
+ * PE: FUN_00465610 [JumpRadiusSq] with the gate loop at 0044c220 in
+ * FUN_0044aa70 — match. Radius is 1000 px plus the sum of ModType 23
+ * modifiers; hypergates and wormholes (spöb flags2 0x3000) do not count
+ * as stellars, so a system holding nothing else can be left from
+ * anywhere.
+ */
 int nov_hyper_clear_of_center(float dx_from_center,
                               float dy_from_center,
                               float radius_bonus,
@@ -102,6 +146,13 @@ int nov_hyper_clear_of_center(float dx_from_center,
     return d2 > r * r;
 }
 
+/*
+ * How long the departure lasts, in 60 Hz ticks: the warp-up sound's
+ * length divided by the rate it is played at.
+ *
+ * PE: FUN_0046efb0 [WarpUpSoundTicks] with the watchdog at 0044c76f —
+ * match. snd 128 "Warp up" is 364 ticks, snd 129 "Warp up.x2" is 252.
+ */
 float nov_hyper_departure_ticks(float jump_speed, int x2)
 {
     float len = x2 ? NOV_HYPER_SND_UP_X2_TICKS : NOV_HYPER_SND_UP_TICKS;
@@ -112,6 +163,17 @@ float nov_hyper_departure_ticks(float jump_speed, int x2)
     return len / jump_speed;
 }
 
+/*
+ * The per-frame position advance that produces the whole hyperspace
+ * visual — there is no sprite stretching, only the player being moved
+ * enormously while the camera follows.
+ *
+ * PE: 0044ccaf, inside FUN_0044aa70 — close. T = 100 * ticks * s / L
+ * minus a lead-in of 35X/s, saturating at 50 px per 30 Hz frame. The PE
+ * lets T go negative during the lead-in and skips the move; flooring it
+ * at zero here is the same behaviour without the sign check at the call
+ * site.
+ */
 float nov_hyper_advance(float ticks, float jump_speed, int x2)
 {
     float len = x2 ? NOV_HYPER_SND_UP_X2_TICKS : NOV_HYPER_SND_UP_TICKS;
@@ -140,6 +202,11 @@ float nov_hyper_advance(float ticks, float jump_speed, int x2)
     return t;
 }
 
+/*
+ * PE: 0044c4da, inside FUN_0044aa70 — match. Fast jumping skips the
+ * brake phase outright, and a ship already under 2 px per frame on both
+ * axes has nothing to brake off, so both go straight to phase 2.
+ */
 void nov_hyper_begin(nov_hyper *h, nov_i16 dest_id, int has_fast, int moving)
 {
     if (h == NULL) {
@@ -156,6 +223,11 @@ void nov_hyper_begin(nov_hyper *h, nov_i16 dest_id, int has_fast, int moving)
     h->phase = (has_fast || !moving) ? 2.0f : 1.0f;
 }
 
+/*
+ * PE: 0044c833, inside FUN_0044aa70 — close, the PE only ever resets the
+ * phase timer to 0.0 out of its transient arrival value; there is no
+ * player-facing way to abandon a jump once phase 2 has started.
+ */
 void nov_hyper_cancel(nov_hyper *h)
 {
     if (h == NULL) {
@@ -167,6 +239,19 @@ void nov_hyper_cancel(nov_hyper *h)
     h->dest_id = -1;
 }
 
+/*
+ * One frame of a jump in progress: brake and align, then run the clock
+ * and the position ramp until the departure is over.
+ *
+ * PE: FUN_0044aa70 [UpdatePlayer], 0044c4e9 … 0044d000 — close. Same two
+ * phases, same 0.98 per-frame velocity decay while not fast-jumping,
+ * same GetMaxSpeed x 1.8 per-axis cap, same steer override and the same
+ * 10-degree test that picks the x2 warp-up sound. The PE finishes when
+ * the 30-frame timer has run *and* the warp-up sound has stopped; with
+ * no audio clock to consult this uses the PE's own watchdog
+ * (L / jumpSpeed ticks) as the gate, which is the number the PE lands
+ * on anyway.
+ */
 nov_hyper_status nov_hyper_step(nov_hyper *h,
                                 nov_body *body,
                                 float dt,
@@ -313,6 +398,12 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
     return NOV_HYPER_JUMPING;
 }
 
+/*
+ * PE: FUN_0043b670 [HeadingFromTo] — match, AngleOfNeg(a - b), i.e. the
+ * heading that points from a toward b with 0 up and clockwise positive.
+ * The trap is the negation: FUN_004619b0 returns the angle of the
+ * negated vector.
+ */
 float nov_hyper_map_heading(float ax, float ay, float bx, float by)
 {
     /*
@@ -328,6 +419,18 @@ float nov_hyper_map_heading(float ax, float ay, float bx, float by)
     return wrap360(atan2f(dx, -dy) * (float)(180.0 / M_PI));
 }
 
+/*
+ * Place the ship on arrival: 1350 px from the system centre, on the side
+ * facing the system it came from, at full speed along its existing
+ * heading.
+ *
+ * PE: 0044f486, inside FUN_0044aa70 — subset. The placement, the exact
+ * 1350.0 px, the A + 180 direction, the untouched heading and the
+ * velocity set to GetMaxSpeed are all the PE's. Not ported here: the
+ * 100-unit fuel charge, the day advance and mission tick, the traffic
+ * and escort respawn, the visited flags, and the multi-jump loop of
+ * ModType 32.
+ */
 void nov_hyper_arrive(nov_body *body,
                       float from_gx,
                       float from_gy,

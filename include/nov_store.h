@@ -41,6 +41,8 @@ void nov_store_free(nov_store *store);
 /*
  * Load one .rez and merge its catalog into the store.
  * Later loads override earlier (type,id) pairs (plug-in semantics).
+ *
+ * PE: FUN_004ce4d0 [LoadResourceMap] — close.
  */
 int nov_store_add_rez(nov_store *store, const char *path);
 
@@ -50,6 +52,9 @@ int nov_store_add_rez(nov_store *store, const char *path);
  *   <root>/Nova Files/  (all .rez files)
  *   <root>/Nova Plug-ins/ or Plug-ins/
  * Alphabetical within each folder. Plug-ins last so they win.
+ *
+ * PE: FUN_004bd160 — close; the PE does not sort, and loads Nova.rez
+ * from WinMain instead.
  */
 int nov_store_load_game_dir(nov_store *store, const char *root);
 

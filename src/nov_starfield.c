@@ -6,6 +6,13 @@
 #include <math.h>
 #include <string.h>
 
+/*
+ * Empty field, sprite size defaulted to the CE star's 5x5.
+ *
+ * PE: FUN_004af020 [star table allocation] — subset, the PE creates 20
+ * sprite objects from spïn 700 and threads them onto the sprite list; we
+ * keep one decoded sheet and 20 plain records.
+ */
 void nov_starfield_init(nov_starfield *sf)
 {
     if (sf == NULL) {
@@ -16,6 +23,7 @@ void nov_starfield_init(nov_starfield *sf)
     sf->sprite_h = 5;
 }
 
+/* PE: none — teardown; the PE's stars live for the process. */
 void nov_starfield_free(nov_starfield *sf)
 {
     if (sf == NULL) {
@@ -29,6 +37,12 @@ void nov_starfield_free(nov_starfield *sf)
     sf->sprite_h = 5;
 }
 
+/*
+ * spïn 700 "Stars" -> rlëD/rle8 700, and the 5x5 tile size with it.
+ *
+ * PE: FUN_004ad960 [LoadUISprites] — subset, the same load lands at
+ * DAT_00593efc (004aec53) alongside the rest of the UI art.
+ */
 int nov_starfield_load(nov_starfield *sf, const nov_store *store)
 {
     nov_type t_spin;
@@ -89,6 +103,11 @@ int nov_starfield_load(nov_starfield *sf, const nov_store *store)
     return NOV_OK;
 }
 
+/*
+ * Clear every active flag — the Murk < 0 case.
+ *
+ * PE: FUN_0046ede0 [StarfieldHide] — match.
+ */
 void nov_starfield_hide(nov_starfield *sf)
 {
     int i;
@@ -102,6 +121,12 @@ void nov_starfield_hide(nov_starfield *sf)
     sf->count = 0;
 }
 
+/*
+ * Re-seed on system entry.
+ *
+ * PE: FUN_0046ebf0 [StarfieldSeed] — match, including the quirk that slots
+ * past `count` are still marked active.
+ */
 void nov_starfield_seed(nov_starfield *sf,
                         int view_w,
                         int view_h,
@@ -160,6 +185,11 @@ void nov_starfield_seed(nov_starfield *sf,
     }
 }
 
+/*
+ * Per-frame parallax displacement.
+ *
+ * PE: FUN_0046ee50 [StarfieldScroll] — match.
+ */
 void nov_starfield_scroll(nov_starfield *sf, float dx, float dy)
 {
     int i;
@@ -178,6 +208,13 @@ void nov_starfield_scroll(nov_starfield *sf, float dx, float dy)
     }
 }
 
+/*
+ * Wrap stars that have left the grown viewport, re-rolling the
+ * perpendicular axis each time.
+ *
+ * PE: FUN_0042e590 [StarfieldDisplay] — subset, the wrap half; the murk
+ * shading is nov_starfield_brightness and the blit is draw_stars.
+ */
 void nov_starfield_wrap(nov_starfield *sf,
                         int view_w,
                         int view_h,
@@ -242,6 +279,11 @@ void nov_starfield_wrap(nov_starfield *sf,
     }
 }
 
+/*
+ * Murk -> RGB scale out of 32.
+ *
+ * PE: FUN_0042e590 [StarfieldDisplay] — match (docs/re/starfield.md §5.1).
+ */
 int nov_starfield_brightness(int murk)
 {
     int level;
@@ -259,6 +301,12 @@ int nov_starfield_brightness(int murk)
     return level;
 }
 
+/*
+ * Where slot `i` lands on screen this frame.
+ *
+ * PE: 0042e95a [StarfieldDisplay sprite placement] — match, asymmetry and
+ * all (docs/re/starfield.md §5.3).
+ */
 void nov_starfield_screen_pos(const nov_starfield *sf,
                               int i,
                               int view_w,

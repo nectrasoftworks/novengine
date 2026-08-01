@@ -133,6 +133,8 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id);
  * Bible relations: two govts are allied when either one lists a class of the
  * other in its Ally fields (same for Enemy). Identical ids are always allied;
  * id < 0 (independent) is neither ally nor enemy.
+ *
+ * PE: Bible gövt Classes / Allies / Enemies — match.
  */
 int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b);
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b);
@@ -142,8 +144,10 @@ float nov_govt_max_odds_ratio(const nov_govt *g);
 
 /*
  * Will ships of `g` attack the player, given the player's legal record in
- * this govt's space? PE: always-attack flag, xenophobia, or record below
- * CrimeTol (negative record = criminal). never-attack wins over everything.
+ * this govt's space? The order is never-attack, always-attack, xenophobia,
+ * then a record below -CrimeTol (a negative record is the criminal one).
+ *
+ * PE: Bible gövt Flags 0x0040 / 0x0004 / 0x0001 and CrimeTol — match.
  */
 int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record);
 

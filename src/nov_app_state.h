@@ -90,7 +90,13 @@ extern int running;
 extern nov_map_state map;
 extern int g_assist_refusals;
 
-/* main.c: PE SpritePtInMask hit-test, shared with the mouse handlers. */
+/*
+ * PE SpritePtInMask hit-test over the six main-screen buttons, shared
+ * with the mouse handlers.
+ *
+ * PE: FUN_00475e20 [SpritePtInMask] — close, PE's predicate takes one
+ * sprite; this walks the six and falls back to the rect.
+ */
 int menu_hit_mask6(int mx,
                    int my,
                    const nov_menu_btn_rect rects[6],

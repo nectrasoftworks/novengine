@@ -70,6 +70,8 @@ int nov_legal_map_load(nov_legal_map *m, const nov_store *store);
 /*
  * Reset all records to each system government's Bible InitialRec
  * ("the player's initial legal record in systems controlled by this govt").
+ *
+ * PE: Bible gövt InitialRec — match.
  */
 void nov_legal_init(nov_legal *l,
                     const nov_legal_map *map,
@@ -86,6 +88,8 @@ int nov_legal_penalty(const nov_govt_table *govts, nov_i16 govt, int crime);
  * Walks hyperlinks, decaying by NOV_LEGAL_HOP_DECAY each hop, and adjusts
  * every reached system's record by the government-relative signed penalty.
  * Returns the number of systems whose record changed.
+ *
+ * PE: FUN_00466fc0 — subset, the record half.
  */
 int nov_legal_apply(nov_legal *l,
                     const nov_legal_map *map,
@@ -99,6 +103,8 @@ int nov_legal_apply(nov_legal *l,
  * order). `contraband` is 1 when the player carries illegal, non-mission
  * cargo. Returns the credits taken (0 = warning only) and sets *out_attack
  * when the government is already hostile enough to open fire instead.
+ *
+ * PE: FUN_00401800 — subset, the ScanFine / CrimeTol arithmetic.
  */
 int nov_legal_scan_fine(const nov_govt_table *govts,
                         nov_i16 govt,
@@ -111,6 +117,8 @@ int nov_legal_scan_fine(const nov_govt_table *govts,
  * Signed record delta for one system (positive = record improves).
  * Exposed for tests: PE decides this per system from the government
  * relationship before subtracting it from the record.
+ *
+ * PE: FUN_00467140 — match.
  */
 double nov_legal_delta(const nov_govt_table *govts,
                        nov_i16 syst_govt,

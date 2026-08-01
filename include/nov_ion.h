@@ -32,6 +32,8 @@ extern "C" {
 /*
  * How much charge a hull sheds per second: Deionize / 100 points per
  * 1/30 s, so Deionize * 0.3 per second.
+ *
+ * PE: Bible shïp Deionize — match.
  */
 float nov_ion_decay_rate(int deionize);
 
@@ -39,13 +41,23 @@ float nov_ion_decay_rate(int deionize);
  * Add `amount` of charge, then clamp. A hull with IonizeMax of 0 cannot
  * be ionized at all and stays at zero. Charge never exceeds IonizeMax,
  * so a ship recovers in a bounded time no matter how hard it was hit.
+ *
+ * PE: Bible wëap Ionization / shïp IonizeMax — match.
  */
 float nov_ion_add(float charge, int amount, int ionize_max);
 
-/* Shed `dt` seconds of charge, never below zero. */
+/*
+ * Shed `dt` seconds of charge, never below zero.
+ *
+ * PE: Bible shïp Deionize — match.
+ */
 float nov_ion_decay(float charge, int deionize, float dt);
 
-/* 1 once the charge has reached IonizeMax (Bible: "fully ionized"). */
+/*
+ * 1 once the charge has reached IonizeMax (Bible: "fully ionized").
+ *
+ * PE: Bible shïp IonizeMax — match.
+ */
 int nov_ion_full(float charge, int ionize_max);
 
 /*
@@ -54,6 +66,9 @@ int nov_ion_full(float charge, int ionize_max);
  * immobilized", which is nearly rather than completely, so a ship can
  * still limp. Between zero charge and full it scales linearly, so an ion
  * weapon degrades a target progressively rather than all at once.
+ *
+ * PE: Bible wëap Ionization ("nearly immobilized") — close, the ramp is
+ * ours; the Bible gives no curve.
  */
 #define NOV_ION_MIN_MOBILITY 0.05f
 

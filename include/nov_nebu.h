@@ -30,10 +30,15 @@ typedef struct nov_nebu_set {
 void nov_nebu_set_init(nov_nebu_set *set);
 void nov_nebu_set_free(nov_nebu_set *set);
 
-/* Load all nëbu + PICT 9500+(id-128)*7+2 (100% scale). */
+/*
+ * Load all nëbu + PICT 9500+(id-128)*7+2 (100% scale).
+ *
+ * TODO(RE): the PE's nëbu loader (fills DAT_005914a0) is not located; the
+ * field layout is verified from MapDraw FUN_004a51f0.
+ */
 int nov_nebu_set_load(nov_nebu_set *set, const nov_store *store);
 
-/* Which nebula contains galaxy point (sx,sy), or NULL. */
+/* Which nebula contains galaxy point (sx,sy), or NULL. PE: none. */
 const nov_nebu *nov_nebu_at(const nov_nebu_set *set, nov_i16 sx, nov_i16 sy);
 
 #ifdef __cplusplus

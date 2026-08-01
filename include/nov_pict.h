@@ -11,6 +11,9 @@ extern "C" {
  * Decoded Mac PICT (subset): PICT v2 + DirectBitsRect (0x009A),
  * 16-bit 1-5-5-5, packType 0/1/3. Used for nebula map images.
  * Pixels: RGBA8888, top-left origin. Caller frees pixels with free().
+ *
+ * PE: FUN_004fd0a0 [PICT opcode walker] — subset; the PE's own decoded
+ * form is the same shape (pixels, palette, w, h, rowBytes, depth).
  */
 typedef struct nov_image {
     int     width;
@@ -21,7 +24,7 @@ typedef struct nov_image {
 
 void nov_image_free(nov_image *img);
 
-/* Returns NOV_OK and fills img, or error. */
+/* Returns NOV_OK and fills img, or error. PE: FUN_004fd0a0 — subset. */
 int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size);
 
 #ifdef __cplusplus

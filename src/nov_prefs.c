@@ -6,6 +6,19 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Factory settings. The values are the CE defaults recovered from the
+ * prefs dialog in docs/re/main-menu.md; check_updates is forced off
+ * because this engine never phones home.
+ *
+ * TODO(RE): the PE seeds its thirteen prefs globals (DAT_005914d0 …
+ * DAT_005914e4) individually somewhere in startup, and that site is not
+ * located. Xrefs to DAT_005914e2 that write rather than read would
+ * settle it.
+ *
+ * PE: FUN_004b4400 — subset, for the key bindings only; the toggles and
+ * the two levels have no located initialiser.
+ */
 void nov_prefs_init(nov_prefs *p)
 {
     if (p == NULL) {
@@ -30,6 +43,11 @@ void nov_prefs_init(nov_prefs *p)
     nov_keys_defaults(&p->keys);
 }
 
+/*
+ * PE: none — the PE has no prefs file: settings ride in a 0x8c-byte
+ * resource written by FUN_004c7820 and read by FUN_004cd3b0. This engine
+ * writes text under Pilots/ so a setting can be edited by hand.
+ */
 void nov_prefs_path(char *out, size_t out_sz, const char *game_root)
 {
     if (out == NULL || out_sz == 0) {
@@ -55,6 +73,15 @@ static const nov_prefs_row k_rows[] = {
     {21, "Hyperspace Effects", offsetof(nov_prefs, hyper_fx)},
 };
 
+/*
+ * The thirteen checkbox rows, in DITL order, each carrying its DITL item
+ * number so the dialog can lay them out from the real resource.
+ *
+ * PE: FUN_00488650 — subset, the PE's prefs dialog over DLOG/DITL 4003.
+ * The ids and the order are that DITL's; the PE reads its labels and
+ * rects from the resource and drives 26 items, of which these are the
+ * checkboxes.
+ */
 const nov_prefs_row *nov_prefs_rows(int *out_n)
 {
     if (out_n != NULL) {
@@ -85,6 +112,13 @@ static const struct {
     {"hector", offsetof(nov_prefs, hector)},
 };
 
+/*
+ * Read prefs.txt over the defaults, so a file missing a key keeps the
+ * factory value and an unknown key is ignored.
+ *
+ * PE: FUN_004cd3b0 [PilotPrefsRead] — close, same settings, read from a
+ * key=value text file instead of the PE's prefs resource.
+ */
 int nov_prefs_load(nov_prefs *p, const char *game_root)
 {
     char path[512];
@@ -142,6 +176,11 @@ int nov_prefs_load(nov_prefs *p, const char *game_root)
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_004c7820 — close, same settings and the key bindings in one
+ * write; the PE serialises them into a 0x8c-byte blob (bindings at
+ * +0x08 … +0x4a, docs/re/keys.md), this writes them as text.
+ */
 int nov_prefs_save(const nov_prefs *p, const char *game_root)
 {
     char path[512];
@@ -172,6 +211,11 @@ int nov_prefs_save(const nov_prefs *p, const char *game_root)
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_00488650 — subset, the PE's prefs dialog draws the level name
+ * from STR# 136 beside DITL 4003 items 4/5; this only formats it, and
+ * falls back to "Level N" when the resource is absent.
+ */
 void nov_prefs_volume_label(const nov_store *store,
                             int volume,
                             char *out,
@@ -187,6 +231,10 @@ void nov_prefs_volume_label(const nov_store *store,
     }
 }
 
+/*
+ * PE: FUN_00488650 — subset, as nov_prefs_volume_label but STR# 139 and
+ * DITL 4003 items 23/24.
+ */
 void nov_prefs_bright_label(const nov_store *store,
                             int brightness,
                             char *out,

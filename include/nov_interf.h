@@ -37,6 +37,8 @@ int nov_interf_effective(int system_interference, int mod);
 /*
  * 1 when the radar is blanked this frame. `roll100` must return [0,100);
  * pass the game RNG.
+ *
+ * PE: FUN_0045d030 — match.
  */
 int nov_interf_blank(int system_interference, int mod, int (*roll100)(void));
 

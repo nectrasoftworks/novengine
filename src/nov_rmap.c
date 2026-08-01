@@ -6,7 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* MacRoman high bytes used in Nova type fourccs → UTF-8. */
+/*
+ * MacRoman high bytes used in Nova type fourccs → UTF-8.
+ *
+ * PE: none — the PE never displays a type code, so it has no need to
+ * transcode one; this exists for the command-line tools.
+ */
 static int macroman_to_utf8(unsigned char c, char *out, size_t out_sz)
 {
     /* Minimal table for Nova resource type diacritics. */
@@ -50,6 +55,9 @@ static int macroman_to_utf8(unsigned char c, char *out, size_t out_sz)
     return 4;
 }
 
+/*
+ * PE: none — display helper for the tools; see macroman_to_utf8.
+ */
 void nov_type_format(const nov_type *t, char *out, size_t out_sz)
 {
     size_t o = 0;
@@ -74,6 +82,11 @@ void nov_type_format(const nov_type *t, char *out, size_t out_sz)
     }
 }
 
+/*
+ * PE: FUN_004cdfa0 — match, the PE compares the fourcc as one 32-bit
+ * word while scanning its per-type tables; the bytes and the sense are
+ * the same.
+ */
 int nov_type_eq(const nov_type *a, const nov_type *b)
 {
     if (a == NULL || b == NULL) {
@@ -120,6 +133,11 @@ static const struct {
     {"weap", {'w', 0x91, 'a', 'p'}},
 };
 
+/*
+ * PE: none — alias-table helper; the PE always has the real fourcc as a
+ * literal (0x64917363 for dësc, 0x53545223 for STR#) and never parses a
+ * type name.
+ */
 static int ascii_ieq4(const char *a, const char *b)
 {
     int i;
@@ -139,6 +157,13 @@ static int ascii_ieq4(const char *a, const char *b)
     return 1;
 }
 
+/*
+ * Turn an ASCII alias ("ship", "desc") into the MacRoman fourcc the
+ * catalog actually carries, or accept four raw bytes.
+ *
+ * PE: none — see ascii_ieq4; the callers here name types in source and
+ * on the command line, which the PE has no equivalent of.
+ */
 int nov_type_parse(const char *text, nov_type *out)
 {
     size_t i;
@@ -205,6 +230,11 @@ int nov_type_parse(const char *text, nov_type *out)
     return NOV_ERR_ARG;
 }
 
+/*
+ * PE: none — the PE's catalog lives for the process lifetime and is
+ * released with the archive (FUN_00500f80); this is a scratch parse the
+ * store copies out of.
+ */
 void nov_rmap_free(nov_rmap *map)
 {
     if (map == NULL) {
@@ -214,6 +244,15 @@ void nov_rmap_free(nov_rmap *map)
     memset(map, 0, sizeof(*map));
 }
 
+/*
+ * Parse the big-endian type catalog out of a resource.map blob: a header
+ * of {fourcc, entries_offset, count} triples, then 266-byte entries of
+ * {rez_index, fourcc, id, name[256]}.
+ *
+ * PE: FUN_004ce4d0 [LoadResourceMap] — match, same header, same swaps
+ * and the same disk stride 0x10A (the PE re-lays each entry out at 0x110
+ * in memory, which is layout, not format).
+ */
 int nov_rmap_parse(nov_rmap *map, const nov_u8 *data, size_t size)
 {
     nov_u32 constant;

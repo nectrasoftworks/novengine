@@ -69,6 +69,9 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx);
  * Set expression (Bible). Returns number of bit mutations.
  * Side-effects (S/G/K/D/X/A/F/P/…) recorded in ctx when non-NULL.
  * R(op1 op2) executes exactly one arm (rand_bit or alternating counter).
+ *
+ * PE: FUN_00449370 — close, the same operator set; ship, movement and UI
+ * operators are recorded rather than performed.
  */
 int nov_bits_apply(nov_bits *b, const char *expr);
 int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx);

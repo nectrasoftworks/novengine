@@ -43,13 +43,19 @@ typedef struct nov_disp {
     int b;
 } nov_disp;
 
-/* Reset to invisible at full colour. */
+/*
+ * Reset to invisible at full colour.
+ *
+ * PE: none — PE's sprites keep these fields between frames.
+ */
 void nov_disp_clear(nov_disp *d, int count);
 
 /*
  * Fill one record. `cx`/`cy` are the object's world position, `cam_x`/
  * `cam_y` the camera, and `w`/`h` the sprite size — PE stores the sprite's
  * top-left, so the caller's centre is halved here exactly once.
+ *
+ * PE: none — inline in each per-kind updater above; factored out here.
  */
 void nov_disp_place(nov_disp *d,
                     float cx,
@@ -60,10 +66,19 @@ void nov_disp_place(nov_disp *d,
                     int h,
                     int frame);
 
-/* Apply a uniform 0..32 brightness (starfield murk, cloak fade). */
+/*
+ * Apply a uniform 0..32 brightness (starfield murk, cloak fade).
+ *
+ * PE: none — the sprite's +0xa4..+0xa8 scale, written inline by each
+ * updater.
+ */
 void nov_disp_shade(nov_disp *d, int level);
 
-/* Cull anything whose sprite box lies wholly outside the view. */
+/*
+ * Cull anything whose sprite box lies wholly outside the view.
+ *
+ * PE: none — SpriteWorld culls inside its blit (00478480).
+ */
 void nov_disp_cull(nov_disp *d, int count, int view_w, int view_h, int margin);
 
 #ifdef __cplusplus

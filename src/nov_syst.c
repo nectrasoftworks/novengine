@@ -14,6 +14,12 @@
  * 68  dude types / probs / … (ignored for now)
  */
 
+/*
+ * Parse one sÿst record into the engine's system description.
+ *
+ * PE: FUN_004bd3c0 — subset, the sÿst block of the master resource loader;
+ * only the fields the engine reads.
+ */
 int nov_syst_parse(nov_syst *out,
                    nov_i16 id,
                    const char *name,
@@ -86,6 +92,11 @@ int nov_syst_parse(nov_syst *out,
     return NOV_OK;
 }
 
+/*
+ * How many hyperlink slots are filled.
+ *
+ * PE: none — a count for our UI; the PE walks the 16 slots in place.
+ */
 int nov_syst_hyper_count(const nov_syst *s)
 {
     int i;
@@ -101,6 +112,11 @@ int nov_syst_hyper_count(const nov_syst *s)
     return n;
 }
 
+/*
+ * How many ships to place when the player arrives.
+ *
+ * PE: Bible sÿst AvgShips — match.
+ */
 int nov_syst_ship_count(const nov_syst *s, unsigned roll)
 {
     int avg;
@@ -123,6 +139,12 @@ int nov_syst_ship_count(const nov_syst *s, unsigned roll)
     return n;
 }
 
+/*
+ * Weighted DudeTypes pick for one spawn.
+ *
+ * PE: FUN_0046b600 — close, the same cumulative walk over the eight
+ * DudeTypes / Prob pairs; the PE returns the slot, we return the id.
+ */
 nov_i16 nov_syst_pick_dude(const nov_syst *s, unsigned roll)
 {
     int total = 0;

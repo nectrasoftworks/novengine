@@ -5,6 +5,7 @@
 
 #include <string.h>
 
+/* PE: none — stands in for QuickDraw's rect arithmetic. */
 int nov_rect_w(const nov_rect *r)
 {
     if (r == NULL || r->right <= r->left) {
@@ -13,6 +14,7 @@ int nov_rect_w(const nov_rect *r)
     return (int)r->right - (int)r->left;
 }
 
+/* PE: none — stands in for QuickDraw's rect arithmetic. */
 int nov_rect_h(const nov_rect *r)
 {
     if (r == NULL || r->bottom <= r->top) {
@@ -21,16 +23,26 @@ int nov_rect_h(const nov_rect *r)
     return (int)r->bottom - (int)r->top;
 }
 
+/* PE: none — stands in for QuickDraw EmptyRect. */
 int nov_rect_empty(const nov_rect *r)
 {
     return nov_rect_w(r) == 0 || nov_rect_h(r) == 0;
 }
 
+/*
+ * A taller-than-wide indicator fills bottom-to-top.
+ *
+ * PE: Bible ïntf shield/armor/fuel rects — match.
+ */
 int nov_rect_vertical(const nov_rect *r)
 {
     return nov_rect_h(r) > nov_rect_w(r);
 }
 
+/*
+ * PE: FUN_004cda50 [ïntf load] — match; it expands each 00RRGGBB byte to
+ * a 16-bit QuickDraw component by shifting left 8.
+ */
 static nov_rgb rgb_from_html(const nov_u8 *p)
 {
     /* 0x00RRGGBB big-endian */
@@ -41,6 +53,7 @@ static nov_rgb rgb_from_html(const nov_u8 *p)
     return c;
 }
 
+/* PE: FUN_004cda50 [ïntf load] — match; Mac rect order top/left/bottom/right. */
 static nov_rect rect_from_be(const nov_u8 *p)
 {
     nov_rect r;
@@ -51,6 +64,15 @@ static nov_rect rect_from_be(const nov_u8 *p)
     return r;
 }
 
+/*
+ * The 166-byte ïntf record.
+ *
+ * PE: FUN_004cda50 [ïntf load] — match, field for field: colours at +0/+4,
+ * radar +0x08 with its two colours, shield/armor/fuel rects and colours
+ * through +0x3c, the nav/weap/targ/cargo rects at +0x40/+0x48/+0x50/+0x58,
+ * the font name at +0x60, sizes at +0xa0/+0xa2 and the background PICT id
+ * at +0xa4, floored at 128.
+ */
 int nov_intf_parse(nov_intf *out, const nov_u8 *data, size_t size)
 {
     const nov_u8 *p;
@@ -119,6 +141,12 @@ int nov_intf_parse(nov_intf *out, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Fetch ïntf `id` and parse it.
+ *
+ * PE: FUN_004cda50 [ïntf load] — subset; the PE derives the id from the
+ * player's ship's government (gövt +0x42, else 128) rather than taking it.
+ */
 int nov_intf_load(nov_intf *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;

@@ -100,6 +100,8 @@ int nov_char_load(nov_char *out, const nov_store *store, nov_i16 id);
  * NOV_CHAR_FLAG_DEFAULT, else the lowest-numbered chär at all. Returns
  * NOV_OK, or non-zero when the scenario has no chär resources — in which
  * case *out is filled with the PE's built-in fallbacks.
+ *
+ * PE: FUN_00489d70 [NewPilot] — subset, PE offers the whole list.
  */
 int nov_char_default(nov_char *out, const nov_store *store);
 
@@ -111,6 +113,8 @@ void nov_char_fallback(nov_char *out);
  * that were >= 0x80 on disk and, if there is at least one, redraws
  * GameRandom(4) until it lands on a valid slot; with none it yields 0.
  * `rnd4` must return a value in [0,4) — pass the engine's game RNG.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — match.
  */
 nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void));
 
@@ -126,6 +130,8 @@ nov_i16 nov_char_pick_system(const nov_char *c, int (*rnd4)(void));
  * exactly the bug this function's test exists to catch.
  *
  * Returns the number of systems whose record was set.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — match.
  */
 int nov_char_apply_legal(const nov_char *c,
                          nov_legal *legal,

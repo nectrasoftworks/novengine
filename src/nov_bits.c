@@ -7,9 +7,19 @@
 /*
  * Clean-room control-bit VM from Nova Bible test/set grammar
  * (EV Nova Documentation/Nova Bible.txt "Nova control bits").
- * PE VM address still open (GHIDRA-BIBLE §17 #4); grammar is A-grade from Bible.
+ *
+ * The PE's own VM is now located (GHIDRA-BIBLE §17 #4 is closed): a test
+ * expression goes through FUN_00447f20, which validates the first token
+ * and normalises the string into the scratch buffer at DAT_007c8a10, then
+ * FUN_00449020 evaluates it with FUN_00448be0 reading one token at a time.
+ * A set expression goes through FUN_00448020 into the operator switch in
+ * FUN_00449370. The bits themselves are 10000 bytes at DAT_005914cc.
  */
 
+/*
+ * PE: none — the PE clears its 10000-byte bit array at DAT_005914cc inline
+ * when a pilot is created or loaded.
+ */
 void nov_bits_clear_all(nov_bits *b)
 {
     if (b == NULL) {
@@ -18,6 +28,10 @@ void nov_bits_clear_all(nov_bits *b)
     memset(b, 0, sizeof(*b));
 }
 
+/*
+ * PE: FUN_00448be0 — subset, the bN case of the PE's token reader; a bit
+ * is one byte of DAT_005914cc there and one bit of a bitmap here.
+ */
 int nov_bits_test(const nov_bits *b, int bit)
 {
     if (b == NULL || bit < 0 || bit >= NOV_BITS_MAX) {
@@ -26,6 +40,9 @@ int nov_bits_test(const nov_bits *b, int bit)
     return (b->bytes[bit / 8] >> (bit % 8)) & 1;
 }
 
+/*
+ * PE: FUN_00449370 — subset, the bare-bN case of the set interpreter.
+ */
 void nov_bits_set(nov_bits *b, int bit)
 {
     if (b == NULL || bit < 0 || bit >= NOV_BITS_MAX) {
@@ -35,6 +52,9 @@ void nov_bits_set(nov_bits *b, int bit)
         (unsigned char)(b->bytes[bit / 8] | (1u << (bit % 8)));
 }
 
+/*
+ * PE: FUN_00449370 — subset, the !bN case of the set interpreter.
+ */
 void nov_bits_clear(nov_bits *b, int bit)
 {
     if (b == NULL || bit < 0 || bit >= NOV_BITS_MAX) {
@@ -44,6 +64,9 @@ void nov_bits_clear(nov_bits *b, int bit)
         (unsigned char)(b->bytes[bit / 8] & (unsigned char)~(1u << (bit % 8)));
 }
 
+/*
+ * PE: FUN_00449370 — subset, the ^bN case of the set interpreter.
+ */
 void nov_bits_toggle(nov_bits *b, int bit)
 {
     if (b == NULL || bit < 0 || bit >= NOV_BITS_MAX) {
@@ -53,6 +76,10 @@ void nov_bits_toggle(nov_bits *b, int bit)
         (unsigned char)(b->bytes[bit / 8] ^ (1u << (bit % 8)));
 }
 
+/*
+ * PE: none — the PE reads gender, registration and the outfit list out of
+ * globals; we take them through a context so the VM stays standalone.
+ */
 void nov_bits_ctx_init(nov_bits_ctx *ctx)
 {
     if (ctx == NULL) {
@@ -63,6 +90,10 @@ void nov_bits_ctx_init(nov_bits_ctx *ctx)
     ctx->paid = 1;
 }
 
+/*
+ * PE: none — the PE normalises the expression into a scratch buffer before
+ * parsing it, so its evaluator only ever skips single spaces.
+ */
 static void skip_ws(const char **pp)
 {
     const char *p = *pp;
@@ -72,6 +103,10 @@ static void skip_ws(const char **pp)
     *pp = p;
 }
 
+/*
+ * PE: FUN_00448be0 — subset, the decimal-run scan the PE repeats after
+ * each of b / P / O / E.
+ */
 static int parse_index(const char **pp)
 {
     const char *p = *pp;
@@ -90,6 +125,10 @@ static int parse_index(const char **pp)
     return any ? v : -1;
 }
 
+/*
+ * PE: none — collects a set operator for the caller to perform; the PE
+ * performs each one as it reads it.
+ */
 static int push_fx(int *arr, int *n, int v)
 {
     if (*n >= NOV_BITS_FX_MAX) {
@@ -106,6 +145,11 @@ static int eval_and(const nov_bits *b, const char **pp, nov_bits_ctx *ctx);
 static int eval_not(const nov_bits *b, const char **pp, nov_bits_ctx *ctx);
 static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx);
 
+/*
+ * PE: FUN_00448be0 — close, the same token set (b, G, P, O, E, bare digits
+ * and the bracket group with < = > #); the PE hands its evaluator '0' or
+ * '1' characters where we return an int.
+ */
 static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
 {
     const char *p = *pp;
@@ -237,6 +281,9 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     return nov_bits_test(b, bit);
 }
 
+/*
+ * PE: FUN_00449020 — subset, the '!' handling of the PE's evaluator.
+ */
 static int eval_not(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
 {
     const char *p = *pp;
@@ -254,6 +301,9 @@ static int eval_not(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     }
 }
 
+/*
+ * PE: FUN_00449020 — subset, the '&' handling of the PE's evaluator.
+ */
 static int eval_and(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
 {
     int left = eval_not(b, pp, ctx);
@@ -271,6 +321,9 @@ static int eval_and(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     return left;
 }
 
+/*
+ * PE: FUN_00449020 — subset, the '|' handling of the PE's evaluator.
+ */
 static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
 {
     int left = eval_and(b, pp, ctx);
@@ -288,6 +341,13 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     return left;
 }
 
+/*
+ * Evaluate a Bible test expression. Empty is true.
+ *
+ * PE: FUN_00447f20 — close, same grammar and same empty-is-true rule; the
+ * PE first rejects an expression that does not open with a legal token and
+ * rewrites "((" as "( (" into its scratch buffer before FUN_00449020.
+ */
 int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 {
     const char *p;
@@ -308,6 +368,9 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
     return v ? 1 : 0;
 }
 
+/*
+ * PE: FUN_00447f20 — match.
+ */
 int nov_bits_eval(const nov_bits *b, const char *expr)
 {
     return nov_bits_eval_ctx(b, expr, NULL);
@@ -318,6 +381,10 @@ int nov_bits_eval(const nov_bits *b, const char *expr)
 static int apply_range(nov_bits *b, const char *start, const char *end,
                        nov_bits_ctx *ctx);
 
+/*
+ * PE: FUN_00449370 — subset, the R() arm selector (the PE rolls
+ * random(2)).
+ */
 static int pick_rand(nov_bits_ctx *ctx)
 {
     if (ctx != NULL && ctx->rand_bit != NULL) {
@@ -331,7 +398,15 @@ static int pick_rand(nov_bits_ctx *ctx)
     return 0; /* deterministic default: first arm */
 }
 
-/* Apply one letter-op or bit token; advances *pp. Returns bit mutations. */
+/*
+ * Apply one letter-op or bit token; advances *pp. Returns bit mutations.
+ *
+ * Apply one letter-op or bit token; advances *pp. Returns bit mutations.
+ *
+ * PE: FUN_00449370 — subset, the operator switch; the C/E/H ship swap,
+ * M/N movement, Y/U stellar and Q/T interface operators are recorded and
+ * skipped rather than performed.
+ */
 static int apply_one(nov_bits *b, const char **pp, nov_bits_ctx *ctx)
 {
     const char *p = *pp;
@@ -493,6 +568,10 @@ static int apply_one(nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     return 1;
 }
 
+/*
+ * PE: none — the PE walks one buffer with a cursor; we recurse on a
+ * substring so an R() arm can be applied on its own.
+ */
 static int apply_range(nov_bits *b, const char *start, const char *end,
                        nov_bits_ctx *ctx)
 {
@@ -521,6 +600,11 @@ static int apply_range(nov_bits *b, const char *start, const char *end,
     return n;
 }
 
+/*
+ * PE: FUN_00449370 — close, the same operator set over the same bits; the
+ * PE re-evaluates the state that depends on them afterwards
+ * (FUN_0046d4b0).
+ */
 int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 {
     const char *p;
@@ -540,6 +624,9 @@ int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx)
     return n;
 }
 
+/*
+ * PE: FUN_00448020 — match.
+ */
 int nov_bits_apply(nov_bits *b, const char *expr)
 {
     return nov_bits_apply_ctx(b, expr, NULL);

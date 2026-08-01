@@ -10,6 +10,12 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/*
+ * Empty the roster.
+ *
+ * PE: none — PE keeps one global 16-slot roster; ours is caller-owned
+ * and holds the six the hire gate allows.
+ */
 void nov_escort_init(nov_escort_fleet *f)
 {
     if (f == NULL) {
@@ -18,6 +24,11 @@ void nov_escort_init(nov_escort_fleet *f)
     memset(f, 0, sizeof(*f));
 }
 
+/*
+ * Is there room for one more escort?
+ *
+ * PE: FUN_00468920 [CanHireEscort] — match.
+ */
 int nov_escort_can_hire(const nov_escort_fleet *f)
 {
     /* PE FUN_00468920: return 1 if fewer than 6 escort-capable ships. */
@@ -27,6 +38,13 @@ int nov_escort_can_hire(const nov_escort_fleet *f)
     return f->count < NOV_ESCORT_MAX ? 1 : 0;
 }
 
+/*
+ * Take on an escort, charging the player.
+ *
+ * PE: FUN_00492f30 [ShipyardDialog] — close, PE hires through the
+ * shipyard in hire mode and charges the hull's adjusted price; the
+ * cost ÷ 4 default here is ours.
+ */
 int nov_escort_hire(nov_escort_fleet *f,
                     const nov_store *store,
                     nov_i16 ship_id,
@@ -82,6 +100,13 @@ int nov_escort_hire(nov_escort_fleet *f,
     return -1;
 }
 
+/*
+ * Let a slot go.
+ *
+ * PE: FUN_00440aa0 [DismissEscort] — close, PE also clears the ship's
+ * parent, restores its default AiType and sends it out of the system;
+ * that half is the traffic layer's.
+ */
 int nov_escort_dismiss(nov_escort_fleet *f, int slot)
 {
     if (f == NULL || slot < 0 || slot >= NOV_ESCORT_MAX) {
@@ -100,6 +125,11 @@ int nov_escort_dismiss(nov_escort_fleet *f, int slot)
     return 1;
 }
 
+/*
+ * Slot index of the n-th escort in list order.
+ *
+ * PE: none — the DLOG 1012 list control does this for PE.
+ */
 int nov_escort_nth_used(const nov_escort_fleet *f, int n)
 {
     int i;
@@ -119,6 +149,11 @@ int nov_escort_nth_used(const nov_escort_fleet *f, int n)
     return -1;
 }
 
+/*
+ * Dismiss by list position, which is what the escort dialog selects.
+ *
+ * PE: FUN_00446150 [EscortDialog] — subset, its item 5.
+ */
 int nov_escort_dismiss_nth(nov_escort_fleet *f, int n)
 {
     int slot = nov_escort_nth_used(f, n);
@@ -128,6 +163,14 @@ int nov_escort_dismiss_nth(nov_escort_fleet *f, int n)
     return nov_escort_dismiss(f, slot);
 }
 
+/*
+ * Put the roster into the system as friendly wingmen, re-forming rather
+ * than stacking so a leave-and-return does not leave ghosts.
+ *
+ * TODO(RE): find the PE site that instantiates the escort roster into
+ * system traffic on entry — the roster itself is the 16 × 0x14 table the
+ * hire gate FUN_00468920 counts, and the ring formation here is ours.
+ */
 int nov_escort_spawn_in_space(nov_escort_fleet *f,
                               nov_traffic *t,
                               const nov_store *store,

@@ -5,6 +5,14 @@
 
 #include <string.h>
 
+/*
+ * Read a whole STR# list: a big-endian count, then that many Pascal
+ * strings back to back.
+ *
+ * PE: FUN_004b8ca0 — close, the same walk over the same layout, but the
+ * PE fetches one index per call and never holds the list; this caches
+ * NOV_STRL_MAX entries at once for callers that want the lot.
+ */
 int nov_strl_load(nov_strl *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -58,6 +66,10 @@ int nov_strl_load(nov_strl *out, const nov_store *store, nov_i16 id)
     return NOV_OK;
 }
 
+/*
+ * PE: none — accessor for the cached list above, which the PE has no
+ * equivalent of.
+ */
 const char *nov_strl_get(const nov_strl *list, int one_based)
 {
     if (list == NULL || one_based < 1 || one_based > list->count) {
@@ -66,6 +78,15 @@ const char *nov_strl_get(const nov_strl *list, int one_based)
     return list->lines[one_based - 1];
 }
 
+/*
+ * Fetch one 1-based entry, walking the list rather than caching it, so
+ * indices past NOV_STRL_MAX still resolve (STR# 2002's main-screen
+ * labels sit at 251+).
+ *
+ * PE: FUN_004b8ca0 — close, the PE does exactly this walk over the same
+ * layout; it first tries an external ini-style strings file keyed by
+ * list and index (FUN_004bd000), which this engine has no equivalent of.
+ */
 int nov_strl_get_one(const nov_store *store,
                      nov_i16 id,
                      int one_based,

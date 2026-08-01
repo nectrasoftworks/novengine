@@ -13,6 +13,18 @@
  * 48  Cost (i32)
  */
 
+/*
+ * Parse a shïp resource. Offsets are the disk layout; the comments
+ * against each block name the PE runtime field it lands in.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad], shïp pass — subset. Every field
+ * read here matches the PE loader, including the ArmorRech and FuelRegen
+ * offsets, the SkillVar clamp to [1, 50], the BuyRandom/HireRandom clamp
+ * to 0..100, the Deionize default of 100 and the three InherentGovt
+ * ranges. The PE loads a good deal more of the 1860-byte blob than this
+ * carries — weapon exit points, the shän linkage, the escape-pod and
+ * upgrade chains — and those are absent, not approximated.
+ */
 int nov_ship_parse(nov_ship_class *out,
                    nov_i16 id,
                    const char *name,
@@ -249,6 +261,10 @@ int nov_ship_parse(nov_ship_class *out,
     return NOV_OK;
 }
 
+/*
+ * PE: Bible shïp Flags 0x0010 — match, disable at 10% of armor instead
+ * of the usual 33%.
+ */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls)
 {
     /* Nova Bible ship Flags 0x0010: disable at 10% instead of 33%. */
@@ -258,6 +274,17 @@ float nov_ship_disable_armor_frac(const nov_ship_class *cls)
     return 0.33f;
 }
 
+/*
+ * Convert the resource's per-frame units into the continuous units the
+ * body integrator uses.
+ *
+ * PE: FUN_004642e0 [GetMaxSpeed] with GetAccel FUN_004640a0 and
+ * GetTurnRate FUN_00463e70 — close. Speed/100 and Accel/10000 per 30 Hz
+ * frame and Maneuver x 3 degrees per second are the PE's own constants
+ * (DAT_00575e48, DAT_00575e68). Missing is the NPC multiplier chain the
+ * PE applies on top — per-ship SkillVar, the government's SkillMult and
+ * the strict-play player bonus (docs/re/audit-pe-fidelity.md A1).
+ */
 void nov_ship_motion_params(const nov_ship_class *cls,
                             float *out_max_speed,
                             float *out_accel,
@@ -297,11 +324,20 @@ void nov_ship_motion_params(const nov_ship_class *cls,
     }
 }
 
+/*
+ * PE: Bible dësc 13000-13767 "Ship class descriptions, shown in the
+ * shipyard" — match; the index is the 0-based ship number.
+ */
 nov_i16 nov_ship_desc_id(nov_i16 ship_id)
 {
     return (nov_i16)(13000 + ((int)ship_id - 128));
 }
 
+/*
+ * PE: Bible shïp Mass — match: 1-99 is one day per jump, 100-199 two,
+ * 200 and up three, adjusted by the ModType hyperspeed modifier and
+ * floored at one day ("still can't go below 1 day/jump").
+ */
 int nov_ship_jump_days(int mass, int hyper_speed_mod)
 {
     int days;

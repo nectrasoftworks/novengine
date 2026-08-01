@@ -18,6 +18,10 @@ typedef struct vctx {
     int               count;
 } vctx;
 
+/*
+ * PE: none — sink plumbing. The PE prints each warning to its console
+ * log through FUN_00470120 as it goes.
+ */
 static void warn(vctx *v, const char *fmt, ...)
 {
     char line[512];
@@ -34,6 +38,7 @@ static void warn(vctx *v, const char *fmt, ...)
     }
 }
 
+/* PE: none — helper; the PE tests a resource by attempting the fetch. */
 static int res_exists(const nov_store *st, const char *type, nov_i16 id)
 {
     nov_type t;
@@ -44,6 +49,10 @@ static int res_exists(const nov_store *st, const char *type, nov_i16 id)
     return nov_store_find(st, &t, id) != NULL;
 }
 
+/*
+ * PE: none — iteration helper. The PE walks its per-type table directly,
+ * having already loaded every resource of the type into a slot array.
+ */
 static const nov_res_ref *scan_next(const nov_store *st,
                                     const char *tyname,
                                     const nov_res_ref *after)
@@ -66,6 +75,13 @@ static const nov_res_ref *scan_next(const nov_store *st,
     return NULL;
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — match. These are the PE's own
+ * stellar warnings, verbatim: "custom landing picture not found",
+ * "lacks landing picture for stellar type", "lacks landing description"
+ * and "has a bar but no bar description", with the same PICT 10000+Type
+ * fallback rule.
+ */
 static void check_spobs(vctx *v)
 {
     const nov_res_ref *r = NULL;
@@ -109,6 +125,11 @@ static void check_spobs(vctx *v)
     }
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — match, the PE's system warnings:
+ * "ignoring reference to nonexistent stellar ID", "ignoring link from"
+ * and "assuming implicit reciprocal link from".
+ */
 static void check_systs(vctx *v)
 {
     const nov_res_ref *r = NULL;
@@ -177,6 +198,13 @@ static void check_systs(vctx *v)
     }
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, two of the PE's outfit
+ * warnings ("lacks description" and "grants ammo to nonexisent weapon",
+ * misspelling and all). The PE also warns on "lacks outfit picture",
+ * "lacks purchase description" and "has invalid base price"; the first
+ * needs a field our oütf parser does not carry yet.
+ */
 static void check_outfits(vctx *v)
 {
     const nov_res_ref *r = NULL;
@@ -216,6 +244,12 @@ static void check_outfits(vctx *v)
     }
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset, the two ship warnings
+ * that need no cross-resource state: "has a maximum gun count of" and
+ * "has a maximum turret count of". The PE's weapon-mount and trade-in
+ * price checks are not ported.
+ */
 static void check_ships(vctx *v)
 {
     const nov_res_ref *r = NULL;
@@ -240,6 +274,15 @@ static void check_ships(vctx *v)
     }
 }
 
+/*
+ * Run the load-time consistency pass over a loaded store and return how
+ * many warnings it produced.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — subset. The PE does this work
+ * inline while loading each resource type into its slot tables; here it
+ * is a separate read-only pass so the tools can run it on any store.
+ * The govt ally/enemy and junk-type warnings are not ported.
+ */
 int nov_validate_run(const nov_store *store,
                      nov_validate_sink sink,
                      void *ctx)

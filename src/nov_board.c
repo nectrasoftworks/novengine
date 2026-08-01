@@ -2,13 +2,23 @@
 
 #include <string.h>
 
-/* Small deterministic PRNG so a given `roll` always yields the same loot. */
+/*
+ * Small deterministic PRNG so a given `roll` always yields the same loot.
+ *
+ * PE: none — PE draws from GameRandom; ours has to be replayable for the
+ * tests.
+ */
 static unsigned rnd_next(unsigned *state)
 {
     *state = (*state * 1103515245u) + 12345u;
     return (*state >> 16) & 0x7fffu;
 }
 
+/*
+ * Uniform value below n.
+ *
+ * PE: none — see rnd_next.
+ */
 static int rnd_below(unsigned *state, int n)
 {
     if (n <= 0) {
@@ -17,13 +27,23 @@ static int rnd_below(unsigned *state, int n)
     return (int)(rnd_next(state) % (unsigned)n);
 }
 
+/*
+ * Danger the counter starts at: 15..40.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match.
+ */
 float nov_board_start_danger(unsigned roll)
 {
     unsigned st = roll * 2654435761u + 1u;
-    /* PE: random(0x1a) + 0xf. */
+    /* PE rolls random(0x1a) + 0xf. */
     return (float)(rnd_below(&st, 26) + 15);
 }
 
+/*
+ * What each plunder action multiplies the danger counter by.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match.
+ */
 float nov_board_danger_mult(int action)
 {
     switch (action) {
@@ -39,6 +59,12 @@ float nov_board_danger_mult(int action)
     }
 }
 
+/*
+ * The roll before each further action: 1 when the crew scuttles the ship
+ * and the boarding ends with nothing more taken.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match.
+ */
 int nov_board_risk_triggers(float danger, unsigned roll)
 {
     unsigned st = roll * 69069u + 7u;
@@ -46,10 +72,16 @@ int nov_board_risk_triggers(float danger, unsigned roll)
     if (danger <= 0.0f) {
         return 0;
     }
-    /* PE: random(100) <= danger → the crew destroys the ship. */
+    /* PE rolls random(100) <= danger → the crew destroys the ship. */
     return (float)r <= danger ? 1 : 0;
 }
 
+/*
+ * Capture chance in percent: crew and marines against the victim's crew,
+ * a bonus for overwhelming strength, ±5 jitter, capped at 75.
+ *
+ * PE: FUN_00484230 [BoardScan] — match, its tail.
+ */
 int nov_board_capture_pct(const nov_board_in *in)
 {
     float crew;
@@ -92,6 +124,14 @@ int nov_board_capture_pct(const nov_board_in *in)
     return (int)pct;
 }
 
+/*
+ * What this victim turned out to be carrying, from its hull and its dëde
+ * Booty flags.
+ *
+ * PE: FUN_00484230 [BoardScan] — subset, the përs-specific booty and the
+ * plunderable-outfit test FUN_00469230 are not ported, so the outfit
+ * slot is always empty.
+ */
 void nov_board_roll(const nov_board_in *in, nov_board_loot *out)
 {
     unsigned st;

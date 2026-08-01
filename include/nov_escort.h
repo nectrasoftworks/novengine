@@ -33,6 +33,8 @@ int nov_escort_can_hire(const nov_escort_fleet *f);
 /*
  * Hire hull id at cost. Returns slot index or -1.
  * cost <= 0 → use ship list cost/4 when store provided, else 10000.
+ *
+ * PE: FUN_00492f30 [ShipyardDialog] — close, the cost/4 default is ours.
  */
 int nov_escort_hire(nov_escort_fleet *f,
                     const nov_store *store,

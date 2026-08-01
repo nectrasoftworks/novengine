@@ -162,6 +162,8 @@ void nov_ship_motion_params(const nov_ship_class *cls,
  *     200 and up 3 days
  * oütf ModType 22 adjusts the result, which "still can't go below 1
  * day/jump".
+ *
+ * PE: Bible shïp Mass jump-time table — match.
  */
 int nov_ship_jump_days(int mass, int hyper_speed_mod);
 

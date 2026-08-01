@@ -270,19 +270,19 @@ int nov_port_ui_load_all(nov_port_ui *p, SDL_Renderer *ren, const nov_store *sto
 /*
  * Rebuild the hub click map, and clamp the selection to the new list.
  * Call after anything that rebuilds hub_ids/hub_n.
+ *
+ * PE: none — PE never re-flows the hub (FUN_004a0220 draws fixed rects).
  */
 void nov_port_ui_bind_hub(nov_port_ui *p, const int *hub_ids, int hub_n,
                           int *hub_sel);
 
 /*
- * The plunder dialog, drawn over the flight view while a boarding is in
- * progress (PE DLOG 1011 + PICT 8515).
- */
-/*
  * A generic wrapped-text modal with a single Okay button — the PE builds
  * these from the three-slice PICT 8524-8526 "Generic text/briefing" art,
  * sized to the text. Used for the post-accept mission briefing (Bible
  * BriefText).
+ *
+ * PE: none — PE sizes its panel to the text; ours is a fixed box.
  */
 void nov_port_ui_draw_brief(SDL_Renderer *ren,
                             nov_port_ui *p,
@@ -294,6 +294,8 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
 /*
  * The comms dialog, over the flight view while hailing (PE DLOG 1007 +
  * PICT 8511). `status` is drawn in green, as the screenshots show.
+ *
+ * PE: FUN_0047fb70 [CommDialogDraw] — subset.
  */
 void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            nov_port_ui *p,
@@ -305,6 +307,12 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            nov_i16 portrait_pict,
                            const nov_store *store);
 
+/*
+ * The plunder dialog, drawn over the flight view while a boarding is in
+ * progress (PE DLOG 1011 + PICT 8515).
+ *
+ * PE: FUN_00484d30 [PlunderDialogDraw] — subset.
+ */
 void nov_port_ui_draw_plunder(SDL_Renderer *ren,
                               nov_port_ui *p,
                               int view_w,
@@ -323,6 +331,8 @@ int nov_port_dlg_hit(const nov_port_dlg *d, int mx, int my);
  * plot systems into. `borders_on` picks STR# 150 "Hide Borders" over
  * "Show Borders". Returns 0 when the dialog is not loaded, in which case
  * the caller should fall back to a full-window canvas.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, its chrome and button row.
  */
 int nov_port_ui_map_frame(SDL_Renderer *ren,
                           nov_port_ui *p,
@@ -341,6 +351,8 @@ int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
 /*
  * Shared CE 3-slice button (PICT 7500/7501/7502) — same geometry/draw as port
  * dialogs. Used by main menu so chrome matches land buttons.
+ *
+ * PE: FUN_004a3340 [DrawButton] — close, no greyed mode.
  */
 void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const nov_port_ui *pui,

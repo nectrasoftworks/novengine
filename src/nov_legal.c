@@ -6,6 +6,9 @@
 #include <math.h>
 #include <string.h>
 
+/*
+ * PE: none — our own topology mirror; the PE walks the live sÿst table.
+ */
 void nov_legal_map_init(nov_legal_map *m)
 {
     int i;
@@ -22,6 +25,10 @@ void nov_legal_map_init(nov_legal_map *m)
     }
 }
 
+/*
+ * PE: none — same mirror, built from the store so this module needs no
+ * world state.
+ */
 int nov_legal_map_load(nov_legal_map *m, const nov_store *store)
 {
     nov_type t;
@@ -58,6 +65,11 @@ int nov_legal_map_load(nov_legal_map *m, const nov_store *store)
     return m->count;
 }
 
+/*
+ * Seed every system's record from its government's InitialRec.
+ *
+ * PE: Bible gövt InitialRec — match.
+ */
 void nov_legal_init(nov_legal *l,
                     const nov_legal_map *map,
                     const nov_govt_table *govts)
@@ -80,6 +92,9 @@ void nov_legal_init(nov_legal *l,
     }
 }
 
+/*
+ * PE: none — accessor; the PE indexes DAT_00733bc8 directly.
+ */
 nov_i16 nov_legal_get(const nov_legal *l, nov_i16 syst_id)
 {
     if (l == NULL || syst_id < 0 || syst_id >= NOV_LEGAL_MAX_SYST) {
@@ -88,6 +103,10 @@ nov_i16 nov_legal_get(const nov_legal *l, nov_i16 syst_id)
     return l->rec[syst_id];
 }
 
+/*
+ * PE: none — accessor; the PE clamps inline against DAT_005757e0 /
+ * DAT_005757e4.
+ */
 void nov_legal_set(nov_legal *l, nov_i16 syst_id, int value)
 {
     if (l == NULL || syst_id < 0 || syst_id >= NOV_LEGAL_MAX_SYST) {
@@ -102,6 +121,9 @@ void nov_legal_set(nov_legal *l, nov_i16 syst_id, int value)
     l->rec[syst_id] = (nov_i16)value;
 }
 
+/*
+ * PE: FUN_00466fc0 — subset, the govt+0x48 penalty-table lookup.
+ */
 int nov_legal_penalty(const nov_govt_table *govts, nov_i16 govt, int crime)
 {
     const nov_govt *g = nov_govt_get(govts, govt);
@@ -124,6 +146,10 @@ int nov_legal_penalty(const nov_govt_table *govts, nov_i16 govt, int crime)
     }
 }
 
+/*
+ * PE: FUN_00401800 — subset, the ScanFine / CrimeTol arithmetic; the
+ * confiscation and the turn hostile are the caller's.
+ */
 int nov_legal_scan_fine(const nov_govt_table *govts,
                         nov_i16 govt,
                         int legal_record,
@@ -174,6 +200,9 @@ int nov_legal_scan_fine(const nov_govt_table *govts,
     return fine;
 }
 
+/*
+ * PE: FUN_00467140 — match.
+ */
 double nov_legal_delta(const nov_govt_table *govts,
                        nov_i16 syst_govt,
                        nov_i16 victim_govt,
@@ -231,7 +260,12 @@ double nov_legal_delta(const nov_govt_table *govts,
            NOV_LEGAL_CROSS_SCALE * scale;
 }
 
-/* One system, then its links with a decayed scale (PE recursion). */
+/*
+ * One system, then its links with a decayed scale.
+ *
+ * PE: FUN_00467140 — close, the same decayed flood fill; the PE recurses
+ * on the guard array alone where we also cap the depth.
+ */
 static int legal_walk(nov_legal *l,
                       const nov_legal_map *map,
                       const nov_govt_table *govts,
@@ -289,6 +323,10 @@ static int legal_walk(nov_legal *l,
     return changed;
 }
 
+/*
+ * PE: FUN_00466fc0 — subset, the record half; the PE also wakes nearby
+ * patrols and can revoke ranks over the same crime.
+ */
 int nov_legal_apply(nov_legal *l,
                     const nov_legal_map *map,
                     const nov_govt_table *govts,

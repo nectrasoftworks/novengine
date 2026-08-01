@@ -7,6 +7,14 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * One röid record, with the loader's own clamps.
+ *
+ * PE: FUN_004bd3c0 [resource loader] — subset, its röid block: Strength
+ * forced to >= 1, the YieldType/YieldQty pair cleared together, FragType
+ * accepted as either a röid id or a bare index, and ExplodeType range-
+ * checked like a wëap's.
+ */
 int nov_roid_parse(nov_roid *out,
                    nov_i16 id,
                    const char *name,
@@ -90,6 +98,7 @@ int nov_roid_parse(nov_roid *out,
     return NOV_OK;
 }
 
+/* PE: none — the PE's field is a fixed 16-slot global, DAT_005912d8. */
 void nov_asteroid_field_init(nov_asteroid_field *f)
 {
     if (f == NULL) {
@@ -98,6 +107,7 @@ void nov_asteroid_field_init(nov_asteroid_field *f)
     memset(f, 0, sizeof(*f));
 }
 
+/* PE: none — drops the decoded art; the PE's sprites live for the process. */
 void nov_asteroid_field_free(nov_asteroid_field *f)
 {
     int i;
@@ -113,7 +123,11 @@ void nov_asteroid_field_free(nov_asteroid_field *f)
     memset(f, 0, sizeof(*f));
 }
 
-/* spïn 800 + type -> rlëD, exactly as PE 004ade5a loads them. */
+/*
+ * spïn 800 + type -> rlëD, exactly as PE 004ade5a loads them.
+ *
+ * PE: 004ade5a [asteroid spïn load, inside FUN_004ad960] — match.
+ */
 static void load_sprite(nov_asteroid_field *f, const nov_store *store, int i)
 {
     nov_type t_spin;
@@ -153,6 +167,14 @@ static void load_sprite(nov_asteroid_field *f, const nov_store *store, int i)
     f->have_sprite[i] = 1;
 }
 
+/*
+ * Adopt a system: load the röid table and take its Asteroids count and
+ * AstTypes mask.
+ *
+ * PE: none — the PE loads röid once at startup (inside FUN_004bd3c0) and
+ * reads sÿst +0x94 / +0x1f4 straight from the system record each time it
+ * spawns (FUN_00421830); nothing collects them per entry.
+ */
 void nov_asteroid_field_enter(nov_asteroid_field *f,
                               const nov_store *store,
                               const nov_syst *syst)
@@ -200,6 +222,7 @@ void nov_asteroid_field_enter(nov_asteroid_field *f,
     }
 }
 
+/* PE: none — the PE counts the active flags inline in FUN_00421830. */
 static int live_count(const nov_asteroid_field *f)
 {
     int n = 0;
@@ -213,6 +236,11 @@ static int live_count(const nov_asteroid_field *f)
     return n;
 }
 
+/*
+ * Top the field up to the system's Asteroids count, one rock per call.
+ *
+ * PE: FUN_00421830 [AsteroidSpawn] — match.
+ */
 void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_x,
                         float player_y,
@@ -296,6 +324,12 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
     a->strength = f->types[type].strength;
 }
 
+/*
+ * Integrate drift and spin; retire anything already destroyed.
+ *
+ * PE: FUN_00436910 [AsteroidUpdate] — close, the PE integrates in frames
+ * and we integrate in seconds, hence the NOV_TICK_HZ conversion.
+ */
 void nov_asteroid_step(nov_asteroid_field *f, float dt)
 {
     int i;
@@ -332,6 +366,8 @@ void nov_asteroid_step(nov_asteroid_field *f, float dt)
  * spawn but seeded on the parent's position and with half its velocity
  * spread. Silently does nothing when all 16 slots are busy, exactly as the
  * PE does.
+ *
+ * PE: FUN_00421e60 [sub-asteroid spawn] — match.
  */
 static void spawn_frag(nov_asteroid_field *f,
                        int type,
@@ -369,6 +405,13 @@ static void spawn_frag(nov_asteroid_field *f,
     }
 }
 
+/*
+ * Damage a rock; on destruction report its debris and place the
+ * sub-asteroids.
+ *
+ * PE: FUN_00462550 [AsteroidDestroy] — match, the four steps in order:
+ * resource boxes, particles, explosion, sub-asteroids.
+ */
 int nov_asteroid_hit(nov_asteroid_field *f,
                      int slot,
                      int damage,
@@ -451,6 +494,12 @@ int nov_asteroid_hit(nov_asteroid_field *f,
     return slot;
 }
 
+/*
+ * Nearest live rock within a radius.
+ *
+ * PE: none — the PE tests shots against asteroids inside its shot handler
+ * (FUN_00435830); there is no nearest-rock query.
+ */
 int nov_asteroid_find(const nov_asteroid_field *f,
                       float x,
                       float y,

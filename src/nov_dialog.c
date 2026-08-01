@@ -3,6 +3,12 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Start an empty dialog of the given PE-local size.
+ *
+ * PE: none — the PE's dialogs are Mac DLOG/DITL resources instantiated by
+ * the Dialog Manager (FUN_004cf760); nothing builds one item by item.
+ */
 void nov_dialog_init(nov_dialog *d, const char *title, int w, int h)
 {
     if (d == NULL) {
@@ -15,6 +21,12 @@ void nov_dialog_init(nov_dialog *d, const char *title, int w, int h)
     d->focus = -1;
 }
 
+/*
+ * Append one item and hand back a pointer for the caller to finish.
+ *
+ * PE: none — the PE fills the same array by walking a DITL
+ * (FUN_004cef50), so the items come from the resource, not from code.
+ */
 static nov_dlg_item *push(nov_dialog *d, nov_dlg_kind kind, int x, int y,
                           int w, int h, const char *label)
 {
@@ -36,12 +48,14 @@ static nov_dlg_item *push(nov_dialog *d, nov_dlg_kind kind, int x, int y,
     return it;
 }
 
+/* PE: none — see push: the PE's static text comes from DITL type 8. */
 int nov_dialog_add_label(nov_dialog *d, int x, int y, const char *text)
 {
     nov_dlg_item *it = push(d, NOV_DLG_ITEM_LABEL, x, y, 0, 12, text);
     return it != NULL ? d->count - 1 : -1;
 }
 
+/* PE: none — see push: the PE's buttons come from DITL type 4. */
 int nov_dialog_add_button(nov_dialog *d, int x, int y, int w, int h,
                           const char *label, int action)
 {
@@ -53,6 +67,7 @@ int nov_dialog_add_button(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/* PE: none — see push: the PE's checkboxes come from DITL type 5. */
 int nov_dialog_add_check(nov_dialog *d, int x, int y, int w, int h,
                          const char *label, int *value)
 {
@@ -64,6 +79,7 @@ int nov_dialog_add_check(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/* PE: none — see push: the PE's text fields come from DITL type 16. */
 int nov_dialog_add_edit(nov_dialog *d, int x, int y, int w, int h,
                         const char *label, char *buf, size_t buf_sz)
 {
@@ -79,6 +95,7 @@ int nov_dialog_add_edit(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/* PE: none — see push: the PE's radio buttons come from DITL type 6. */
 int nov_dialog_add_radio(nov_dialog *d, int x, int y, int w, int h,
                          const char *label, int *value, int group,
                          int on_value)
@@ -93,6 +110,12 @@ int nov_dialog_add_radio(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/*
+ * One widget standing in for the PE's label + value + up/down arrow trio
+ * (prefs DITL 4003 items 4/5/6-7 and 23/24/25-26).
+ *
+ * PE: none — the PE draws three separate userItems.
+ */
 int nov_dialog_add_stepper(nov_dialog *d, int x, int y, int w, int h,
                            const char *label, int *value, int min, int max)
 {
@@ -106,6 +129,7 @@ int nov_dialog_add_stepper(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/* PE: none — stands in for a Mac List Manager list. */
 int nov_dialog_add_list(nov_dialog *d, int x, int y, int w, int h,
                         int *selected, int row_count)
 {
@@ -120,6 +144,12 @@ int nov_dialog_add_list(nov_dialog *d, int x, int y, int w, int h,
     return d->count - 1;
 }
 
+/*
+ * Item index at dialog-local (mx, my), skipping labels and disabled items.
+ *
+ * PE: none — the Dialog Manager's FindDialogItem, which the PE reaches
+ * through its modal loop (FUN_004cfdd0) rather than as its own call.
+ */
 int nov_dialog_hit(const nov_dialog *d, int mx, int my)
 {
     int i;
@@ -139,6 +169,12 @@ int nov_dialog_hit(const nov_dialog *d, int mx, int my)
     return -1;
 }
 
+/*
+ * Apply a click to one item and report a button's action code.
+ *
+ * PE: none — the PE's control tracking lives in the Dialog Manager and
+ * each dialog's own filter proc.
+ */
 int nov_dialog_click(nov_dialog *d, int index, int mx, int my, int row_h)
 {
     nov_dlg_item *it;
@@ -193,6 +229,7 @@ int nov_dialog_click(nov_dialog *d, int index, int mx, int my, int row_h)
     return NOV_DLG_ACT_NONE;
 }
 
+/* PE: none — stands in for Mac TextEdit on the focused field. */
 void nov_dialog_text_input(nov_dialog *d, const char *utf8)
 {
     nov_dlg_item *it;
@@ -219,6 +256,7 @@ void nov_dialog_text_input(nov_dialog *d, const char *utf8)
     it->text[len] = '\0';
 }
 
+/* PE: none — stands in for Mac TextEdit. */
 void nov_dialog_backspace(nov_dialog *d)
 {
     nov_dlg_item *it;
@@ -236,6 +274,7 @@ void nov_dialog_backspace(nov_dialog *d)
     }
 }
 
+/* PE: none — stands in for Mac List Manager keyboard scrolling. */
 void nov_dialog_list_move(nov_dialog *d, int delta, int row_count, int visible)
 {
     int i;

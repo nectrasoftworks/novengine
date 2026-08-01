@@ -4,6 +4,12 @@
 #include <math.h>
 #include <string.h>
 
+/*
+ * Fresh map state at the PE's opening zoom, nothing selected.
+ *
+ * PE: none — the PE has no init: SCALE, pan and the route live in .data
+ * and persist across sessions (docs/re/map.md §2).
+ */
 void nov_map_init(nov_map_state *m)
 {
     if (m == NULL) {
@@ -16,6 +22,12 @@ void nov_map_init(nov_map_state *m)
     m->nav_index = -1;
 }
 
+/*
+ * The one transform the whole map is built on: centre + (v - pan) / SCALE.
+ *
+ * PE: FUN_004a8100 [MapDrawSpace] — match; the same expression appears in
+ * FUN_004a3aa0 and FUN_004a51f0 (docs/re/map.md §2).
+ */
 void nov_map_project(const nov_map_state *m,
                      int cx,
                      int cy,
@@ -39,6 +51,13 @@ void nov_map_project(const nov_map_state *m,
     }
 }
 
+/*
+ * The inverse, for drag panning.
+ *
+ * PE: none — the PE never inverts the transform: it hit-tests by
+ * projecting every system and testing a 20x20 box, and pans by scaling the
+ * mouse delta directly (docs/re/map.md §2, §6.1).
+ */
 void nov_map_unproject(const nov_map_state *m,
                        int cx,
                        int cy,
@@ -61,6 +80,12 @@ void nov_map_unproject(const nov_map_state *m,
     }
 }
 
+/*
+ * One notch in, DITL item 5.
+ *
+ * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match, the gate
+ * at 004a74f1 refuses the step at or below 0.5 (docs/re/map.md §2).
+ */
 int nov_map_zoom_in(nov_map_state *m)
 {
     if (m == NULL || m->scale <= NOV_MAP_SCALE_MIN) {
@@ -70,6 +95,12 @@ int nov_map_zoom_in(nov_map_state *m)
     return 1;
 }
 
+/*
+ * One notch out, DITL item 4.
+ *
+ * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match, refused at
+ * or above 2.0, which is what makes exactly seven levels.
+ */
 int nov_map_zoom_out(nov_map_state *m)
 {
     if (m == NULL || m->scale >= NOV_MAP_SCALE_MAX) {
@@ -79,11 +110,24 @@ int nov_map_zoom_out(nov_map_state *m)
     return 1;
 }
 
+/*
+ * The zoom half of the name-visibility gate.
+ *
+ * PE: FUN_004a8100 [MapDrawSpace] — subset, the PE also draws the selected
+ * system's name above the threshold, and drops the point size by 2 there
+ * (docs/re/map.md §3.3 item 9); the caller applies the selected case.
+ */
 int nov_map_names_visible(const nov_map_state *m)
 {
     return (m != NULL && m->scale <= NOV_MAP_NAME_SCALE) ? 1 : 0;
 }
 
+/*
+ * SCALE as the Bible's percentage: 42.1 % .. 237.0 %.
+ *
+ * PE: FUN_004a51f0 [MapDraw] — close, the PE computes round(1000 / SCALE)
+ * and only shows it in debug mode, in place of the date.
+ */
 float nov_map_zoom_percent(const nov_map_state *m)
 {
     if (m == NULL || m->scale <= 0.0f) {
@@ -92,6 +136,15 @@ float nov_map_zoom_percent(const nov_map_state *m)
     return 100.0f / m->scale;
 }
 
+/*
+ * Tab / backslash: step the hyperspace destination over the current
+ * system's link list, the same key on the map and in flight.
+ *
+ * PE: 004a78b6 [MapFilter Tab branch] — close, the PE cycles the raw
+ * slot 0..15 and skips entries that fail SystResolve; we pre-compact the
+ * live slots, which comes to the same order. Forward only in the PE
+ * (docs/re/map.md §6.2).
+ */
 void nov_map_cycle_dest(nov_map_state *m, const nov_i16 *links, int dir)
 {
     int count = 0;
@@ -124,6 +177,14 @@ void nov_map_cycle_dest(nov_map_state *m, const nov_i16 *links, int dir)
     m->nav_index = order[at];
 }
 
+/*
+ * Click-select: highlight the system and, when it is one of the current
+ * system's links, make it the jump destination.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, the no-shift branch at 004a4247 /
+ * 004a4218. The PE also suppresses the +0x6a/+0x6c write while landed and
+ * marks the HUD dirty (docs/re/map.md §6.1).
+ */
 void nov_map_select(nov_map_state *m, nov_i16 syst_id, const nov_i16 *links)
 {
     int i;
@@ -149,6 +210,12 @@ void nov_map_select(nov_map_state *m, nov_i16 syst_id, const nov_i16 *links)
     m->nav_index = -1;
 }
 
+/*
+ * The destination link index resolved back to a system id.
+ *
+ * PE: none — an accessor over what the PE keeps directly on the player
+ * ship at +0x6a / +0x6c.
+ */
 nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links)
 {
     if (m == NULL || links == NULL || m->nav_mode != NOV_NAV_HYPER ||
@@ -158,6 +225,11 @@ nov_i16 nov_map_dest_syst(const nov_map_state *m, const nov_i16 *links)
     return links[m->nav_index];
 }
 
+/*
+ * How far one system's government reaches, in canvas pixels.
+ *
+ * PE: FUN_004aa070 [per-system border splat] — match.
+ */
 float nov_map_border_radius(float scale, nov_u16 govt_flags2)
 {
     float s = (scale > 0.0f) ? scale : 1.0f;
@@ -172,6 +244,11 @@ float nov_map_border_radius(float scale, nov_u16 govt_flags2)
     return 22.0f / s + 12.0f;
 }
 
+/*
+ * Influence of one system over one raster cell.
+ *
+ * PE: FUN_004aa070 [border splat, 004aa34a / 004aa3a0] — match.
+ */
 int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2)
 {
     double k;
@@ -193,6 +270,12 @@ int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2)
     return w;
 }
 
+/*
+ * Brightness the winning government's theme colour is painted at.
+ *
+ * PE: FUN_004aa620 [BordersBlit] — match, expressed as a 0..1 factor on an
+ * 8-bit component instead of the PE's 16-bit channel.
+ */
 float nov_map_border_shade(int weight)
 {
     float f;
@@ -213,11 +296,22 @@ float nov_map_border_shade(int weight)
     return f;
 }
 
+/*
+ * PE: none — ASCII case fold; the PE folds through the locale table
+ * FUN_004d6230 before matching (docs/re/map.md §11).
+ */
 static char lower_ascii(char c)
 {
     return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
 }
 
+/*
+ * Does `name` start with `prefix`, ignoring case?
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, the PE first drops everything
+ * outside [a-z0-9] from both sides and then measures the common prefix
+ * length rather than testing a whole-prefix match.
+ */
 int nov_map_name_matches(const char *name, const char *prefix)
 {
     size_t i;
@@ -236,6 +330,13 @@ int nov_map_name_matches(const char *name, const char *prefix)
     return 1;
 }
 
+/*
+ * Enter hypergate mode with the gate's targets.
+ *
+ * PE: FUN_00456480 [HypergateUse] — subset, the entry half: clear
+ * +0x6a/+0x6c, set DAT_007354a6 and DAT_007354ce, then open the same map
+ * dialog. The teleport on the way out is the caller's (docs/re/map.md §8).
+ */
 void nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
 {
     int i;
@@ -261,6 +362,12 @@ void nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
     }
 }
 
+/*
+ * Leave hypergate mode.
+ *
+ * PE: FUN_00456480 [HypergateUse] — subset, the exit half: DAT_007354a6 =
+ * 0, DAT_007354ce = -1.
+ */
 void nov_map_gate_end(nov_map_state *m)
 {
     if (m == NULL) {
@@ -270,6 +377,13 @@ void nov_map_gate_end(nov_map_state *m)
     m->gate_count = 0;
 }
 
+/*
+ * Click-select while in gate mode: only the gate's own targets take.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — match, the hypergate branch of the click
+ * handler: a target sets +0x6a = 4 with the system index, anything else
+ * clears both fields (docs/re/map.md §6.1).
+ */
 int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id)
 {
     int i;
@@ -290,6 +404,13 @@ int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id)
     return 0;
 }
 
+/*
+ * Drop the plotted route (DITL item 8, or shift-clicking the current
+ * system).
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — match; the PE fills DAT_00735404 with -1
+ * and clears the DAT_007dc744 flag that enables the button.
+ */
 void nov_map_route_clear(nov_map_state *m)
 {
     if (m == NULL) {
@@ -298,6 +419,13 @@ void nov_map_route_clear(nov_map_state *m)
     m->route_len = 0;
 }
 
+/*
+ * Append a hop, as shift-click does.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, the shift branch. The PE also
+ * pops the tail when you shift-click it, and requires the new system to be
+ * linked to the tail; the caller does both (docs/re/map.md §6.1).
+ */
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id)
 {
     if (m == NULL || syst_id < 0 || m->route_len >= NOV_MAP_ROUTE_MAX) {
@@ -310,6 +438,12 @@ int nov_map_route_add(nov_map_state *m, nov_i16 syst_id)
     return 1;
 }
 
+/*
+ * Turn the route's first hop into the jump destination, which the PE does
+ * as the map closes.
+ *
+ * PE: FUN_004a8080 [RouteToNavTarget] — match.
+ */
 void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
 {
     if (m == NULL || m->route_len <= 0) {
@@ -319,6 +453,14 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
     nov_map_select(m, m->route[0], links);
 }
 
+/*
+ * Arriving in a system consumes the leading hop and re-commits, so the
+ * next jump continues the same course.
+ *
+ * PE: FUN_004a7e80 [RouteCompact] — close, the PE drops leading -1 entries
+ * from a fixed 32-slot array on the next map open rather than shifting the
+ * route down on arrival; the visible effect is the same.
+ */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
                          const nov_i16 *links)

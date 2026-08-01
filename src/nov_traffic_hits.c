@@ -28,6 +28,12 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/*
+ * TODO(RE): find the PE function that spawns a bööm. PE runs explosions
+ * as ships of pseudo-class 0x2ff (AI_Routines 00401000 short-circuits on
+ * them) and FUN_0042e160 is the per-frame updater (frame-order.md slot
+ * 19); the spawn site that allocates one has not been located.
+ */
 static int spawn_boom_id(nov_traffic *t,
                          const nov_store *store,
                          float x,
@@ -151,6 +157,9 @@ static int spawn_boom_id(nov_traffic *t,
  * the same explosion "plus a random number of type-0 explosions around
  * it". -1 means none, but every caller in the PE that reaches here with a
  * negative value still shows the default bööm 128.
+ *
+ * PE: Bible ExplodeType — match, the 0-63 / 1000-1063 mapping shared by
+ * wëap, röid and spöb.
  */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
@@ -188,6 +197,10 @@ int nov_traffic_spawn_explosion(nov_traffic *t,
 /*
  * no_kill mirrors PE param_9 (ApplyShotDamage 004192d0): a shooter that
  * intends to board never destroys — armor floors at 1.0 instead.
+ *
+ * PE: FUN_004192d0 [ApplyShotDamage] — subset, the damage core; the
+ * knockback, legal record and the can't-disable snap-back live in the
+ * callers or are open (audit A4).
  */
 void nov_damage_apply(float *shields,
                       float *armor,
@@ -235,6 +248,11 @@ void nov_damage_apply(float *shields,
  * Both the ship a shot landed on and anything caught in its blast come
  * through here — splash victims used to be clamped to zero armor and then
  * left alive forever as indestructible hulks.
+ *
+ * PE: FUN_004192d0 [ApplyShotDamage] — close, its destroyed-ship tail:
+ * the crime, the explosion and the kill credit. PE's rating accumulator
+ * (FUN_0046f1e0) adds 1 below Strength 5 and Strength × _DAT_00575870
+ * above it; we add raw Strength.
  */
 static void resolve_player_kill(nov_traffic *t,
                                 const nov_store *store,
@@ -244,7 +262,7 @@ static void resolve_player_kill(nov_traffic *t,
         return;
     }
     if (n->is_hector) {
-        /* PE: person 0x3ff earns no kill credit or crime. */
+        /* PE person 0x3ff earns no kill credit or crime. */
         printf("Captain Hector has been driven off... for now.\n");
     } else {
         /* PE ApplyShotDamage: a kill by the player is a crime. */
@@ -284,6 +302,10 @@ static void resolve_player_kill(nov_traffic *t,
  * Wingman fire uses player team (docs/re/escorts.md; fleet AI FUN_00468920 /
  * HandleShip 00417600) so this path must cover escort combat pools too —
  * not only the pilot's shots (campaign-playable #4).
+ *
+ * PE: FUN_00435830 [HandleShot] — close, its hit pass: the square AABB,
+ * the blast sweep and the knockback clamp to GetMaxSpeed. PE walks one
+ * global shot pool where this walks a pool per shooter.
  */
 static int apply_player_team_pool(nov_traffic *t,
                                   nov_combat *combat,
@@ -457,6 +479,10 @@ static int apply_player_team_pool(nov_traffic *t,
     return hits;
 }
 
+/*
+ * PE: none — fans apply_player_team_pool over the pilot's pool and every
+ * wingman's; PE has the single pool and needs no such sweep.
+ */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
                            const nov_store *store)
@@ -486,6 +512,10 @@ int nov_traffic_apply_hits(nov_traffic *t,
  * nov_traffic_apply_hits_player so anything that owns a shot pool can use
  * it — NPC ships and, since stellars can mount a weapon of their own
  * (Bible spöb Weapon), stellars too. Returns 1 if the player died.
+ *
+ * PE: FUN_00435830 [HandleShot] — close, the same hit pass aimed at the
+ * player, with damage through 004192d0 and the afterburner-aware
+ * knockback clamp; PE's hyper-countdown knockback suppression is missing.
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
@@ -603,6 +633,10 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
     return killed;
 }
 
+/*
+ * PE: none — fans the per-NPC pools at the player; the dëde 0x0100
+ * no-hit flag is applied here in the other direction.
+ */
 int nov_traffic_apply_hits_player(nov_traffic *t,
                                   nov_player_vitals *player,
                                   float player_x,
@@ -639,6 +673,10 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
     return killed;
 }
 
+/*
+ * PE: FUN_004687b0 — close, PE also disables on the outfit flag 0x800 and
+ * on escort state 5; this tests the armor fraction only.
+ */
 int nov_npc_is_disabled(const nov_npc *n)
 {
     float frac;
@@ -654,6 +692,11 @@ int nov_npc_is_disabled(const nov_npc *n)
     return frac < thr ? 1 : 0;
 }
 
+/*
+ * PE: FUN_00462850 — close, PE's include-disabled nearest-target scan is
+ * what makes a hulk selectable to board; the crew > 0 gate is Bible and
+ * the range cap is ours.
+ */
 int nov_traffic_find_boardable(const nov_traffic *t,
                                float player_x,
                                float player_y,
@@ -689,6 +732,10 @@ int nov_traffic_find_boardable(const nov_traffic *t,
     return best;
 }
 
+/*
+ * PE: FUN_00484230 — subset, the capture odds and what is aboard (rolled
+ * by nov_board_roll); PE's plunder dialog FUN_00482940 is the caller's.
+ */
 int nov_traffic_board_attempt(nov_traffic *t,
                               int npc_index,
                               int player_crew,

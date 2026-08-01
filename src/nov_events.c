@@ -27,6 +27,15 @@
 /* Defined below, next to the rest of the boarding logic. */
 static void plunder_action(int item);
 
+/*
+ * Left mouse-down, routed by mode: the star map's chrome and canvas, the
+ * main screen's splash/buttons/modals, the comms and plunder dialogs, and
+ * every landed screen's DITL items.
+ *
+ * PE: none — SDL event plumbing. PE has no single mouse handler; each of
+ * its modal loops polls the cursor for itself, and the branches here cite
+ * those loops (004861b0 main screen, 004a3aa0 map, 00491f30 spaceport).
+ */
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 {
     /*
@@ -594,6 +603,12 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
     }
 }
 
+/*
+ * Typed characters, to whichever dialog is open.
+ *
+ * PE: none — SDL text input; PE's edit fields belong to the Mac Dialog
+ * Manager and never see a separate text event.
+ */
 void app_on_text_input(SDL_Event ev)
 {
     if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE) {
@@ -603,6 +618,14 @@ void app_on_text_input(SDL_Event ev)
     }
 }
 
+/*
+ * Left mouse-up: the main screen's action fires only if the release
+ * lands on the button that was pressed.
+ *
+ * PE: FUN_004861b0 [MainScreenClickTrack] — subset, the release half of
+ * PE's press/drag/release tracking loop; the drag re-press and the
+ * drag-off cue are in the mouse-down and motion handlers.
+ */
 void app_on_mouse_up(SDL_Event ev)
 {
     /* PE MainScreenClickTrack release: act only if still on it. */
@@ -623,6 +646,13 @@ void app_on_mouse_up(SDL_Event ev)
     }
 }
 
+/*
+ * Mouse motion: the only thing it means today is that the mouse takes
+ * the rollover panel back from the arrow keys.
+ *
+ * PE: none — SDL motion event, and the keyboard rollover it cancels is
+ * ours: PE's main screen drives the panel from the cursor only.
+ */
 void app_on_mouse_motion(SDL_Event ev)
 {
     (void)ev; /* only the mode matters for motion today */
@@ -634,6 +664,11 @@ void app_on_mouse_motion(SDL_Event ev)
 /*
  * MODE_MENU keys: the PE main screen (FUN_00486ed0 / 004872a0) and its
  * modal dialogs. Fully consumes the event.
+ *
+ * PE: FUN_004872a0 [MainScreenHotkeys] — close, PE's n/o/q/e/p/a set;
+ * ours also carries the modals' keys (Enter/Esc/Tab/arrows/typing), which
+ * PE takes through ModalDialog, and arrow selection of the buttons, which
+ * PE has no equivalent of.
  */
 static void menu_keydown(SDL_Event ev)
 {
@@ -938,6 +973,10 @@ static void menu_keydown(SDL_Event ev)
  * Spaceport hub hot-keys (PE 0049fe10): r/f Recharge, c/t Trade,
  * o Outfitter, s Shipyard, n Mission BBS, b Bar. Returns 1 when a
  * service this stellar offers was activated.
+ *
+ * PE: FUN_0049fe10 — close, PE walks the seven DITL 1000 items, matches
+ * the typed key against each item's own key equivalent and gates it on
+ * the same spöb service flags; our letters are hardcoded.
  */
 static int landed_hub_hotkey(SDL_Event ev)
 {
@@ -988,7 +1027,12 @@ static int landed_hub_hotkey(SDL_Event ev)
     return 0;
 }
 
-/* The star map's Find box swallows every key while it is open. */
+/*
+ * The star map's Find box swallows every key while it is open.
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, only Find / Cancel /
+ * backspace; the prefix search behind them is map_find_apply.
+ */
 static void map_find_keydown(SDL_Event ev)
 {
         if (ev.key.keysym.sym == SDLK_RETURN ||
@@ -1011,6 +1055,9 @@ static void map_find_keydown(SDL_Event ev)
  * go, so a stored index can quietly come to mean a different ship; every
  * read goes through here and clears the stale one rather than trusting
  * a despawn hook to have fired.
+ *
+ * PE: none — PE's selection is ship+0x70 and every reader re-validates it
+ * in place (docs/re/keys.md); we do that once, here.
  */
 int nov_target_current(void)
 {
@@ -1020,6 +1067,12 @@ int nov_target_current(void)
     return g_sim.target;
 }
 
+/*
+ * The selected stellar's index, bounds-checked against the system that is
+ * loaded now — reloading a system rebuilds the array under it.
+ *
+ * PE: none — the same discipline for PE's nav mode 2 (ship+0x6a/+0x6c).
+ */
 int nov_stellar_target_current(void)
 {
     if (g_sim.stellar_target >= 0 &&
@@ -1030,6 +1083,11 @@ int nov_stellar_target_current(void)
     return g_sim.stellar_target;
 }
 
+/*
+ * The selected stellar itself, or NULL.
+ *
+ * PE: none — accessor over nov_stellar_target_current.
+ */
 const nov_stellar *nov_stellar_target(void)
 {
     int i = nov_stellar_target_current();
@@ -1045,6 +1103,13 @@ const nov_stellar *nov_stellar_target(void)
  */
 enum { NOV_MSG_TOO_FAR = 65, NOV_MSG_TOO_FAST = 69, NOV_MSG_CLOAKED = 73 };
 
+/*
+ * Post the refusal for `base`, picking the entry that matches what the
+ * stellar is.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, only the refusal strings;
+ * the gates that decide which one applies are nov_world_land_target.
+ */
 static void land_refuse(const nov_spob *sp, int base)
 {
     char line[200];
@@ -1068,6 +1133,9 @@ static void land_refuse(const nov_spob *sp, int base)
  * take rolls the pre-action risk first: the crew can scuttle the ship
  * before you get the goods, and the odds rise with everything already
  * taken (nov_board_danger_mult).
+ *
+ * PE: FUN_00482940 — subset, one press of PE's plunder loop; PE stays in
+ * its dialog until Abort, ours returns to the frame between presses.
  */
 static void plunder_action(int item)
 {
@@ -1196,6 +1264,10 @@ static void plunder_action(int item)
  * Show the post-accept briefing if the mission has one (Bible
  * BriefText). The dësc is expanded here, while the mission's
  * substitution context is still to hand, and the modal only holds text.
+ *
+ * TODO(RE): the PE site that shows Bible BriefText after an accept is not
+ * located. FUN_0043f100 — the "beginning mission" step the offer dialog
+ * FUN_00442510 calls — is where to look.
  */
 static void show_mission_brief(const nov_misn *m)
 {
@@ -1226,7 +1298,11 @@ static void show_mission_brief(const nov_misn *m)
     }
 }
 
-/* Name the selected stellar, or say there is none. */
+/*
+ * Name the selected stellar, or say there is none.
+ *
+ * PE: none — a console aid; PE shows the selection in the nav readout.
+ */
 static void stellar_announce(void)
 {
     const nov_stellar *st = nov_stellar_target();
@@ -1238,7 +1314,11 @@ static void stellar_announce(void)
     printf("Destination: %s.\n", st->spob.name);
 }
 
-/* Announce the selection the way the PE's status panel names it. */
+/*
+ * Announce the selection the way the PE's status panel names it.
+ *
+ * PE: none — a console aid; the panel itself is resolve_status_target.
+ */
 static void target_announce(void)
 {
     int ti = nov_target_current();
@@ -1256,6 +1336,11 @@ static void target_announce(void)
  * controls: a remapped key is translated to the action's built-in key,
  * so every case keeps reading naturally while honouring the g_sim.player's
  * bindings. Keys bound to nothing pass through unchanged.
+ *
+ * PE: FUN_0044b120 — close, PE's in-flight key dispatcher (the per-key
+ * sites are tabulated in docs/re/keys.md). Ours also serves the map and
+ * the landed screens, which PE gives their own modal loops, and carries
+ * the NOV_DEBUG-only development keys.
  */
 static void game_keydown(SDL_Event ev)
 {
@@ -3226,6 +3311,10 @@ mw.legal_map = &legal_map;
  * Keydown dispatch — the mode state machine's front door. Menu mode
  * owns its keys outright; the g_sim.landed hub and the map Find box get
  * first refusal in their modes; everything else is a game key.
+ *
+ * PE: none — SDL plumbing. The routing it does is PE's separation into
+ * modal loops (main screen 00486880, spaceport 00491f30, map 004a3aa0),
+ * which each own the keyboard while they are up.
  */
 void app_on_keydown(SDL_Event ev)
 {

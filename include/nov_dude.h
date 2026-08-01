@@ -63,6 +63,9 @@ int nov_dude_load(nov_dude *out, const nov_store *store, nov_i16 dude_id);
  * value; it is taken modulo the probability total, so callers can pass a raw
  * random number. Falls back to the first usable ship id when probabilities
  * are absent. Returns -1 when the dude lists no ships.
+ *
+ * PE: FUN_0046b4b0 — close, the PE returns the slot and honours its
+ * shipclass availability gate.
  */
 nov_i16 nov_dude_pick_ship(const nov_dude *d, unsigned roll);
 

@@ -95,16 +95,30 @@ typedef struct nov_ai_move {
     float speed_mult;   /* thrust speed-target scale */
 } nov_ai_move;
 
+/*
+ * PE: FUN_004254b0 — subset, the movement-state fields of the ship-slot
+ * init.
+ */
 void nov_ai_move_init(nov_ai_move *m);
 
-/* Bearing (degrees, 0 = up, clockwise) from (fx,fy) to (tx,ty). */
+/*
+ * Bearing (degrees, 0 = up, clockwise) from (fx,fy) to (tx,ty).
+ *
+ * PE: FUN_0043b670 [HeadingFromTo] — match.
+ */
 float nov_ai_angle_to(float fx, float fy, float tx, float ty);
-/* Signed shortest angular difference a − b in (−180, 180]. */
+/*
+ * Signed shortest angular difference a − b in (−180, 180].
+ *
+ * PE: none — arithmetic helper.
+ */
 float nov_ai_angdiff(float a, float b);
 
 /*
  * Turn toward `want`; returns 1 when the heading error is within the
  * per-frame turn rate + slack (PE alignment test for thrusting).
+ *
+ * PE: FUN_00408150 — subset, the alignment test every state shares.
  */
 int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
                 float slack_deg);
@@ -112,6 +126,8 @@ int nov_ai_face(nov_body *b, float want, float turn_dps, float dt,
 /*
  * FlyStel arrival radius from the per-frame turn rate:
  * (9 − min(turn_pf, 8)) × 8 + 32  (mapper 00405590; _DAT_00575068/70/78).
+ *
+ * PE: FUN_00405590 — subset, FlyStel's arrival radius.
  */
 float nov_ai_arrival_radius(float turn_dps);
 
@@ -120,6 +136,8 @@ float nov_ai_arrival_radius(float turn_dps);
  * (tvx,tvy) is the target velocity for lead aiming; shot_speed the
  * primary weapon's shot speed in px/s (0 = aim direct).
  * has_afterburner mirrors PE ship+0xbd. ship_index picks the veer side.
+ *
+ * PE: FUN_00408150 — subset, states 6, 7, 16 and 17.
  */
 void nov_ai_move_attack(nov_ai_move *m,
                         nov_body *b,
@@ -135,7 +153,11 @@ void nov_ai_move_attack(nov_ai_move *m,
                         int ship_index,
                         float dt);
 
-/* RunAwy (state 5): flee from (ax,ay); afterburner within 165 px. */
+/*
+ * RunAwy (state 5): flee from (ax,ay); afterburner within 165 px.
+ *
+ * PE: FUN_00408150 — subset, states 5 and 17.
+ */
 void nov_ai_move_flee(nov_ai_move *m,
                       nov_body *b,
                       const nov_ship_class *cls,
@@ -148,6 +170,8 @@ void nov_ai_move_flee(nov_ai_move *m,
  * FlyStel + arrival braking (states 2/1): fly to (sx,sy), slow inside
  * the 500 px zone, brake inside the arrival radius. Returns 1 when
  * stopped on the stellar (PE would dock and roll the dwell timer).
+ *
+ * PE: FUN_00408150 — subset, states 2 and 1.
  */
 int nov_ai_move_goto(nov_ai_move *m,
                      nov_body *b,
@@ -160,6 +184,8 @@ int nov_ai_move_goto(nov_ai_move *m,
  * Chase (state 9): pursue (tx,ty). Beyond 200 px per axis this is a
  * straight pursuit; closer in it becomes a velocity-matched intercept
  * (see NOV_AIM_CHASE_* above). Thrust slack is turn + 1°.
+ *
+ * PE: FUN_00408150 — subset, state 9.
  */
 void nov_ai_move_chase(nov_ai_move *m,
                        nov_body *b,
@@ -172,6 +198,8 @@ void nov_ai_move_chase(nov_ai_move *m,
  * ChaseSwarm (state 18): hold formation on a swarm leader — steer at
  * it and thrust when aligned within turn + 20°, the same slack PE uses
  * for RunAwy.
+ *
+ * PE: FUN_00408150 — subset, state 18.
  */
 void nov_ai_move_chase_swarm(nov_ai_move *m,
                              nov_body *b,
@@ -186,6 +214,8 @@ void nov_ai_move_chase_swarm(nov_ai_move *m,
  * (turn + 15°) and burns when aligned; when it is not aligned it
  * BRAKES component-wise by accel × 1.75 per frame, bleeding each
  * velocity axis toward zero so it can line up.
+ *
+ * PE: FUN_00408150 — subset, state 21.
  */
 void nov_ai_move_scoop(nov_ai_move *m,
                        nov_body *b,
@@ -197,6 +227,8 @@ void nov_ai_move_scoop(nov_ai_move *m,
 /*
  * AttkStel (state 22): steer at the target stellar and fire once the
  * nose is within turn + 15°. Returns 1 on the frames PE would shoot.
+ *
+ * PE: FUN_00408150 — subset, state 22.
  */
 int nov_ai_move_attack_stellar(nov_ai_move *m,
                                nov_body *b,
@@ -210,6 +242,8 @@ int nov_ai_move_attack_stellar(nov_ai_move *m,
  * hypergate stellar; the transit itself is the dock path. Steering is
  * the same arrival as FlyStel, so `nov_ai_move_goto` drives it and
  * this predicate reports arrival at the gate.
+ *
+ * PE: none — predicate over our state field.
  */
 int nov_ai_move_at_hypergate(const nov_ai_move *m);
 
@@ -221,6 +255,8 @@ int nov_ai_move_at_hypergate(const nov_ai_move *m);
  *    and velocity;
  * 3. sit for random(80)+100 frames, then the deed happens.
  * Returns 0 while approaching/holding, 1 when boarding completes.
+ *
+ * PE: FUN_00408150 — subset, state 15.
  */
 int nov_ai_move_board(nov_ai_move *m,
                       nov_body *b,

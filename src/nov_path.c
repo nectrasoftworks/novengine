@@ -11,6 +11,14 @@
 #include <sys/stat.h>
 #endif
 
+/*
+ * Join a directory and a leaf with the platform separator, refusing to
+ * truncate.
+ *
+ * PE: none — the PE builds its paths inline with the Mac ':' separator
+ * (FUN_0046f500 appends DAT_0056c89c to the folder name); this is host
+ * plumbing.
+ */
 int nov_path_join(char *out, size_t out_sz, const char *dir, const char *name)
 {
     int n;
@@ -36,6 +44,10 @@ int nov_path_join(char *out, size_t out_sz, const char *dir, const char *name)
     return NOV_OK;
 }
 
+/*
+ * PE: none — host plumbing. The PE tests a folder with the BurgerLib
+ * helper FUN_004f1d30 before walking it (FUN_004bd160).
+ */
 int nov_path_is_dir(const char *path)
 {
 #if defined(_WIN32)
@@ -58,6 +70,12 @@ int nov_path_is_dir(const char *path)
 #endif
 }
 
+/*
+ * Case-insensitive suffix test, so ".REZ" loads like ".rez".
+ *
+ * PE: none — the PE passes the extension to its directory iterator
+ * (FUN_004f1d70) and lets that do the matching.
+ */
 static int ends_with_ci(const char *name, const char *suffix)
 {
     size_t nl;
@@ -88,6 +106,10 @@ static int ends_with_ci(const char *name, const char *suffix)
     return 1;
 }
 
+/*
+ * PE: none — sort predicate for the plug-in ordering below, which the PE
+ * does not do.
+ */
 static int cmp_strptr(const void *a, const void *b)
 {
     const char *const *sa = (const char *const *)a;
@@ -95,6 +117,15 @@ static int cmp_strptr(const void *a, const void *b)
     return strcmp(*sa, *sb);
 }
 
+/*
+ * Walk one folder, calling fn for every regular file with the given
+ * suffix, in name order. Names are collected first so the order does not
+ * depend on the filesystem.
+ *
+ * PE: FUN_0046f500 — close, the PE walks the same way and hands each hit
+ * straight to LoadResourceMap, but takes whatever order the directory
+ * iterator yields; sorting here makes plug-in precedence reproducible.
+ */
 int nov_path_foreach_suffix(const char *dir,
                             const char *suffix,
                             nov_path_walk_fn fn,

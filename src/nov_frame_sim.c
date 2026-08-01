@@ -37,6 +37,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+
+/*
+ * One MODE_SPACE simulation step, in the PE's order: the player's frame
+ * first (UpdatePlayer), then shots, the AI and order layer, police scans,
+ * asteroids, stellar animation and fire, interference and jamming,
+ * reinforcements, the display pass, traffic, churn and hits.
+ * docs/re/frame-order.md maps every slot.
+ *
+ * PE: FUN_004186b0 [FrameSimUpdate] — match.
+ */
 void space_tick(float dt, int win_w, int win_h)
 {
     /* Bracket convergence — PE 0042ede0 decays it at 60 px/sec. */

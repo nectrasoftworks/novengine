@@ -5,6 +5,18 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Read a dësc resource as plain text: the payload is a C string, and
+ * everything below space that is not a tab becomes one, with Mac CR
+ * turned into LF.
+ *
+ * PE: FUN_004c6d50 — subset. The PE reads the same resource (fourcc
+ * 0x64917363) and copies the same leading string, then also picks up the
+ * trailing fields past its terminator — a graphic id, a 0x20-byte movie
+ * name and a second id — expands tokens in place (FUN_0044a4d0) and runs
+ * the leetspeak scrambler. Here token expansion is a separate step
+ * (nov_desc_expand) and the trailing fields are not read.
+ */
 int nov_desc_load(nov_desc *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;

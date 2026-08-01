@@ -87,6 +87,8 @@ void nov_hyper_init(nov_hyper *h);
  * 0.91 / 1.30 / 1.69 / 2.08. Note the Bible's table says 75/125/150 %
  * while the code uses 70/130/160 %; the code wins. A non-positive result
  * is replaced by 0.5, as the PE does.
+ *
+ * PE: 004c24c0, inside the ship loader FUN_004bd3c0 — match.
  */
 float nov_hyper_jump_speed(nov_u16 ship_flags);
 
@@ -98,6 +100,8 @@ int nov_hyper_has_fast_jump(nov_u16 ship_flags2, int has_fastjump_outfit);
  * the system origin, not to individual planets, and only enforces the rule
  * when the system holds a stellar that is not a hypergate or wormhole.
  * `radius_bonus` is the summed outfit ModType 23 contribution.
+ *
+ * PE: FUN_00465610 [JumpRadiusSq] with the gate loop at 0044c220 — match.
  */
 int nov_hyper_clear_of_center(float dx_from_center,
                               float dy_from_center,
@@ -109,6 +113,9 @@ int nov_hyper_clear_of_center(float dx_from_center,
  *   T = 100 * ticks * s / L  -  35 * X / s        (X = 1.5 for the x2 sound)
  * clamped to NOV_HYPER_MAX_ADVANCE and floored at 0, so nothing moves until
  * the ramp crosses zero (~75 ticks in for a default ship).
+ *
+ * PE: 0044ccaf, inside FUN_0044aa70 — close; the PE lets T go negative
+ * and skips the move instead of flooring it.
  */
 float nov_hyper_advance(float ticks, float jump_speed, int x2);
 
@@ -119,10 +126,17 @@ float nov_hyper_departure_ticks(float jump_speed, int x2);
  * Begin a jump. `moving` is the PE's |round(vx)| >= 2 || |round(vy)| >= 2
  * test: a ship already at rest, or one with fast jumping, goes straight to
  * the jump proper without braking.
+ *
+ * PE: 0044c4da, inside FUN_0044aa70 — match.
  */
 void nov_hyper_begin(nov_hyper *h, nov_i16 dest_id, int has_fast, int moving);
 
-/* Abort (PE: being disabled kills a running jump). */
+/*
+ * Abort a jump and return to idle.
+ *
+ * PE: 0044c833, inside FUN_0044aa70 — close; the PE only resets the
+ * phase timer, and has no player-facing way to abandon a jump.
+ */
 void nov_hyper_cancel(nov_hyper *h);
 
 /*
@@ -132,6 +146,9 @@ void nov_hyper_cancel(nov_hyper *h);
  *   max_speed   px/s, accel px/s^2, turn_rate deg/s (continuous units)
  * Returns the phase the jump is in after stepping; NOV_HYPER_ARRIVED means
  * the caller should now swap systems and call nov_hyper_arrive.
+ *
+ * PE: FUN_0044aa70 [UpdatePlayer], 0044c4e9 … 0044d000 — close; the
+ * departure gate is the watchdog, there being no audio clock to consult.
  */
 nov_hyper_status nov_hyper_step(nov_hyper *h,
                                 nov_body *body,
@@ -149,6 +166,9 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
  * 1350 px along A + 180 — so the player appears on the side of the
  * destination facing where they came from. Heading is left alone and the
  * velocity becomes exactly max speed along it.
+ *
+ * PE: 0044f486, inside FUN_0044aa70 — subset; the fuel charge, day
+ * advance, traffic respawn and multi-jump loop are not ported.
  */
 void nov_hyper_arrive(nov_body *body,
                       float from_gx,

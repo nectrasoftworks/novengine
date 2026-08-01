@@ -41,6 +41,12 @@
  * CanAbort@66 is 0/1 across CE (350/441); TimeLimit@68 mostly -1/0 (ignored).
  */
 
+/*
+ * Copy a fixed-width resource string field, stopping at the first NUL.
+ * Every mïsn control-bit slot is a 255-byte field of exactly this shape.
+ *
+ * PE: none — the PE reads its strings in place out of the runtime record.
+ */
 static void copy_c_string(char *dst, size_t dst_sz, const nov_u8 *src, size_t src_max)
 {
     size_t i;
@@ -60,6 +66,10 @@ static void copy_c_string(char *dst, size_t dst_sz, const nov_u8 *src, size_t sr
     dst[i] = '\0';
 }
 
+/*
+ * PE: FUN_004cd4b0 [ApplyStartChar] — subset, the date the PE falls back
+ * to when no chär supplies one.
+ */
 void nov_calendar_init(nov_calendar *cal)
 {
     if (cal == NULL) {
@@ -72,6 +82,10 @@ void nov_calendar_init(nov_calendar *cal)
     cal->year = 2250;
 }
 
+/*
+ * PE: FUN_00466c40 [AdvanceDate] — subset, the month-length table and the
+ * plain year % 4 leap rule its day carry uses.
+ */
 int nov_calendar_month_days(int year, int month)
 {
     switch (month) {
@@ -88,6 +102,12 @@ int nov_calendar_month_days(int year, int month)
     }
 }
 
+/*
+ * Seed the displayed date from a chär template.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — subset, the date fields; cash, ship,
+ * system, kills and legal record are applied in nov_char.c.
+ */
 void nov_calendar_set_start(nov_calendar *cal,
                             int mday,
                             int month,
@@ -110,6 +130,9 @@ void nov_calendar_set_start(nov_calendar *cal,
     }
 }
 
+/*
+ * PE: FUN_00466c40 [AdvanceDate] — match.
+ */
 void nov_calendar_add_days(nov_calendar *cal, int n)
 {
     int i;
@@ -138,6 +161,9 @@ void nov_calendar_add_days(nov_calendar *cal, int n)
     }
 }
 
+/*
+ * PE: FUN_00468450 [FormatDate] — match.
+ */
 char *nov_calendar_format(const nov_calendar *cal,
                           const nov_store *store,
                           char *out,
@@ -203,6 +229,10 @@ char *nov_calendar_format(const nov_calendar *cal,
     return out;
 }
 
+/*
+ * PE: none — zeroes our own mission log; the PE's sixteen slots live in
+ * DAT_005914b4 / DAT_005914b8 and are cleared by the pilot loader.
+ */
 void nov_misn_log_init(nov_misn_log *log)
 {
     if (log == NULL) {
@@ -211,6 +241,12 @@ void nov_misn_log_init(nov_misn_log *log)
     memset(log, 0, sizeof(*log));
 }
 
+/*
+ * Parse one mïsn record.
+ *
+ * PE: FUN_0043bbb0 [MisnLoad] — subset, the fields the engine consumes;
+ * the PE also validates every id it reads and warns about bad ones.
+ */
 int nov_misn_parse(nov_misn *out,
                    nov_i16 id,
                    const char *name,
@@ -367,6 +403,9 @@ int nov_misn_parse(nov_misn *out,
     return NOV_OK;
 }
 
+/*
+ * PE: Bible mïsn Flags 0x0004 — match.
+ */
 int nov_misn_can_refuse(const nov_misn *m)
 {
     if (m == NULL) {
@@ -376,11 +415,21 @@ int nov_misn_can_refuse(const nov_misn *m)
     return (m->flags & NOV_MISN_FLAG_CANT_REFUSE) == 0u;
 }
 
+/*
+ * PE: Bible dësc mission-offer IDs — match.
+ */
 nov_i16 nov_misn_desc_id(nov_i16 misn_id)
 {
     return (nov_i16)(4000 + ((int)misn_id - 128));
 }
 
+/*
+ * Bible AvailRandom: the percent chance the mission shows up at all.
+ *
+ * PE: FUN_00441b40 [MisnAvail] — close, ours rolls from a stable hash of
+ * the seed and the mission id, so a board rebuilt the same day is
+ * unchanged.
+ */
 static int roll_available(const nov_misn *m, unsigned seed)
 {
     int pct;
@@ -396,6 +445,11 @@ static int roll_available(const nov_misn *m, unsigned seed)
     return (int)r < pct;
 }
 
+/*
+ * PE: FUN_00441b40 [MisnAvail] — subset, the AvailStel band test; the PE
+ * also resolves the system, government, ally, enemy and non-government
+ * bands above 5000, which we accept unconditionally.
+ */
 static int avail_at_spob(const nov_misn *m, nov_i16 spob_id)
 {
     if (m == NULL) {
@@ -413,6 +467,10 @@ static int avail_at_spob(const nov_misn *m, nov_i16 spob_id)
     return 0;
 }
 
+/*
+ * PE: FUN_00441b40 [MisnAvail] — subset, the AvailRecord half of the gate,
+ * including the -32000 / -32001 dominate sentinels.
+ */
 int nov_misn_avail_record_ok(nov_i16 avail_record,
                              int legal,
                              int dominated_this_spob,
@@ -434,6 +492,9 @@ int nov_misn_avail_record_ok(nov_i16 avail_record,
     return legal <= (int)avail_record ? 1 : 0;
 }
 
+/*
+ * PE: Bible mïsn AvailRating — match.
+ */
 int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating)
 {
     if (avail_rating < 0) {
@@ -442,6 +503,13 @@ int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating)
     return combat_rating >= (int)avail_rating ? 1 : 0;
 }
 
+/*
+ * Every mission this port could offer right now.
+ *
+ * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
+ * priority-sorted available list for the whole galaxy and hands out a
+ * single offer at a time (FUN_00448670); we filter a fresh list per port.
+ */
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
                           const nov_store *store,
@@ -522,6 +590,10 @@ int nov_misn_build_offers(nov_misn_offer *out,
     return n;
 }
 
+/*
+ * PE: FUN_0043d510 — subset, the "any inhabited stellar" arm of the PE's
+ * stellar resolver.
+ */
 static nov_i16 pick_random_inhabited(const nov_store *store,
                                      nov_i16 avoid_spob,
                                      unsigned seed)
@@ -560,6 +632,12 @@ static nov_i16 pick_random_inhabited(const nov_store *store,
     return found[(seed * 7u + 13u) % (unsigned)n];
 }
 
+/*
+ * Resolve a TravelStel / ReturnStel code to a concrete spöb id.
+ *
+ * PE: FUN_0043d510 — subset, the codes the engine uses; the PE resolves
+ * the whole Bible band set and warns when it finds nothing.
+ */
 static nov_i16 resolve_stel(nov_i16 code,
                             nov_i16 accept_spob,
                             const nov_store *store,
@@ -583,7 +661,15 @@ static nov_i16 resolve_stel(nov_i16 code,
     return -1;
 }
 
-/* Resolve cargo type 0–5 or -1 (none). */
+/*
+ * Resolve cargo type 0–5 or -1 (none).
+ *
+ * Resolve cargo type 0–5 or -1 (none).
+ *
+ * PE: FUN_0043d490 — close, the PE takes 0..999 literally, 1000 as
+ * random(6) and everything else as none; ours also accepts 10000 and
+ * folds ids above 5 back into range.
+ */
 static int resolve_cargo_type(const nov_misn *def, unsigned seed)
 {
     int t;
@@ -612,6 +698,11 @@ static int resolve_cargo_type(const nov_misn *def, unsigned seed)
     return -1;
 }
 
+/*
+ * PE: FUN_0043d4c0 — close, the PE returns random(|qty|) + (|qty|+1)/2 for
+ * a negative quantity; ours centres the same ±50 % span on |qty| and so
+ * rounds differently at the ends.
+ */
 static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
 {
     int q;
@@ -639,6 +730,9 @@ static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
     return base - spread + (int)((seed + (unsigned)def->id) % (unsigned)(2 * spread + 1));
 }
 
+/*
+ * PE: none — a bounds check over our own cargo array.
+ */
 static int mission_needs_cargo(const nov_misn_active *a)
 {
     /*
@@ -651,6 +745,10 @@ static int mission_needs_cargo(const nov_misn_active *a)
            a->cargo_type < NOV_CARGO_TYPES;
 }
 
+/*
+ * PE: FUN_004438d0 — subset, the pickup half ("doing mission cargo
+ * pickup"); the PE also puts up the hold-full dialog.
+ */
 static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
 {
     int free_c;
@@ -673,6 +771,10 @@ static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
     return 1;
 }
 
+/*
+ * PE: FUN_004438d0 — subset, the dropoff half ("doing mission cargo
+ * dropoff").
+ */
 static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
 {
     int have;
@@ -695,6 +797,10 @@ static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
     printf("Mission \"%s\": unloaded cargo.\n", a->def.name);
 }
 
+/*
+ * PE: none — frees one of our own log slots; the PE clears its slot flag
+ * inline at each exit path.
+ */
 static void clear_active_slot(nov_misn_log *log, int i)
 {
     if (log == NULL || i < 0 || i >= NOV_MISN_ACTIVE_MAX) {
@@ -711,6 +817,10 @@ static void clear_active_slot(nov_misn_log *log, int i)
 /* Depth guard for On* side-effects that start/abort other missions. */
 static int s_set_fx_depth;
 
+/*
+ * PE: none — the PE keeps all 1000 mïsn records resident and indexes them;
+ * we re-read the resource.
+ */
 static int load_misn_def(const nov_store *store, nov_i16 id, nov_misn *out)
 {
     nov_type t;
@@ -745,6 +855,10 @@ static void fail_mission(nov_misn_log *log,
  * S: load mïsn id from world->store and nov_misn_accept.
  * skip_slot: active slot being completed/failed (not targeted by A/F).
  * do_starts: process Sxxx (after freeing the completed slot when possible).
+ *
+ * PE: FUN_00449370 — subset, only the operators that reach outside the bit
+ * array (G/D/S/A/F/K/L); the PE performs each one inline as it walks the
+ * set expression.
  */
 static void process_set_fx(nov_misn_log *log,
                            nov_pilot *pilot,
@@ -860,6 +974,10 @@ static void process_set_fx(nov_misn_log *log,
     s_set_fx_depth--;
 }
 
+/*
+ * PE: none — a context struct the port needs because our modules do not
+ * share the PE's globals.
+ */
 void nov_misn_world_init(nov_misn_world *w,
                          const nov_store *store,
                          nov_i16 syst_id,
@@ -878,6 +996,9 @@ void nov_misn_world_init(nov_misn_world *w,
     w->legal_map = NULL;
 }
 
+/*
+ * PE: Bible mïsn PickupMode / DropOffMode — match.
+ */
 static int cargo_goal_satisfied(const nov_misn_active *a)
 {
     if (a == NULL) {
@@ -911,6 +1032,14 @@ static int cargo_goal_satisfied(const nov_misn_active *a)
     return 1;
 }
 
+/*
+ * Take a mission: claim a slot, resolve its stellars and cargo, set the
+ * deadline and run OnAccept.
+ *
+ * PE: FUN_0043f100 [MisnBegin] — close, the "beginning mission" path; the
+ * PE also suppresses the offer, prints the briefing and starts the
+ * mission's special ships from the same call.
+ */
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
                     nov_pilot *pilot,
@@ -1069,6 +1198,10 @@ int nov_misn_accept(nov_misn_log *log,
     return i;
 }
 
+/*
+ * PE: FUN_00442510 — subset, the "refusing mission" arm of the PE's offer
+ * dialog.
+ */
 void nov_misn_refuse(nov_misn_log *log,
                      const nov_misn *def,
                      nov_pilot *pilot,
@@ -1091,6 +1224,10 @@ void nov_misn_refuse(nov_misn_log *log,
     }
 }
 
+/*
+ * PE: FUN_00440aa0 — close, "aborting mission"; the PE also applies the
+ * Flags2 0x0002 pay-on-abort rule and its date increment.
+ */
 int nov_misn_abort(nov_misn_log *log,
                    int slot,
                    nov_pilot *pilot,
@@ -1140,6 +1277,10 @@ int nov_misn_abort(nov_misn_log *log,
     return 1;
 }
 
+/*
+ * PE: none — the PE always aborts a named mission from a dialog; nothing
+ * there picks "the first abortable one".
+ */
 int nov_misn_abort_first(nov_misn_log *log,
                          nov_pilot *pilot,
                          const nov_misn_world *world)
@@ -1158,6 +1299,11 @@ int nov_misn_abort_first(nov_misn_log *log,
     return -1;
 }
 
+/*
+ * PE: FUN_00440930 [MissionFail] — close, the CompGovt record penalty and
+ * OnFailure; the PE's message classes and its quick-fail entry
+ * (FUN_00440bf0) are not modelled.
+ */
 static void fail_mission(nov_misn_log *log,
                          int i,
                          nov_pilot *pilot,
@@ -1228,6 +1374,9 @@ static void fail_mission(nov_misn_log *log,
  * illegal: any overlap between the gövt and mïsn ScanMasks with the
  * cargo actually aboard (PE 00401800's mission loop). Returns the
  * slot, or -1 when the hold is clean.
+ *
+ * PE: FUN_00401800 — subset, the ScanMask match; the confiscation, the
+ * fine and the turn hostile are the caller's.
  */
 int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask)
 {
@@ -1253,6 +1402,9 @@ int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask)
 /*
  * The ShipGoal was just met: run OnShipDone once (disk 0x660; distinct
  * from OnSuccess, which still waits for the return landing).
+ *
+ * PE: FUN_00443c60 — subset, the OnShipDone string of the PE's "mission
+ * ship goal complete".
  */
 static void apply_ship_done(nov_misn_log *log,
                             int i,
@@ -1282,6 +1434,8 @@ static void apply_ship_done(nov_misn_log *log,
  * it and fails the mission (STR# 2002 286, "Your ship has been
  * scanned - mission failed."), running OnFailure and the CompGovt
  * penalty like any other failure.
+ *
+ * PE: FUN_00401800 — subset, the mission-failure arm of the police scan.
  */
 void nov_misn_fail_scanned(nov_misn_log *log,
                            int slot,
@@ -1292,6 +1446,10 @@ void nov_misn_fail_scanned(nov_misn_log *log,
 }
 
 
+/*
+ * PE: none — the PE counts a mission's ship kills in its own slot record;
+ * the snapshot-and-compare is ours.
+ */
 void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills)
 {
     if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX) {
@@ -1302,6 +1460,10 @@ void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills)
     }
 }
 
+/*
+ * PE: FUN_00443c60 — close, the kill quota and the escort-lost failure;
+ * the PE tests every ShipGoal in one place as ships die.
+ */
 void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int player_kills,
                                   int escort_alive,
@@ -1330,6 +1492,10 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
     }
 }
 
+/*
+ * PE: FUN_00443c60 — close, the disable, board, observe and chase goals;
+ * the PE checks them as each ship changes state rather than per frame.
+ */
 void nov_misn_update_special_goals(nov_misn_log *log,
                                    const nov_traffic *traffic,
                                    nov_pilot *pilot,
@@ -1406,6 +1572,10 @@ void nov_misn_update_special_goals(nov_misn_log *log,
     }
 }
 
+/*
+ * PE: FUN_00443c60 — subset, the board and rescue arms of the goal check;
+ * the PickupMode BOARD pickup belongs to FUN_004438d0.
+ */
 void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
                            int npc_role,
@@ -1457,6 +1627,11 @@ void nov_misn_note_boarded(nov_misn_log *log,
     }
 }
 
+/*
+ * PE: FUN_00466cb0 [AdvanceOneDay] — subset, the calendar step and the
+ * mission time-limit countdown; the PE also accrues tribute, ages stellars
+ * and pays salaries on the same tick.
+ */
 int nov_misn_on_day_pass(nov_misn_log *log,
                          int days,
                          nov_pilot *pilot,
@@ -1493,6 +1668,11 @@ int nov_misn_on_day_pass(nov_misn_log *log,
     return cal->day;
 }
 
+/*
+ * PE: FUN_00440410 [MissionSuccess] — close, arrival, cargo, pay and
+ * OnSuccess in one landing sweep; the PE splits arrival (FUN_004438d0)
+ * from completion and adds its own date increment.
+ */
 int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
                      int escort_fleet_count,
@@ -1630,6 +1810,10 @@ int nov_misn_on_land(nov_misn_log *log,
     return pay;
 }
 
+/*
+ * PE: none — bookkeeping for our once-per-visit spawn; the PE's special
+ * ships stay in the ship table across a jump.
+ */
 void nov_misn_clear_specials_flags(nov_misn_log *log)
 {
     int i;
@@ -1648,6 +1832,10 @@ void nov_misn_clear_specials_flags(nov_misn_log *log)
  * Bible ShipSyst: -1 accept system, -6 player system (follow), 128+ fixed id.
  * -2/-3/-4/-5 (random / travel / return / adjacent) → treat as -6 MVP if
  * specials not yet placed (so destroy/escort specials still appear).
+ *
+ * PE: FUN_0043f8c0 — subset, the ShipSyst codes we resolve; the PE
+ * resolves -2..-5 properly and warns "failed to find a suitable system
+ * for special ships".
  */
 static int specials_match_syst(const nov_misn_active *a, nov_i16 current_syst)
 {
@@ -1672,6 +1860,9 @@ static int specials_match_syst(const nov_misn_active *a, nov_i16 current_syst)
     return 0;
 }
 
+/*
+ * PE: Bible mïsn ShipBehav / ShipGoal — match.
+ */
 static int special_fof(const nov_misn *def)
 {
     if (def == NULL) {
@@ -1696,6 +1887,10 @@ static int special_fof(const nov_misn *def)
     return NOV_FOF_HOSTILE;
 }
 
+/*
+ * PE: FUN_0043f8c0 — subset, placement and friend-or-foe; the PE picks the
+ * system per ShipSyst and creates each ship through FUN_0041cf40.
+ */
 int nov_misn_spawn_specials(nov_misn_log *log,
                             nov_traffic *traffic,
                             const nov_store *store,

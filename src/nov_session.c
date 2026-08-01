@@ -23,6 +23,12 @@
 #include <string.h>
 #include <math.h>
 
+/*
+ * Release a hull's decoded sprites and zero the record.
+ *
+ * PE: none — frees our own decoded sprite buffers; PE hands its sprites
+ * back to SpriteWorld.
+ */
 void game_ship_clear(game_ship *gs)
 {
     if (gs == NULL) {
@@ -33,7 +39,12 @@ void game_ship_clear(game_ship *gs)
     memset(gs, 0, sizeof(*gs));
 }
 
-/* One blob for both F5 quick-save and the New Pilot initial save. */
+/*
+ * One blob for both F5 quick-save and the New Pilot initial save.
+ *
+ * PE: none — NOVP is our own save format. PE's pilot file is a .plt, read
+ * by FUN_004cb260 and imported through nov_plt.
+ */
 void build_save_blob(nov_save_blob *blob,
                             const nov_pilot *pilot,
                             const game_ship *player,
@@ -63,6 +74,14 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_missions(blob, missions);
 }
 
+/*
+ * Decode one rlëD (or rle8) resource by id into a sprite.
+ *
+ * TODO(RE): PE's own "load this sprite id" entry point is not located —
+ * SpriteWorld owns the sprite records (00478[14]f0 family), so the loader
+ * that feeds it from the resource fork is where to look. The decoder
+ * itself is nov_rle and is already matched.
+ */
 int load_glow_sprite(const nov_store *store,
                             nov_i16 image_id,
                             nov_sprite *out,
@@ -103,6 +122,15 @@ int load_glow_sprite(const nov_store *store,
 }
 
 
+/*
+ * Load one hull: the shïp record, its shän, and the base sprite plus the
+ * optional engine glow.
+ *
+ * TODO(RE): PE parses the whole shïp table once at boot (ShipEconomyLoad
+ * 004bd3c0) and attaches art elsewhere, so there is no single PE function
+ * with this shape. Finding where the player's hull acquires its sprite on
+ * a ship change would settle it.
+ */
 int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id)
 {
     nov_type t_shan;
@@ -191,6 +219,12 @@ int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id)
     return NOV_OK;
 }
 
+/*
+ * Step to the next loadable hull id, keeping position and heading.
+ *
+ * PE: none — a development control behind NOV_DEBUG; the original has no
+ * way to cycle hulls in flight.
+ */
 int game_ship_next(game_ship *gs, const nov_store *store, int dir)
 {
     nov_i16 id = gs->id;
@@ -219,6 +253,13 @@ int game_ship_next(game_ship *gs, const nov_store *store, int dir)
     return NOV_ERR_NOTFOUND;
 }
 
+/*
+ * Park the ship just off the system's first stellar, facing it.
+ *
+ * PE: none — engine boot and respawn placement. PE derives a new pilot's
+ * position from the chär (FUN_004cd4b0) and a death from the escape-pod
+ * path; neither has a "first stellar" rule.
+ */
 void place_at_first_stellar(game_ship *gs, const nov_world *world)
 {
     if (world->stellar_count > 0) {
@@ -235,12 +276,22 @@ void place_at_first_stellar(game_ship *gs, const nov_world *world)
     gs->body.heading_deg = 270.0f; /* face toward planet center (left) */
 }
 
+/*
+ * The random source nov_char_pick_system takes, as a callback.
+ *
+ * PE: none — a seam so the chär system pick is reproducible under a
+ * pinned sequence; PE calls GameRandom directly.
+ */
 int char_rnd4(void)
 {
     return nov_rnd(4);
 }
 
-/* GameRandom(n) -> [0, n) for the starfield. */
+/*
+ * GameRandom(n) -> [0, n) for the starfield.
+ *
+ * PE: none — the same seam for the starfield and asteroid callbacks.
+ */
 int star_rnd(int n)
 {
     if (n <= 0) {
@@ -258,6 +309,9 @@ int star_rnd(int n)
  *
  * `world`, `player` and `hyper` are reloaded to the chosen system/ship.
  * Returns the chär that was used.
+ *
+ * PE: FUN_004cd4b0 [ApplyStartChar] — subset, PE's phase 1; the OnStart
+ * control-bit string (phase 0) runs in the caller, once the world is up.
  */
 void apply_char_start(const nov_char *c,
                              const nov_store *store,
@@ -304,7 +358,11 @@ void apply_char_start(const nov_char *c,
                            c->date_prefix, c->date_suffix);
 }
 
-/* Arrive from the direction of the previous system on the galaxy map. */
+/*
+ * Arrive from the direction of the previous system on the galaxy map.
+ *
+ * PE: FUN_0044f3d0 — subset, only the arrival placement at 0044f486.
+ */
 void place_after_hyper(game_ship *gs,
                               const nov_world *world,
                               nov_i16 from_gx,
@@ -324,6 +382,11 @@ void place_after_hyper(game_ship *gs,
 }
 
 
+/*
+ * Console label for a hub service id.
+ *
+ * PE: none — a console aid; PE's spaceport names its items from DITL 1000.
+ */
 const char *hub_name(int id)
 {
     switch (id) {
@@ -346,6 +409,13 @@ const char *hub_name(int id)
     }
 }
 
+/*
+ * Which services this stellar offers, in PE's draw order.
+ *
+ * PE: FUN_00491f30 [SpaceportDialog] — subset, only the per-item gating;
+ * PE decides the same thing while drawing its DITL 1000 items, and that
+ * drawing lives in nov_port_ui.
+ */
 void land_build_hub(const nov_spob *spob,
                            int can_recharge,
                            int *hub_ids,
@@ -385,6 +455,11 @@ void land_build_hub(const nov_spob *spob,
     *hub_n = n;
 }
 
+/*
+ * First 240 characters of a dësc, for the console.
+ *
+ * PE: none — a console aid; PE draws dëscs into their DITL wells.
+ */
 void print_desc_preview(const char *label, const char *text)
 {
     char buf[280];
@@ -405,6 +480,15 @@ void print_desc_preview(const char *label, const char *text)
     printf("%s: %s\n", label, buf);
 }
 
+/*
+ * Touch down: build the hub, start the ambient sound, advance the date
+ * and pay the day's salary/tribute/cröns, roll the spaceport's own
+ * mission offers and settle any mission that lands here.
+ *
+ * PE: FUN_00455e10 — subset, the half before PE hands off to its
+ * spaceport dialog. The day tick (00466cb0) and the AvailLoc 3 offer
+ * chain (00448670) are PE's, but it runs them from inside 00491f30.
+ */
 void enter_landed(const nov_stellar *st,
                   sim_state *sim,
                   port_state *port,
@@ -560,6 +644,13 @@ void enter_landed(const nov_stellar *st,
     }
 }
 
+/*
+ * Lift off: shields and armour back to full, port chrome released, back
+ * to MODE_SPACE.
+ *
+ * PE: FUN_00455e10 — subset, the takeoff tail after its spaceport dialog
+ * returns.
+ */
 void leave_landed(sim_state *sim, port_state *port, int *mode)
 {
     const nov_stellar **landed = &sim->landed;
@@ -592,6 +683,9 @@ void leave_landed(sim_state *sim, port_state *port, int *mode)
  * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
  * and a qualifying mission pops its offer dialog over the shop. Without
  * these three surfaces, 21 campaign missions could never be offered.
+ *
+ * PE: FUN_00448670 — close, PE's per-AvailLoc offer chain; the screen
+ * switch and return-screen bookkeeping around it are ours.
  */
 void shop_offers_on_enter(int loc,
                           int ret_screen,
@@ -624,7 +718,14 @@ void shop_offers_on_enter(int loc,
     }
 }
 
-/* Activate a hub service (keyboard Enter or mouse DITL hit). */
+/*
+ * Activate a hub service (keyboard Enter or mouse DITL hit): Leave,
+ * Recharge, Outfitter, Shipyard, Bar, Mission BBS, Trade Center — with
+ * the day costs each one charges and its own mission-offer chain.
+ *
+ * PE: FUN_00491f30 [SpaceportDialog] — close, PE's item actions; the
+ * DITL drawing and hit-testing around them live in nov_port_ui.
+ */
 void activate_hub_service(int svc,
                           sim_state *sim,
                           port_state *port,
@@ -817,6 +918,10 @@ void activate_hub_service(int svc,
 /*
  * Hyperspace jump: spend fuel, load destination system, respawn traffic,
  * place ship on the arrival edge facing the system center.
+ *
+ * PE: FUN_0044f3d0 — subset, the system swap and arrival; PE's same
+ * function also runs the arrival sound, message and date, which we call
+ * separately around this one.
  */
 
 int do_hyper_jump(game_ship *player,
@@ -876,7 +981,12 @@ int do_hyper_jump(game_ship *player,
     return NOV_OK;
 }
 
-/* One day of transit after a successful jump (T2.1). */
+/*
+ * One day of transit after a successful jump (T2.1).
+ *
+ * PE: FUN_0044f3d0 — subset, the post-arrival day tick it takes through
+ * AdvanceDate (00466cb0 at 0044f95f), plus our mission day-pass.
+ */
 void after_hyper_calendar(nov_misn_log *missions,
                                  nov_calendar *cal,
                                  nov_pilot *pilot,
@@ -896,7 +1006,13 @@ void after_hyper_calendar(nov_misn_log *missions,
     printf("  calendar day %d\n", cal->day + 1);
 }
 
-/* Mission special ships (Bible ShipSyst/Dude) after jump / lift. */
+/*
+ * Mission special ships (Bible ShipSyst/Dude) after jump / lift.
+ *
+ * PE: FUN_0041cf40 [MisnShipSpawn] — close, PE spawns the same ships from
+ * its per-frame mission tick (frame slot 14, 0041d6e0); we re-seed them
+ * once per system entry instead.
+ */
 void respawn_mission_specials(nov_misn_log *missions,
                                     nov_traffic *traffic,
                                     const nov_store *store,
@@ -911,7 +1027,16 @@ void respawn_mission_specials(nov_misn_log *missions,
     (void)nov_misn_spawn_specials(missions, traffic, store, syst_id, px, py);
 }
 
-/* PE bar hire / escort wingmen re-join after jump (docs/re/escorts.md). */
+/*
+ * Hired wingmen re-join the player after a jump or a lift-off
+ * (docs/re/escorts.md), and inherit the player's ×1.5 speed bonus unless
+ * strict play is on.
+ *
+ * TODO(RE): PE keeps escorts as persistent ships in the 64-slot table and
+ * carries them across, so there is no re-spawn function; the site that
+ * re-parents them on a system change is not located. FUN_00446150 (the
+ * escort dialog) and the fleet slots it walks are where to start.
+ */
 void respawn_escorts(nov_escort_fleet *fleet,
                             nov_traffic *traffic,
                             const nov_store *store,
@@ -943,12 +1068,11 @@ void respawn_escorts(nov_escort_fleet *fleet,
 }
 
 /*
- * System NPC traffic (syst dudes). Always free+init first so leave/hyper/menu
- * never stack NPCs on an existing table.
- */
-/*
  * PE GoStel: hand every idle NPC a stellar to visit so traffic actually goes
  * somewhere. Called after spawns and as ships finish their business.
+ *
+ * PE: FUN_0040c790 — close, PE's stellar picker runs per ship as it goes
+ * idle; ours sweeps the table each frame and picks for everyone waiting.
  */
 void assign_traffic_destinations(nov_traffic *traffic,
                                  const nov_world *world,
@@ -1038,6 +1162,14 @@ void assign_traffic_destinations(nov_traffic *traffic,
     }
 }
 
+/*
+ * Repopulate a system's ambient traffic from its sÿst dudes. Always
+ * free+init first so leave/hyper/menu never stack NPCs on an existing
+ * table.
+ *
+ * PE: none — call-site wiring; the spawn itself is
+ * nov_traffic_refresh_system, which owns the AvgShips/dude rules.
+ */
 void respawn_system_traffic(nov_traffic *traffic,
                                    const nov_store *store,
                                    nov_i16 syst_id,
@@ -1054,6 +1186,13 @@ void respawn_system_traffic(nov_traffic *traffic,
     (void)nov_traffic_refresh_system(traffic, store, syst_id, cx, cy, 0);
 }
 
+/*
+ * Push saved preferences into the live mirrors the draw path reads, and
+ * into the SDL window.
+ *
+ * PE: none — PE's prefs dialog writes straight to its DAT_005914xx
+ * globals and there is nothing to push; the window mode is SDL's.
+ */
 void apply_prefs(const nov_prefs *p, SDL_Window *w)
 {
     if (p == NULL) {
@@ -1075,6 +1214,9 @@ void apply_prefs(const nov_prefs *p, SDL_Window *w)
 /*
  * Restore a NOVP blob into live game state (PE open-pilot path
  * MainScreenAction param 1 → 004c9e90 + prepare-universe steps).
+ *
+ * PE: none — NOVP is our own format. PE's counterpart reads a .plt
+ * (FUN_004cb260) into the same live state; the import path is nov_plt.
  */
 void apply_save_blob(const nov_save_blob *blob,
                      sim_state *sim,
@@ -1127,16 +1269,12 @@ void apply_save_blob(const nov_save_blob *blob,
 
 
 /*
- * Start a hyperspace departure. The jump itself is not instantaneous: PE
- * FUN_0044aa70 brakes and aligns the ship, then runs a stretch of up to
- * 50 px per frame for as long as the warp-up sound lasts (about 4.7 s for
- * a default ship). We only validate and arm here; nov_hyper_step drives it
- * and the caller completes the jump when it reports NOV_HYPER_ARRIVED.
- */
-/*
  * Can the player jump right now? PE FUN_0045e400 brightens the nav box on
  * exactly this test: clear of the no-jump radius and at least a jump's
  * worth of fuel.
+ *
+ * PE: FUN_0045e400 [NavReadout] — subset, only the predicate the readout
+ * brightens on; the readout itself is nov_status.
  */
 int hyper_jump_ready(const game_ship *player,
                             const nov_player_vitals *vitals,
@@ -1165,6 +1303,18 @@ int hyper_jump_ready(const game_ship *player,
         (float)nov_pilot_jump_radius_bonus(pilot, store), has_normal);
 }
 
+/*
+ * Start a hyperspace departure. The jump itself is not instantaneous: PE
+ * FUN_0044aa70 brakes and aligns the ship, then runs a stretch of up to
+ * 50 px per frame for as long as the warp-up sound lasts (about 4.7 s for
+ * a default ship). We only validate and arm here — fuel, the no-jump
+ * radius (which only applies when the system holds a stellar that is not
+ * a gate or wormhole) and PE's 2 px-per-frame motion test; nov_hyper_step
+ * drives it and the caller completes the jump on NOV_HYPER_ARRIVED.
+ *
+ * PE: FUN_0044bf50 — subset, only the arm-and-validate at the jump key's
+ * site (0044c195, docs/re/keys.md slot 8).
+ */
 int begin_hyper_jump(nov_hyper *h,
                             const game_ship *player,
                             const nov_player_vitals *vitals,
@@ -1216,7 +1366,13 @@ int begin_hyper_jump(nov_hyper *h,
     return NOV_OK;
 }
 
-/* Call after leave_landed to re-form escort wing + system traffic. */
+/*
+ * Lift off and put the system back: the launch message, ambient traffic,
+ * the escort wing and any mission specials.
+ *
+ * PE: FUN_00455e10 — subset, the takeoff tail; PE's ships were never
+ * despawned, so it has no re-forming to do beyond posting the line.
+ */
 void leave_and_form_escorts(sim_state *sim,
                             port_state *port,
                             const nov_store *store,

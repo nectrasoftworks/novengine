@@ -19,6 +19,11 @@ static struct {
     int    inited;
 } g_prof;
 
+/*
+ * Microseconds from a monotonic clock.
+ *
+ * PE: none — clock seam; PE stamps its own counter inside Begin/End.
+ */
 static double now_us(void)
 {
     struct timespec ts;
@@ -29,6 +34,12 @@ static double now_us(void)
     return (double)ts.tv_sec * 1000000.0 + (double)ts.tv_nsec / 1000.0;
 }
 
+/*
+ * Lazy init, so a caller that profiles before main() has registered its
+ * slots still gets a sane table.
+ *
+ * PE: none — PE's slot arrays are zero-initialised statics.
+ */
 static void ensure(void)
 {
     if (!g_prof.inited) {
@@ -36,6 +47,11 @@ static void ensure(void)
     }
 }
 
+/*
+ * Clear every slot and the parent chain.
+ *
+ * PE: none — engine init; PE's tables start zeroed and are never reset.
+ */
 void nov_profile_reset(void)
 {
     int i;
@@ -48,6 +64,11 @@ void nov_profile_reset(void)
     g_prof.inited = 1;
 }
 
+/*
+ * Name a slot.
+ *
+ * PE: FUN_0046fde0 [ProfileRegister] — match.
+ */
 void nov_profile_register(int slot, const char *name)
 {
     ensure();
@@ -58,6 +79,11 @@ void nov_profile_register(int slot, const char *name)
     snprintf(g_prof.name[slot], NOV_PROFILE_NAME, "%s", name);
 }
 
+/*
+ * Stamp the counter and push the slot onto the parent chain.
+ *
+ * PE: FUN_0046fe20 [ProfileBegin] — match.
+ */
 void nov_profile_begin(int slot)
 {
     ensure();
@@ -75,6 +101,11 @@ void nov_profile_begin(int slot)
     g_prof.current = slot;
 }
 
+/*
+ * Accumulate the elapsed microseconds and the call count, then pop.
+ *
+ * PE: FUN_0046fe80 [ProfileEnd] — match.
+ */
 void nov_profile_end(int slot)
 {
     ensure();
@@ -88,6 +119,7 @@ void nov_profile_end(int slot)
     }
 }
 
+/* PE: none — accessor; PE reads its slot arrays directly. */
 const char *nov_profile_name(int slot)
 {
     ensure();
@@ -97,6 +129,7 @@ const char *nov_profile_name(int slot)
     return g_prof.name[slot];
 }
 
+/* PE: none — accessor; PE reads its slot arrays directly. */
 double nov_profile_total_us(int slot)
 {
     ensure();
@@ -106,6 +139,7 @@ double nov_profile_total_us(int slot)
     return g_prof.total[slot];
 }
 
+/* PE: none — accessor; PE reads its slot arrays directly. */
 long nov_profile_count(int slot)
 {
     ensure();
@@ -115,12 +149,20 @@ long nov_profile_count(int slot)
     return g_prof.count[slot];
 }
 
+/* PE: none — accessor over the parent chain Begin/End maintain. */
 int nov_profile_current(void)
 {
     ensure();
     return g_prof.current;
 }
 
+/*
+ * Every slot with a non-zero count, one line each.
+ *
+ * TODO(RE): PE writes the same figures to profile.txt; the writer is not
+ * located. Finding the "profile.txt" string reference and the function
+ * that formats around it would settle both the file and the column order.
+ */
 void nov_profile_dump(void *fp)
 {
     FILE *f = (fp != NULL) ? (FILE *)fp : stdout;

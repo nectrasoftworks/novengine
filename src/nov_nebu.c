@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+/* PE: none — the PE's nëbu table is a fixed 32-slot global. */
 void nov_nebu_set_init(nov_nebu_set *set)
 {
     if (set == NULL) {
@@ -14,6 +15,7 @@ void nov_nebu_set_init(nov_nebu_set *set)
     memset(set, 0, sizeof(*set));
 }
 
+/* PE: none — frees the decoded art; the PE holds PicHandles for life. */
 void nov_nebu_set_free(nov_nebu_set *set)
 {
     int i;
@@ -26,6 +28,16 @@ void nov_nebu_set_free(nov_nebu_set *set)
     memset(set, 0, sizeof(*set));
 }
 
+/*
+ * Load nëbu 128..159 and one PICT each.
+ *
+ * TODO(RE): find the PE function that fills the nëbu table DAT_005914a0
+ * (32 slots, stride 0x208). The field layout used here — XPos, YPos,
+ * XSize, YSize at +0/+2/+4/+6 and PICT 9500 + 7n + i — is verified from
+ * the consumer, MapDraw FUN_004a51f0 (docs/re/map.md §3.1). The PE also
+ * keeps two enable bytes at +0x08/+0x09 and picks the size variant by
+ * required width at draw time, where we pick one at load time.
+ */
 int nov_nebu_set_load(nov_nebu_set *set, const nov_store *store)
 {
     nov_type t_nebu;
@@ -94,6 +106,13 @@ int nov_nebu_set_load(nov_nebu_set *set, const nov_store *store)
     return set->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+/*
+ * Which nebula's map rect contains a galaxy point.
+ *
+ * PE: none — the PE never asks. nëbu is star-map decoration with no
+ * effect on play (Bible, "The nëbu resource"); this query exists only for
+ * our in-flight backdrop.
+ */
 const nov_nebu *nov_nebu_at(const nov_nebu_set *set, nov_i16 sx, nov_i16 sy)
 {
     int i;

@@ -21,6 +21,11 @@ typedef nov_port_ui port_ui;
 typedef nov_bar_gamble bar_gamble;
 
 
+/*
+ * Wrap a decoded image as a renderer texture.
+ *
+ * PE: none — SDL plumbing; PE blits out of a Mac GWorld.
+ */
 static SDL_Texture *port_image_texture(SDL_Renderer *ren, const nov_image *img)
 {
     SDL_Surface *surf;
@@ -72,6 +77,11 @@ static const int k_spob_left_items[] = {11, 10, 7};
 static const int k_spob_right_items[] = {9, 8, 4};
 static const int k_spob_leave_item = 12;
 
+/*
+ * Last-resort button label when STR# 150 did not load.
+ *
+ * PE: none — PE indexes the string list unconditionally (004a0220).
+ */
 static const char *hub_name(int id)
 {
     switch (id) {
@@ -85,6 +95,11 @@ static const char *hub_name(int id)
     }
 }
 
+/*
+ * One sprite frame as a texture.
+ *
+ * PE: none — SDL plumbing.
+ */
 static SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int frame)
 {
     const nov_u8 *px = nov_sprite_frame(sp, frame);
@@ -117,6 +132,11 @@ static SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int f
 
 
 
+/*
+ * Drop a dialog's chrome texture and forget it.
+ *
+ * PE: none — SDL teardown; PE disposes the Mac dialog record.
+ */
 static void port_dlg_free(port_dlg *d)
 {
     if (d == NULL) {
@@ -129,6 +149,12 @@ static void port_dlg_free(port_dlg *d)
     memset(d, 0, sizeof(*d));
 }
 
+/*
+ * Drop every dialog and the shared button art.
+ *
+ * PE: none — we hold the dialogs open for the session; PE builds and
+ * disposes each one around its modal loop.
+ */
 void nov_port_ui_free(port_ui *p)
 {
     if (p == NULL) {
@@ -169,6 +195,13 @@ void nov_port_ui_free(port_ui *p)
     p->offer_return = LAND_MISSIONS;
 }
 
+/*
+ * Decode a PICT into an opaque texture, for chrome and picture wells.
+ *
+ * PE: FUN_004b9050 [PictLoad] — close, PE keeps a Mac picture handle;
+ * we force alpha because the decoder punches nebula-style holes in dark
+ * pixels, which is wrong for UI art.
+ */
 static SDL_Texture *load_pict_tex(SDL_Renderer *ren,
                                   const nov_store *store,
                                   nov_i16 id,
@@ -210,6 +243,12 @@ static SDL_Texture *load_pict_tex(SDL_Renderer *ren,
     return tex;
 }
 
+/*
+ * Load one dialog: DLOG bounds, DITL items and the chrome PICT.
+ *
+ * PE: FUN_004cf760 [NewDialogFromRes] — close, PE takes draw and filter
+ * procs at the same time and loads the PICT separately.
+ */
 static int port_dlg_load(port_dlg *d,
                          SDL_Renderer *ren,
                          const nov_store *store,
@@ -255,6 +294,12 @@ static int port_dlg_load(port_dlg *d,
     return NOV_OK;
 }
 
+/*
+ * Preload every port dialog once.
+ *
+ * PE: none — PE opens each dialog only while it is on screen; we hold
+ * them all so a frame never blocks on the resource fork.
+ */
 int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
 {
     int i;
@@ -346,7 +391,16 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     return n_ok > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
-/* Map available hub services onto spaceport DITL slots (left then right). */
+/*
+ * Map the available hub services onto spaceport DITL slots, left column
+ * then right, and clamp the selection to the new list. The hub list is
+ * rebuilt mid-visit — recharging to full drops the Recharge entry — so a
+ * selection past the new end has to be pulled back here.
+ *
+ * PE: none — PE never re-flows the hub: FUN_004a0220 paints all seven
+ * buttons in their fixed DITL rects and greys the ones not offered.
+ * This packing is ours, and is the known divergence.
+ */
 void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n,
                           int *hub_sel)
 {
@@ -390,9 +444,12 @@ void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n,
 }
 
 /*
- * Layout to DLOG size only (PE FUN_004cf760 window = DLOG rect).
- * DITL items can sit outside the dialog (bar items 4/6/8–10, spaceport leave);
- * those are not part of the drawn chrome — do not expand/stretch to fit them.
+ * Fit a dialog to the window. Size comes from the DLOG rect only: DITL
+ * items are allowed to sit outside it (bar items 4/6/8-10, the
+ * spaceport's off-window pseudo-items) and are not part of the chrome.
+ *
+ * PE: none — PE's window is the DLOG rect at 1:1; the fit-to-view scale
+ * is ours.
  */
 void nov_port_dlg_layout(port_dlg *d, int view_w, int view_h)
 {
@@ -432,7 +489,13 @@ void nov_port_dlg_layout(port_dlg *d, int view_w, int view_h)
     d->oy = (view_h - d->sh) / 2;
 }
 
-/* 1 if DITL item center is inside the DLOG frame (drawn chrome). */
+/*
+ * 1 when a DITL item's centre falls inside the DLOG frame, i.e. it is
+ * drawn chrome rather than an off-window pseudo-item.
+ *
+ * PE: none — PE hardcodes which items each dialog draws (the bar's mask
+ * is inside FUN_004a2810); we derive it from the rect.
+ */
 int nov_port_dlg_item_in_frame(const port_dlg *d, int item1)
 {
     const nov_ditl_item *it;
@@ -453,7 +516,12 @@ int nov_port_dlg_item_in_frame(const port_dlg *d, int item1)
     return 1;
 }
 
-/* item1 = 1-based DITL index (PE FUN_004cf960 style). */
+/*
+ * Screen rect of a 1-based DITL item under the current layout.
+ *
+ * PE: FUN_004cf960 [GetDialogItem] — close, PE hands back the rect in
+ * window coordinates; we map it through the fit scale.
+ */
 void nov_port_dlg_item_rect(const port_dlg *d, int item1, SDL_Rect *r)
 {
     const nov_ditl_item *it;
@@ -479,6 +547,12 @@ void nov_port_dlg_item_rect(const port_dlg *d, int item1, SDL_Rect *r)
     }
 }
 
+/*
+ * Topmost DITL item under the cursor, or 0.
+ *
+ * PE: none — the Mac Dialog Manager hit-tests for PE; each screen's
+ * filter proc then maps the item to an action (spaceport: FUN_0049fe10).
+ */
 int nov_port_dlg_hit(const port_dlg *d, int mx, int my)
 {
     int i;
@@ -499,8 +573,13 @@ int nov_port_dlg_hit(const port_dlg *d, int mx, int my)
 }
 
 /*
- * Draw dialog PICT. dim_alpha 0 = no backdrop dim (base spaceport).
- * Submenus use light dim so landing screen still shows around the float.
+ * Draw a dialog's PICT into its DLOG rect. dim_alpha 0 means no backdrop
+ * dim, which is what the base spaceport wants; submenus dim lightly so
+ * the landing screen still reads behind the float.
+ *
+ * PE: FUN_004b9070 [DrawPictInRect] — close, PE blits to the DLOG rect
+ * and has no dim at all; ours exists because our submenus float over a
+ * live spaceport instead of covering it.
  */
 static void port_dlg_draw_chrome(SDL_Renderer *ren,
                                  port_dlg *d,
@@ -542,6 +621,12 @@ static void port_dlg_draw_chrome(SDL_Renderer *ren,
     SDL_RenderCopy(ren, d->bg, NULL, &dst);
 }
 
+/*
+ * Keep one decoded picture around for the picture wells.
+ *
+ * PE: none — a texture cache; PE holds the Mac picture handle in a
+ * global.
+ */
 static void port_preview_ensure(port_ui *p,
                                 SDL_Renderer *ren,
                                 const nov_store *store,
@@ -567,6 +652,11 @@ static void port_preview_ensure(port_ui *p,
         load_pict_tex(ren, store, pict_id, &p->preview_w, &p->preview_h);
 }
 
+/*
+ * Blit the cached preview into a well, letterboxed.
+ *
+ * PE: none — SDL plumbing.
+ */
 static void port_preview_draw(SDL_Renderer *ren,
                               port_ui *p,
                               const SDL_Rect *well)
@@ -596,7 +686,13 @@ static void port_preview_draw(SDL_Renderer *ren,
     SDL_RenderCopy(ren, p->preview, NULL, &dst);
 }
 
-/* Draw 3-part button (PE 7500/7501/7502) into rect; label centered. */
+/*
+ * Draw a three-slice button (PICT 7500/7501/7502) into a rect, label
+ * centred, middle slice tiled at its native height rather than stretched.
+ *
+ * PE: FUN_004a3340 [DrawButton] — close, PE also has a greyed mode for a
+ * disabled button; we only draw normal and hilited.
+ */
 void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const nov_port_ui *pui,
                              const SDL_Rect *r,
@@ -697,6 +793,11 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
     }
 }
 
+/*
+ * Draw a button into a DITL item's rect.
+ *
+ * PE: none — a wrapper that resolves the rect first.
+ */
 static void port_dlg_draw_btn(SDL_Renderer *ren,
                               const port_ui *pui,
                               const port_dlg *d,
@@ -709,7 +810,14 @@ static void port_dlg_draw_btn(SDL_Renderer *ren,
     nov_port_draw_slice_btn(ren, pui, &r, label, selected);
 }
 
-/* Screen click → hub action, or -1. */
+/*
+ * Screen click → hub action, or -1.
+ *
+ * PE: FUN_0049fe10 [SpaceportHitTest] — subset, PE also tracks the press
+ * (redrawing the button hilited while it is held, un-hiliting on drag
+ * off, returning -1 if released elsewhere) and refuses a disabled button
+ * rather than never drawing one.
+ */
 int nov_port_ui_click_hub(const port_ui *p, int mx, int my)
 {
     int i;
@@ -729,6 +837,12 @@ int nov_port_ui_click_hub(const port_ui *p, int mx, int my)
     return -1;
 }
 
+/*
+ * STR# 150 index for a hub service.
+ *
+ * PE: FUN_004a0220 [SpaceportButtonsDraw] — match, its per-button index
+ * table.
+ */
 static int hub_btn_str(int hub)
 {
     switch (hub) {
@@ -749,6 +863,14 @@ static int hub_btn_str(int hub)
     }
 }
 
+/*
+ * The landed hub: chrome, landscape well (item 5), description well
+ * (item 6) and the service buttons.
+ *
+ * PE: FUN_00492c40 [SpaceportDraw] — subset, PE also draws the stellar
+ * name into item 3 and hands the buttons to FUN_004a0220, which paints
+ * all seven in fixed rects with the unavailable ones greyed.
+ */
 static void draw_port_spaceport(SDL_Renderer *ren,
                                 port_ui *p,
                                 int view_w,
@@ -843,7 +965,15 @@ static void draw_port_spaceport(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* Outfit: PE FUN_0048ea70 → DLOG 1002 + PICT 8502. */
+/*
+ * Outfitter — DLOG 1002 over PICT 8502: item list, description well,
+ * picture well (PICT 6000 + index), the four-row stats block (item 9)
+ * and the status line (item 3).
+ *
+ * PE: FUN_00490c70 [OutfitShopDraw] — subset, the draw proc FUN_0048ea70
+ * hands to the dialog; PE's scroll state and its greyed Buy/Sell
+ * buttons are not drawn here.
+ */
 static void draw_port_outfit(SDL_Renderer *ren,
                              port_ui *p,
                              int view_w,
@@ -1010,6 +1140,9 @@ static void draw_port_outfit(SDL_Renderer *ren,
  * 8524-8526, a three-slice panel stretched to fit; we draw the same
  * shape with the dialog chrome we already have, because the slices need
  * a stretch-blit path that does not exist yet.
+ *
+ * PE: none — PE sizes its three-slice panel to the text; ours is a
+ * fixed box, so there is nothing to port one-for-one.
  */
 void nov_port_ui_draw_brief(SDL_Renderer *ren,
                             nov_port_ui *p,
@@ -1071,6 +1204,10 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
  *
  * Status draws green, as the screenshots show; the PE reserves that
  * colour for it and leaves the class line in the ordinary text colour.
+ *
+ * PE: FUN_0047fb70 [CommDialogDraw] — subset, the draw proc
+ * FUN_0047e470 hands to the dialog; PE also fills the ship-identifier
+ * static text and greys a button its government has disabled.
  */
 void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            nov_port_ui *p,
@@ -1137,6 +1274,10 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
  * Strings are STR# 2002 [109] "Select what to plunder from this ship:",
  * [110] Cargo:, [111] Ammo:, [112] Capture Odds:, [7] Energy:, and the
  * button labels are STR# 150 [40]-[44] with [35] Abort.
+ *
+ * PE: FUN_00484d30 [PlunderDialogDraw] — subset, the draw proc
+ * FUN_00482940 hands to the dialog; PE's danger counter is not shown,
+ * only felt.
  */
 void nov_port_ui_draw_plunder(SDL_Renderer *ren,
                               nov_port_ui *p,
@@ -1223,13 +1364,13 @@ void nov_port_ui_draw_plunder(SDL_Renderer *ren,
 }
 
 /*
- * Ship info — PE DLOG 1019 "Shipyard Info + photo" over PICT 8507. The
- * beauty shot fills the top (DITL item 7), the full name sits in the
- * title bar under it (item 3), and the stats go in two blocks: item 5
- * carries the numbers in three columns, item 8 the standard weapons.
+ * Ship info — the beauty shot over a title bar, a three-column stats
+ * block (item 5) and the standard weapons (item 8). Labels are
+ * STR# 2002 [229]-[241].
  *
- * Labels are STR# 2002 [229]-[241], not invented: Speed, Accel, Turn,
- * Guns, Turrets, Space, Length, Mass, Crew, Standard Weapons.
+ * PE: FUN_004956a0 [ShipInfoDialog] — subset, PE picks DLOG 1005 over
+ * PICT 8506 when the hull has no portrait and 1019 over 8507 when it
+ * has; we always use the portrait variant, and PE also shows Length.
  */
 static void draw_port_shipinfo(SDL_Renderer *ren,
                                port_ui *p,
@@ -1369,7 +1510,14 @@ static void draw_port_shipinfo(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* Shipyard: PE FUN_00492f30 → DLOG 1004 + PICT 8501. */
+/*
+ * Shipyard — DLOG 1004 over PICT 8501: hull list, description, preview,
+ * Buy Ship / Info / Done.
+ *
+ * PE: FUN_004948b0 [ShipyardDraw] — subset, the draw proc FUN_00492f30
+ * hands to the dialog; the trade-in line and the scroll state are not
+ * drawn.
+ */
 static void draw_port_shipyard(SDL_Renderer *ren,
                                port_ui *p,
                                int view_w,
@@ -1490,7 +1638,13 @@ static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
                                const char *ship_type,
                                const char *ship_name);
 
-/* Mission BBS: PE FUN_0043c470 → DLOG 1006 + PICT 8505. */
+/*
+ * Mission BBS — DLOG 1006 over PICT 8505: offer list (item 2), title
+ * (item 5) and briefing (item 4).
+ *
+ * PE: FUN_00441620 [MissionBBSDraw] — subset, the draw proc for the
+ * dialog FUN_0043c470 opens; PE's list is a real scrolling control.
+ */
 static void draw_port_missions(SDL_Renderer *ren,
                                port_ui *p,
                                int view_w,
@@ -1611,7 +1765,14 @@ static void draw_port_missions(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* Trade: PE FUN_0048c730 → DLOG 1001 + PICT 8510 (0x213e). */
+/*
+ * Trade Center — DLOG 1001 over PICT 8510: six commodity rows from
+ * item 4, then the status line (item 15).
+ *
+ * PE: FUN_0048d6f0 [TradeCenterDraw] — subset, the draw proc for the
+ * dialog FUN_0048c730 opens; PE names each row from STR# 4000/4002 and
+ * spells the price level out in words.
+ */
 static void draw_port_trade(SDL_Renderer *ren,
                             port_ui *p,
                             int view_w,
@@ -1634,7 +1795,7 @@ static void draw_port_trade(SDL_Renderer *ren,
     for (t = 0; t < NOV_CARGO_TYPES; t++) {
         SDL_Rect row;
         int lvl = nov_trade_level(spob, t);
-        /* PE: criminals see thinner spreads (FUN_0048c730). */
+        /* PE gives criminals a thinner spread (FUN_0048c730). */
         int price = nov_trade_unit_price_mult(spob, t, pilot->legal, 0);
         int item1 = NOV_TRD_ROW0 + t;
         nov_port_dlg_item_rect(d, item1, &row);
@@ -1678,7 +1839,12 @@ static void draw_port_trade(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* Resolve spöb resource name (Bible stellar names). */
+/*
+ * Resolve a stellar's display name.
+ *
+ * PE: none — PE reads the name out of the spöb runtime record (+0x48);
+ * we go back to the resource.
+ */
 static void lookup_spob_name(const nov_store *store,
                              nov_i16 id,
                              char *buf,
@@ -1703,7 +1869,12 @@ static void lookup_spob_name(const nov_store *store,
     }
 }
 
-/* PE FUN_004444f0 / Bible: fill expand context from mission + pilot ship. */
+/*
+ * Fill the desc-expansion context from a mission and the pilot's ship.
+ *
+ * PE: FUN_004444f0 [ExpandDescTags] — subset, the mission-side tags
+ * only; the rank and player tags are elsewhere.
+ */
 static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
                                const nov_misn *m,
                                const nov_misn_active *act,
@@ -1754,7 +1925,13 @@ static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
     }
 }
 
-/* Single mission offer: PE FUN_00442510 → DLOG 1016 + token expand. */
+/*
+ * A single mission offer, with its briefing tokens expanded.
+ *
+ * PE: FUN_00447680 [MisnOfferDraw] — subset, the draw proc FUN_00442510
+ * hands to DLOG 1016 (1020 when the mission carries a PICT); the
+ * can't-refuse gate on the Cancel button lives in the caller.
+ */
 static void draw_port_offer(SDL_Renderer *ren,
                             port_ui *p,
                             int view_w,
@@ -1828,19 +2005,15 @@ static void draw_port_offer(SDL_Renderer *ren,
 }
 
 /*
- * Bar: PE FUN_0047c8e0 + redraw FUN_0047cfe0 + buttons FUN_004a2810.
+ * Bar — DLOG 1013 over PICT 8503. What shows: the desc well (item 7),
+ * Hire Escort (5), Gamble (2), Holovid (3), Done (1). Items 4 and 6 are
+ * always disabled, and 4/6/8-10 sit outside the DLOG height so they
+ * never appear on the chrome; 8-10 are the player/map/escorts hit
+ * handlers, not bar art.
  *
- * What actually shows (PICT 8503 @ DLOG 263×185):
- *   item 7  — desc well (bar desc / person dialogue from FUN_0047d600)
- *   item 5  — Hire Escort (top-left well; only if FUN_00468920)
- *   item 2  — Gamble     (top-right)
- *   item 3  — Holovid    (bottom-left)
- *   item 1  — Done       (bottom-right)
- *
- * FUN_004a2810 only draws items 1–6, with enable mask:
- *   [1,1,1, 0, hire?, 0] → item 4 and 6 always disabled; 4/6/8–10 sit
- *   outside DLOG height so they never appear on the chrome.
- * Items 8–10 (player/map/escorts) are hit handlers only, not bar art.
+ * PE: FUN_0047cfe0 [BarRedraw] — subset, PE also draws the person
+ * portrait into item 8 of the DLOG 1021 variant, and gates Hire Escort
+ * on FUN_00468920 rather than always offering it.
  */
 static void draw_port_bar(SDL_Renderer *ren,
                           port_ui *p,
@@ -1862,7 +2035,7 @@ static void draw_port_bar(SDL_Renderer *ren,
     };
     int n_btn = (int)(sizeof(bar_btns) / sizeof(bar_btns[0]));
     int i;
-    int can_hire = 1; /* PE: FUN_00468920; we always offer hire → shipyard */
+    int can_hire = 1; /* PE gates on FUN_00468920; we always offer hire */
 
     if (p == NULL || !p->bar.loaded || st == NULL) {
         return;
@@ -1911,7 +2084,7 @@ static void draw_port_bar(SDL_Renderer *ren,
             continue;
         }
         if (item == NOV_BAR_HIRE && !can_hire) {
-            continue; /* PE: disabled when escort slots full */
+            continue; /* PE greys this when the escort slots are full */
         }
         if (item == NOV_BAR_DONE) {
             lab = nov_strl_get(&p->btn_labels, NOV_BTN_DONE);
@@ -1927,7 +2100,13 @@ static void draw_port_bar(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* PE FUN_0047dc50 clean-room: stake min(cash,1000), 1/4 win, payout 4× stake. */
+/*
+ * Play one round at the bar's table.
+ *
+ * PE: FUN_0047dc50 [GambleDialog] — close, PE deals cards from PICT
+ * 8530+ and stakes a fixed 1000 or 5000; the four-face pick and its 4x
+ * payout here are ours.
+ */
 void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face)
 {
     int bet;
@@ -1966,7 +2145,11 @@ void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face)
     }
 }
 
-/* PE FUN_0047dc50: four-face gamble, bet min(credits,1000), win pays 4×. */
+/*
+ * The gambling table — DLOG 1023 over PICT 8529.
+ *
+ * PE: FUN_0047e1e0 [GambleDraw] — subset, the card art is not drawn.
+ */
 static void draw_port_gamble(SDL_Renderer *ren,
                              port_ui *p,
                              int view_w,
@@ -2018,8 +2201,12 @@ static void draw_port_gamble(SDL_Renderer *ren,
 }
 
 /*
- * PE FUN_00446150: DLOG 1012 / PICT 8517 escort fleet.
- * Item1 Done, item5 Dismiss (selected), item2 list of wingmen.
+ * Escort roster — DLOG 1012 over PICT 8517: Done (item 1), the list
+ * (item 2) and Dismiss (item 5).
+ *
+ * PE: FUN_00446e00 [EscortDialogDraw] — subset, the draw proc
+ * FUN_00446150 hands to the dialog; PE's roster is a list control and
+ * shows each escort's status.
  */
 static void draw_port_escorts(SDL_Renderer *ren,
                               port_ui *p,
@@ -2095,7 +2282,12 @@ static void draw_port_escorts(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* PE FUN_0047d180: holovid news PICT; click/Done dismisses. */
+/*
+ * Holovid news — DLOG 1014 over its PICT.
+ *
+ * PE: FUN_0047d370 [HolovidDraw] — subset, DITL 1014 is empty in CE
+ * data, so the Done strip here is synthesized.
+ */
 static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h)
 {
     port_dlg *d;
@@ -2116,7 +2308,15 @@ static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* PE FUN_004a3aa0 subset: pilot / ship status float over bar. */
+/*
+ * Pilot info float.
+ *
+ * PE: FUN_0049a540 [PlayerInfoDraw] — subset, the draw proc
+ * FUN_00499c10 hands to DLOG 1017; its four tabs and the
+ * Income/Expenses lines are not drawn. (00499c10 opens the player-info
+ * dialog and FUN_004a3aa0 opens the map's DLOG 2000 — the two are
+ * listed the other way round in docs/re/spaceport.md.)
+ */
 static void draw_port_player(SDL_Renderer *ren,
                              port_ui *p,
                              int view_w,
@@ -2211,7 +2411,12 @@ static void draw_port_player(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* PE FUN_00499c10 subset: system / route info from the bar. */
+/*
+ * Where you are and what it connects to, as text.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, PE plots the whole galaxy into
+ * DLOG 2000; this is a summary of the current system's links.
+ */
 static void draw_port_mapinfo(SDL_Renderer *ren,
                               port_ui *p,
                               int view_w,
@@ -2294,7 +2499,12 @@ static void draw_port_mapinfo(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
-/* Draw a desc box (PE: landing / bar / outfit / ship / mission brief). */
+/*
+ * A titled prose panel, for the fallback layout that runs when the
+ * dialog resources are missing.
+ *
+ * PE: none — PE's description text goes straight into a DITL well.
+ */
 static void draw_desc_box(SDL_Renderer *ren,
                           int x,
                           int y,
@@ -2329,6 +2539,14 @@ static void draw_desc_box(SDL_Renderer *ren,
     }
 }
 
+/*
+ * One frame of the landed screen: the spaceport underneath, then
+ * whichever submenu is open floating over it, and a plain-panel
+ * fallback for when the dialog resources did not load.
+ *
+ * PE: none — a frame router. PE's submenus are modal: FUN_00491f30
+ * calls each child dialog and does not come back until it closes.
+ */
 void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
@@ -2370,7 +2588,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                   land_screen == LAND_ESCORTS);
 
     /*
-     * PE: landing spaceport stays up; submenus are floating DLOG windows over it
+     * PE keeps the landing spaceport up; submenus are floating DLOG windows
      * (FUN_004cf760 child dialogs over the port). Bar children (gamble/news/…)
      * float over the bar itself.
      */
@@ -2535,7 +2753,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                 nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
                                    row.y, row.w - 4, row.h);
             }
-            /* PE: outfit dësc = 3000 + (id - 128). */
+            /* PE reads outfit dësc = 3000 + (id - 128). */
             list_h = show * row_h + 8;
             sel = &outfits->items[outfits->selected];
             if (store != NULL &&
@@ -2580,7 +2798,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                 nov_font_draw_clip(ren, row.x + 8, row.y + 6, line, 2, row.x,
                                    row.y, row.w - 4, row.h);
             }
-            /* PE: ship dësc = 13000 + (id - 128). */
+            /* PE reads ship dësc = 13000 + (id - 128). */
             list_h = show * row_h + 8;
             sel = &ships->items[ships->selected];
             if (store != NULL &&
@@ -2752,16 +2970,41 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_outfit(nov_port_ui *p) { return p ? &p->outfit : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_shipyard(nov_port_ui *p) { return p ? &p->shipyard : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_mission(nov_port_ui *p) { return p ? &p->mission : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_bar(nov_port_ui *p) { return p ? &p->bar : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_trade(nov_port_ui *p) { return p ? &p->trade : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_offer(nov_port_ui *p) { return p ? &p->offer : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_gamble(nov_port_ui *p) { return p ? &p->gamble : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_news(nov_port_ui *p) { return p ? &p->news : NULL; }
+
+/* PE: none — accessor. */
 nov_port_dlg *nov_port_ui_spaceport(nov_port_ui *p) { return p ? &p->spaceport : NULL; }
 
+/*
+ * Draw the star map's dialog chrome (PICT 8509 over DLOG 2000) and its
+ * six buttons, and hand back the canvas, infobar and panel rects for the
+ * caller to plot into.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, its chrome and button row; the
+ * system plot, the borders and the route are the caller's.
+ */
 int nov_port_ui_map_frame(SDL_Renderer *ren,
                           nov_port_ui *p,
                           int view_w,

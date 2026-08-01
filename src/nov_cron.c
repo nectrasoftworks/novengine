@@ -5,6 +5,11 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Copy a fixed-width resource string field, stopping at the first NUL.
+ *
+ * PE: none — the PE keeps its crön strings in place in the runtime record.
+ */
 static void copy_str(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
 {
     size_t i;
@@ -18,6 +23,12 @@ static void copy_str(char *dst, size_t dst_sz, const nov_u8 *src, size_t n)
     dst[i] = '\0';
 }
 
+/*
+ * Parse one crön record. The PE reads the same fields in its crön loader
+ * block into DAT_005914c0 (runtime stride 0x350).
+ *
+ * PE: FUN_004bd3c0 — subset, only the fields the engine consumes.
+ */
 int nov_cron_parse(nov_cron *out,
                    nov_i16 id,
                    const char *name,
@@ -92,6 +103,12 @@ int nov_cron_parse(nov_cron *out,
     return NOV_OK;
 }
 
+/*
+ * Read every crön in the store and park each one idle.
+ *
+ * PE: FUN_004bd3c0 — subset, the crön block; the PE also clears the live
+ * counters it keeps alongside each record.
+ */
 int nov_cron_load(nov_cron_table *t, const nov_store *store)
 {
     nov_type ty;
@@ -131,7 +148,11 @@ int nov_cron_load(nov_cron_table *t, const nov_store *store)
     return t->count;
 }
 
-/* One date component: 0 or -1 matches anything (Bible note 1). */
+/*
+ * One date component: 0 or -1 matches anything (Bible note 1).
+ *
+ * PE: FUN_0046c800 — subset, one component of the PE's window test.
+ */
 static int part_ok(int field, int now, int is_first)
 {
     if (field <= 0) {
@@ -140,6 +161,11 @@ static int part_ok(int field, int now, int is_first)
     return is_first ? (now >= field) : (now <= field);
 }
 
+/*
+ * PE: FUN_0046c800 — close, the PE folds month and year into a single
+ * month*32 + year comparison when both are set; ours tests each component
+ * independently.
+ */
 int nov_cron_date_ok(const nov_cron *c, int day, int month, int year)
 {
     if (c == NULL) {
@@ -155,12 +181,22 @@ int nov_cron_date_ok(const nov_cron *c, int day, int month, int year)
            part_ok(c->first_day, day, 1) && part_ok(c->last_day, day, 0);
 }
 
-/* Bible: unless every Require bit is matched by a Contribute bit, no fire. */
+/*
+ * Bible: unless every Require bit is matched by a Contribute bit, no fire.
+ *
+ * PE: FUN_0046cd80 — match.
+ */
 static int require_ok(const nov_cron *c, nov_u32 lo, nov_u32 hi)
 {
     return (c->require_lo & ~lo) == 0u && (c->require_hi & ~hi) == 0u;
 }
 
+/*
+ * Date window, Require bits and the EnableOn expression — the three gates
+ * the PE tests before it will activate a cron.
+ *
+ * PE: FUN_00439500 [CronDayTick] — subset, the eligibility half.
+ */
 static int eligible(const nov_cron *c,
                     int day,
                     int month,
@@ -181,6 +217,14 @@ static int eligible(const nov_cron *c,
     return 1;
 }
 
+/*
+ * Advance every cron by one day.
+ *
+ * PE: FUN_00439500 [CronDayTick] — close, the same four-phase machine over
+ * the same counters; the PE's activation and termination bodies
+ * (FUN_00439750 / FUN_004398b0) re-run OnStart / OnEnd to a fixed point
+ * when Flags 0x0001 / 0x0002 are set, where ours applies them once a day.
+ */
 int nov_cron_day_tick(nov_cron_table *t,
                       int day,
                       int month,
@@ -295,6 +339,10 @@ int nov_cron_day_tick(nov_cron_table *t,
     return ran;
 }
 
+/*
+ * PE: FUN_0046cca0 — subset, the crön half; the PE also ORs the player's
+ * shipclass, ränk and oütf Contribute fields into the same pair.
+ */
 void nov_cron_contribute(const nov_cron_table *t,
                          nov_u32 *out_lo,
                          nov_u32 *out_hi)
@@ -319,6 +367,10 @@ void nov_cron_contribute(const nov_cron_table *t,
     }
 }
 
+/*
+ * PE: FUN_0047d600 — subset, the STR# choice; the PE picks at random among
+ * all matching crons and builds the rest of the news screen.
+ */
 nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt)
 {
     int i;

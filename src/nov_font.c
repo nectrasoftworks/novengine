@@ -106,6 +106,12 @@ static const unsigned char k_glyphs[95][5] = {
     /* 126 ~ */ {0x10, 0x08, 0x08, 0x10, 0x08},
 };
 
+/*
+ * Pixel width of a string: every cell is the same width here.
+ *
+ * PE: none — the PE measures with QuickDraw StringWidth in the ïntf face,
+ * which is proportional.
+ */
 int nov_font_text_w(const char *text, int scale)
 {
     int n = 0;
@@ -136,6 +142,7 @@ typedef struct {
     int           n;
 } glyph_batch;
 
+/* PE: none — SDL draw-call batching. */
 static void batch_flush(glyph_batch *b)
 {
     if (b->n > 0) {
@@ -144,6 +151,7 @@ static void batch_flush(glyph_batch *b)
     }
 }
 
+/* PE: none — SDL draw-call batching. */
 static void batch_add(glyph_batch *b, int x, int y, int w, int h)
 {
     if (b->n >= FONT_RECT_BATCH) {
@@ -156,6 +164,11 @@ static void batch_add(glyph_batch *b, int x, int y, int w, int h)
     b->n++;
 }
 
+/*
+ * One 5x7 glyph as `scale`-sized squares, optionally clipped.
+ *
+ * PE: none — the engine's own bitmap font.
+ */
 static void draw_glyph(glyph_batch *batch,
                        int x,
                        int y,
@@ -196,11 +209,18 @@ static void draw_glyph(glyph_batch *batch,
     }
 }
 
+/* PE: none — the engine's own bitmap font. */
 void nov_font_draw(void *sdl_renderer, int x, int y, const char *text, int scale)
 {
     nov_font_draw_clip(sdl_renderer, x, y, text, scale, 0, 0, 0, 0);
 }
 
+/*
+ * Draw a string, clipping each glyph pixel to a rect. Newlines break.
+ *
+ * PE: none — the engine's own bitmap font; the PE clips with the port's
+ * clip region instead.
+ */
 void nov_font_draw_clip(void *sdl_renderer,
                         int x,
                         int y,
@@ -236,6 +256,12 @@ void nov_font_draw_clip(void *sdl_renderer,
     batch_flush(&batch);
 }
 
+/*
+ * Word-wrap into a box, breaking over-long words. Returns height used.
+ *
+ * PE: none — the PE wraps its dësc and panel text through the toolbox
+ * text drawing, which measures proportionally.
+ */
 int nov_font_draw_wrapped(void *sdl_renderer,
                           int x,
                           int y,

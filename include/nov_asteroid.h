@@ -22,6 +22,8 @@ extern "C" {
  * How many are alive at once comes from the system's Asteroids field
  * (sÿst +0x94, "0 to 16"), and which types may appear from AstTypes
  * (sÿst +0x1f4), a bitmask over röid 128..143.
+ *
+ * PE: FUN_00421830 + FUN_00436910 — match.
  */
 
 #define NOV_ROID_MAX 16
@@ -30,6 +32,8 @@ extern "C" {
 /*
  * röid record — 0x28 bytes, offsets and clamps from the PE loader's röid
  * block inside FUN_004bd3c0 (which releases the handle with size 0x28).
+ *
+ * PE: FUN_004bd3c0 [resource loader] — subset, its röid block.
  */
 typedef struct nov_roid {
     nov_i16 id;
@@ -85,12 +89,17 @@ int nov_roid_parse(nov_roid *out,
 void nov_asteroid_field_init(nov_asteroid_field *f);
 void nov_asteroid_field_free(nov_asteroid_field *f);
 
-/* Load the röid table and adopt a system's Asteroids / AstTypes. */
+/*
+ * Load the röid table and adopt a system's Asteroids / AstTypes.
+ *
+ * PE: none — the PE loads röid once at startup and reads the sÿst fields
+ * directly when it spawns.
+ */
 void nov_asteroid_field_enter(nov_asteroid_field *f,
                               const nov_store *store,
                               const nov_syst *syst);
 
-/* GameRandom(n) -> [0, n). */
+/* GameRandom(n) -> [0, n). PE: FUN_004683b0 — match, supplied by caller. */
 typedef int (*nov_roid_rnd)(int n);
 
 /*
@@ -99,6 +108,8 @@ typedef int (*nov_roid_rnd)(int n);
  * velocity of (rand(400) - 200) * 0.01 per axis, a random start frame, and
  * a spin of (rand(41) + 80) * SpinRate * 0.01 negated half the time. The
  * type is drawn by rejection-sampling rand(16) against AstTypes.
+ *
+ * PE: FUN_00421830 [AsteroidSpawn] — match.
  */
 void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_x,
@@ -107,12 +118,18 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
                         int view_h,
                         nov_roid_rnd rnd);
 
-/* Integrate positions and spin; drop anything that has been destroyed. */
+/*
+ * Integrate positions and spin; drop anything that has been destroyed.
+ *
+ * PE: FUN_00436910 [AsteroidUpdate] — close, seconds instead of frames.
+ */
 void nov_asteroid_step(nov_asteroid_field *f, float dt);
 
 /*
  * What a destroyed asteroid leaves behind — PE AsteroidDestroy 00462550,
  * which runs these four steps in this order.
+ *
+ * PE: FUN_00462550 [AsteroidDestroy] — match.
  */
 typedef struct nov_roid_debris {
     /* 1. Resource boxes: round(YieldQty * (rand(101) + 50) / 100). */
@@ -134,6 +151,8 @@ typedef struct nov_roid_debris {
  * Hit an asteroid for `damage`. Returns the slot destroyed, or -1 if it
  * survived. On destruction *out (when given) describes the debris and the
  * sub-asteroids have already been placed in free slots of the same field.
+ *
+ * PE: FUN_00462550 [AsteroidDestroy] — match.
  */
 int nov_asteroid_hit(nov_asteroid_field *f,
                      int slot,
@@ -141,7 +160,7 @@ int nov_asteroid_hit(nov_asteroid_field *f,
                      nov_roid_debris *out,
                      nov_roid_rnd rnd);
 
-/* Nearest live asteroid within `radius` of a point, or -1. */
+/* Nearest live asteroid within `radius` of a point, or -1. PE: none. */
 int nov_asteroid_find(const nov_asteroid_field *f,
                       float x,
                       float y,

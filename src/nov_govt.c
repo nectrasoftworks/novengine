@@ -6,6 +6,16 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Parse a gövt resource. Field-by-field notes below record where the
+ * Bible's prose and the PE loader disagree; the loader wins.
+ *
+ * PE: FUN_004bd3c0 [ShipEconomyLoad], gövt pass — match on every field
+ * read here, including the +0x06/+0x08 ordering, the InhJam clamp to
+ * 0..100, the SkillMult x 0.01 scaling and the "Interface below 128 is
+ * unset" floor. Fields the PE loads that this does not carry yet are
+ * simply absent rather than approximated.
+ */
 int nov_govt_parse(nov_govt *out,
                    nov_i16 id,
                    const char *name,
@@ -115,6 +125,10 @@ int nov_govt_parse(nov_govt *out,
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_004ce250 — match for the fetch (find the gövt by id, borrow
+ * its bytes); the parse that follows is the gövt pass of FUN_004bd3c0.
+ */
 int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
 {
     nov_type t;
@@ -139,6 +153,11 @@ int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
     return nov_govt_parse(out, id, ref->name, blob, (size_t)len);
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — match, disk +0x30 (Bible
+ * SkillMult) becomes govt+0x64 as value x 0.01, with anything below 1
+ * meaning 1.0. GetMaxSpeed FUN_004642e0 multiplies NPC top speed by it.
+ */
 float nov_govt_speed_mult(const nov_govt *g)
 {
     if (g == NULL || g->skill_mult < 1) {
@@ -147,6 +166,7 @@ float nov_govt_speed_mult(const nov_govt *g)
     return (float)g->skill_mult * 0.01f;
 }
 
+/* PE: none — table plumbing; the PE's govt array is a static global. */
 void nov_govt_table_init(nov_govt_table *t)
 {
     if (t != NULL) {
@@ -154,6 +174,11 @@ void nov_govt_table_init(nov_govt_table *t)
     }
 }
 
+/*
+ * PE: FUN_004bd3c0 [ShipEconomyLoad] — close, the PE loads every gövt
+ * into its slot array during the one big resource pass; this sweeps the
+ * id range on demand and tolerates gaps.
+ */
 int nov_govt_table_load(nov_govt_table *t, const nov_store *store)
 {
     int id;
@@ -169,6 +194,11 @@ int nov_govt_table_load(nov_govt_table *t, const nov_store *store)
     return t->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;
 }
 
+/*
+ * PE: none — bounds-checked accessor. The PE indexes its govt array
+ * directly, having already floored every id below 128 to "unset" at
+ * load time.
+ */
 const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id)
 {
     if (t == NULL || id < 0 || id >= NOV_GOVT_MAX) {
@@ -177,7 +207,13 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id)
     return t->g[id].loaded ? &t->g[id] : NULL;
 }
 
-/* 1 if any of a's list values matches any class of b. */
+/*
+ * 1 if any of a's list values matches any class of b.
+ *
+ * PE: Bible gövt Classes / Allies / Enemies — match; the four ally and
+ * enemy slots name *classes*, not governments, so the test is a
+ * cross-product against the other side's four class ids.
+ */
 static int list_hits_class(const nov_i16 list[4], const nov_govt *b)
 {
     int i;
@@ -195,6 +231,11 @@ static int list_hits_class(const nov_i16 list[4], const nov_govt *b)
     return 0;
 }
 
+/*
+ * PE: Bible gövt Allies — match, including the symmetry: either side
+ * naming the other's class makes them allies, and a government is always
+ * allied with itself. Independent (id < 0) is neither ally nor enemy.
+ */
 int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
@@ -214,6 +255,10 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
                                                                            : 0;
 }
 
+/*
+ * PE: Bible gövt Enemies and Flags 0x0001 (xenophobic) — match; a
+ * xenophobe treats every government it is not allied with as an enemy.
+ */
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
@@ -238,6 +283,11 @@ int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
     return 0;
 }
 
+/*
+ * PE: Bible gövt MaxOdds — match, a percentage the AI compares its own
+ * odds against before retreating (CalcAIOdds FUN_004133f0); an unset or
+ * negative value means even odds.
+ */
 float nov_govt_max_odds_ratio(const nov_govt *g)
 {
     if (g == NULL || g->max_odds <= 0) {
@@ -246,6 +296,13 @@ float nov_govt_max_odds_ratio(const nov_govt *g)
     return (float)g->max_odds / 100.0f;
 }
 
+/*
+ * PE: Bible gövt Flags 0x0004 "always attacks player", 0x0040 "never
+ * attacks player", 0x0001 xenophobic and CrimeTol — match, in that
+ * precedence. CrimeTol is the "maximum amount of evilness the player can
+ * accumulate before warships of this govt start to beat on him", so a
+ * record below -CrimeTol is criminal enough to be attacked.
+ */
 int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record)
 {
     if (g == NULL) {

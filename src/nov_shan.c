@@ -16,6 +16,13 @@
  *  27–31 blink, 32–35 shield*, 36–39 gunX[4], 40–43 gunY[4]  (byte 72, 80)
  */
 
+/*
+ * Read the shän fields the display and the gun exits need.
+ *
+ * PE: FUN_004b4ee0 [shän -> ship class] — subset. The PE copies the whole
+ * record into the class and pre-builds the skew threshold table; we take
+ * the sprite ids, flags, timings, exit points, compression and PosZ.
+ */
 int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
 {
     int i;
@@ -115,6 +122,12 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Where a weapon leaves the hull, in world units, at this heading.
+ *
+ * PE: Bible shän exit points + UpCompressX/Y, DnCompressX/Y and the
+ * per-class PosZ — match: rotate, then compress, then add PosZ.
+ */
 void nov_shan_gun_world_offset(const nov_shan *shan,
                                int exit_class,
                                int point,
@@ -177,6 +190,12 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
     *out_dy += (float)shan->pos_z[exit_class];
 }
 
+/*
+ * Which banking set the art should show.
+ *
+ * PE: Bible shän Flags 0x0001 — close, the half-deflection threshold at
+ * which the bank art engages is ours; the Bible does not state it.
+ */
 int nov_shan_bank_row(const nov_shan *shan, float bank)
 {
     if (shan == NULL || (shan->flags & NOV_SHAN_BANKING) == 0u ||
@@ -193,6 +212,11 @@ int nov_shan_bank_row(const nov_shan *shan, float bank)
     return 0;
 }
 
+/*
+ * Sequenced-animation set at time t.
+ *
+ * PE: Bible shän Flags 0x0008 + AnimDelay — match.
+ */
 int nov_shan_seq_set(const nov_shan *shan, float t_sec)
 {
     float delay;
@@ -217,6 +241,10 @@ int nov_shan_seq_set(const nov_shan *shan, float t_sec)
     return step % sets;
 }
 
+/*
+ * PE: Bible shän Flags 0x0001|0x0002 — match: such ships show the engine
+ * glow whenever they turn, thrusting or not.
+ */
 int nov_shan_glow_on_turn(const nov_shan *shan)
 {
     if (shan == NULL) {
@@ -227,6 +255,13 @@ int nov_shan_glow_on_turn(const nov_shan *shan)
            (NOV_SHAN_BANKING | NOV_SHAN_FOLD_ANIM);
 }
 
+/*
+ * Running-light intensity 0..1 at time t.
+ *
+ * PE: Bible shän BlinkMode + BlinkValA..D — close; the Bible fixes the
+ * four modes and their parameters but not the exact phase, so the square,
+ * triangle and random waveforms here are reconstructions of it.
+ */
 float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed)
 {
     float f;
@@ -287,6 +322,10 @@ float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed)
     return 1.0f;
 }
 
+/*
+ * PE: Bible shän Flags 0x0004 (not carrying a KeyCarried ship) and
+ * 0x0080 (unfold while firing) — match.
+ */
 int nov_shan_state_set(const nov_shan *shan, int carrying, int firing)
 {
     if (shan == NULL) {
@@ -305,6 +344,10 @@ int nov_shan_state_set(const nov_shan *shan, int carrying, int firing)
     return 0;
 }
 
+/*
+ * PE: Bible shän AltImageID + AnimDelay — match: the alt sets cycle at
+ * the AnimDelay rate on top of the hull.
+ */
 int nov_shan_alt_set(const nov_shan *shan, float t_sec)
 {
     float delay;
@@ -326,6 +369,14 @@ int nov_shan_alt_set(const nov_shan *shan, float t_sec)
     return step % sets;
 }
 
+/*
+ * Frame index for a heading, correcting for off-axis render skew.
+ *
+ * PE: FUN_00428340 [HandleShipDisplay] — close. The null-table fallback,
+ * heading * framesPer / 360, is the PE's exactly; the skew branch computes
+ * the inverse of the compression rather than reading the PE's precomputed
+ * threshold table at class+0xab4 (see nov_shan.h for the derivation).
+ */
 int nov_shan_skew_frame(const nov_shan *shan, float heading_deg)
 {
     float k;

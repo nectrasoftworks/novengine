@@ -3,6 +3,16 @@
 #include <stdio.h>
 #include <string.h>
 
+/*
+ * Placeholder values for every token, so an expansion with no context
+ * still produces readable prose.
+ *
+ * PE: FUN_004444f0 — subset. That function is where the PE assembles the
+ * value of each token from live state — destination and return stellar
+ * and system, cargo, pay, ship and pilot names, ranks — feeding them one
+ * at a time to FUN_00445d70. It has no "defaults" mode: a token whose
+ * source is missing gets the PE's own "[Error]" string.
+ */
 void nov_desc_ctx_defaults(nov_desc_ctx *ctx)
 {
     if (ctx == NULL) {
@@ -27,6 +37,11 @@ void nov_desc_ctx_defaults(nov_desc_ctx *ctx)
     ctx->paid = 1;
 }
 
+/*
+ * PE: none — output plumbing. The PE substitutes in place inside a
+ * 0x2000-byte scratch buffer (FUN_00445d70) rather than building a
+ * result forward.
+ */
 static int append(char *out, size_t out_sz, size_t *oi, const char *s)
 {
     size_t n;
@@ -45,6 +60,7 @@ static int append(char *out, size_t out_sz, size_t *oi, const char *s)
     return n > 0 || s[0] == '\0';
 }
 
+/* PE: none — output plumbing, see append. */
 static int append_int(char *out, size_t out_sz, size_t *oi, int v)
 {
     char buf[32];
@@ -52,7 +68,13 @@ static int append_int(char *out, size_t out_sz, size_t *oi, int v)
     return append(out, out_sz, oi, buf);
 }
 
-/* Match token at p starting with '<'; returns length of token incl. brackets, or 0. */
+/*
+ * Match token at p starting with '<'; returns length of token incl. brackets, or 0.
+ *
+ * PE: none — the PE works the other way round, searching the buffer for
+ * each known token in turn (FUN_00445d70 per token), so it never has to
+ * recognise one in the abstract.
+ */
 static size_t token_len(const char *p)
 {
     size_t i;
@@ -72,6 +94,7 @@ static size_t token_len(const char *p)
     return 0;
 }
 
+/* PE: none — scanner helper, see token_len. */
 static int token_eq(const char *p, size_t len, const char *lit)
 {
     size_t n = strlen(lit);
@@ -82,6 +105,9 @@ static int token_eq(const char *p, size_t len, const char *lit)
  * Parse a C-style quoted string starting at *pp (must be '"').
  * Writes into buf (NUL-terminated). Advances *pp past closing quote.
  * Returns 1 on success.
+ *
+ * PE: none — scanner helper for the brace grammar below; the PE has no
+ * located counterpart (see try_brace_mutable).
  */
 static int parse_quoted(const char **pp, char *buf, size_t buf_sz)
 {
@@ -124,6 +150,7 @@ static int parse_quoted(const char **pp, char *buf, size_t buf_sz)
     return 0;
 }
 
+/* PE: none — scanner helper, see parse_quoted. */
 static void skip_ws(const char **pp)
 {
     while (**pp == ' ' || **pp == '\t' || **pp == '\r' || **pp == '\n') {
@@ -136,6 +163,16 @@ static void skip_ws(const char **pp)
  *   {bN "a" "b"}  {!bN "a" "b"}  {G "a" "b"}  {P "a" "b"}
  * On success: write chosen arm into out, set *consumed, return 1.
  * Second arm optional (empty if missing).
+ *
+ * TODO(RE): find the PE routine that consumes this grammar. FUN_004444f0
+ * handles only the <TOKEN> substitutions, so the brace handler runs
+ * somewhere under FUN_0044a4d0 — the expansion FUN_004c6d50 invokes
+ * after loading a dësc. Xrefs from there to a routine scanning for '{'
+ * would settle it.
+ *
+ * PE: Bible dësc mutable dual-strings — match. The Bible gives the
+ * grammar and the arm order: a set bit, male, or paid picks the first
+ * string. The CE licence description is the fixture.
  */
 static int try_brace_mutable(const char *p,
                              const nov_desc_ctx *c,
@@ -223,6 +260,17 @@ static int try_brace_mutable(const char *p,
     return 1;
 }
 
+/*
+ * Walk src once, replacing every <TOKEN> and every brace mutable, and
+ * copying anything unrecognised through untouched.
+ *
+ * PE: FUN_00445d70 — close. That is the PE's substitution primitive:
+ * find one token in the scratch buffer, splice in its value, repeat
+ * until no occurrences remain, once per token in the set. Same tokens
+ * and the same "leave what you do not know alone" behaviour; the
+ * single forward pass here means a value that itself looks like a token
+ * is not re-expanded, which the PE's repeated passes would do.
+ */
 int nov_desc_expand(char *out,
                     size_t out_sz,
                     const char *src,

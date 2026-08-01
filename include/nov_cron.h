@@ -105,6 +105,9 @@ int nov_cron_load(nov_cron_table *t, const nov_store *store);
 /*
  * 1 when (day, month, year) falls inside the cron's window. Each date
  * field set to 0 or -1 is a wildcard that matches anything (Bible note 1).
+ *
+ * PE: FUN_0046c800 — close, the PE folds month and year into one
+ * comparison when both are set.
  */
 int nov_cron_date_ok(const nov_cron *c, int day, int month, int year);
 
@@ -115,6 +118,9 @@ int nov_cron_date_ok(const nov_cron *c, int day, int month, int year);
  * `rnd100` must return a value in [0,100); pass the game RNG. `contrib_lo`
  * and `contrib_hi` are the player's combined Contribute flags, tested
  * against each cron's Require fields.
+ *
+ * PE: FUN_00439500 [CronDayTick] — close, the PE's iterate flags run
+ * OnStart / OnEnd to a fixed point where ours apply once a day.
  */
 int nov_cron_day_tick(nov_cron_table *t,
                       int day,
@@ -135,6 +141,8 @@ void nov_cron_contribute(const nov_cron_table *t,
  * Bible: "local news always takes precedence over independent news, even
  * if there is no corresponding news string to display (the STR# ID must
  * still be greater than zero to not be ignored)". Only active crons count.
+ *
+ * PE: FUN_0047d600 — subset, the STR# choice only.
  */
 nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt);
 

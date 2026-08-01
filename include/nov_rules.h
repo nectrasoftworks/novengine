@@ -48,6 +48,8 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store);
  * A mission's travel or return stellar overrides the requirement, as does
  * a rank carrying NOV_RANK_F_IGNORE_MINSTATUS. 32767 means never, -32767
  * means always.
+ *
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the MinStatus clearance.
  */
 int land_status_ok(const nov_spob *sp,
                    const nov_misn_log *missions,
@@ -92,6 +94,9 @@ nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot);
 /*
  * Demand tribute from a stellar. On success the stellar's system id is
  * written to *out_dominated_syst so the caller can refresh its map.
+ *
+ * PE: FUN_00480030 — close, the demand-tribute branch of the stellar comm
+ * dialog.
  */
 void demand_tribute(nov_stellar *ws,
                     nov_traffic *tr,

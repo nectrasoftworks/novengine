@@ -10,8 +10,12 @@
  * wëap binary (EVNEW CWeapResource::Load), big-endian, 134 bytes:
  *  0 reload, lifetime, mass_dmg, energy_dmg, guidance, speed,
  *    ammo_type, graphics, inaccuracy, sound, impact, ...
+ *
+ * PE: FUN_004bd3c0 — subset, the wëap arm of PE's object-data loader,
+ * which copies the resource into the 200-byte records at DAT_005912b4
+ * (Speed there is already divided by DAT_00575e48 = 100). We parse the
+ * fields the engine acts on.
  */
-
 int nov_weap_parse(nov_weap *out,
                    nov_i16 id,
                    const char *name,
@@ -120,6 +124,10 @@ int nov_weap_parse(nov_weap *out,
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_004bd3c0 — match, the loader's Speed / DAT_00575e48 per frame,
+ * expressed per second.
+ */
 float nov_weap_speed_cs(const nov_weap *w)
 {
     float spd;
@@ -134,6 +142,10 @@ float nov_weap_speed_cs(const nov_weap *w)
     return spd * NOV_TICK_HZ;
 }
 
+/*
+ * PE: FUN_004bd3c0 — close, PE keeps the field in frames and counts it
+ * down; we hand out seconds.
+ */
 float nov_weap_lifetime_s(const nov_weap *w)
 {
     if (w == NULL || w->lifetime <= 0) {
@@ -142,6 +154,10 @@ float nov_weap_lifetime_s(const nov_weap *w)
     return (float)w->lifetime / NOV_TICK_HZ;
 }
 
+/*
+ * PE: FUN_004bd3c0 — close, Reload stays in frames in PE; we hand out
+ * seconds and substitute a floor when the field is unset.
+ */
 float nov_weap_reload_s(const nov_weap *w)
 {
     if (w == NULL || w->reload <= 0) {
@@ -150,6 +166,9 @@ float nov_weap_reload_s(const nov_weap *w)
     return (float)w->reload / NOV_TICK_HZ;
 }
 
+/*
+ * PE: Bible wëap Guidance 0/3/10 — match.
+ */
 int nov_weap_is_beam(const nov_weap *w)
 {
     if (w == NULL) {
@@ -162,6 +181,9 @@ int nov_weap_is_beam(const nov_weap *w)
                : 0;
 }
 
+/*
+ * PE: Bible wëap Guidance 3/4/7/8/9/10 — match.
+ */
 int nov_weap_is_turret(const nov_weap *w)
 {
     if (w == NULL) {
@@ -180,6 +202,9 @@ int nov_weap_is_turret(const nov_weap *w)
     }
 }
 
+/*
+ * PE: Bible wëap Guidance 9/10 — match.
+ */
 int nov_weap_is_point_defense(const nov_weap *w)
 {
     if (w == NULL) {
@@ -191,11 +216,17 @@ int nov_weap_is_point_defense(const nov_weap *w)
                : 0;
 }
 
+/*
+ * PE: Bible wëap Guidance 99 — match.
+ */
 int nov_weap_is_fighter_bay(const nov_weap *w)
 {
     return (w != NULL && w->guidance == NOV_GUIDE_FIGHTER_BAY) ? 1 : 0;
 }
 
+/*
+ * PE: none — arithmetic helper.
+ */
 static float wrap_deg(float d)
 {
     while (d < 0.0f) {
@@ -207,6 +238,9 @@ static float wrap_deg(float d)
     return d;
 }
 
+/*
+ * PE: none — arithmetic helper.
+ */
 static float delta_deg(float from, float to)
 {
     float d = to - from;
@@ -219,6 +253,11 @@ static float delta_deg(float from, float to)
     return d;
 }
 
+/*
+ * PE: Bible wëap Guidance — match, the per-mode aim (full turrets bear on
+ * the target, 7 and 8 clamp to their ±45° quadrant, the rest fire along
+ * the hull).
+ */
 float nov_weap_aim_deg(const nov_weap *w,
                        float ship_heading_deg,
                        float target_bearing_deg,
@@ -259,6 +298,9 @@ float nov_weap_aim_deg(const nov_weap *w,
     }
 }
 
+/*
+ * PE: Bible wëap AmmoType — match.
+ */
 int nov_weap_ammo_kind_of(const nov_weap *w)
 {
     if (w == NULL) {
@@ -276,6 +318,9 @@ int nov_weap_ammo_kind_of(const nov_weap *w)
     return NOV_AMMO_UNLIMITED;
 }
 
+/*
+ * PE: Bible wëap AmmoType — match.
+ */
 nov_i16 nov_weap_ammo_source(const nov_weap *w)
 {
     if (w == NULL || nov_weap_ammo_kind_of(w) != NOV_AMMO_FROM_WEAPON) {
@@ -285,6 +330,9 @@ nov_i16 nov_weap_ammo_source(const nov_weap *w)
     return (nov_i16)(128 + w->ammo_type);
 }
 
+/*
+ * PE: Bible wëap AmmoType — match.
+ */
 int nov_weap_ammo_fuel_tenths(const nov_weap *w)
 {
     int v;
@@ -296,6 +344,10 @@ int nov_weap_ammo_fuel_tenths(const nov_weap *w)
     return v < 0 ? -v : v;
 }
 
+/*
+ * PE: Bible wëap Guidance — match, the modes that fly as a shot; beams
+ * and bays take their own paths in PE too.
+ */
 int nov_weap_is_projectile(const nov_weap *w)
 {
     if (w == NULL) {
@@ -308,11 +360,18 @@ int nov_weap_is_projectile(const nov_weap *w)
     return 1;
 }
 
+/*
+ * PE: Bible wëap Flags2 0x0400 — match; PE 00437e20 gates stellar damage
+ * on it.
+ */
 int nov_weap_is_planet_type(const nov_weap *w)
 {
     return w != NULL && (w->flags2 & NOV_WEAP2_PLANET_TYPE) != 0u;
 }
 
+/*
+ * PE: Bible wëap Guidance 1 — match.
+ */
 int nov_weap_is_guided(const nov_weap *w)
 {
     if (w == NULL) {
@@ -327,6 +386,9 @@ int nov_weap_is_guided(const nov_weap *w)
     return w->guidance == NOV_GUIDE_HOMING;
 }
 
+/*
+ * PE: Bible wëap Sound — match (0-63 → snd 200-263, -1 silent).
+ */
 nov_i16 nov_weap_sound_id(const nov_weap *w)
 {
     if (w == NULL || w->sound < 0 || w->sound > 63) {

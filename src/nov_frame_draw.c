@@ -34,8 +34,12 @@
 #include <math.h>
 
 /*
- * Commit main-menu modal results (PE: each 00486ed0 branch acts after
- * its dialog returns). OK applies, Cancel discards; both close.
+ * Commit main-menu modal results — each 00486ed0 branch acts once its
+ * dialog returns. OK applies, Cancel discards; both close.
+ *
+ * PE: FUN_00486ed0 [MainScreenAction] — subset, only the branches that
+ * act on a dialog's result; the button/hotkey dispatch that opens them is
+ * menu_keydown in nov_events.c.
  */
 void menu_commit_dialogs(void)
 {
@@ -316,7 +320,15 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
 }
 }
 
-/* One MODE_SPACE simulation step (PE FrameSimUpdate order). */
+/*
+ * MODE_MENU frame: splash PICT 131 until it times out, then the title
+ * art, the logo flicker and slide-in, the rollover panel, the six
+ * buttons, the pilot status panel and any modal over it, then present.
+ *
+ * PE: FUN_00486880 [MainScreenLoop] — close, one iteration of PE's modal
+ * main-screen loop (anim tick 0048bfb0 + compose 004873b0); ours returns
+ * to the outer frame instead of spinning, and has no idle throttle.
+ */
 void menu_frame(int win_w, int win_h)
 {
     static const char *items[6] = {
@@ -749,7 +761,12 @@ void menu_frame(int win_w, int win_h)
     
 }
 
-/* The bottom-left message line, in flight and on the map (white 12pt). */
+/*
+ * The bottom-left message line, in flight and on the map (white 12pt).
+ *
+ * PE: FUN_0042f1b0 — subset, only the draw; the eight-second countdown
+ * and erase that PE does in the same function are in space_tick.
+ */
 static void draw_message_line(int win_h)
 {
     if (g_msg_time <= 0.0f || g_msg_text[0] == '\0') {
@@ -763,6 +780,10 @@ static void draw_message_line(int win_h)
  * Resolve the selected target into what the status bar's target display
  * shows (PE FUN_0045f530 fields; docs/re/keys.md). Owns a one-slot cache
  * of the target picture texture, PICT 3000 + id − 128, keyed by ship id.
+ *
+ * PE: FUN_0045f530 — subset, the name chain, shields/armour, the corner
+ * label and the picture; PE's first name step reads a mission ship's own
+ * name out of the mïsn runtime record, which we do not carry.
  */
 static void resolve_status_target(nov_status_target *tg)
 {
@@ -838,7 +859,13 @@ static void resolve_status_target(nov_status_target *tg)
     }
 }
 
-/* MODE_MAP frame: the galaxy chart plus status bar, present. */
+/*
+ * MODE_MAP frame: the galaxy chart plus status bar, present.
+ *
+ * PE: FUN_004a3aa0 [MapDialog] — subset, one frame of PE's modal chart.
+ * The chart body is draw_galaxy_full, the Find box is nov_dialog, and the
+ * input half lives in nov_events.c.
+ */
 void map_frame(int win_w, int win_h,
                const nov_stellar *nearest,
                const nov_stellar *land_near)
@@ -881,7 +908,15 @@ void map_frame(int win_w, int win_h,
     
 }
 
-/* Space / g_sim.landed frame: g_sim.world render, overlays and the status bar.
+/*
+ * Space / g_sim.landed frame: g_sim.world render, overlays and the status
+ * bar. Reads the display records space_tick filled and blits them in PE's
+ * layer order — stars, nebula, asteroids, stellars, ships, shots, FX,
+ * player — or, when landed, the port chrome instead of the flight view.
+ *
+ * PE: FUN_00478480 [SWAnimateSpriteWorld] — close, PE blits through its
+ * sprite library from the same per-object records; we walk them directly
+ * and finish with the status bar (0045d320) and the modal overlays.
  */
 void world_frame(int win_w, int win_h, int frame,
                  const nov_stellar *nearest,

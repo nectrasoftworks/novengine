@@ -30,6 +30,8 @@ int nov_trade_base_price(int cargo_type);
  *   1.25 normally, 1.10 when the player's legal record in this system is
  *   negative (criminals get thinner margins), 1.50 when the stellar sets the
  *   wide-spread flag. Pass legal_record and wide_spread from the caller.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match.
  */
 #define NOV_TRADE_MULT_DEFAULT 1.25f
 #define NOV_TRADE_MULT_CRIMINAL 1.10f
@@ -43,6 +45,9 @@ float nov_trade_mult(int legal_record, int wide_spread);
  *   med  → base
  *   high → base*mult  (min 5)
  *   none → 0
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — subset, no crön or mission-cargo
+ * adjustment.
  */
 int nov_trade_unit_price(const nov_spob *spob, int cargo_type);
 
@@ -56,6 +61,9 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
  * Quantity one buy/sell click moves (PE FUN_0048c730 items 0xd/0xe):
  * 10 at a time, or the amount typed when the modifier key is held.
  * Returns the clamped amount given what is affordable and what fits.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — close, PE's modifier opens an
+ * amount dialog instead of lifting the cap in place.
  */
 int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held);
 

@@ -16,6 +16,11 @@
 /*
  * Prefix match over known system names, case-insensitive, as the Finder
  * does. On a hit the system is selected and the map centres on it.
+ *
+ * PE: FUN_004aab30 [SystemFinder, DLOG 3005] — close, the PE strips the
+ * typed text to [a-z0-9], keeps the longest common prefix rather than the
+ * first hit, breaks ties by the shorter name, and beeps when the best
+ * prefix is under two characters (docs/re/map.md §11).
  */
 void map_find_apply(nov_map_state *m,
                            const nov_galaxy *gal,
@@ -48,6 +53,12 @@ void map_find_apply(nov_map_state *m,
 }
 
 
+/*
+ * Which system a stellar belongs to, for the mission markers.
+ *
+ * PE: none — the PE reads the stellar's own system field (spöb +0x14)
+ * inline while collecting mission systems (docs/re/map.md §7).
+ */
 nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id)
 {
     int idx = (int)spob_id - 128;
@@ -58,6 +69,13 @@ nov_i16 map_spob_syst(const nov_galaxy *g, nov_i16 spob_id)
     return g->spob_syst[idx];
 }
 
+/*
+ * Does the player hold a dominated stellar in this system? Feeds the map
+ * dot's bright-green case.
+ *
+ * PE: none — the PE walks the system's stellars testing spöb +0x46 inside
+ * SystemDotColor (FUN_00466260, docs/re/map.md §5); we track one system.
+ */
 int map_dominated_syst(nov_i16 syst_id)
 {
     return g_dominated_syst >= 0 && syst_id == g_dominated_syst;
@@ -72,7 +90,12 @@ int map_dominated_syst(nov_i16 syst_id)
  * Returns 1 when the pod was used.
  */
 
-/* System name for map/HUD readouts; "Unexplored System" when unknown. */
+/*
+ * System name for map/HUD readouts; "Unexplored System" when unknown.
+ *
+ * PE: none — a helper; the PE substitutes STR# 2002 0x136 "<Unknown>" or
+ * 0x15a "Unexplored System" at each readout in turn (docs/re/map.md §9).
+ */
 const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
 {
     int i = nov_galaxy_find(g, id);
@@ -87,6 +110,8 @@ const char *map_syst_name(const nov_galaxy *g, nov_i16 id)
  * The app's resource store. Reached through a function so the extern
  * stays inside a scope that has no `store` parameter of its own — this
  * file has several, and a file-scope extern would shadow them all.
+ *
+ * PE: none — C scoping plumbing.
  */
 static const nov_store *map_store(void)
 {
@@ -99,6 +124,10 @@ static const nov_store *map_store(void)
  * A mission marker (cicn 15000 travel / 15001 return), cached one per id.
  * `right_align` places it by its right edge, since the return marker sits
  * to the right of the dot.
+ *
+ * PE: FUN_004a8100 [MapDrawSpace] — subset, the marker blit only: cicn
+ * 15000 at (x-16, y-16)-(x, y) and 15001 at (x, y-16)-(x+16, y). The PE
+ * loads both once in FUN_004ad960 (docs/re/map.md §7).
  */
 static void map_draw_marker(SDL_Renderer *rr,
                             const nov_store *st,
@@ -140,6 +169,7 @@ static void map_draw_marker(SDL_Renderer *rr,
 
 /* Government table; a PE global too, and needed by the rank price lookup. */
 
+/* PE: none — resets the engine-only destination list, see below. */
 void hyper_dests_clear(hyper_dests *hd)
 {
     if (hd == NULL) {
@@ -148,6 +178,14 @@ void hyper_dests_clear(hyper_dests *hd)
     memset(hd, 0, sizeof(*hd));
 }
 
+/*
+ * Resolve the current system's 16 hyperlinks into a de-duplicated list of
+ * named destinations for the mini map below.
+ *
+ * PE: none — there is no destination list in the binary. Duplicates are
+ * folded by the sÿst group chain (FUN_0046b920), not by name, and the only
+ * pickers are Tab and a click on the map (docs/re/map.md §6, §12 row 16).
+ */
 void hyper_dests_build(hyper_dests *hd,
                               const nov_store *store,
                               const nov_syst *syst)
@@ -212,7 +250,13 @@ void hyper_dests_build(hyper_dests *hd,
 }
 
 
-/* Mini galaxy map: current system + hyperlinks; selected ringed. */
+/*
+ * Mini galaxy map: current system + hyperlinks; selected ringed.
+ *
+ * PE: none — an invention. There is no separate hyperspace screen: the
+ * map dialog is the destination picker, and it is a fixed 1:SCALE window,
+ * not this fit-to-bounds panel (docs/re/map.md §12 rows 1-2).
+ */
 void draw_hyper_map(SDL_Renderer *ren,
                            int win_w,
                            int win_h,
@@ -403,6 +447,11 @@ void draw_hyper_map(SDL_Renderer *ren,
  * galaxy space panned by (pan_x, pan_y) — not a fit-to-bounds projection —
  * with hollow rings for systems, links drawn from every known system, a
  * cyan blob on the current one and green corner brackets on the selection.
+ *
+ * PE: FUN_004a51f0 [MapDraw] + FUN_004a8100 [MapDrawSpace] — subset. The
+ * draw order, transform, dot rule, border raster and gate arrows are the
+ * PE's; still missing are the info panels' Goods Traded / Services /
+ * Legal Status rows and the progressive border refinement.
  */
 void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,

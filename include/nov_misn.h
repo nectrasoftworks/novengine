@@ -171,6 +171,8 @@ void nov_calendar_add_days(nov_calendar *cal, int n);
  * Days in `month` (1-based) of `year`. PE FUN_00466c40 uses a plain
  * year % 4 leap rule with no 100/400 correction, so this is deliberately
  * not the Gregorian calendar.
+ *
+ * PE: FUN_00466c40 [AdvanceDate] — subset, the leap rule.
  */
 int nov_calendar_month_days(int year, int month);
 
@@ -189,6 +191,8 @@ void nov_calendar_set_start(nov_calendar *cal,
  * ordinal is entry 25/26/27 for a final digit of 1/2/3, else 28 ("th"),
  * with 11..13 forced to "th". Falls back to built-in names when the store
  * has no STR# 137. Returns `out`.
+ *
+ * PE: FUN_00468450 [FormatDate] — match.
  */
 char *nov_calendar_format(const nov_calendar *cal,
                           const nov_store *store,
@@ -228,6 +232,8 @@ nov_i16 nov_misn_desc_id(nov_i16 misn_id);
  * Bible AvailRecord gate (legal record in current system).
  * 0 ignore; +N need legal >= N; -N need legal <= -N;
  * -32000 dominated this spob; -32001 dominated any stellar.
+ *
+ * PE: FUN_00441b40 [MisnAvail] — subset, the AvailRecord half.
  */
 int nov_misn_avail_record_ok(nov_i16 avail_record,
                              int legal,
@@ -241,6 +247,9 @@ int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating);
  * Build offer list for a port. avail_loc is NOV_MISN_LOC_* filter.
  * seed changes availability roll (use system+day).
  * bits: AvailBits test (optional). pilot: legal/rating/dominate (optional).
+ *
+ * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
+ * galaxy-wide list and offers from it one at a time.
  */
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
@@ -284,6 +293,9 @@ void nov_misn_world_init(nov_misn_world *w,
  * Accept into log; returns slot index or -1.
  * If pickup at start, reserves cargo on pilot (fails if no space).
  * Sets deadline from cal when time_limit > 0. Runs OnAccept via world.
+ *
+ * PE: FUN_0043f100 [MisnBegin] — close, the PE also prints the briefing
+ * and starts the mission's special ships.
  */
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
@@ -293,6 +305,8 @@ int nov_misn_accept(nov_misn_log *log,
 /*
  * Refuse an offered mission (not yet active): runs Bible OnRefuse set expr
  * via process_set_fx (bits G/D/S/A/F…). Does not touch the mission log.
+ *
+ * PE: FUN_00442510 — subset, the refuse arm of the offer dialog.
  */
 void nov_misn_refuse(nov_misn_log *log,
                      const nov_misn *def,
@@ -314,6 +328,9 @@ int nov_misn_abort_first(nov_misn_log *log,
  * Call on successful port land. Pickup/dropoff cargo, complete missions, pay.
  * world.spob_id = landed stellar; world.store required for OnSuccess Sxxx.
  * Returns credits earned this land (>=0).
+ *
+ * PE: FUN_00440410 [MissionSuccess] — close, the PE splits arrival from
+ * completion.
  */
 int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
@@ -322,13 +339,10 @@ int nov_misn_on_land(nov_misn_log *log,
                      int *out_completed);
 
 /*
- * S6: pass current player kill_count and whether any escort still alive.
- * Updates kill-goal progress; fails escort missions if escort_alive==0.
- * world used for OnFailure Sxxx.
- */
-/*
  * Which active mission carries cargo a government with this ScanMask
  * considers illegal (PE 00401800). -1 when the hold is clean.
+ *
+ * PE: FUN_00401800 — subset, the ScanMask match.
  */
 int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask);
 
@@ -340,6 +354,13 @@ void nov_misn_fail_scanned(nov_misn_log *log,
 
 void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
 
+/*
+ * Pass the current player kill count and whether any escort is still
+ * alive. Updates kill-goal progress; fails escort missions when
+ * escort_alive is 0. `world` carries the context OnFailure's Sxxx needs.
+ *
+ * PE: FUN_00443c60 — close, the PE tests every ShipGoal as ships die.
+ */
 void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int player_kills,
                                   int escort_alive,
@@ -355,6 +376,8 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
  *   not modeled, so presence stands in for "onscreen").
  * - CHASE (6): done when the specials seen alive this system visit are
  *   all destroyed or have hypered out.
+ *
+ * PE: FUN_00443c60 — close, the PE checks on state change, not per frame.
  */
 void nov_misn_update_special_goals(nov_misn_log *log,
                                    const struct nov_traffic *traffic,
@@ -367,6 +390,8 @@ void nov_misn_update_special_goals(nov_misn_log *log,
  *   quota (rescue targets spawn disabled and need one board)
  * - PickupMode BOARD (2): try_add mission cargo once (PICK_BOARD storyline path)
  * pilot may be NULL only if no cargo pickup is needed.
+ *
+ * PE: FUN_00443c60 — subset, the board and rescue arms.
  */
 void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
@@ -384,6 +409,8 @@ int nov_misn_on_day_pass(nov_misn_log *log,
  * Spawn mission special ships for active slots that match current_syst
  * (Bible ShipSyst/ShipDude/ShipCount/ShipGoal/ShipBehav).
  * Call after hyper / leave land / accept-in-space. Returns total spawned.
+ *
+ * PE: FUN_0043f8c0 — subset, placement and friend-or-foe.
  */
 int nov_misn_spawn_specials(nov_misn_log *log,
                             struct nov_traffic *traffic,

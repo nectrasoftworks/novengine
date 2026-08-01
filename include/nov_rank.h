@@ -79,6 +79,9 @@ int nov_rank_is_active(const nov_rank_table *t, nov_i16 id);
  * 0x0001 / 0x0010 sweeps over same-government ranks, revoking applies
  * 0x0002 / 0x0020; a rank with 0x0008 (permanent) is exempt from every
  * implicit clear, though an explicit Lxxx still works on it.
+ *
+ * PE: FUN_00427df0 / FUN_00427f40 [ActivateRank / DeactivateRank] — close,
+ * PE also tracks the most-recently-activated index that <RRK> reads.
  */
 void nov_rank_activate(nov_rank_table *t, nov_i16 id);
 void nov_rank_deactivate(nov_rank_table *t, nov_i16 id);
@@ -87,6 +90,8 @@ void nov_rank_deactivate(nov_rank_table *t, nov_i16 id);
  * Crime handling. PE 00466fc0 only revokes when the crime is not attached
  * to a mission, and never when the victim government has the "no legal
  * record" flag. `crime` is a nov_legal_crime; 1 = disable, 3 = destroy.
+ *
+ * PE: FUN_00466fc0 [CrimeHandler] — subset, its rank half.
  */
 void nov_rank_on_crime(nov_rank_table *t,
                        int crime,
@@ -97,6 +102,9 @@ void nov_rank_on_crime(nov_rank_table *t,
  * Combined price multiplier at a stellar owned by `spob_govt`: the product
  * of PriceMod/100 over every active rank whose government is allied with
  * it. Ranks stack multiplicatively.
+ *
+ * PE: FUN_00491f30 [SpaceportDialog] — close, PE builds this once on entry
+ * and lets it go stale.
  */
 float nov_rank_price_mult(const nov_rank_table *t,
                           const nov_govt_table *govts,
@@ -105,6 +113,8 @@ float nov_rank_price_mult(const nov_rank_table *t,
 /*
  * PE AdjustPrice 0049d640: an item cheaper at higher tech, then the rank
  * multiplier, then quantisation. Returns the shelf price.
+ *
+ * PE: FUN_0049d640 [AdjustPrice] — match.
  */
 nov_i32 nov_rank_adjust_price(nov_i32 base,
                               float mult,

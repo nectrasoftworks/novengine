@@ -84,7 +84,11 @@ int nov_weap_parse(nov_weap *out,
                    const nov_u8 *data,
                    size_t size);
 
-/* Continuous units @ NOV_TICK_HZ (include nov_ship.h for that constant). */
+/*
+ * Continuous units @ NOV_TICK_HZ (include nov_ship.h for that constant).
+ *
+ * PE: FUN_004bd3c0 — close, the loader's own scaling, in seconds.
+ */
 float nov_weap_speed_cs(const nov_weap *w);
 float nov_weap_lifetime_s(const nov_weap *w);
 float nov_weap_reload_s(const nov_weap *w);
@@ -122,9 +126,17 @@ enum {
 #define NOV_WEAP_QUADRANT_DEG 45.0f
 
 int nov_weap_is_beam(const nov_weap *w);
-/* Any mode that can aim independently of the hull's facing. */
+/*
+ * Any mode that can aim independently of the hull's facing.
+ *
+ * PE: Bible wëap Guidance 3/4/7/8/9/10 — match.
+ */
 int nov_weap_is_turret(const nov_weap *w);
-/* Modes 9/10: fire themselves at incoming missiles and nearby ships. */
+/*
+ * Modes 9/10: fire themselves at incoming missiles and nearby ships.
+ *
+ * PE: Bible wëap Guidance 9/10 — match.
+ */
 int nov_weap_is_point_defense(const nov_weap *w);
 
 /*
@@ -150,13 +162,19 @@ int nov_weap_is_planet_type(const nov_weap *w);
 #define NOV_SEEK_LOSE_LOCK_ANGLE 0x4000u
 #define NOV_SEEK_ATTACK_PARENT   0x8000u /* may attack parent ship if jammed */
 
-/* 1 when this weapon actually seeks a target (Bible: guided weapons). */
+/*
+ * 1 when this weapon actually seeks a target (Bible: guided weapons).
+ *
+ * PE: Bible wëap Guidance 1 — match.
+ */
 int nov_weap_is_guided(const nov_weap *w);
 
 /*
  * The snd resource a weapon fires with. Bible wëap Sound: "-1 silent but
  * deadly; 0-63 play this sound (snd ID 200-263)" — the field is an index
  * into that block, not a resource id. Returns -1 for silence.
+ *
+ * PE: Bible wëap Sound — match.
  */
 nov_i16 nov_weap_sound_id(const nov_weap *w);
 int nov_weap_is_fighter_bay(const nov_weap *w);
@@ -168,6 +186,8 @@ int nov_weap_is_fighter_bay(const nov_weap *w);
  *       falling back to that facing when there is no target
  *   everything else            → the hull's heading
  * has_target = 0 uses the hull heading (or tail for mode 8).
+ *
+ * PE: Bible wëap Guidance — match.
  */
 float nov_weap_aim_deg(const nov_weap *w,
                        float ship_heading_deg,
@@ -183,9 +203,17 @@ typedef enum nov_weap_ammo_kind {
 } nov_weap_ammo_kind;
 
 int nov_weap_ammo_kind_of(const nov_weap *w);
-/* Weapon id supplying ammo (NOV_AMMO_FROM_WEAPON only), else -1. */
+/*
+ * Weapon id supplying ammo (NOV_AMMO_FROM_WEAPON only), else -1.
+ *
+ * PE: Bible wëap AmmoType — match.
+ */
 nov_i16 nov_weap_ammo_source(const nov_weap *w);
-/* Fuel units per shot ×10 (NOV_AMMO_FUEL only): -1005 → 5 tenths. */
+/*
+ * Fuel units per shot ×10 (NOV_AMMO_FUEL only): -1005 → 5 tenths.
+ *
+ * PE: Bible wëap AmmoType — match.
+ */
 int nov_weap_ammo_fuel_tenths(const nov_weap *w);
 
 #ifdef __cplusplus

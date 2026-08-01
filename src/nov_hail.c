@@ -10,6 +10,12 @@
 /* Bible gövt Flags2 0x0008: no greetings when hailed. */
 #define NOV_GOVT2_NO_GREET 0x0008u
 
+/*
+ * The hail gate, then the class of reply that comes back.
+ *
+ * PE: FUN_00454910 [HailShip] — subset, PE's stellar branch (00480030)
+ * and its përs mission-offer path are handled by their own callers.
+ */
 void nov_hail_try(const nov_hail_in *in, nov_hail_out *out)
 {
     if (out == NULL) {
@@ -77,6 +83,11 @@ void nov_hail_try(const nov_hail_in *in, nov_hail_out *out)
     }
 }
 
+/*
+ * Pull one of the five interchangeable variants of a message class.
+ *
+ * PE: FUN_004828c0 [PickHailLine] — match.
+ */
 int nov_hail_message(const nov_store *store,
                      int msg,
                      int variant,
@@ -100,9 +111,14 @@ int nov_hail_message(const nov_store *store,
     return nov_strl_get_one(store, 3001, idx, out, out_sz);
 }
 
+/*
+ * The mood/price multiplier rolled when the channel opens, 0.30..1.70.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
+ */
 float nov_hail_mood(int r0, int r1, int r2)
 {
-    /* PE: (rand(0x29) + 0x50) * 0.01, then ±0.5 on a 1-in-5 roll. */
+    /* PE rolls (rand(0x29) + 0x50) * 0.01, then ±0.5 on a 1-in-5 roll. */
     float mood = (float)((r0 % 0x29) + 0x50) * 0.01f;
     if ((r1 % 5) == 0) {
         mood -= 0.5f;
@@ -112,6 +128,11 @@ float nov_hail_mood(int r0, int r1, int r2)
     return mood;
 }
 
+/*
+ * Which band a mood lands in: -1 good, 0 normal, +1 bad.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match, its 0.8 / 1.2 edges.
+ */
 int nov_hail_mood_band(float mood)
 {
     if (mood < NOV_HAIL_MOOD_GOOD) {
@@ -123,6 +144,13 @@ int nov_hail_mood_band(float mood)
     return 1;
 }
 
+/*
+ * Button 2, the assistance request: the reply ladder from hulk through
+ * busy and not-in-trouble to "on my way".
+ *
+ * PE: FUN_0047e470 [CommDialog] — subset, the rank flags 0x0400 / 0x0800
+ * that skip the fee entirely are asked for separately (nov_rank_grants).
+ */
 int nov_hail_assist(const nov_hail_assist_in *in)
 {
     if (in == NULL) {
@@ -161,9 +189,15 @@ int nov_hail_assist(const nov_hail_assist_in *in)
     return NOV_HAIL_MSG_ON_MY_WAY;
 }
 
+/*
+ * Will this ship's government take a bribe? Freighters and warships have
+ * separate flags and PE splits them on AiType.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
+ */
 int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe)
 {
-    /* PE: person 0x3fe always refuses, whatever its government. */
+    /* PE has person 0x3fe always refuse, whatever its government. */
     if (is_pers_3fe) {
         return 0;
     }
@@ -178,6 +212,14 @@ int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe)
     return (govt_flags & 0x0200u) != 0u;
 }
 
+/*
+ * Scale a caller-supplied base by the mood.
+ *
+ * PE: FUN_0047f9c0 [AskForPayment] — close, PE builds the whole demand
+ * from the mood and the player's cash; that formula is
+ * nov_hail_assist_price, and this is the simple scaling the bribe path
+ * uses on top of a caller's figure.
+ */
 int nov_hail_bribe_demand(int base_credits, float mood)
 {
     float d;
@@ -194,6 +236,11 @@ int nov_hail_bribe_demand(int base_credits, float mood)
     return (int)(d + 0.5f);
 }
 
+/*
+ * Judge the player's offer: paid, insulting, or cancelled.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
+ */
 nov_hail_bribe_result nov_hail_bribe(int bribable,
                                      int offer,
                                      int demand,
@@ -212,6 +259,11 @@ nov_hail_bribe_result nov_hail_bribe(int bribable,
     return NOV_HAIL_BRIBE_INSULTED;
 }
 
+/*
+ * The STR# 3000 class for a bribe outcome.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
+ */
 int nov_hail_bribe_msg(nov_hail_bribe_result r)
 {
     switch (r) {
@@ -227,13 +279,25 @@ int nov_hail_bribe_msg(nov_hail_bribe_result r)
     return NOV_HAIL_MSG_DREAMS;
 }
 
+/*
+ * Which order a ship that agrees to help is given.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match, it dispatches Repair
+ * (FUN_00410c70) when the player is disabled and Refuel (FUN_00410c30)
+ * otherwise.
+ */
 nov_hail_dispatch nov_hail_dispatch_for(int player_disabled)
 {
-    /* PE: IsDisabled(player) picks Repair, otherwise Refuel. */
+    /* PE picks Repair when IsDisabled(player), otherwise Refuel. */
     return player_disabled ? NOV_HAIL_DISPATCH_REPAIR
                            : NOV_HAIL_DISPATCH_REFUEL;
 }
 
+/*
+ * Button 3, ask for information.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match, its local_22 == 3 branch.
+ */
 int nov_hail_info(int target_disabled,
                   int target_not_talkative,
                   int target_attacking,
@@ -249,12 +313,27 @@ int nov_hail_info(int target_disabled,
     return NOV_HAIL_MSG_GREETING;
 }
 
+/*
+ * Is the hailed ship one of ours? PE opens the escort command menu
+ * instead of the ordinary exchange.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
+ */
 int nov_hail_is_own_escort(int is_player_escort, int ai_type)
 {
-    /* PE: parent is the player (+0x9a == 0) and AiType 6. */
+    /* PE tests parent is the player (+0x9a == 0) and AiType 6. */
     return is_player_escort && ai_type == NOV_AITYPE_PLAYER_ESCORT;
 }
 
+/*
+ * The fee the helper asks for: a base scaled by mood and the player's
+ * cash, normalized hard once it passes a third of their money, and a
+ * thousand more for every refusal so far.
+ *
+ * PE: FUN_0047f9c0 [AskForPayment] — close, PE re-opens the dialog for
+ * each refusal; we take the roll and the refusal count from the caller
+ * so the price stays deterministic in tests.
+ */
 int nov_hail_assist_price(int player_credits,
                           float mood,
                           int greedy,
@@ -273,7 +352,7 @@ int nov_hail_assist_price(int player_credits,
         base += (roll % span) * 1000;
     }
     price = (int)((float)base * (mood > 0.0f ? mood : 1.0f));
-    /* PE: above a third of the player's cash, normalize hard. */
+    /* Above a third of the player's cash PE normalizes hard. */
     if ((float)price > (float)player_credits * 0.333f) {
         price = (price / 1000) * 1000;
         if (price > 20000) {

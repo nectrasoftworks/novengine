@@ -76,6 +76,8 @@ typedef struct nov_board_in {
  * Money is ~2.5 % of hull cost (min 1000) when the dude carries money;
  * cargo is 50–100 % of the victim's hold of a random flagged commodity;
  * fuel is a random multiple of 10 up to the hull's capacity.
+ *
+ * PE: FUN_00484230 [BoardScan] — subset, no përs booty, no outfit roll.
  */
 void nov_board_roll(const nov_board_in *in, nov_board_loot *out);
 
@@ -85,6 +87,8 @@ void nov_board_roll(const nov_board_in *in, nov_board_loot *out);
  *   +10 when the player's strength exceeds 5× the target's
  *   ±5 jitter, clamped to 1..75; 0 when the target is exempt,
  *   uncapturable, crewless, or the escort roster is full.
+ *
+ * PE: FUN_00484230 [BoardScan] — match, its tail.
  */
 int nov_board_capture_pct(const nov_board_in *in);
 
@@ -94,12 +98,16 @@ float nov_board_start_danger(unsigned roll);
 /*
  * Multiplier PE applies to the danger counter after `action`.
  * Cargo and outfits double it, money ×1.25, fuel ×1.5.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match.
  */
 float nov_board_danger_mult(int action);
 
 /*
  * Roll the pre-action risk check: 1 when the crew scuttles the ship
  * (PE `random(100) <= danger`), which ends the boarding.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match.
  */
 int nov_board_risk_triggers(float danger, unsigned roll);
 

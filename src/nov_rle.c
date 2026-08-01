@@ -13,6 +13,7 @@ enum {
     RLE_OP_PIXELRUN = 0x04
 };
 
+/* PE: none — frees the expanded RGBA sheet; see nov_rle_decode. */
 void nov_sprite_free(nov_sprite *sp)
 {
     if (sp == NULL) {
@@ -22,6 +23,7 @@ void nov_sprite_free(nov_sprite *sp)
     memset(sp, 0, sizeof(*sp));
 }
 
+/* PE: none — indexes our expanded sheet, which the PE does not build. */
 const nov_u8 *nov_sprite_frame(const nov_sprite *sp, int frame)
 {
     size_t frame_bytes;
@@ -34,6 +36,7 @@ const nov_u8 *nov_sprite_frame(const nov_sprite *sp, int frame)
     return sp->pixels + (size_t)frame * frame_bytes;
 }
 
+/* PE: none — the PE blits 15-bit tokens in their native depth. */
 static void put_rgb555(nov_u8 *px, nov_u16 pixel)
 {
     /* Mac 15-bit: xRRRRRGGGGGBBBBB */
@@ -50,6 +53,7 @@ static void put_rgb555(nov_u8 *px, nov_u16 pixel)
     px[3] = 255;
 }
 
+/* PE: none — see put_rgb555; rle8 is a mask/greyscale sheet. */
 static void put_gray8(nov_u8 *px, nov_u8 v)
 {
     px[0] = v;
@@ -58,6 +62,16 @@ static void put_gray8(nov_u8 *px, nov_u8 v)
     px[3] = 255;
 }
 
+/*
+ * Expand a whole rlëD / rle8 resource to RGBA frames.
+ *
+ * PE: FUN_00474e90 [rlëD/rle8 sprite loader] — close. The header is the
+ * PE's (width, height, depth, frame count at +0/+2/+4/+8) and so is the
+ * frame count it hands the sprite. The PE never expands the token stream:
+ * it hangs the compressed resource off each frame and BlitPixie walks the
+ * tokens at draw time (FUN_00470ee0 / FUN_004711e0). We expand once so a
+ * GPU texture can be built from it.
+ */
 int nov_rle_decode(nov_sprite *out, const nov_u8 *data, size_t size)
 {
     const nov_u8 *p;

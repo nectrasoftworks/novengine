@@ -53,6 +53,8 @@ int nov_pers_load(nov_pers *out, const nov_store *store, nov_i16 id);
 /*
  * Does hailing this përs offer its mission? PE (00454910): the përs
  * must have a LinkMission and must NOT carry flag 0x0200.
+ *
+ * PE: FUN_00454910 — subset, the LinkMission + flag 0x0200 gate.
  */
 int nov_pers_offers_mission(const nov_pers *p);
 

@@ -2,6 +2,10 @@
 
 #include <string.h>
 
+/*
+ * PE: FUN_00480030 — subset, the starting fleet count and the Flags2
+ * 0x0020 "always dominated" state.
+ */
 void nov_dom_init(nov_dom_state *st, const nov_spob *sp)
 {
     if (st == NULL) {
@@ -18,6 +22,11 @@ void nov_dom_init(nov_dom_state *st, const nov_spob *sp)
     }
 }
 
+/*
+ * PE: FUN_00480030 — close, the demand state machine; the PE drives it
+ * from the stellar comm dialog and scrambles the wave itself through
+ * FUN_00421fd0.
+ */
 nov_dom_result nov_dom_demand(nov_dom_state *st,
                               const nov_spob *sp,
                               int combat_rating,
@@ -91,6 +100,10 @@ nov_dom_result nov_dom_demand(nov_dom_state *st,
     return NOV_DOM_DEFIANT;
 }
 
+/*
+ * PE: FUN_00423540 — subset, the per-stellar payout the PE's day tick adds
+ * to the player's credits.
+ */
 int nov_dom_tribute(const nov_spob *sp)
 {
     if (sp == NULL || sp->tribute < 0) {
@@ -99,6 +112,9 @@ int nov_dom_tribute(const nov_spob *sp)
     return sp->tribute;
 }
 
+/*
+ * PE: FUN_00480030 — subset, the MinStatus drop every demand costs.
+ */
 int nov_dom_status_penalty(const nov_spob *sp, int legal_now, int *out_legal)
 {
     int ms;

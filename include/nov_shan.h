@@ -76,7 +76,7 @@ typedef struct nov_shan {
     nov_i16 pos_z[4];
 } nov_shan;
 
-/* Parse a 192-byte (typical) shän resource. */
+/* Parse a 192-byte (typical) shän resource. PE: FUN_004b4ee0 — subset. */
 int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
 
 /*
@@ -148,6 +148,8 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size);
  *
  * Zero of 288 CE shäns set this flag, so stock data always takes the
  * verified null-table fallback.
+ *
+ * PE: FUN_00428340 [HandleShipDisplay] — close.
  */
 int nov_shan_skew_frame(const nov_shan *shan, float heading_deg);
 
@@ -155,6 +157,8 @@ int nov_shan_skew_frame(const nov_shan *shan, float heading_deg);
  * Banking frame set (Bible flag 0x0001): 0 level, 1 = bank left,
  * 2 = bank right, given the body's bank accumulator (±8 full scale;
  * the set engages at half deflection). 0 when the art has no banks.
+ *
+ * PE: Bible shän Flags 0x0001 — close, the threshold is ours.
  */
 int nov_shan_bank_row(const nov_shan *shan, float bank);
 
@@ -163,12 +167,16 @@ int nov_shan_bank_row(const nov_shan *shan, float bank);
  * extra sets, advanced one step per AnimDelay 30ths of a second.
  * `t_sec` is a free-running clock. Returns 0 when the art has no
  * sequence.
+ *
+ * PE: Bible shän Flags 0x0008 + AnimDelay — match.
  */
 int nov_shan_seq_set(const nov_shan *shan, float t_sec);
 
 /*
  * Engine glow override (Bible 0x0001|0x0002): such ships always show
  * the glow while turning, thrusting or not.
+ *
+ * PE: Bible shän Flags 0x0001|0x0002 — match.
  */
 int nov_shan_glow_on_turn(const nov_shan *shan);
 
@@ -176,6 +184,8 @@ int nov_shan_glow_on_turn(const nov_shan *shan);
  * Running-light intensity 0..1 at time t (seconds), per Bible
  * BlinkMode. Mode 0/−1 → steady on (1.0). `seed` varies the random
  * mode per ship. Frame-based values are 30ths of a second.
+ *
+ * PE: Bible shän BlinkMode + BlinkValA..D — close.
  */
 float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed);
 
@@ -184,6 +194,8 @@ float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed);
  *   0x0004 → set 1 while NOT carrying a KeyCarried ship (carrying = 0)
  *   0x0080 → set 1 while firing
  * Returns the set index (0 when neither applies).
+ *
+ * PE: Bible shän Flags 0x0004 / 0x0080 — match.
  */
 int nov_shan_state_set(const nov_shan *shan, int carrying, int firing);
 
@@ -191,6 +203,8 @@ int nov_shan_state_set(const nov_shan *shan, int carrying, int firing);
  * Alternating-sprite set at time t (Bible AltImageID): the alt sets
  * are drawn on top of the hull, cycling through each available set at
  * the AnimDelay rate. Returns the set index, or −1 when unused.
+ *
+ * PE: Bible shän AltImageID + AnimDelay — match.
  */
 int nov_shan_alt_set(const nov_shan *shan, float t_sec);
 
@@ -202,6 +216,8 @@ int nov_shan_alt_set(const nov_shan *shan, float t_sec);
  * exit points in that class (successive shots cycle through them).
  * heading 0 = nose up (−Y), clockwise positive. Applies Up/DnCompress
  * and the class PosZ.
+ *
+ * PE: Bible shän exit points + Up/DnCompress + PosZ — match.
  */
 void nov_shan_gun_world_offset(const nov_shan *shan,
                                int exit_class,

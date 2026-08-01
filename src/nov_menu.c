@@ -8,6 +8,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * The 12-byte spïn record.
+ *
+ * PE: Bible "The spïn resource" — match: SpritesID, MasksID, xSize, ySize,
+ * xTiles, yTiles, six big-endian i16.
+ */
 int nov_menu_spin_parse(nov_menu_spin *out, const nov_u8 *data, size_t size)
 {
     if (out == NULL || data == NULL || size < 12u) {
@@ -22,6 +28,12 @@ int nov_menu_spin_parse(nov_menu_spin *out, const nov_u8 *data, size_t size)
     return NOV_OK;
 }
 
+/*
+ * Fetch and parse one spïn.
+ *
+ * PE: FUN_004ad960 [LoadUISprites] — subset, the header read only; the PE
+ * goes on to build sprite objects from the rlëD or PICT it names.
+ */
 int nov_menu_spin_load(nov_menu_spin *out, const nov_store *store, nov_i16 spin_id)
 {
     nov_type t;
@@ -43,6 +55,14 @@ int nov_menu_spin_load(nov_menu_spin *out, const nov_store *store, nov_i16 spin_
     return nov_menu_spin_parse(out, blob, (size_t)len);
 }
 
+/*
+ * cölr 128: where the main screen's buttons, logo and slides sit, plus the
+ * pilot panel's two text colours.
+ *
+ * PE: 004c6750 [cölr 128 reader, no Ghidra function symbol] — subset, we
+ * read the fields the main screen needs; the record also carries the
+ * dialog and port-screen colours (docs/re/main-menu.md).
+ */
 int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store)
 {
     nov_type t;
@@ -68,7 +88,7 @@ int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store)
         return NOV_ERR_FORMAT;
     }
     /*
-     * PE FUN_004bd3c0: BE i16 pairs at +0x72 (6 button xy),
+     * PE 004c6750: BE i16 pairs at +0x72 (6 button xy),
      * logo at +0xe0/+0xe2, logo2 +0xe4/+0xe6, slides +0xe8..+0xf2.
      */
     for (i = 0; i < 6; i++) {
@@ -94,6 +114,12 @@ int nov_menu_colr_load(nov_menu_colr_layout *out, const nov_store *store)
     return NOV_OK;
 }
 
+/*
+ * Main-screen hotkey -> action.
+ *
+ * PE: FUN_004872a0 [MainScreenHotkeys] — close, `c` is ours (a Continue
+ * alias for Open) and the PE also has the `x` debug control-bit prompt.
+ */
 int nov_menu_hotkey_to_action(int ch)
 {
     if (ch >= 'A' && ch <= 'Z') {
@@ -121,6 +147,12 @@ int nov_menu_hotkey_to_action(int ch)
     return -1;
 }
 
+/*
+ * Wrap a keyboard selection index.
+ *
+ * PE: none — an engine keyboard aid. The PE's main screen has hotkeys and
+ * the mouse only; nothing on it is arrow-navigable.
+ */
 int nov_menu_nav(int selected, int delta, int n_items)
 {
     int s;
@@ -140,6 +172,13 @@ int nov_menu_nav(int selected, int delta, int n_items)
     return (s + n_items - 1) % n_items;
 }
 
+/*
+ * What each main-screen action does, given the current pilot state. Pure:
+ * no I/O, no SDL, so the branches can be tested.
+ *
+ * PE: FUN_00486ed0 [MainScreenAction] — subset, the decision half. The PE
+ * runs the dialogs, sounds and universe setup inline in the same switch.
+ */
 void nov_menu_decide(int action,
                      int pilot_loaded,
                      int save_exists,
@@ -217,6 +256,10 @@ void nov_menu_decide(int action,
     }
 }
 
+/*
+ * PE: none — the PE names pilot files through GetOpenFileNameA /
+ * GetSaveFileNameA (FUN_004c9e90); this default slot is ours.
+ */
 void nov_menu_save_path(char *out, size_t out_sz, const char *game_root)
 {
     const char *root = (game_root && game_root[0]) ? game_root : "EV Nova";
@@ -226,6 +269,10 @@ void nov_menu_save_path(char *out, size_t out_sz, const char *game_root)
     snprintf(out, out_sz, "%s/Pilots/%s", root, NOV_MENU_SAVE_SLOT);
 }
 
+/*
+ * PE: none — the PE never probes for a pilot file: Open opens the system
+ * file dialog unconditionally, empty folder or not.
+ */
 int nov_menu_save_exists(const char *game_root)
 {
     char path[512];
@@ -239,6 +286,11 @@ int nov_menu_save_exists(const char *game_root)
     return 1;
 }
 
+/*
+ * PE: none — the PE never scales the title art; it centres the 1024x768
+ * PICT and nudges positions by +/-60 px on small windows (FUN_00488380).
+ * We stretch instead so the buttons stay on the art at any window size.
+ */
 static void scale_pe_xy(int view_w, int view_h, int pe_x, int pe_y, int *ox, int *oy)
 {
     /*
@@ -253,6 +305,13 @@ static void scale_pe_xy(int view_w, int view_h, int pe_x, int pe_y, int *ox, int
     }
 }
 
+/*
+ * Where the six main-screen buttons land, from cölr 128 when it loaded and
+ * from a two-column grid when it did not.
+ *
+ * PE: FUN_004873b0 [MainScreenCompose] — close, positions and the button
+ * order are the PE's; the scaling and the no-cölr fallback are ours.
+ */
 void nov_menu_layout_buttons6(int view_w,
                               int view_h,
                               const nov_menu_colr_layout *colr,
@@ -352,6 +411,13 @@ void nov_menu_layout_buttons6(int view_w,
     }
 }
 
+/*
+ * Which button is under the cursor, by rectangle.
+ *
+ * PE: FUN_00475e20 [SpritePtInMask] — close, the PE hit-tests the button
+ * sprite's pixel mask, so the gaps between the shaped buttons are misses.
+ * main.c does the same against the rlëD alpha and falls back to this.
+ */
 int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
 {
     int i;
@@ -370,6 +436,12 @@ int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
     return -1;
 }
 
+/*
+ * Stagger the three slide strips so they start one after another.
+ *
+ * PE: FUN_0048bc90 [MainScreenLoadAnims] — match, including the x87
+ * half-even rint that turns CE's 11/10/11 frame counts into -1, -6, -11.
+ */
 void nov_menu_anim_init(nov_menu_anim *a,
                         const int slide_max[3],
                         int logo_max)
@@ -405,6 +477,14 @@ void nov_menu_anim_init(nov_menu_anim *a,
 /* Logo reroll period: 5 ticks (MainScreenAnimTick DAT_007d2550 + 5). */
 #define NOV_MENU_LOGO_MS 83u
 
+/*
+ * Advance the slides one frame per Mac tick and reroll the logo every
+ * five, reporting the slide edges the sound cues hang off.
+ *
+ * PE: FUN_0048bfb0 [MainScreenAnimTick] — close, the rates and the
+ * do-while reroll are the PE's; we run off a millisecond clock rather than
+ * TickCount, and `skip_anim` stands in for the PE's 32000 "done" sentinel.
+ */
 void nov_menu_anim_tick_ev(nov_menu_anim *a,
                            unsigned now_ms,
                            int skip_anim,
@@ -469,11 +549,19 @@ void nov_menu_anim_tick_ev(nov_menu_anim *a,
     }
 }
 
+/* PE: none — back-compat wrapper for callers that want no events. */
 void nov_menu_anim_tick(nov_menu_anim *a, unsigned now_ms, int skip_anim)
 {
     nov_menu_anim_tick_ev(a, now_ms, skip_anim, NULL);
 }
 
+/*
+ * Start the rollover panel on the neutral frame, or fully lit when the
+ * main screen is entered with the animation already skipped.
+ *
+ * PE: FUN_0048c210 [MainScreenHoverTick] — subset, the boot-with-pilot
+ * pre-set of level 32.
+ */
 void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit)
 {
     if (h == NULL) {
@@ -484,6 +572,14 @@ void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit)
     h->last_ms = 0;
 }
 
+/*
+ * One rollover evaluation: fade in on the current target, fade out before
+ * switching, switch at zero. Full fade-in is about eight ticks.
+ *
+ * PE: FUN_0048c210 [MainScreenHoverTick] — close, the +/-4 steps and the
+ * one-step-per-tick rate are the PE's; the PE only takes the fade-out path
+ * in 16-bit colour, and it does the pixel-mask hit test itself.
+ */
 void nov_menu_hover_tick(nov_menu_hover *h,
                          unsigned now_ms,
                          int hit,
@@ -514,6 +610,13 @@ void nov_menu_hover_tick(nov_menu_hover *h,
     }
 }
 
+/*
+ * One uniform cover transform for the title art and every position taken
+ * from cölr 128, so nothing drifts off the art.
+ *
+ * PE: none — the PE draws the 1024x768 title unscaled at window centre
+ * minus (512, 384) (FUN_00488380).
+ */
 void nov_menu_xform_cover(int view_w, int view_h, nov_menu_xform *out)
 {
     float sx;
@@ -535,6 +638,7 @@ void nov_menu_xform_cover(int view_w, int view_h, nov_menu_xform *out)
     out->oy = (float)view_h / 2.0f - 384.0f * out->scale;
 }
 
+/* PE: none — applies the cover transform above. */
 void nov_menu_xform_apply(const nov_menu_xform *x,
                           int pe_x,
                           int pe_y,
@@ -552,6 +656,11 @@ void nov_menu_xform_apply(const nov_menu_xform *x,
     }
 }
 
+/*
+ * A button appears only once its own slide has finished.
+ *
+ * PE: FUN_004873b0 [MainScreenCompose] — match.
+ */
 int nov_menu_anim_btn_visible(const nov_menu_anim *a, int btn_index)
 {
     int group;
@@ -563,6 +672,10 @@ int nov_menu_anim_btn_visible(const nov_menu_anim *a, int btn_index)
     return a->slide_frame[group] >= a->slide_max[group];
 }
 
+/*
+ * PE: FUN_0048c3c0 [MainScreenDrawAnims] — subset, the range clamp; the
+ * frame itself is picked by the tick.
+ */
 int nov_menu_anim_logo_frame(const nov_menu_anim *a)
 {
     if (a == NULL || a->logo_max <= 0) {
@@ -577,6 +690,10 @@ int nov_menu_anim_logo_frame(const nov_menu_anim *a)
     return a->logo_frame;
 }
 
+/*
+ * PE: FUN_0048c3c0 [MainScreenDrawAnims] — match, a slide is drawn while
+ * 0 <= frame < max and hidden once the tick parks it past the end.
+ */
 int nov_menu_anim_slide_draw_frame(const nov_menu_anim *a, int slide_index)
 {
     int f;

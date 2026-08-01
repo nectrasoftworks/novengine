@@ -63,6 +63,8 @@ int nov_galaxy_load(nov_galaxy *g, const nov_store *store);
  * Bible oütf ModType 16 "map": "1 and up — how many jumps away from the
  * current system to reveal". Marks every system within `jumps` hyperlink
  * hops of `from_id` as visited, and returns how many were newly revealed.
+ *
+ * PE: Bible oütf ModType 16 "map" — match.
  */
 int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps);
 

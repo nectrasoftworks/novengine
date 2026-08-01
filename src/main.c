@@ -84,6 +84,16 @@ static nov_sprite menu_roll_sp;
 static Uint32 prev_ticks;
 static char title[320];
 
+/*
+ * Boot, then the game loop. The loop drains the OS event queue, ticks the
+ * simulation, draws exactly one mode's frame and presents it, bracketed by
+ * profiler slot 0; the star scroll (doubled during an x2 warp) and the two
+ * second FPS report are GameLoop's own work.
+ *
+ * PE: FUN_00417600 [GameLoop] — close, the loop body matches, but main()
+ * also carries PE's boot — resource load, scenario validation, art and
+ * cölr layout, prefs — which in the PE runs before GameLoop is entered.
+ */
 int main(int argc, char **argv)
 {
     int rc = 0;

@@ -3,6 +3,11 @@
 #include <math.h>
 #include <string.h>
 
+/*
+ * PE: FUN_00402e50 — subset, the courage-class thresholds (DAT_00575048
+ * 0.30, DAT_00575050 0.15, class 4 never); PE also takes an attached
+ * përs's own fraction in preference.
+ */
 float nov_ai_retreat_fraction(int courage_class)
 {
     if (courage_class == NOV_AI_COURAGE_TIMID) {
@@ -14,6 +19,10 @@ float nov_ai_retreat_fraction(int courage_class)
     return 0.0f; /* PE class 4 (and unknown): threshold −32767 = never */
 }
 
+/*
+ * PE: FUN_00402e50 — match, the shield retreat out of the warship and
+ * interceptor handlers.
+ */
 int nov_ai_retreat_on_shields(float shields,
                               float max_shields,
                               int courage_class,
@@ -31,6 +40,10 @@ int nov_ai_retreat_on_shields(float shields,
     return shields < max_shields * frac ? 1 : 0;
 }
 
+/*
+ * PE: FUN_00402e50 — close, the odds retreat; PE can double the tolerated
+ * odds (DAT_00575040) when a system defence fleet is on call.
+ */
 int nov_ai_retreat_on_odds(float shields,
                            float max_shields,
                            float odds,
@@ -50,11 +63,16 @@ int nov_ai_retreat_on_odds(float shields,
     if (odds < 0.0f) {
         return 0;
     }
-    /* PE: govt MaxOdds ratio < current odds → retreat. */
+    /* PE govt MaxOdds ratio < current odds → retreat. */
     return govt_max_odds < odds ? 1 : 0;
 }
 
-/* PE idle branch shared by every handler: stellar → GoStel, else hyper/Wait. */
+/*
+ * PE idle branch shared by every handler: stellar → GoStel, else hyper/Wait.
+ *
+ * PE: FUN_00402860 — close, PE picks the stellar itself (FUN_0040c790);
+ * here the caller has already reported whether one is available.
+ */
 static void idle_pick_destination(const nov_ai_in *in, nov_ai_out *out)
 {
     if (in->stellar_target) {
@@ -69,6 +87,11 @@ static void idle_pick_destination(const nov_ai_in *in, nov_ai_out *out)
     out->order = NOV_AIO_WAIT;
 }
 
+/*
+ * PE: FUN_00401000 [AI_Routines] — subset, the AiType dispatch and the
+ * order layer of its handlers (00402860 / 00402bd0 / 00402e50 / 00403de0);
+ * the movement states, carrier fighters and defence fleets are elsewhere.
+ */
 void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out)
 {
     int order;
@@ -82,7 +105,7 @@ void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out)
     }
     out->order = in->order;
 
-    /* PE: every handler bails on a disabled ship and on busy orders. */
+    /* Every PE handler bails on a disabled ship and on busy orders. */
     if (in->disabled) {
         return;
     }

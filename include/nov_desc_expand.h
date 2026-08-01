@@ -9,11 +9,16 @@ extern "C" {
 #endif
 
 /*
- * Description token expansion (Nova Bible + PE FUN_004444f0 path):
+ * Description token expansion:
  *   - Mission tokens: <DST> <RST> <DSY> <RSY> <CT> <CQ> <PAY> <PN> …
  *   - Mutable dual-strings: {bN "yes" "no"}, {!bN …}, {G "m" "f"}, {P "paid" "unpaid"}
  * Unknown tokens / braces left intact only when parse fails.
  * Output always NUL-terminated.
+ *
+ * On the PE side the two halves are separate: FUN_004444f0 builds each
+ * token's value from live state and feeds it to the substitution
+ * primitive FUN_00445d70; the brace grammar is Bible-documented and its
+ * handler is not located (see nov_desc_expand.c).
  */
 typedef struct nov_desc_ctx {
     const char *player_name;     /* <PN> <PNN> default */

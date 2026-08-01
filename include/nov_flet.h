@@ -77,6 +77,8 @@ int nov_flet_load(nov_flet_table *t, const nov_store *store);
  *   15000-15255  any system of an ally of that government
  *   20000-20255  any system NOT of that government
  *   25000-25255  any system of an enemy of that government
+ *
+ * PE: FUN_00425280 — subset, the LinkSyst band test.
  */
 int nov_flet_link(const nov_flet *f,
                   nov_i16 syst_id,
@@ -94,6 +96,8 @@ int nov_flet_can_appear(const nov_flet *f,
  * Roll one fleet's roster into `out` (raw shïp ids), flagship first, then
  * rand(Min..Max) of each escort type. Returns how many ships were placed,
  * never more than `max_out`. `rnd` takes an exclusive upper bound.
+ *
+ * PE: FUN_004259b0 — subset, the roster; the PE also places the ships.
  */
 int nov_flet_roster(const nov_flet *f,
                     nov_i16 *out,
@@ -103,6 +107,9 @@ int nov_flet_roster(const nov_flet *f,
 /*
  * Pick a fleet that may appear in this system, or NULL. Chosen uniformly
  * among the eligible ones using `rnd`.
+ *
+ * PE: FUN_00425280 — close, the PE rolls one slot out of 256 and gives up
+ * when it is not eligible.
  */
 const nov_flet *nov_flet_pick(const nov_flet_table *t,
                               nov_i16 syst_id,
@@ -114,6 +121,8 @@ const nov_flet *nov_flet_pick(const nov_flet_table *t,
 /*
  * Bible Quote: "any occurrences of the character '#' in this string will
  * be replaced with a random digit (0-9)." Rewrites in place.
+ *
+ * PE: Bible flët Quote — match.
  */
 void nov_flet_quote_digits(char *s, int (*rnd)(int));
 

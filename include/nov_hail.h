@@ -104,6 +104,8 @@ int nov_hail_assist(const nov_hail_assist_in *in);
  * thousands and clamped into [1000, 20000]. `roll` is the caller's
  * rand() so the engine stays deterministic in tests. Each refusal
  * bumps the next demand by 1000 (refusals counted by the caller).
+ *
+ * PE: FUN_0047f9c0 [AskForPayment] — close, PE re-opens the dialog.
  */
 int nov_hail_assist_price(int player_credits,
                           float mood,
@@ -116,6 +118,8 @@ int nov_hail_assist_price(int player_credits,
  * Flags: 0x2000 "Freighters will take bribes" (AiType < 3) and
  * 0x0200 "Warships will take bribes" (AiType > 2). Person 0x3fe
  * never takes one.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
  */
 int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe);
 
@@ -131,6 +135,8 @@ typedef enum nov_hail_bribe_result {
  * band first (good/normal/bad → 0x17 / 0x12 / 0x18) and then takes
  * the player's offer. An offer at or above the demand is accepted, a
  * lesser one is an insult, and a zero offer cancels.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
  */
 int nov_hail_bribe_demand(int base_credits, float mood);
 nov_hail_bribe_result nov_hail_bribe(int bribable,
@@ -148,6 +154,8 @@ int nov_hail_bribe_msg(nov_hail_bribe_result r);
  * no longer disabled and prints STR# 2002 idx 0x180 "Repairs
  * complete"; the ship then leaves (order 0xE).
  * Predicates 0040fca0 / 0040fce0 recognise a ship already en route.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match, its dispatch choice.
  */
 typedef enum nov_hail_dispatch {
     NOV_HAIL_DISPATCH_NONE = 0,
@@ -163,6 +171,8 @@ nov_hail_dispatch nov_hail_dispatch_for(int player_disabled);
  * 0x0001 marks it "not talkative" gives 0x01 "No response."; a ship
  * that is attacking you, or that would not help you, answers 0x0d
  * "Stop wasting my time."; anyone else offers its greeting text.
+ *
+ * PE: FUN_0047e470 [CommDialog] — match, its button-3 branch.
  */
 #define NOV_HAIL_MSG_GREETING (-1) /* use the ship's own comm quote */
 int nov_hail_info(int target_disabled,
@@ -175,6 +185,8 @@ int nov_hail_info(int target_disabled,
  * own escort — a ship whose parent is the player and whose AiType is
  * 6. Confirming dismissal clears the parent, restores the hull's
  * default AiType, and sends the ship out of the system (00410670).
+ *
+ * PE: FUN_0047e470 [CommDialog] — match.
  */
 int nov_hail_is_own_escort(int is_player_escort, int ai_type);
 
@@ -226,6 +238,8 @@ void nov_hail_try(const nov_hail_in *in, nov_hail_out *out);
 /*
  * Pull one STR# 3000 variant for `msg` (PE picks rand(5) at open).
  * `variant` must be 0..4. Returns NOV_OK and fills `out`.
+ *
+ * PE: FUN_004828c0 [PickHailLine] — match.
  */
 int nov_hail_message(const nov_store *store,
                      int msg,

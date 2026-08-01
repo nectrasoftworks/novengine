@@ -45,7 +45,7 @@ typedef enum nov_dom_result {
 } nov_dom_result;
 
 /*
- * PE: the demand is ignored with a laugh while the player's combat rating
+ * The PE ignores the demand with a laugh while the player's combat rating
  * is under 0x3200. This is the accumulated rating (chär Kills plus every
  * kill since), not the ship's Strength.
  */
@@ -79,6 +79,9 @@ void nov_dom_init(nov_dom_state *st, const nov_spob *sp);
  * On NOV_DOM_DEFIANT *out_launch holds how many ships to spawn now: the
  * whole remaining fleet when DefCount is a plain count, else one wave
  * (DefCount % 10), never more than the fleet has left.
+ *
+ * PE: FUN_00480030 — close, the PE launches the wave itself through
+ * FUN_00421fd0.
  */
 nov_dom_result nov_dom_demand(nov_dom_state *st,
                               const nov_spob *sp,
@@ -90,6 +93,8 @@ nov_dom_result nov_dom_demand(nov_dom_state *st,
  * The daily tribute payout of a stellar you hold. Bible: "-1 or 0 means
  * the default amount (1000 credits x Tech Level)" — already expanded by
  * the spöb parser, so this is just the field, floored at zero.
+ *
+ * PE: FUN_00423540 — subset, the per-stellar payout.
  */
 int nov_dom_tribute(const nov_spob *sp);
 
@@ -99,6 +104,8 @@ int nov_dom_tribute(const nov_spob *sp);
  * at or below your current standing and is neither of the two sentinels
  * (-32767 "ignored", 32767 "never"), and it lands one point below, so the
  * stellar that would have let you land no longer will.
+ *
+ * PE: FUN_00480030 — subset, the MinStatus drop.
  */
 int nov_dom_status_penalty(const nov_spob *sp, int legal_now, int *out_legal);
 

@@ -10,6 +10,10 @@
 /* Large enough for Sol wormhole at x=10000 with margin. */
 #define NOV_DEFAULT_WORLD 24000.0f
 
+/*
+ * PE: none — our own world extents; the PE keeps system geometry in
+ * globals sized by the display.
+ */
 void nov_world_init(nov_world *w)
 {
     if (w == NULL) {
@@ -22,6 +26,10 @@ void nov_world_init(nov_world *w)
     w->origin_y = NOV_DEFAULT_WORLD * 0.5f;
 }
 
+/*
+ * PE: none — frees the sprites we own; the PE's stellar art lives in a
+ * shared table that outlives the system.
+ */
 void nov_world_clear(nov_world *w)
 {
     int i;
@@ -35,14 +43,13 @@ void nov_world_clear(nov_world *w)
 }
 
 /*
- * spob Type N → spin 1000+N:
- *   i16 spritesID, maskID, xSize, ySize, … (12 bytes typical)
- */
-/*
- * Load spïn 1000+`type` into `sp`. The PE keeps one sprite per Type in a
- * shared table (DAT_00596300) and the stellar display updater picks
+ * Load spïn 1000+`type` into `sp`. A spïn record is i16 spritesID, maskID,
+ * xSize, ySize, … (12 bytes typical). The stellar display updater picks
  * between Type and DeadType each frame; we hold the two a stellar can
  * actually use.
+ *
+ * PE: none — the PE loads every spïn 1000+Type once into the shared table
+ * DAT_00596300; we load only the one or two a stellar can use.
  */
 static int load_type_sprite(const nov_store *store,
                             nov_i16 type,
@@ -116,6 +123,8 @@ static int load_type_sprite(const nov_store *store,
  * Load both the live and the destroyed art. DeadType is already resolved
  * to Type by the parser when the record says "no different graphic", so
  * the two are equal for most stellars and only one load happens.
+ *
+ * PE: none — sprite ownership differs; see load_type_sprite.
  */
 static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
 {
@@ -145,6 +154,12 @@ static int load_stellar_sprite(nov_stellar *st, const nov_store *store)
 }
 
 
+/*
+ * Which art to draw right now.
+ *
+ * PE: FUN_0042cd10 — subset, the Type / DeadType choice out of the PE's
+ * stellar display updater.
+ */
 const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
                                              int *out_w,
                                              int *out_h)
@@ -173,6 +188,12 @@ const nov_sprite *nov_stellar_current_sprite(const nov_stellar *st,
     return &st->sprite;
 }
 
+/*
+ * Does this stellar animate in its current state?
+ *
+ * PE: FUN_0042cd10 — subset, the animate-or-not test (Flags2 0x0080 XOR
+ * destroyed, plus the gate rule).
+ */
 int nov_stellar_animates(const nov_stellar *st)
 {
     int inverted;
@@ -195,6 +216,13 @@ int nov_stellar_animates(const nov_stellar *st)
     return st->destroyed ? inverted : !inverted;
 }
 
+/*
+ * Advance one stellar's animation.
+ *
+ * PE: FUN_0042cd10 — close, AnimDelay, Frame0Bias, Flags2 0x0001 / 0x0002
+ * and the gate's open-work-close strip; the PE advances frames through its
+ * sprite library (FUN_004781f0) instead of a per-stellar timer.
+ */
 void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
 {
     const nov_sprite *sp;
@@ -328,6 +356,10 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
 }
 
 
+/*
+ * PE: FUN_004629e0 — subset, the "is this stellar willing to shoot"
+ * predicate.
+ */
 int nov_stellar_can_fire(const nov_stellar *st)
 {
     if (st == NULL || !st->valid || !st->has_weapon) {
@@ -348,6 +380,10 @@ int nov_stellar_can_fire(const nov_stellar *st)
     return 1;
 }
 
+/*
+ * PE: FUN_0042d890 — close, the per-stellar reload and the range gate; the
+ * PE picks the nearest valid target itself where we are handed one.
+ */
 int nov_world_stellar_fire(nov_world *w,
                            float dt,
                            float tx,
@@ -411,11 +447,17 @@ int nov_world_stellar_fire(nov_world *w,
 #define NOV_GRAV_UNIT 0.01f
 #define NOV_GRAV_MIN_D2 0.01f
 
+/*
+ * PE: FUN_0046e120 — match.
+ */
 int nov_world_grav_exempt(int inertialess, int has_grav_resist)
 {
     return (inertialess || has_grav_resist) ? 1 : 0;
 }
 
+/*
+ * PE: FUN_0043adb0 — match.
+ */
 int nov_world_gravity_step(const nov_world *w,
                            float x,
                            float y,
@@ -460,6 +502,9 @@ int nov_world_gravity_step(const nov_world *w,
     return pulled;
 }
 
+/*
+ * PE: FUN_00462410 [GetStellarSpriteSize] — match.
+ */
 static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
 {
     float size;
@@ -478,6 +523,9 @@ static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
     return (float)(int)(size * NOV_LAND_RADIUS_SCALE + 0.5f);
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the per-axis |v| gate.
+ */
 static int speed_ok(float vx, float vy, float vmax_cs)
 {
     float vmax = (vmax_cs > 0.0f) ? vmax_cs : NOV_LAND_VMAX_CS;
@@ -486,6 +534,9 @@ static int speed_ok(float vx, float vy, float vmax_cs)
     return avx <= vmax && avy <= vmax;
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the axis-aligned box test.
+ */
 static int in_aabb(float x, float y, const nov_stellar *st, float half)
 {
     float dx = x - st->wx;
@@ -495,6 +546,13 @@ static int in_aabb(float x, float y, const nov_stellar *st, float half)
     return adx < half && ady < half;
 }
 
+/*
+ * Build the one system we hold: its stellars, their art and their
+ * destructible and domination state.
+ *
+ * PE: none — the PE has every sÿst and spöb resident from FUN_004bd3c0 and
+ * only moves an index; nothing there corresponds to loading a system.
+ */
 int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
 {
     nov_type t_syst;
@@ -599,6 +657,10 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
     return NOV_OK;
 }
 
+/*
+ * PE: FUN_0042cd10 — subset, the animation half of the PE's stellar
+ * display pass.
+ */
 void nov_world_step(nov_world *w, float dt)
 {
     int i;
@@ -631,6 +693,8 @@ void nov_world_step(nov_world *w, float dt)
  *
  * Distances are compared squared, as the PE does, so no sqrt runs in the
  * scan at all.
+ *
+ * PE: FUN_00462db0 — match.
  */
 int nov_world_select_best(const nov_world *w, float x, float y)
 {
@@ -672,6 +736,9 @@ int nov_world_select_best(const nov_world *w, float x, float y)
  * resource is missing, so on a scenario with a broken reference slot N
  * here is the Nth stellar that actually loaded rather than the Nth slot.
  * That only differs on data the PE would warn about anyway.
+ *
+ * PE: none — the PE's number keys index sÿst+0x2a directly
+ * (docs/re/keys.md); this indexes the stellars that actually loaded.
  */
 int nov_world_stellar_slot(const nov_world *w, int n)
 {
@@ -681,6 +748,12 @@ int nov_world_stellar_slot(const nov_world *w, int n)
     return w->stellars[n].valid ? n : -1;
 }
 
+/*
+ * Nearest stellar of any kind, for the UI.
+ *
+ * PE: none — the PE's nearest-stellar scan is FUN_00462db0, which also
+ * gates on landability; nothing there returns the plain nearest.
+ */
 const nov_stellar *nov_world_nearest(const nov_world *w,
                                      float x,
                                      float y,
@@ -715,6 +788,10 @@ const nov_stellar *nov_world_nearest(const nov_world *w,
     return best;
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the box, speed and
+ * landability gate; the dwell and the landing sequence follow separately.
+ */
 const nov_stellar *nov_world_land_target(const nov_world *w,
                                          float x,
                                          float y,
@@ -739,6 +816,10 @@ const nov_stellar *nov_world_land_target(const nov_world *w,
     return NULL;
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the 250 px approach box the
+ * PE messages from.
+ */
 const nov_stellar *nov_world_approach_target(const nov_world *w,
                                              float x,
                                              float y,
@@ -765,6 +846,9 @@ const nov_stellar *nov_world_approach_target(const nov_world *w,
     return NULL;
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — subset, the hypergate / wormhole arm.
+ */
 const nov_stellar *nov_world_transit_target(const nov_world *w,
                                             float x,
                                             float y,
@@ -788,6 +872,10 @@ const nov_stellar *nov_world_transit_target(const nov_world *w,
     return NULL;
 }
 
+/*
+ * PE: FUN_00457580 [TryLandOrDock] — close, the dwell hold; the PE's timer
+ * runs longer than NOV_LAND_DWELL_S (residual R11).
+ */
 const nov_stellar *nov_world_land_update(nov_world *w,
                                          float x,
                                          float y,
@@ -820,6 +908,10 @@ const nov_stellar *nov_world_land_update(nov_world *w,
     return NULL;
 }
 
+/*
+ * PE: FUN_00437e20 [StellarTick] — subset, the damage and destruction
+ * half; OnDestroy and the ten destroy crimes are the caller's.
+ */
 int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
 {
     nov_stellar *st;
@@ -851,6 +943,10 @@ int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
     return 1;
 }
 
+/*
+ * PE: FUN_00437e20 [StellarTick] — close, the DeadTime countdown; the PE
+ * runs the end-of-day DeadTime 0 case from FUN_00466cb0 instead.
+ */
 int nov_world_regen_step(nov_world *w, float dt)
 {
     int i;

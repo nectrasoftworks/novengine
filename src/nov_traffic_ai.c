@@ -29,6 +29,10 @@
 #define M_PI 3.14159265358979323846
 #endif
 
+/*
+ * PE: FUN_004133f0 [CalcAIOdds] — subset, the ratio itself; the caller
+ * builds the ally and hostile pools.
+ */
 float nov_ai_calc_odds(float self_strength,
                        float ally_strength,
                        float hostile_strength)
@@ -43,7 +47,7 @@ float nov_ai_calc_odds(float self_strength,
     if (hostile_strength < 0.0f) {
         hostile_strength = 0.0f;
     }
-    /* PE: if sVar1 == 0 then sVar1 = 1 before divide. */
+    /* PE forces the divisor to 1 when it comes out zero. */
     denom = self_strength + ally_strength;
     if (denom < 1.0f) {
         denom = 1.0f;
@@ -51,6 +55,11 @@ float nov_ai_calc_odds(float self_strength,
     return hostile_strength / denom;
 }
 
+/*
+ * PE: FUN_00402e50 — close, PE's retreat is the courage-class *shield*
+ * threshold (nov_ai_retreat_on_shields); this armor-fraction test is the
+ * engine's older stand-in, kept for the CRUISE/ENGAGE/FLEE layer.
+ */
 int nov_ai_should_flee(float armor, float max_armor, float courage, float odds)
 {
     float armor_frac;
@@ -60,6 +69,9 @@ int nov_ai_should_flee(float armor, float max_armor, float courage, float odds)
     return armor_frac < courage ? 1 : 0;
 }
 
+/*
+ * PE: Bible gövt Class1-4 — match.
+ */
 int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
                        nov_i16 class_val)
 {
@@ -77,6 +89,9 @@ int nov_govt_has_class(const nov_govt_table *govts, nov_i16 npc_gov,
     return 0;
 }
 
+/*
+ * PE: Bible oütf ModType 44 ("reinforcement inhibitor") — match.
+ */
 int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
                           int inhibit_class)
 {
@@ -89,6 +104,10 @@ int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
     return !nov_govt_has_class(govts, npc_gov, (nov_i16)inhibit_class);
 }
 
+/*
+ * PE: FUN_00413610 — match, the gates in PE's order; the spawn the call
+ * triggers is the caller's.
+ */
 int nov_reinforce_can_call(const nov_govt_table *govts,
                            const nov_reinforce_req *r,
                            int *out_block)
@@ -105,7 +124,7 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     if (r->already_blocked) {
         return 0;
     }
-    /* PE: a ship that is not losing does not call for help. */
+    /* A ship that is not losing does not call for help. */
     if (r->odds <= 0.0f || r->odds <= r->odds_threshold) {
         return 0;
     }
@@ -129,6 +148,11 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     return 1;
 }
 
+/*
+ * PE: FUN_0040faa0 — close, PE's is-hostile test over gövt flags and
+ * relations; PE answers per query while this collapses the answer into a
+ * three-way FOF the renderer and the AI both read.
+ */
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               const nov_rank_table *ranks,
                               nov_i16 npc_gov,
@@ -169,6 +193,10 @@ int nov_traffic_fof_from_govt(const nov_govt_table *govts,
     return NOV_FOF_NEUTRAL;
 }
 
+/*
+ * PE: none — the engine caches FOF per ship once a frame; PE evaluates
+ * FUN_0040faa0 at each site that needs it.
+ */
 void nov_traffic_refresh_fof(nov_traffic *t,
                             const nov_govt_table *govts,
                             const nov_rank_table *ranks,
@@ -200,6 +228,11 @@ void nov_traffic_refresh_fof(nov_traffic *t,
     }
 }
 
+/*
+ * PE: FUN_00401000 [AI_Routines] — subset, the per-frame entry that
+ * gathers a ship's state and runs its handler; PE dispatches by AiType
+ * where this builds one nov_ai_in and calls nov_ai_decide.
+ */
 void nov_npc_ai_order_step(nov_npc *n,
                            const nov_govt_table *govts,
                            float target_dx,
@@ -273,6 +306,12 @@ void nov_npc_ai_order_step(nov_npc *n,
     }
 }
 
+/*
+ * PE: none — the engine's CRUISE/ENGAGE/FLEE layer, which has no PE
+ * counterpart: PE's order enum and movement states cover the same ground
+ * (audit A2). It survives because the escort and aggro-range behaviour
+ * still hangs off it.
+ */
 void nov_npc_ai_think(nov_npc *n,
                       float dist_to_focus,
                       int focus_alive,
@@ -330,6 +369,10 @@ void nov_npc_ai_think(nov_npc *n,
 }
 
 
+/*
+ * PE: FUN_00405590 — subset, FormFly's per-axis station-keeping bands
+ * (10 − turn per frame) × 30 and × 60.
+ */
 void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
                       float *out_outer)
 {
@@ -345,6 +388,9 @@ void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
     }
 }
 
+/*
+ * PE: none — wrapper for callers with no player velocity to hand over.
+ */
 void nov_traffic_step(nov_traffic *t,
                       float dt,
                       float world_w,
@@ -357,6 +403,12 @@ void nov_traffic_step(nov_traffic *t,
                        player_heading_deg, 0.0f, 0.0f, NULL);
 }
 
+/*
+ * PE: FUN_004156a0 — close, FrameSimUpdate's per-ship update slot
+ * (frame-order.md slot 8). PE reaches the AI through AI_Routines
+ * 00401000 and the mapper 00405590; the odds pooling, recharge, cloak,
+ * disable and movement dispatch are gathered into this one loop.
+ */
 void nov_traffic_step_v(nov_traffic *t,
                         float dt,
                         float world_w,
