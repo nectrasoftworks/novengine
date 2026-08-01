@@ -25,7 +25,16 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "src", "nov_unimplemented.c")
-ADDR = re.compile(r"(?:FUN_)?\b(00[45][0-9a-f]{5})\b")
+"""
+The optional prefix must come BEFORE the word boundary, not after it. Written
+as ``(?:FUN_)?\\b`` the alternation can never fire: in ``FUN_0043b710`` the
+position between ``_`` and ``0`` sits between two word characters, so ``\\b``
+fails, and backtracking to the empty prefix fails for the same reason. Every
+address a source file cites only in ``FUN_``/``DAT_`` form then reads as
+uncited, and the generator stubs a function we have already built. See the
+same trap in tools/ghidra/check_addrs.py.
+"""
+ADDR = re.compile(r"(?:FUN_|_?DAT_|PTR_[A-Za-z_]*_|\b)(00[45][0-9a-f]{5})\b")
 
 
 def read(path):

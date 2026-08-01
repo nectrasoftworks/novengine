@@ -37,21 +37,61 @@ void nov_unimplemented(const char *pe_addr, const char *what)
 }
 
 /* --------------------------------------------------------------------
- * From docs/re/SYSTEM-CATALOG.md
+ * From docs/re/MISSING-RUNTIME.md
  */
 
 /*
- * PE 00469d30
+ * PE 0041f330
  *
- * Trade levels 1.25 · 00469d30, 0048c730 · Match
+ * +0x12 · a ship index, -1 when unset · FUN_0041f330
  *
- * TODO(RE): not implemented. See docs/re/SYSTEM-CATALOG.md:120.
+ * void FUN_0041f330(char param_1)
  *
- * PE: FUN_00469d30 — absent.
+ * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:29.
+ *
+ * PE: FUN_0041f330 — absent.
  */
-void nov_unimpl_00469d30(void)
+void nov_unimpl_0041f330(void)
 {
-    nov_unimplemented("00469d30", "FUN_00469d30");
+    nov_unimplemented("0041f330", "FUN_0041f330");
+}
+
+/* --------------------------------------------------------------------
+ * From docs/re/PLAY-GAPS-INVENTORY.md
+ */
+
+/*
+ * PE 00486790
+ *
+ * 3. "initializing main screen" → FUN_00486790 (layout) + later
+ * FUN_00486880
+ *
+ * void FUN_00486790(void)
+ *
+ * TODO(RE): not implemented. See docs/re/PLAY-GAPS-INVENTORY.md:40.
+ *
+ * PE: FUN_00486790 — absent.
+ */
+void nov_unimpl_00486790(void)
+{
+    nov_unimplemented("00486790", "FUN_00486790");
+}
+
+/*
+ * PE 004ca120
+ *
+ * 4. "opening last pilot file" → FUN_004ca120 (auto-open last path if
+ * present)
+ *
+ * void FUN_004ca120(void)
+ *
+ * TODO(RE): not implemented. See docs/re/PLAY-GAPS-INVENTORY.md:41.
+ *
+ * PE: FUN_004ca120 — absent.
+ */
+void nov_unimpl_004ca120(void)
+{
+    nov_unimplemented("004ca120", "FUN_004ca120");
 }
 
 /* --------------------------------------------------------------------
@@ -59,19 +99,20 @@ void nov_unimpl_00469d30(void)
  */
 
 /*
- * PE 004640a0
+ * PE 0043b4e0
  *
- * IsInertialess 0046df70, GetAccel 004640a0, GetMaxSpeed 004642e0,
+ * FUN_0043b4e0(heading, GetAccel()*dt, &vel, GetMaxSpeed() * 1.8) —
+ * same
  *
- * float10 FUN_004640a0(int param_1)
+ * void FUN_0043b4e0(short param_1,undefined4 param_2,float *param_3,undefi
  *
- * TODO(RE): not implemented. See docs/re/afterburner.md:6.
+ * TODO(RE): not implemented. See docs/re/afterburner.md:35.
  *
- * PE: FUN_004640a0 — absent.
+ * PE: FUN_0043b4e0 — absent.
  */
-void nov_unimpl_004640a0(void)
+void nov_unimpl_0043b4e0(void)
 {
-    nov_unimplemented("004640a0", "FUN_004640a0");
+    nov_unimplemented("0043b4e0", "FUN_0043b4e0");
 }
 
 /*
@@ -128,24 +169,6 @@ void nov_unimpl_0040d470(void)
     nov_unimplemented("0040d470", "FUN_0040d470");
 }
 
-/*
- * PE 0040d910
- *
- * 22 AttkStel · steer at the target stellar, fire (0040d910) once
- * inside turn + 15° · nov_ai_move_attack_stellar (returns the frames
- * PE would shoot)
- *
- * void FUN_0040d910(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/ai-and-npcs.md:183.
- *
- * PE: FUN_0040d910 — absent.
- */
-void nov_unimpl_0040d910(void)
-{
-    nov_unimplemented("0040d910", "FUN_0040d910");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/audit-pe-fidelity.md
  */
@@ -153,13 +176,12 @@ void nov_unimpl_0040d910(void)
 /*
  * PE 00402980
  *
- * 
- * 00402860/00402bd0/00402e50/004038b0/00403de0/004048a0/00405120/00402980
- * · AiType handlers · A2
+ * fighter-bay flags +0x9ec & 3, no parent · FUN_00402980 · carrier
+ * fighter
  *
  * void FUN_00402980(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:182.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:49.
  *
  * PE: FUN_00402980 — absent.
  */
@@ -171,13 +193,12 @@ void nov_unimpl_00402980(void)
 /*
  * PE 004038b0
  *
- * 
- * 00402860/00402bd0/00402e50/004038b0/00403de0/004048a0/00405120/00402980
- * · AiType handlers · A2
+ * +0x88 == 3 · FUN_00402e50, or FUN_004038b0 when govt flag 0x1000 ·
+ * warship (govt patrol variant)
  *
  * void FUN_004038b0(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:182.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:45.
  *
  * PE: FUN_004038b0 — absent.
  */
@@ -189,13 +210,11 @@ void nov_unimpl_004038b0(void)
 /*
  * PE 00405120
  *
- * 
- * 00402860/00402bd0/00402e50/004038b0/00403de0/004048a0/00405120/00402980
- * · AiType handlers · A2
+ * parent +0x9a != -1 · FUN_00405120 · escort AI
  *
  * void FUN_00405120(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:182.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:48.
  *
  * PE: FUN_00405120 — absent.
  */
@@ -205,34 +224,37 @@ void nov_unimpl_00405120(void)
 }
 
 /*
- * PE 0040faa0
+ * PE 00415e80
  *
- * 0040faa0 / 0046bc90 / 0046bdf0 · hostility/ally tests · A3
+ * capture-intent guard (param_9): per-shot/beam flag (shot +0x11 /
+ * beam +0x20) set at fire time from the attacker's board intent;
+ * ApplyDamage also re-de
  *
- * uint FUN_0040faa0(int param_1,int param_2)
+ * undefined1 FUN_00415e80(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:183.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:97.
  *
- * PE: FUN_0040faa0 — absent.
+ * PE: FUN_00415e80 — absent.
  */
-void nov_unimpl_0040faa0(void)
+void nov_unimpl_00415e80(void)
 {
-    nov_unimplemented("0040faa0", "FUN_0040faa0");
+    nov_unimplemented("00415e80", "FUN_00415e80");
 }
 
 /*
- * HandleShot
+ * PE 00432ea0
  *
- * A4. HandleShot 00435830 — integrator Close; damage core Match (2nd
- * pass)
+ * DAT_00591184 is frame-time-adaptive (FUN_00432ea0: ≤1.0 nominal
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:82.
+ * void FUN_00432ea0(void)
  *
- * PE: FUN_00435830 — absent.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:248.
+ *
+ * PE: FUN_00432ea0 — absent.
  */
-void nov_unimpl_00435830(void)
+void nov_unimpl_00432ea0(void)
 {
-    nov_unimplemented("00435830", "HandleShot");
+    nov_unimplemented("00432ea0", "FUN_00432ea0");
 }
 
 /*
@@ -244,7 +266,7 @@ void nov_unimpl_00435830(void)
  *
  * ushort FUN_00465090(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:184.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:188.
  *
  * PE: FUN_00465090 — absent.
  */
@@ -256,11 +278,11 @@ void nov_unimpl_00465090(void)
 /*
  * PE 0046bc90
  *
- * 0040faa0 / 0046bc90 / 0046bdf0 · hostility/ally tests · A3
+ * 2. Ally pool = allied governments (FUN_0046bc90), skip disabled.
  *
  * undefined4 FUN_0046bc90(short param_1,short param_2)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:183.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:74.
  *
  * PE: FUN_0046bc90 — absent.
  */
@@ -272,11 +294,11 @@ void nov_unimpl_0046bc90(void)
 /*
  * PE 0046bdf0
  *
- * 0040faa0 / 0046bc90 / 0046bdf0 · hostility/ally tests · A3
+ * 3. Hostile pool = enemy governments (FUN_0046bdf0) or any ship
  *
  * uint FUN_0046bdf0(short param_1,short param_2)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:183.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:75.
  *
  * PE: FUN_0046bdf0 — absent.
  */
@@ -288,17 +310,51 @@ void nov_unimpl_0046bdf0(void)
 /*
  * PE 0046f3f0
  *
- * 0046f3f0 · Hit FX / knockback · A4
+ * implemented (weap 171 live). Remaining: FUN_0046f3f0 compare;
  *
  * void FUN_0046f3f0(int param_1,int param_2,int param_3)
  *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:181.
+ * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:124.
  *
  * PE: FUN_0046f3f0 — absent.
  */
 void nov_unimpl_0046f3f0(void)
 {
     nov_unimplemented("0046f3f0", "FUN_0046f3f0");
+}
+
+/* --------------------------------------------------------------------
+ * From docs/re/boarding.md
+ */
+
+/*
+ * PE 00423fa0
+ *
+ * FUN_00484d30 (dialog painter) · FUN_00423fa0 (swap to captured hull)
+ *
+ * void FUN_00423fa0(int param_1,char param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/boarding.md:7.
+ *
+ * PE: FUN_00423fa0 — absent.
+ */
+void nov_unimpl_00423fa0(void)
+{
+    nov_unimplemented("00423fa0", "FUN_00423fa0");
+}
+
+/*
+ * PE 00497eb0
+ *
+ * else if the hull may be flown by the player, PE asks (FUN_00497eb0):
+ *
+ * TODO(RE): not implemented. See docs/re/boarding.md:66.
+ *
+ * PE: FUN_00497eb0 — absent.
+ */
+void nov_unimpl_00497eb0(void)
+{
+    nov_unimplemented("00497eb0", "FUN_00497eb0");
 }
 
 /* --------------------------------------------------------------------
@@ -382,48 +438,6 @@ void nov_unimpl_004976b0(void)
 }
 
 /*
- * PE 004977d0
- *
- * 004977e9 in FUN_004977d0 (004977d0)
- *
- * TODO(RE): not implemented. See docs/re/decomp/DIALOG_IDS.md:25.
- *
- * PE: FUN_004977d0 — absent.
- */
-void nov_unimpl_004977d0(void)
-{
-    nov_unimplemented("004977d0", "FUN_004977d0");
-}
-
-/*
- * PE 00497900
- *
- * 0049791e in FUN_00497900 (00497900)
- *
- * TODO(RE): not implemented. See docs/re/decomp/DIALOG_IDS.md:26.
- *
- * PE: FUN_00497900 — absent.
- */
-void nov_unimpl_00497900(void)
-{
-    nov_unimplemented("00497900", "FUN_00497900");
-}
-
-/*
- * PE 00497eb0
- *
- * 00497ecf in FUN_00497eb0 (00497eb0)
- *
- * TODO(RE): not implemented. See docs/re/decomp/DIALOG_IDS.md:27.
- *
- * PE: FUN_00497eb0 — absent.
- */
-void nov_unimpl_00497eb0(void)
-{
-    nov_unimplemented("00497eb0", "FUN_00497eb0");
-}
-
-/*
  * PE 0049e8e0
  *
  * 0049e90c in FUN_0049e8e0 (0049e8e0)
@@ -442,20 +456,6 @@ void nov_unimpl_0049e8e0(void)
  */
 
 /*
- * PE 00440aa0
- *
- * xref from 00440bc5 in FUN_00440aa0 (00440aa0)
- *
- * TODO(RE): not implemented. See docs/re/decomp/UI_STRING_XREFS.md:86.
- *
- * PE: FUN_00440aa0 — absent.
- */
-void nov_unimpl_00440aa0(void)
-{
-    nov_unimplemented("00440aa0", "FUN_00440aa0");
-}
-
-/*
  * PE 004826a0
  *
  * xref from 00482880 in FUN_004826a0 (004826a0)
@@ -467,74 +467,6 @@ void nov_unimpl_00440aa0(void)
 void nov_unimpl_004826a0(void)
 {
     nov_unimplemented("004826a0", "FUN_004826a0");
-}
-
-/* --------------------------------------------------------------------
- * From docs/re/engine-vs-ghidra.md
- */
-
-/*
- * PE 004438d0
- *
- * Mission cargo/kill/escort/time · cargo PE 004438d0 · S1/S6/S11 ·
- * Match MVP
- *
- * TODO(RE): not implemented. See docs/re/engine-vs-ghidra.md:117.
- *
- * PE: FUN_004438d0 — absent.
- */
-void nov_unimpl_004438d0(void)
-{
-    nov_unimplemented("004438d0", "FUN_004438d0");
-}
-
-/*
- * PE 00475e20
- *
- * Main menu · splash 131→title 8000; 00486ed0 n/o/q/e/p/a; spïn
- * 600–610; cölr128; pixel-mask hits 00475e20; rollover panel
- * 0048c210/0048c580; STR# 128 n
- *
- * uint FUN_00475e20(int param_1,ushort *param_2)
- *
- * TODO(RE): not implemented. See docs/re/engine-vs-ghidra.md:79.
- *
- * PE: FUN_00475e20 — absent.
- */
-void nov_unimpl_00475e20(void)
-{
-    nov_unimplemented("00475e20", "FUN_00475e20");
-}
-
-/*
- * PE 00482940
- *
- * Boarding · 00482940 + disable thresholds · nov_traffic_board_attempt
- * · Close
- *
- * TODO(RE): not implemented. See docs/re/engine-vs-ghidra.md:126.
- *
- * PE: FUN_00482940 — absent.
- */
-void nov_unimpl_00482940(void)
-{
-    nov_unimplemented("00482940", "FUN_00482940");
-}
-
-/*
- * PE 004aeda0
- *
- * Main menu · splash 131→title 8000; 00486ed0 n/o/q/e/p/a; spïn
- * 600–610; cölr128; pixel-mask hits 00475e20; rollover panel
- * 0048c210/0048c580; STR# 128 n
- *
- * TODO(RE): not implemented. See docs/re/engine-vs-ghidra.md:79.
- *
- * PE: FUN_004aeda0 — absent.
- */
-void nov_unimpl_004aeda0(void)
-{
-    nov_unimplemented("004aeda0", "FUN_004aeda0");
 }
 
 /* --------------------------------------------------------------------
@@ -559,23 +491,6 @@ void nov_unimpl_00410f00(void)
 }
 
 /*
- * PE 004156a0
- *
- * 8 · 004156a0 · per-ship update (ship table + shipclass) ·
- * nov_traffic_step_v
- *
- * void FUN_004156a0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:20.
- *
- * PE: FUN_004156a0 — absent.
- */
-void nov_unimpl_004156a0(void)
-{
-    nov_unimplemented("004156a0", "FUN_004156a0");
-}
-
-/*
  * PE 00422210
  *
  * 13 · 00422210 · player + wëap table + DAT_005914b0 · weapon runtime,
@@ -590,22 +505,6 @@ void nov_unimpl_004156a0(void)
 void nov_unimpl_00422210(void)
 {
     nov_unimplemented("00422210", "FUN_00422210");
-}
-
-/*
- * PE 0042f1b0
- *
- * 12 · 0042f1b0 · — · beam FX (0042f270 BeamHits is adjacent)
- *
- * void FUN_0042f1b0(void)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:24.
- *
- * PE: FUN_0042f1b0 — absent.
- */
-void nov_unimpl_0042f1b0(void)
-{
-    nov_unimplemented("0042f1b0", "FUN_0042f1b0");
 }
 
 /*
@@ -659,24 +558,6 @@ void nov_unimpl_00469c90(void)
 }
 
 /*
- * PE 0046ac50
- *
- * 14 · 0041d6e0 · mission ship spawn tick — walks the mïsn runtime
- * (DAT_005914b4/b8), calls MisnShipSpawn 0041cf40 and Hector 0046ac50
- * · respawn_mission
- *
- * void FUN_0046ac50(void)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:26.
- *
- * PE: FUN_0046ac50 — absent.
- */
-void nov_unimpl_0046ac50(void)
-{
-    nov_unimplemented("0046ac50", "FUN_0046ac50");
-}
-
-/*
  * PE 004772d0
  *
  * 5 · 004772d0 · tiny; Ghidra's decompiler dies on it, listing is a
@@ -691,41 +572,9 @@ void nov_unimpl_004772d0(void)
     nov_unimplemented("004772d0", "FUN_004772d0");
 }
 
-/*
- * PE 004781f0
- *
- * 004781f0 = SWProcessSpriteWorld: maintains a millisecond clock at
- *
- * void FUN_004781f0(undefined4 *param_1)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:117.
- *
- * PE: FUN_004781f0 — absent.
- */
-void nov_unimpl_004781f0(void)
-{
-    nov_unimplemented("004781f0", "FUN_004781f0");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/functions/GAME-LOOP.md
  */
-
-/*
- * PE 00411d00
- *
- * When approach +0x4c <= 0: 00411d00 (state machine entry).
- *
- * void FUN_00411d00(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/functions/GAME-LOOP.md:174.
- *
- * PE: FUN_00411d00 — absent.
- */
-void nov_unimpl_00411d00(void)
-{
-    nov_unimplemented("00411d00", "FUN_00411d00");
-}
 
 /*
  * PE 00413990
@@ -796,23 +645,6 @@ void nov_unimpl_00439d40(void)
 }
 
 /*
- * PE 004687b0
- *
- * 3. If disabled (004687b0): damp velocity by DAT_00575448 (0.995
- * double).
- *
- * uint FUN_004687b0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/functions/GAME-LOOP.md:126.
- *
- * PE: FUN_004687b0 — absent.
- */
-void nov_unimpl_004687b0(void)
-{
-    nov_unimplemented("004687b0", "FUN_004687b0");
-}
-
-/*
  * PE 0046ff00
  *
  * 0046ff00 · ProfileWrite · dump profile.txt on loop exit
@@ -833,20 +665,20 @@ void nov_unimpl_0046ff00(void)
  */
 
 /*
- * PE 00410700
+ * PE 0040fc00
  *
- * insulting offer · 0x1e "What? How dare you! Prepare to die!" ·
- * 00410700 — it attacks
+ * FUN_0040fc00 IsUnderAttack · some other live ship is targeting it
+ * with a non-busy order
  *
- * void FUN_00410700(int param_1)
+ * uint FUN_0040fc00(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/hail.md:145.
+ * TODO(RE): not implemented. See docs/re/hail.md:121.
  *
- * PE: FUN_00410700 — absent.
+ * PE: FUN_0040fc00 — absent.
  */
-void nov_unimpl_00410700(void)
+void nov_unimpl_0040fc00(void)
 {
-    nov_unimplemented("00410700", "FUN_00410700");
+    nov_unimplemented("0040fc00", "FUN_0040fc00");
 }
 
 /*
@@ -864,38 +696,6 @@ void nov_unimpl_00410700(void)
 void nov_unimpl_004688e0(void)
 {
     nov_unimplemented("004688e0", "FUN_004688e0");
-}
-
-/*
- * PE 0046e3f0
- *
- * hypergate/wormhole (flags2 0x3000), or fails 0046e3f0; otherwise it
- *
- * undefined1 FUN_0046e3f0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/hail.md:32.
- *
- * PE: FUN_0046e3f0 — absent.
- */
-void nov_unimpl_0046e3f0(void)
-{
-    nov_unimplemented("0046e3f0", "FUN_0046e3f0");
-}
-
-/*
- * PE 004828c0
- *
- * 0047e470 (DLOG/DITL 1007) · response picker 004828c0
- *
- * void FUN_004828c0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/hail.md:5.
- *
- * PE: FUN_004828c0 — absent.
- */
-void nov_unimpl_004828c0(void)
-{
-    nov_unimplemented("004828c0", "FUN_004828c0");
 }
 
 /* --------------------------------------------------------------------
@@ -934,23 +734,6 @@ void nov_unimpl_0041af90(void)
 void nov_unimpl_00422340(void)
 {
     nov_unimplemented("00422340", "FUN_00422340");
-}
-
-/*
- * PE 0043b4a0
- *
- * 0043b4a0 · AddPolar(ang, amt, out) · out.x += sin(ang)·amt; out.y −=
- * cos(ang)·amt
- *
- * void FUN_0043b4a0(short param_1,float param_2,float *param_3)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:19.
- *
- * PE: FUN_0043b4a0 — absent.
- */
-void nov_unimpl_0043b4a0(void)
-{
-    nov_unimplemented("0043b4a0", "FUN_0043b4a0");
 }
 
 /*
@@ -1002,23 +785,6 @@ void nov_unimpl_0044eed5(void)
 }
 
 /*
- * PE 00461830
- *
- * 00461930 / 00461970 · sin / cos deg tables DAT_007caba8 /
- * DAT_007cb148 (built at 00461830)
- *
- * void FUN_00461830(void)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:20.
- *
- * PE: FUN_00461830 — absent.
- */
-void nov_unimpl_00461830(void)
-{
-    nov_unimplemented("00461830", "FUN_00461830");
-}
-
-/*
  * PE 00461930
  *
  * 00461930 / 00461970 · sin / cos deg tables DAT_007caba8 /
@@ -1053,40 +819,6 @@ void nov_unimpl_00461970(void)
 }
 
 /*
- * PE 004619b0
- *
- * 004619b0 · AngleOfNeg · (dx,dy) → atan2(dy,dx) − 90°, i.e. direction
- * of −(dx,dy)
- *
- * int FUN_004619b0(float param_1,float param_2)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:17.
- *
- * PE: FUN_004619b0 — absent.
- */
-void nov_unimpl_004619b0(void)
-{
-    nov_unimplemented("004619b0", "FUN_004619b0");
-}
-
-/*
- * PE 0046aad0
- *
- * 004d6770 / 004d67d0 / 0046ab00 / 0046aad0 · sound is-playing / stop
- * / play-at-rate / play
- *
- * void FUN_0046aad0(undefined4 param_1,undefined2 param_2,short param_3,sh
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:29.
- *
- * PE: FUN_0046aad0 — absent.
- */
-void nov_unimpl_0046aad0(void)
-{
-    nov_unimplemented("0046aad0", "FUN_0046aad0");
-}
-
-/*
  * PE 0046ab00
  *
  * 004d6770 / 004d67d0 / 0046ab00 / 0046aad0 · sound is-playing / stop
@@ -1104,37 +836,103 @@ void nov_unimpl_0046ab00(void)
 }
 
 /*
- * PE 0046b210
+ * PE 0046cdd0
  *
- * 0046b210 · AngDiff(a,b) · signed shortest angular difference,
- * degrees
+ * FUN_0046cdd0() times, re-picking the next system with FUN_0046b920
+ * and
  *
- * int FUN_0046b210(short param_1,short param_2)
+ * short FUN_0046cdd0(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:22.
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:391.
  *
- * PE: FUN_0046b210 — absent.
+ * PE: FUN_0046cdd0 — absent.
  */
-void nov_unimpl_0046b210(void)
+void nov_unimpl_0046cdd0(void)
 {
-    nov_unimplemented("0046b210", "FUN_0046b210");
+    nov_unimplemented("0046cdd0", "FUN_0046cdd0");
 }
 
 /*
- * PE 0046efb0
+ * PE 00477c40
  *
- * 0046efb0 · WarpUpSoundTicks() · DAT_007354c2 if DAT_00596d34 else
- * DAT_007354c0
+ * FUN_004b6990, FUN_004b6850, FUN_00477c40 — the day advance is in
+ * there
  *
- * undefined2 FUN_0046efb0(void)
+ * void FUN_00477c40(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:27.
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:468.
  *
- * PE: FUN_0046efb0 — absent.
+ * PE: FUN_00477c40 — absent.
  */
-void nov_unimpl_0046efb0(void)
+void nov_unimpl_00477c40(void)
 {
-    nov_unimplemented("0046efb0", "FUN_0046efb0");
+    nov_unimplemented("00477c40", "FUN_00477c40");
+}
+
+/*
+ * PE 00477c70
+ *
+ * day/jump). The arrival block calls FUN_00477c70, FUN_004b6b90,
+ *
+ * void FUN_00477c70(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:467.
+ *
+ * PE: FUN_00477c70 — absent.
+ */
+void nov_unimpl_00477c70(void)
+{
+    nov_unimplemented("00477c70", "FUN_00477c70");
+}
+
+/*
+ * PE 004b6850
+ *
+ * FUN_004b6990, FUN_004b6850, FUN_00477c40 — the day advance is in
+ * there
+ *
+ * void FUN_004b6850(void)
+ *
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:468.
+ *
+ * PE: FUN_004b6850 — absent.
+ */
+void nov_unimpl_004b6850(void)
+{
+    nov_unimplemented("004b6850", "FUN_004b6850");
+}
+
+/*
+ * PE 004b6990
+ *
+ * FUN_004b6990, FUN_004b6850, FUN_00477c40 — the day advance is in
+ * there
+ *
+ * void FUN_004b6990(undefined2 *param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:468.
+ *
+ * PE: FUN_004b6990 — absent.
+ */
+void nov_unimpl_004b6990(void)
+{
+    nov_unimplemented("004b6990", "FUN_004b6990");
+}
+
+/*
+ * PE 004b6b90
+ *
+ * day/jump). The arrival block calls FUN_00477c70, FUN_004b6b90,
+ *
+ * void FUN_004b6b90(undefined4 param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/hyperspace.md:467.
+ *
+ * PE: FUN_004b6b90 — absent.
+ */
+void nov_unimpl_004b6b90(void)
+{
+    nov_unimplemented("004b6b90", "FUN_004b6b90");
 }
 
 /*
@@ -1151,23 +949,6 @@ void nov_unimpl_0046efb0(void)
 void nov_unimpl_004d5e10(void)
 {
     nov_unimplemented("004d5e10", "FUN_004d5e10");
-}
-
-/*
- * PE 004d6770
- *
- * 004d6770 / 004d67d0 / 0046ab00 / 0046aad0 · sound is-playing / stop
- * / play-at-rate / play
- *
- * int FUN_004d6770(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:29.
- *
- * PE: FUN_004d6770 — absent.
- */
-void nov_unimpl_004d6770(void)
-{
-    nov_unimplemented("004d6770", "FUN_004d6770");
 }
 
 /*
@@ -1192,6 +973,22 @@ void nov_unimpl_004d67d0(void)
  */
 
 /*
+ * PE 004159c0
+ *
+ * via FUN_0046ca60), and pass FUN_004159c0.
+ *
+ * undefined1 FUN_004159c0(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/keys.md:147.
+ *
+ * PE: FUN_004159c0 — absent.
+ */
+void nov_unimpl_004159c0(void)
+{
+    nov_unimplemented("004159c0", "FUN_004159c0");
+}
+
+/*
  * PE 0044eab4
  *
  * 14 · DAT_005914e6 · 0x11 · W · Next secondary weapon · 0044eab4
@@ -1205,25 +1002,59 @@ void nov_unimpl_0044eab4(void)
     nov_unimplemented("0044eab4", "FUN_0044eab4");
 }
 
+/*
+ * PE 00469ca0
+ *
+ * select. FUN_00469ca0 suppresses exactly these five while a menu is
+ * up
+ *
+ * uint FUN_00469ca0(short param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/keys.md:107.
+ *
+ * PE: FUN_00469ca0 — absent.
+ */
+void nov_unimpl_00469ca0(void)
+{
+    nov_unimplemented("00469ca0", "FUN_00469ca0");
+}
+
+/*
+ * PE 00469cf0
+ *
+ * group keys during menus); FUN_00469cf0 is the raw test; FUN_00469d10
+ * is the
+ *
+ * undefined1 FUN_00469cf0(short param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/keys.md:123.
+ *
+ * PE: FUN_00469cf0 — absent.
+ */
+void nov_unimpl_00469cf0(void)
+{
+    nov_unimplemented("00469cf0", "FUN_00469cf0");
+}
+
+/*
+ * PE 0046ca60
+ *
+ * via FUN_0046ca60), and pass FUN_004159c0.
+ *
+ * undefined4 FUN_0046ca60(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/keys.md:147.
+ *
+ * PE: FUN_0046ca60 — absent.
+ */
+void nov_unimpl_0046ca60(void)
+{
+    nov_unimplemented("0046ca60", "FUN_0046ca60");
+}
+
 /* --------------------------------------------------------------------
  * From docs/re/main-menu.md
  */
-
-/*
- * PE 00468450
- *
- * (00468450). Ship thumbnail: target picture PICT 3000+gfx where gfx =
- *
- * void FUN_00468450(undefined4 param_1,short param_2,undefined4 param_3,un
- *
- * TODO(RE): not implemented. See docs/re/main-menu.md:101.
- *
- * PE: FUN_00468450 — absent.
- */
-void nov_unimpl_00468450(void)
-{
-    nov_unimplemented("00468450", "FUN_00468450");
-}
 
 /*
  * PE 00469030
@@ -1243,39 +1074,6 @@ void nov_unimpl_00469030(void)
 }
 
 /*
- * PE 00470ee0
- *
- * blended by level/32 (16-bit); other depths draw unblended
- * (00470ee0).
- *
- * void FUN_00470ee0(int param_1,int *param_2,undefined4 *param_3,undefined
- *
- * TODO(RE): not implemented. See docs/re/main-menu.md:67.
- *
- * PE: FUN_00470ee0 — absent.
- */
-void nov_unimpl_00470ee0(void)
-{
-    nov_unimplemented("00470ee0", "FUN_00470ee0");
-}
-
-/*
- * PE 00486790
- *
- * MainScreenLoop 00486880 · MainScreenPrepare 00486790
- *
- * void FUN_00486790(void)
- *
- * TODO(RE): not implemented. See docs/re/main-menu.md:5.
- *
- * PE: FUN_00486790 — absent.
- */
-void nov_unimpl_00486790(void)
-{
-    nov_unimplemented("00486790", "FUN_00486790");
-}
-
-/*
  * PE 0048b250
  *
  * MainScreenLoadSounds 0048b250 · SplashDraw 004aaf60.
@@ -1292,88 +1090,24 @@ void nov_unimpl_0048b250(void)
 }
 
 /*
- * PE 0048c3c0
+ * PE 004cfd40
  *
- * MainScreenAnimTick 0048bfb0 · MainScreenDrawAnims 0048c3c0
+ * FUN_004cfdd0 ModalDialog, FUN_004cfd40 SetControlValue, ALRTs via
  *
- * void FUN_0048c3c0(void)
+ * void FUN_004cfd40(int param_1,int param_2)
  *
- * TODO(RE): not implemented. See docs/re/main-menu.md:7.
+ * TODO(RE): not implemented. See docs/re/main-menu.md:120.
  *
- * PE: FUN_0048c3c0 — absent.
+ * PE: FUN_004cfd40 — absent.
  */
-void nov_unimpl_0048c3c0(void)
+void nov_unimpl_004cfd40(void)
 {
-    nov_unimplemented("0048c3c0", "FUN_0048c3c0");
+    nov_unimplemented("004cfd40", "FUN_004cfd40");
 }
 
 /* --------------------------------------------------------------------
  * From docs/re/map.md
  */
-
-/*
- * PE 00432470
- *
- * 00432470 · RebuildSystemState · recomputes +0x1ec ("known") for
- * every sÿst; also 00467970
- *
- * void FUN_00432470(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:36.
- *
- * PE: FUN_00432470 — absent.
- */
-void nov_unimpl_00432470(void)
-{
-    nov_unimplemented("00432470", "FUN_00432470");
-}
-
-/*
- * PE 0044b120
- *
- * Callers of MapDialog (list_xrefs 0x004a3aa0): 0044b120 (flight key
- *
- * TODO(RE): not implemented. See docs/re/map.md:41.
- *
- * PE: FUN_0044b120 — absent.
- */
-void nov_unimpl_0044b120(void)
-{
-    nov_unimplemented("0044b120", "FUN_0044b120");
-}
-
-/*
- * PE 0045e400
- *
- * 0045e400 · NavStatusBox · the HUD's nav readout — the small
- * "destination" box (§9)
- *
- * void FUN_0045e400(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:38.
- *
- * PE: FUN_0045e400 — absent.
- */
-void nov_unimpl_0045e400(void)
-{
-    nov_unimplemented("0045e400", "FUN_0045e400");
-}
-
-/*
- * PE 00466260
- *
- * 00466260 · SystemDotColor(sys, RGBColor\*) · the dot colour rule
- *
- * void FUN_00466260(short param_1,undefined2 *param_2)
- *
- * TODO(RE): not implemented. See docs/re/map.md:33.
- *
- * PE: FUN_00466260 — absent.
- */
-void nov_unimpl_00466260(void)
-{
-    nov_unimplemented("00466260", "FUN_00466260");
-}
 
 /*
  * PE 00467970
@@ -1393,13 +1127,50 @@ void nov_unimpl_00467970(void)
 }
 
 /*
+ * PE 00468210
+ *
+ * (x1+10, y1+155) / (x1+15, y1+168 + 12·n) · 0x147 "Goods Traded:" /
+ * up to 6 commodity names (DAT_0067cccc, stride 0x100) filtered by
+ * FUN_00468210(sel,
+ *
+ * undefined4 FUN_00468210(short param_1,short param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/map.md:591.
+ *
+ * PE: FUN_00468210 — absent.
+ */
+void nov_unimpl_00468210(void)
+{
+    nov_unimplemented("00468210", "FUN_00468210");
+}
+
+/*
+ * PE 004682d0
+ *
+ * (x1+10, y1+250) / (x1+15, y1+263 + 12·n) · 0x148 "Services:" / 0x149
+ * "Trading", 0x14a "Outfitting", 0x14b "Shipyard" filtered by
+ * FUN_004682d0(sel, n);
+ *
+ * undefined4 FUN_004682d0(short param_1,short param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/map.md:592.
+ *
+ * PE: FUN_004682d0 — absent.
+ */
+void nov_unimpl_004682d0(void)
+{
+    nov_unimplemented("004682d0", "FUN_004682d0");
+}
+
+/*
  * PE 00468af0
  *
- * if (!HasLandableStellar(sys) (*00468af0*)) skip;
+ * if (!FUN_00468af0(real)) (* no landable *)-> DAT_00733b50
+ * {0xC000,0xC000,0xC000} light grey
  *
  * uint FUN_00468af0(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/map.md:698.
+ * TODO(RE): not implemented. See docs/re/map.md:353.
  *
  * PE: FUN_00468af0 — absent.
  */
@@ -1409,20 +1180,20 @@ void nov_unimpl_00468af0(void)
 }
 
 /*
- * PE 0046b920
+ * PE 00468d90
  *
- * 0046b920 · SystResolve(sys) · duplicate-group → the currently
- * *visible* member, else −1
+ * (x1+10, y1+119) / (x1+15, y1+132) · 0x146 "Legal Status:" /
+ * FUN_00468d90(sel)
  *
- * short FUN_0046b920(short param_1)
+ * void FUN_00468d90(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/map.md:34.
+ * TODO(RE): not implemented. See docs/re/map.md:590.
  *
- * PE: FUN_0046b920 — absent.
+ * PE: FUN_00468d90 — absent.
  */
-void nov_unimpl_0046b920(void)
+void nov_unimpl_00468d90(void)
 {
-    nov_unimplemented("0046b920", "FUN_0046b920");
+    nov_unimplemented("00468d90", "FUN_00468d90");
 }
 
 /*
@@ -1442,18 +1213,36 @@ void nov_unimpl_0046b9b0(void)
 }
 
 /*
- * PE 004956a0
+ * PE 0046ba10
  *
- * 004956a0, 004982a0. Several of those set DAT_007354a6 first — see
- * §8.
+ * 7 · 518, 537, 550, 569 · 32 × 32 (off-window, disabled) · pseudo:
+ * DAT_005979a0 = 0; FUN_0046ba10() (flush event queue) · —
  *
- * TODO(RE): not implemented. See docs/re/map.md:44.
+ * void FUN_0046ba10(void)
  *
- * PE: FUN_004956a0 — absent.
+ * TODO(RE): not implemented. See docs/re/map.md:69.
+ *
+ * PE: FUN_0046ba10 — absent.
  */
-void nov_unimpl_004956a0(void)
+void nov_unimpl_0046ba10(void)
 {
-    nov_unimplemented("004956a0", "FUN_004956a0");
+    nov_unimplemented("0046ba10", "FUN_0046ba10");
+}
+
+/*
+ * PE 0046e3f0
+ *
+ * flags & 0x20 == 0, FUN_0046e3f0 true) and take the first match: *)
+ *
+ * undefined1 FUN_0046e3f0(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/map.md:356.
+ *
+ * PE: FUN_0046e3f0 — absent.
+ */
+void nov_unimpl_0046e3f0(void)
+{
+    nov_unimplemented("0046e3f0", "FUN_0046e3f0");
 }
 
 /*
@@ -1489,73 +1278,6 @@ void nov_unimpl_0049eef0(void)
 }
 
 /*
- * PE 004a51f0
- *
- * 004a51f0 · MapDraw · full redraw: nebulae → links/dots/names → info
- * panels
- *
- * void FUN_004a51f0(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:22.
- *
- * PE: FUN_004a51f0 — absent.
- */
-void nov_unimpl_004a51f0(void)
-{
-    nov_unimplemented("004a51f0", "FUN_004a51f0");
-}
-
-/*
- * PE 004a7e80
- *
- * 004a7e80 · RouteCompact · drops leading -1s from the route array
- *
- * void FUN_004a7e80(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:29.
- *
- * PE: FUN_004a7e80 — absent.
- */
-void nov_unimpl_004a7e80(void)
-{
-    nov_unimplemented("004a7e80", "FUN_004a7e80");
-}
-
-/*
- * PE 004a8080
- *
- * 004a8080 · RouteToNavTarget · on close: route hop 1 → nav mode 3 +
- * link index
- *
- * void FUN_004a8080(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:30.
- *
- * PE: FUN_004a8080 — absent.
- */
-void nov_unimpl_004a8080(void)
-{
-    nov_unimplemented("004a8080", "FUN_004a8080");
-}
-
-/*
- * PE 004a8100
- *
- * 004a8100 · MapDrawSpace · route lines, hyperlink lines, system dots,
- * current-system marker, mission markers, system names
- *
- * void FUN_004a8100(undefined4 param_1,int param_2,undefined2 param_3)
- *
- * TODO(RE): not implemented. See docs/re/map.md:24.
- *
- * PE: FUN_004a8100 — absent.
- */
-void nov_unimpl_004a8100(void)
-{
-    nov_unimplemented("004a8100", "FUN_004a8100");
-}
-
-/*
  * PE 004a9d10
  *
  * 004a9d10 · BordersRestart · FUN_00872410(0,0,0xff,0xff,rect) — kick
@@ -1573,20 +1295,19 @@ void nov_unimpl_004a9d10(void)
 }
 
 /*
- * PE 004aa620
+ * PE 004a9d50
  *
- * 004aa620 · BordersBlit · paints the border cell grid into the map
- * rect
+ * tail-calls FUN_004a9d50 (clear + coarse-to-fine refine driver).
  *
- * void FUN_004aa620(undefined4 param_1,undefined4 param_2,undefined2 param
+ * void FUN_004a9d50(void)
  *
- * TODO(RE): not implemented. See docs/re/map.md:32.
+ * TODO(RE): not implemented. See docs/re/map.md:688.
  *
- * PE: FUN_004aa620 — absent.
+ * PE: FUN_004a9d50 — absent.
  */
-void nov_unimpl_004aa620(void)
+void nov_unimpl_004a9d50(void)
 {
-    nov_unimplemented("004aa620", "FUN_004aa620");
+    nov_unimplemented("004a9d50", "FUN_004a9d50");
 }
 
 /*
@@ -1607,21 +1328,6 @@ void nov_unimpl_004aa980(void)
 }
 
 /*
- * PE 004aab30
- *
- * 004aab30 · SystemFinder · DLOG/DITL 3005, prefix search over known
- * systems
- *
- * TODO(RE): not implemented. See docs/re/map.md:27.
- *
- * PE: FUN_004aab30 — absent.
- */
-void nov_unimpl_004aab30(void)
-{
-    nov_unimplemented("004aab30", "FUN_004aab30");
-}
-
-/*
  * PE 004ad7c0
  *
  * All colours are hard-coded RGBColors built at 004ad7c0 (they live in
@@ -1638,82 +1344,86 @@ void nov_unimpl_004ad7c0(void)
 }
 
 /*
- * PE 004cf760
+ * PE 004c7400
  *
- * (The negative top is meaningless; 004cf760 re-centres.)
+ * (DAT_005914df is also written by FUN_004c7400, the prefs loader).
  *
- * TODO(RE): not implemented. See docs/re/map.md:55.
+ * void FUN_004c7400(void)
  *
- * PE: FUN_004cf760 — absent.
+ * TODO(RE): not implemented. See docs/re/map.md:218.
+ *
+ * PE: FUN_004c7400 — absent.
  */
-void nov_unimpl_004cf760(void)
+void nov_unimpl_004c7400(void)
 {
-    nov_unimplemented("004cf760", "FUN_004cf760");
+    nov_unimplemented("004c7400", "FUN_004c7400");
+}
+
+/*
+ * PE 004cfa40
+ *
+ * 1 · 165, 72, 235, 92 · Button · Find (default, outlined by
+ * FUN_004cfa40(dlg,1))
+ *
+ * void FUN_004cfa40(int param_1,undefined4 param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/map.md:605.
+ *
+ * PE: FUN_004cfa40 — absent.
+ */
+void nov_unimpl_004cfa40(void)
+{
+    nov_unimplemented("004cfa40", "FUN_004cfa40");
+}
+
+/*
+ * PE 004cfdb0
+ *
+ * FUN_004cfdb0(DAT_007dcf94) invalidation does it.
+ *
+ * TODO(RE): not implemented. See docs/re/map.md:629.
+ *
+ * PE: FUN_004cfdb0 — absent.
+ */
+void nov_unimpl_004cfdb0(void)
+{
+    nov_unimplemented("004cfdb0", "FUN_004cfdb0");
 }
 
 /* --------------------------------------------------------------------
- * From docs/re/pe-engine-map.md
+ * From docs/re/modtypes.md
  */
 
 /*
- * PE 00416100
+ * PE 0044fff0
  *
- * R4 · Control-bit VM address · string 00416100; grammar Bible ·
- * nov_bits_eval_ctx / apply_ctx · RE-first · PE entry address only;
- * grammar Match
+ * caller, at 004538b3 inside the ship-destroyed handler FUN_0044fff0,
  *
- * TODO(RE): not implemented. See docs/re/pe-engine-map.md:53.
+ * void FUN_0044fff0(void)
  *
- * PE: FUN_00416100 — absent.
+ * TODO(RE): not implemented. See docs/re/modtypes.md:39.
+ *
+ * PE: FUN_0044fff0 — absent.
  */
-void nov_unimpl_00416100(void)
+void nov_unimpl_0044fff0(void)
 {
-    nov_unimplemented("00416100", "FUN_00416100");
+    nov_unimplemented("0044fff0", "FUN_0044fff0");
 }
 
 /*
- * OutfitPrice
+ * PE 00464700
  *
- * 0046e910 · OutfitPrice · doc · nov_outf_price · Match · Cost +
- * mass-flag scale
+ * work)". The PE side is now traced: FUN_00464700 is a bare presence
  *
- * TODO(RE): not implemented. See docs/re/pe-engine-map.md:32.
+ * uint FUN_00464700(int param_1)
  *
- * PE: FUN_0046e910 — absent.
+ * TODO(RE): not implemented. See docs/re/modtypes.md:36.
+ *
+ * PE: FUN_00464700 — absent.
  */
-void nov_unimpl_0046e910(void)
+void nov_unimpl_00464700(void)
 {
-    nov_unimplemented("0046e910", "OutfitPrice");
-}
-
-/*
- * OutfitMass
- *
- * 0046e950 · OutfitMass · doc · nov_outf_mass_tons · Match · Mass +
- * proportional flag
- *
- * TODO(RE): not implemented. See docs/re/pe-engine-map.md:33.
- *
- * PE: FUN_0046e950 — absent.
- */
-void nov_unimpl_0046e950(void)
-{
-    nov_unimplemented("0046e950", "OutfitMass");
-}
-
-/*
- * LoadResourceMap
- *
- * 004ce4d0 · LoadResourceMap · doc · nov_rmap_parse via
- * nov_store_load_game_dir · Match · BRGR resource.map BE parse
- *
- * TODO(RE): not implemented. See docs/re/pe-engine-map.md:31.
- *
- * PE: FUN_004ce4d0 — absent.
- */
-void nov_unimpl_004ce4d0(void)
-{
-    nov_unimplemented("004ce4d0", "LoadResourceMap");
+    nov_unimplemented("00464700", "FUN_00464700");
 }
 
 /* --------------------------------------------------------------------
@@ -1721,86 +1431,24 @@ void nov_unimpl_004ce4d0(void)
  */
 
 /*
- * PE 004cd3b0
+ * PE 004d8ae0
  *
- * PilotPrefsRead 004cd3b0 · resource helpers 004f1df0 (open),
+ * must be < 0x800; FUN_004d8ae0 ignores the magic argument entirely.
  *
- * void FUN_004cd3b0(undefined4 param_1,undefined2 *param_2,undefined2 *par
+ * undefined4 FUN_004d8ae0(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/pilot-file-ce.md:6.
+ * TODO(RE): not implemented. See docs/re/pilot-file-ce.md:15.
  *
- * PE: FUN_004cd3b0 — absent.
+ * PE: FUN_004d8ae0 — absent.
  */
-void nov_unimpl_004cd3b0(void)
+void nov_unimpl_004d8ae0(void)
 {
-    nov_unimplemented("004cd3b0", "FUN_004cd3b0");
-}
-
-/*
- * PE 004f1df0
- *
- * PilotPrefsRead 004cd3b0 · resource helpers 004f1df0 (open),
- *
- * void FUN_004f1df0(undefined4 param_1,undefined4 param_2)
- *
- * TODO(RE): not implemented. See docs/re/pilot-file-ce.md:6.
- *
- * PE: FUN_004f1df0 — absent.
- */
-void nov_unimpl_004f1df0(void)
-{
-    nov_unimplemented("004f1df0", "FUN_004f1df0");
-}
-
-/*
- * PE 004f2310
- *
- * 004f2310 (size), 00500120 (read), 008725b0 (decrypt/validate).
- *
- * undefined4 FUN_004f2310(undefined4 param_1)
- *
- * TODO(RE): not implemented. See docs/re/pilot-file-ce.md:7.
- *
- * PE: FUN_004f2310 — absent.
- */
-void nov_unimpl_004f2310(void)
-{
-    nov_unimplemented("004f2310", "FUN_004f2310");
-}
-
-/*
- * PE 00500120
- *
- * 004f2310 (size), 00500120 (read), 008725b0 (decrypt/validate).
- *
- * undefined4 FUN_00500120(undefined4 param_1,undefined4 param_2,undefined4
- *
- * TODO(RE): not implemented. See docs/re/pilot-file-ce.md:7.
- *
- * PE: FUN_00500120 — absent.
- */
-void nov_unimpl_00500120(void)
-{
-    nov_unimplemented("00500120", "FUN_00500120");
+    nov_unimplemented("004d8ae0", "FUN_004d8ae0");
 }
 
 /* --------------------------------------------------------------------
  * From docs/re/police-scan.md
  */
-
-/*
- * PE 0043f100
- *
- * gövt loader mapping 004bd3c0, mission loader 0043f100.
- *
- * TODO(RE): not implemented. See docs/re/police-scan.md:6.
- *
- * PE: FUN_0043f100 — absent.
- */
-void nov_unimpl_0043f100(void)
-{
-    nov_unimplemented("0043f100", "FUN_0043f100");
-}
 
 /*
  * PE 00464a90
@@ -1816,6 +1464,22 @@ void nov_unimpl_0043f100(void)
 void nov_unimpl_00464a90(void)
 {
     nov_unimplemented("00464a90", "FUN_00464a90");
+}
+
+/*
+ * PE 004652a0
+ *
+ * 00428340 (FUN_004652a0 per kind), interceptor buzz 00403de0,
+ *
+ * undefined4 FUN_004652a0(int param_1,short param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/police-scan.md:5.
+ *
+ * PE: FUN_004652a0 — absent.
+ */
+void nov_unimpl_004652a0(void)
+{
+    nov_unimplemented("004652a0", "FUN_004652a0");
 }
 
 /* --------------------------------------------------------------------
@@ -1857,116 +1521,6 @@ void nov_unimpl_004229d0(void)
 }
 
 /*
- * PE 00427df0
- *
- * 00427df0 · ActivateRank(rank\*) — logs "activating rank ", flags
- * 0x0001 / 0x0010
- *
- * void FUN_00427df0(char *param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:17.
- *
- * PE: FUN_00427df0 — absent.
- */
-void nov_unimpl_00427df0(void)
-{
-    nov_unimplemented("00427df0", "FUN_00427df0");
-}
-
-/*
- * PE 00427f40
- *
- * 00427f40 · DeactivateRank(rank\*) — logs "deactivating rank ", flags
- * 0x0002 / 0x0020
- *
- * void FUN_00427f40(char *param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:18.
- *
- * PE: FUN_00427f40 — absent.
- */
-void nov_unimpl_00427f40(void)
-{
-    nov_unimplemented("00427f40", "FUN_00427f40");
-}
-
-/*
- * PE 00439500
- *
- * 00439500, 00439750, 004398b0 · mission/daily bookkeeping tests
- *
- * void FUN_00439500(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:370.
- *
- * PE: FUN_00439500 — absent.
- */
-void nov_unimpl_00439500(void)
-{
-    nov_unimplemented("00439500", "FUN_00439500");
-}
-
-/*
- * PE 00439750
- *
- * 00439500, 00439750, 004398b0 · mission/daily bookkeeping tests
- *
- * void FUN_00439750(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:370.
- *
- * PE: FUN_00439750 — absent.
- */
-void nov_unimpl_00439750(void)
-{
-    nov_unimplemented("00439750", "FUN_00439750");
-}
-
-/*
- * PE 004398b0
- *
- * 00439500, 00439750, 004398b0 · mission/daily bookkeeping tests
- *
- * void FUN_004398b0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:370.
- *
- * PE: FUN_004398b0 — absent.
- */
-void nov_unimpl_004398b0(void)
-{
-    nov_unimplemented("004398b0", "FUN_004398b0");
-}
-
-/*
- * PE 00440410
- *
- * (004229d0, 00440410, 00447d90, 0044d371, 0044f3d0, 00455e10).
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:258.
- *
- * PE: FUN_00440410 — absent.
- */
-void nov_unimpl_00440410(void)
-{
-    nov_unimplemented("00440410", "FUN_00440410");
-}
-
-/*
- * PE 004444f0
- *
- * 004444f0 · ExpandDescTags — <PRK> <SRK> <RRK> <PRKnnn> <SRKnnn>
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:30.
- *
- * PE: FUN_004444f0 — absent.
- */
-void nov_unimpl_004444f0(void)
-{
-    nov_unimplemented("004444f0", "FUN_004444f0");
-}
-
-/*
  * PE 00447d90
  *
  * (004229d0, 00440410, 00447d90, 0044d371, 0044f3d0, 00455e10).
@@ -1978,23 +1532,6 @@ void nov_unimpl_004444f0(void)
 void nov_unimpl_00447d90(void)
 {
     nov_unimplemented("00447d90", "FUN_00447d90");
-}
-
-/*
- * PE 00448020
- *
- * 00448020 / 00448050 · set-string entry points: 00449370() then
- * 0046d4b0()
- *
- * void FUN_00448020(undefined4 param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:20.
- *
- * PE: FUN_00448020 — absent.
- */
-void nov_unimpl_00448020(void)
-{
-    nov_unimplemented("00448020", "FUN_00448020");
 }
 
 /*
@@ -2015,66 +1552,37 @@ void nov_unimpl_00448050(void)
 }
 
 /*
- * PE 00449370
+ * PE 0044a980
  *
- * 00449370 · control-bit set-string evaluator — case 'K' @00449d1d,
- * case 'L' @00449d64
+ * (The FUN_0044a980/FUN_0044a9d0 pair around each call only
+ * saves/restores the
  *
- * void FUN_00449370(void)
+ * int FUN_0044a980(void)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:19.
+ * TODO(RE): not implemented. See docs/re/ranks.md:292.
  *
- * PE: FUN_00449370 — absent.
+ * PE: FUN_0044a980 — absent.
  */
-void nov_unimpl_00449370(void)
+void nov_unimpl_0044a980(void)
 {
-    nov_unimplemented("00449370", "FUN_00449370");
+    nov_unimplemented("0044a980", "FUN_0044a980");
 }
 
 /*
- * PE 0044d371
+ * PE 0044a9d0
  *
- * (004229d0, 00440410, 00447d90, 0044d371, 0044f3d0, 00455e10).
+ * (The FUN_0044a980/FUN_0044a9d0 pair around each call only
+ * saves/restores the
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:258.
+ * void FUN_0044a9d0(int param_1)
  *
- * PE: FUN_0044d371 — absent.
+ * TODO(RE): not implemented. See docs/re/ranks.md:292.
+ *
+ * PE: FUN_0044a9d0 — absent.
  */
-void nov_unimpl_0044d371(void)
+void nov_unimpl_0044a9d0(void)
 {
-    nov_unimplemented("0044d371", "FUN_0044d371");
-}
-
-/*
- * PE 0044f3d0
- *
- * (004229d0, 00440410, 00447d90, 0044d371, 0044f3d0, 00455e10).
- *
- * void FUN_0044f3d0(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:258.
- *
- * PE: FUN_0044f3d0 — absent.
- */
-void nov_unimpl_0044f3d0(void)
-{
-    nov_unimplemented("0044f3d0", "FUN_0044f3d0");
-}
-
-/*
- * PE 0044fff0
- *
- * One oddity: 0044fff0 (the main event loop) contains a hard-coded
- *
- * void FUN_0044fff0(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:307.
- *
- * PE: FUN_0044fff0 — absent.
- */
-void nov_unimpl_0044fff0(void)
-{
-    nov_unimplemented("0044fff0", "FUN_0044fff0");
+    nov_unimplemented("0044a9d0", "FUN_0044a9d0");
 }
 
 /*
@@ -2094,85 +1602,20 @@ void nov_unimpl_00463260(void)
 }
 
 /*
- * PE 00469e90
+ * PE 0046d250
  *
- * 00469e90, 0046a220 · stellar/derived availability
+ * ; (also eating the spaces before it), FUN_0046d250 converts Pascal →
+ * C,
  *
- * void FUN_00469e90(int param_1)
+ * void FUN_0046d250(byte *param_1)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:372.
+ * TODO(RE): not implemented. See docs/re/ranks.md:108.
  *
- * PE: FUN_00469e90 — absent.
+ * PE: FUN_0046d250 — absent.
  */
-void nov_unimpl_00469e90(void)
+void nov_unimpl_0046d250(void)
 {
-    nov_unimplemented("00469e90", "FUN_00469e90");
-}
-
-/*
- * PE 0046a220
- *
- * 00469e90, 0046a220 · stellar/derived availability
- *
- * undefined4 FUN_0046a220(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:372.
- *
- * PE: FUN_0046a220 — absent.
- */
-void nov_unimpl_0046a220(void)
-{
-    nov_unimplemented("0046a220", "FUN_0046a220");
-}
-
-/*
- * PE 0046cca0
- *
- * 0046cca0 · GetPlayerContribute(\*lo, \*hi) — ship + ranks + missions
- * + outfits
- *
- * void FUN_0046cca0(uint *param_1,uint *param_2)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:23.
- *
- * PE: FUN_0046cca0 — absent.
- */
-void nov_unimpl_0046cca0(void)
-{
-    nov_unimplemented("0046cca0", "FUN_0046cca0");
-}
-
-/*
- * PE 0046cd80
- *
- * 0046cd80 · TestRequire(lo, hi) — the Require/Contribute gate
- *
- * int FUN_0046cd80(uint param_1,uint param_2)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:24.
- *
- * PE: FUN_0046cd80 — absent.
- */
-void nov_unimpl_0046cd80(void)
-{
-    nov_unimplemented("0046cd80", "FUN_0046cd80");
-}
-
-/*
- * PE 00490c70
- *
- * 0048ea70 OutfitShopDialog (0048f73b, 0048f881, 0048ffd0), 00490c70,
- * 00491950 · outfit_mult with the outfit's cost (oütf runtime +0x24)
- *
- * void FUN_00490c70(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:245.
- *
- * PE: FUN_00490c70 — absent.
- */
-void nov_unimpl_00490c70(void)
-{
-    nov_unimplemented("00490c70", "FUN_00490c70");
+    nov_unimplemented("0046d250", "FUN_0046d250");
 }
 
 /*
@@ -2193,23 +1636,6 @@ void nov_unimpl_00491950(void)
 }
 
 /*
- * PE 004948b0
- *
- * 00492f30 shipyard (004937dc, 00493897, 00493cbc), 004948b0, 00498dc0
- * · ship_mult with the ship's cost (shïp runtime +0x58)
- *
- * void FUN_004948b0(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:246.
- *
- * PE: FUN_004948b0 — absent.
- */
-void nov_unimpl_004948b0(void)
-{
-    nov_unimplemented("004948b0", "FUN_004948b0");
-}
-
-/*
  * PE 00498dc0
  *
  * 00492f30 shipyard (004937dc, 00493897, 00493cbc), 004948b0, 00498dc0
@@ -2224,23 +1650,6 @@ void nov_unimpl_004948b0(void)
 void nov_unimpl_00498dc0(void)
 {
     nov_unimplemented("00498dc0", "FUN_00498dc0");
-}
-
-/*
- * PE 0049a540
- *
- * 0049a540 · PlayerInfoDraw — daily Income/Expenses line includes rank
- * salary
- *
- * void FUN_0049a540(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:32.
- *
- * PE: FUN_0049a540 — absent.
- */
-void nov_unimpl_0049a540(void)
-{
-    nov_unimplemented("0049a540", "FUN_0049a540");
 }
 
 /*
@@ -2260,71 +1669,6 @@ void nov_unimpl_0049c050(void)
 }
 
 /*
- * PE 004ac560
- *
- * 004ac560 · Setup.c:460 — DAT_005914c4 = NewPtr(0x9000) (the rank
- * table)
- *
- * void FUN_004ac560(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:15.
- *
- * PE: FUN_004ac560 — absent.
- */
-void nov_unimpl_004ac560(void)
-{
-    nov_unimplemented("004ac560", "FUN_004ac560");
-}
-
-/*
- * PE 004acac0
- *
- * 004acac0 · teardown — DisposePtr(DAT_005914c4)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:16.
- *
- * PE: FUN_004acac0 — absent.
- */
-void nov_unimpl_004acac0(void)
-{
-    nov_unimplemented("004acac0", "FUN_004acac0");
-}
-
-/*
- * PE 004b0c20
- *
- * +0x02 · i16 · slot index 0…127 (written by 004b0c20, the new-pilot
- * reset)
- *
- * void FUN_004b0c20(void)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:92.
- *
- * PE: FUN_004b0c20 — absent.
- */
-void nov_unimpl_004b0c20(void)
-{
-    nov_unimplemented("004b0c20", "FUN_004b0c20");
-}
-
-/*
- * PE 004b3350
- *
- * rank. 004b3350 (new pilot / reset) sets it to −1. It is not saved,
- * which
- *
- * void FUN_004b3350(char param_1)
- *
- * TODO(RE): not implemented. See docs/re/ranks.md:299.
- *
- * PE: FUN_004b3350 — absent.
- */
-void nov_unimpl_004b3350(void)
-{
-    nov_unimplemented("004b3350", "FUN_004b3350");
-}
-
-/*
  * PE 004c7dd0
  *
  * 004c7dd0 / 004cb260 · pilot write / read — rank-active array
@@ -2340,72 +1684,75 @@ void nov_unimpl_004c7dd0(void)
     nov_unimplemented("004c7dd0", "FUN_004c7dd0");
 }
 
+/*
+ * PE 004cd100
+ *
+ * FUN_004cd100(DAT_00863bf0, 0x98) at 004c618f, and all 31 shipped
+ * resources
+ *
+ * void FUN_004cd100(int *param_1,int param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/ranks.md:55.
+ *
+ * PE: FUN_004cd100 — absent.
+ */
+void nov_unimpl_004cd100(void)
+{
+    nov_unimplemented("004cd100", "FUN_004cd100");
+}
+
+/*
+ * PE 004cd230
+ *
+ * resource name as a Pascal string, FUN_004cd230 truncates it at the
+ * last
+ *
+ * void FUN_004cd230(byte *param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/ranks.md:107.
+ *
+ * PE: FUN_004cd230 — absent.
+ */
+void nov_unimpl_004cd230(void)
+{
+    nov_unimplemented("004cd230", "FUN_004cd230");
+}
+
+/*
+ * PE 004ce480
+ *
+ * Name post-processing (004c6113–004c619a): FUN_004ce480 fetches the
+ *
+ * void FUN_004ce480(undefined4 param_1,undefined2 *param_2,undefined4 *par
+ *
+ * TODO(RE): not implemented. See docs/re/ranks.md:106.
+ *
+ * PE: FUN_004ce480 — absent.
+ */
+void nov_unimpl_004ce480(void)
+{
+    nov_unimplemented("004ce480", "FUN_004ce480");
+}
+
+/*
+ * PE 004d6030
+ *
+ * then FUN_004d6030(dst, src, 0x7f). So "Federation Naval Rank of
+ *
+ * char * FUN_004d6030(char *param_1,char *param_2,int param_3)
+ *
+ * TODO(RE): not implemented. See docs/re/ranks.md:109.
+ *
+ * PE: FUN_004d6030 — absent.
+ */
+void nov_unimpl_004d6030(void)
+{
+    nov_unimplemented("004d6030", "FUN_004d6030");
+}
+
 /* --------------------------------------------------------------------
  * From docs/re/spaceport.md
  */
-
-/*
- * PE 004250f0
- *
- * 004250f0 · AutoRefuelOnLanding — ModType 19 "auto-refueller" outfit
- *
- * void FUN_004250f0(void)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:17.
- *
- * PE: FUN_004250f0 — absent.
- */
-void nov_unimpl_004250f0(void)
-{
-    nov_unimplemented("004250f0", "FUN_004250f0");
-}
-
-/*
- * PE 0043c470
- *
- * Mission BBS · 0043c470, buttons 004a1290 · 1006 · 8505 · 1 → 26
- * "Accept", 7 → 1 "Leave"
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:264.
- *
- * PE: FUN_0043c470 — absent.
- */
-void nov_unimpl_0043c470(void)
-{
-    nov_unimplemented("0043c470", "FUN_0043c470");
-}
-
-/*
- * PE 00441b40
- *
- * 0 when the player loses domination, and MisnAvail 00441b40 tests it
- * for
- *
- * undefined2 FUN_00441b40(short param_1,char param_2)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:38.
- *
- * PE: FUN_00441b40 — absent.
- */
-void nov_unimpl_00441b40(void)
-{
-    nov_unimplemented("00441b40", "FUN_00441b40");
-}
-
-/*
- * PE 00446150
- *
- * 14 · 524,550,592,580 (off-window) · pseudo-item: Escorts (00446150,
- * DLOG 1022) — key only
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:69.
- *
- * PE: FUN_00446150 — absent.
- */
-void nov_unimpl_00446150(void)
-{
-    nov_unimplemented("00446150", "FUN_00446150");
-}
 
 /*
  * PE 00469d10
@@ -2428,73 +1775,13 @@ void nov_unimpl_00469d10(void)
  *
  * Holovid / news · 0047d180 · 1014 · — · Okay
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:271.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:277.
  *
  * PE: FUN_0047d180 — absent.
  */
 void nov_unimpl_0047d180(void)
 {
     nov_unimplemented("0047d180", "FUN_0047d180");
-}
-
-/*
- * PE 0047dc50
- *
- * Gamble · 0047dc50 · 1015 / 1023 · 8530+ · Bet 1000 / Bet 5000
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:270.
- *
- * PE: FUN_0047dc50 — absent.
- */
-void nov_unimpl_0047dc50(void)
-{
-    nov_unimplemented("0047dc50", "FUN_0047dc50");
-}
-
-/*
- * PE 0048c730
- *
- * Trade Center · 0048c730, buttons 004a06a0 · 1001 · 8510 · 13 → 2
- * "Buy", 14 → 3 "Sell", 1 → 5 "Done"
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:261.
- *
- * PE: FUN_0048c730 — absent.
- */
-void nov_unimpl_0048c730(void)
-{
-    nov_unimplemented("0048c730", "FUN_0048c730");
-}
-
-/*
- * PE 00492c40
- *
- * 00492c40 · SpaceportDraw — background PICT + name + landscape +
- * description
- *
- * void FUN_00492c40(void)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:12.
- *
- * PE: FUN_00492c40 — absent.
- */
-void nov_unimpl_00492c40(void)
-{
-    nov_unimplemented("00492c40", "FUN_00492c40");
-}
-
-/*
- * PE 00492f30
- *
- * prices, read by 00492f30) by PriceMod × 0.01 (DAT_00575948 = 0.01).
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:141.
- *
- * PE: FUN_00492f30 — absent.
- */
-void nov_unimpl_00492f30(void)
-{
-    nov_unimplemented("00492f30", "FUN_00492f30");
 }
 
 /*
@@ -2506,7 +1793,7 @@ void nov_unimpl_00492f30(void)
  *
  * void FUN_0049f6f0(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:263.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:269.
  *
  * PE: FUN_0049f6f0 — absent.
  */
@@ -2523,7 +1810,7 @@ void nov_unimpl_0049f6f0(void)
  *
  * int FUN_0049fbb0(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:262.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:268.
  *
  * PE: FUN_0049fbb0 — absent.
  */
@@ -2540,7 +1827,7 @@ void nov_unimpl_0049fbb0(void)
  *
  * void FUN_004a06a0(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:261.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:267.
  *
  * PE: FUN_004a06a0 — absent.
  */
@@ -2557,7 +1844,7 @@ void nov_unimpl_004a06a0(void)
  *
  * void FUN_004a1290(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:264.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:270.
  *
  * PE: FUN_004a1290 — absent.
  */
@@ -2574,28 +1861,13 @@ void nov_unimpl_004a1290(void)
  *
  * void FUN_004a1520(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:267.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:273.
  *
  * PE: FUN_004a1520 — absent.
  */
 void nov_unimpl_004a1520(void)
 {
     nov_unimplemented("004a1520", "FUN_004a1520");
-}
-
-/*
- * PE 004a2810
- *
- * Bar · 0047c8e0, buttons 004a2810 · 1013 / 1021 (+pict) · 8503 / 8504
- * · items 1/2/3/5 only
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:266.
- *
- * PE: FUN_004a2810 — absent.
- */
-void nov_unimpl_004a2810(void)
-{
-    nov_unimplemented("004a2810", "FUN_004a2810");
 }
 
 /*
@@ -2606,7 +1878,7 @@ void nov_unimpl_004a2810(void)
  *
  * void FUN_004a2f50(void)
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:256.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:262.
  *
  * PE: FUN_004a2f50 — absent.
  */
@@ -2616,17 +1888,17 @@ void nov_unimpl_004a2f50(void)
 }
 
 /*
- * DebugDumpFuel
+ * PE 004d17c0
  *
- * the pilotlog dumper 004ca2c0 which prints "Fuel: %0.2f" from
+ * FUN_004d17c0 + FUN_004a3340 (3-slice button art PICT 7500–7502) and
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:24.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:108.
  *
- * PE: FUN_004ca2c0 — absent.
+ * PE: FUN_004d17c0 — absent.
  */
-void nov_unimpl_004ca2c0(void)
+void nov_unimpl_004d17c0(void)
 {
-    nov_unimplemented("004ca2c0", "DebugDumpFuel");
+    nov_unimplemented("004d17c0", "FUN_004d17c0");
 }
 
 /* --------------------------------------------------------------------
@@ -2634,18 +1906,199 @@ void nov_unimpl_004ca2c0(void)
  */
 
 /*
- * PE 0042e160
+ * PE 00419210
  *
- * (…0042cd10, 0042d890, 0042cbb0, 0042e160(explosions),
- * 0042e590(stars), 0042c660, …).
+ * Called from FrameSimUpdate at 0x00419063 and from FUN_00419210 at
+ * 0x004192a0,
  *
- * void FUN_0042e160(void)
+ * void FUN_00419210(void)
  *
- * TODO(RE): not implemented. See docs/re/starfield.md:228.
+ * TODO(RE): not implemented. See docs/re/starfield.md:226.
  *
- * PE: FUN_0042e160 — absent.
+ * PE: FUN_00419210 — absent.
  */
-void nov_unimpl_0042e160(void)
+void nov_unimpl_00419210(void)
 {
-    nov_unimplemented("0042e160", "FUN_0042e160");
+    nov_unimplemented("00419210", "FUN_00419210");
+}
+
+/*
+ * PE 004216b0
+ *
+ * Do not confuse with the asteroid table. FUN_004216b0 / FUN_00421830
+ *
+ * void FUN_004216b0(void)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:120.
+ *
+ * PE: FUN_004216b0 — absent.
+ */
+void nov_unimpl_004216b0(void)
+{
+    nov_unimplemented("004216b0", "FUN_004216b0");
+}
+
+/*
+ * PE 0044d371
+ *
+ * FUN_0044d371, FUN_0044f3d0, FUN_00456480 (hypergate travel,
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:133.
+ *
+ * PE: FUN_0044d371 — absent.
+ */
+void nov_unimpl_0044d371(void)
+{
+    nov_unimplemented("0044d371", "FUN_0044d371");
+}
+
+/*
+ * PE 00456ca0
+ *
+ * string "travelled through hypergate to system "), FUN_00456ca0,
+ * FUN_004b4690.
+ *
+ * uint FUN_00456ca0(void)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:134.
+ *
+ * PE: FUN_00456ca0 — absent.
+ */
+void nov_unimpl_00456ca0(void)
+{
+    nov_unimplemented("00456ca0", "FUN_00456ca0");
+}
+
+/*
+ * PE 004623d0
+ *
+ * h = SpriteHeight(spr) (FUN_004623d0). Both are 5 for the star
+ * sprite.
+ *
+ * short FUN_004623d0(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:274.
+ *
+ * PE: FUN_004623d0 — absent.
+ */
+void nov_unimpl_004623d0(void)
+{
+    nov_unimplemented("004623d0", "FUN_004623d0");
+}
+
+/*
+ * PE 00467e60
+ *
+ * FUN_00467e60 — the per-step effect hook — is a bare RET in this CE
+ * PE
+ *
+ * void FUN_00467e60(void)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:340.
+ *
+ * PE: FUN_00467e60 — absent.
+ */
+void nov_unimpl_00467e60(void)
+{
+    nov_unimplemented("00467e60", "FUN_00467e60");
+}
+
+/*
+ * PE 00475050
+ *
+ * +0x00 void* sprite instance (created from DAT_00593efc via
+ * FUN_00475050)
+ *
+ * undefined4 FUN_00475050(undefined4 *param_1,undefined4 *param_2,undefine
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:107.
+ *
+ * PE: FUN_00475050 — absent.
+ */
+void nov_unimpl_00475050(void)
+{
+    nov_unimplemented("00475050", "FUN_00475050");
+}
+
+/*
+ * PE 00475af0
+ *
+ * SetSpritePos(spr, screenX, screenY); // FUN_00475af0, 0x0042e95a
+ *
+ * void FUN_00475af0(int param_1,short param_2,short param_3)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:302.
+ *
+ * PE: FUN_00475af0 — absent.
+ */
+void nov_unimpl_00475af0(void)
+{
+    nov_unimplemented("00475af0", "FUN_00475af0");
+}
+
+/*
+ * PE 00477140
+ *
+ * sprite list DAT_00596d04 via FUN_00477140.
+ *
+ * short FUN_00477140(int param_1,int *param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:118.
+ *
+ * PE: FUN_00477140 — absent.
+ */
+void nov_unimpl_00477140(void)
+{
+    nov_unimplemented("00477140", "FUN_00477140");
+}
+
+/*
+ * PE 004ac380
+ *
+ * FUN_004ac380 at 0x004ac4cd as round(width * 0.5) / round(height *
+ * 0.5)
+ *
+ * void FUN_004ac380(void)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:306.
+ *
+ * PE: FUN_004ac380 — absent.
+ */
+void nov_unimpl_004ac380(void)
+{
+    nov_unimplemented("004ac380", "FUN_004ac380");
+}
+
+/*
+ * PE 004b4690
+ *
+ * string "travelled through hypergate to system "), FUN_00456ca0,
+ * FUN_004b4690.
+ *
+ * void FUN_004b4690(void)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:134.
+ *
+ * PE: FUN_004b4690 — absent.
+ */
+void nov_unimpl_004b4690(void)
+{
+    nov_unimplemented("004b4690", "FUN_004b4690");
+}
+
+/*
+ * PE 004f1c70
+ *
+ * (gamma/brightness set, via FUN_004f1c70), driven by the float
+ * DAT_007354a0.
+ *
+ * uint FUN_004f1c70(int param_1,int param_2)
+ *
+ * TODO(RE): not implemented. See docs/re/starfield.md:339.
+ *
+ * PE: FUN_004f1c70 — absent.
+ */
+void nov_unimpl_004f1c70(void)
+{
+    nov_unimplemented("004f1c70", "FUN_004f1c70");
 }
