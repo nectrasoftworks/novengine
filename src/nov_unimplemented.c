@@ -1082,116 +1082,13 @@ void nov_unimpl_004ce480(void)
  *
  * Holovid / news · 0047d180 · 1014 · — · Okay
  *
- * TODO(RE): not implemented. See docs/re/spaceport.md:277.
+ * TODO(RE): not implemented. See docs/re/spaceport.md:296.
  *
  * PE: FUN_0047d180 — absent.
  */
 void nov_unimpl_0047d180(void)
 {
     nov_unimplemented("0047d180", "FUN_0047d180");
-}
-
-/*
- * PE 0049f6f0
- *
- * Shipyard · 00492f30, buttons 0049f6f0 · 1004 · 8501 · 10 → 48
- * "Info", 1 → 4 "Buy Ship" (or 13 "Hire Escort"), 7 → 5 "Done", 12/13
- * → 19/20 arrows
- *
- * void FUN_0049f6f0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:269.
- *
- * PE: FUN_0049f6f0 — absent.
- */
-void nov_unimpl_0049f6f0(void)
-{
-    nov_unimplemented("0049f6f0", "FUN_0049f6f0");
-}
-
-/*
- * PE 0049fbb0
- *
- * Outfitter · 0048ea70, buttons 0049fbb0 · 1002 · 8502 · 7 → 2 "Buy",
- * 4 → 3 "Sell", 1 → 5 "Done", 10/11 → 19/20 scroll arrows
- *
- * int FUN_0049fbb0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:268.
- *
- * PE: FUN_0049fbb0 — absent.
- */
-void nov_unimpl_0049fbb0(void)
-{
-    nov_unimplemented("0049fbb0", "FUN_0049fbb0");
-}
-
-/*
- * PE 004a06a0
- *
- * Trade Center · 0048c730, buttons 004a06a0 · 1001 · 8510 · 13 → 2
- * "Buy", 14 → 3 "Sell", 1 → 5 "Done"
- *
- * void FUN_004a06a0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:267.
- *
- * PE: FUN_004a06a0 — absent.
- */
-void nov_unimpl_004a06a0(void)
-{
-    nov_unimplemented("004a06a0", "FUN_004a06a0");
-}
-
-/*
- * PE 004a1290
- *
- * Mission BBS · 0043c470, buttons 004a1290 · 1006 · 8505 · 1 → 26
- * "Accept", 7 → 1 "Leave"
- *
- * void FUN_004a1290(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:270.
- *
- * PE: FUN_004a1290 — absent.
- */
-void nov_unimpl_004a1290(void)
-{
-    nov_unimplemented("004a1290", "FUN_004a1290");
-}
-
-/*
- * PE 004a1520
- *
- * Escorts · 00446150, buttons 004a1520 · 1022 · 8517 · Done / Dismiss
- * / list
- *
- * void FUN_004a1520(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:273.
- *
- * PE: FUN_004a1520 — absent.
- */
-void nov_unimpl_004a1520(void)
-{
-    nov_unimplemented("004a1520", "FUN_004a1520");
-}
-
-/*
- * PE 004a2f50
- *
- * each has its own button-row draw function in the 0049f1f0 … 004a2f50
- * family
- *
- * void FUN_004a2f50(void)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:262.
- *
- * PE: FUN_004a2f50 — absent.
- */
-void nov_unimpl_004a2f50(void)
-{
-    nov_unimplemented("004a2f50", "FUN_004a2f50");
 }
 
 /* --------------------------------------------------------------------

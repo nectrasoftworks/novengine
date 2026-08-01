@@ -260,7 +260,26 @@ and if either fired it also clears `ship+0x70` (`= 0xffff`).
 
 All are modal children opened from `00491f30`; each is its own DLOG + PICT and
 each has its own button-row draw function in the `0049f1f0 … 004a2f50` family
-that pulls labels out of the same STR# 150 cache.
+that pulls labels out of the same STR# 150 cache. `004a2f50` is the odd one
+out: not a row at all, but the loader for the nine three-slice button PICTs
+(7500+ and 7600+) the rows draw with.
+
+The **DITL order in the table below is the ordinal order**, and it is not the
+item order — the outfitter fetches item 7 before item 4, so sorting by item
+would swap Buy and Sell. The drawer compares its highlight argument against
+the ordinal, never the item number. Ported as `nov_pe_row_*` in
+`nov_peports.h`, where the caption indices are the PE's own zero-based ones;
+the numbers below are one higher because they count STR# 150 entries from 1.
+
+Disabled beats highlighted: the loop is `if (!enabled) … else if (ordinal ==
+highlight) …`, so a disabled button never reaches the highlight test even
+while it is the one being pressed.
+
+Still open: the per-ordinal **enable predicates**. They read shop state
+(`DAT_007d4c00`/`c01` can-buy/can-sell, `DAT_007d4baa`/`bac` scroll offsets,
+`DAT_007d4ba0` selection) that we do not hold, and Ghidra's local naming does
+not reliably give the array order, so the flags were left unported rather than
+guessed at.
 
 | Sub-dialog | PE | DLOG / DITL | PICT | Buttons (DITL → STR# 150) |
 |------------|----|-------------|------|---------------------------|
