@@ -139,6 +139,68 @@ int main(void)
         CHECK(nov_pe_map_button_hit(&d, en, 5, 5) == 5);
     }
 
+    /* Map palette (PE FUN_004ad7c0). */
+    {
+        unsigned char r8 = 9;
+        unsigned char g8 = 9;
+        unsigned char b8 = 9;
+
+        /* map.md's documented one: slot 6 is the no-landable light grey. */
+        CHECK(nov_pe_map_color_rgb8(6, &r8, &g8, &b8) == 1);
+        CHECK(r8 == 0xc0 && g8 == 0xc0 && b8 == 0xc0);
+
+        CHECK(nov_pe_map_color_rgb8(4, &r8, &g8, &b8) == 1);
+        CHECK(r8 == 0xff && g8 == 0xff && b8 == 0xff);
+        CHECK(nov_pe_map_color_rgb8(11, &r8, &g8, &b8) == 1);
+        CHECK(r8 == 0 && g8 == 0 && b8 == 0x42);
+
+        /* The greens are a ramp, and every one of them is pure green. */
+        {
+            int i;
+            int ramp_ok = 1;
+
+            for (i = 0; i < 4; i++) {
+                if (nov_pe_map_color[i].r != 0 || nov_pe_map_color[i].b != 0) {
+                    ramp_ok = 0;
+                }
+            }
+            CHECK(ramp_ok);
+            CHECK(nov_pe_map_color[0].g < nov_pe_map_color[3].g &&
+                  nov_pe_map_color[3].g < nov_pe_map_color[2].g &&
+                  nov_pe_map_color[2].g < nov_pe_map_color[1].g);
+        }
+        /*
+         * The greys are TWO ramps, not one. Slots 6-8 descend by halving
+         * (0xc000, 0x8000, 0x4000), then slot 9 jumps back UP to 20000 —
+         * brighter than the 16384 before it — and 10 drops to 4000. The
+         * second pair is written in decimal in the binary too, which is
+         * a hint they were added separately.
+         */
+        CHECK(nov_pe_map_color[6].r > nov_pe_map_color[7].r &&
+              nov_pe_map_color[7].r > nov_pe_map_color[8].r);
+        CHECK(nov_pe_map_color[9].r > nov_pe_map_color[8].r);
+        CHECK(nov_pe_map_color[10].r < nov_pe_map_color[9].r);
+        /* All five are neutral grey. */
+        {
+            int i;
+            int neutral = 1;
+
+            for (i = 6; i <= 10; i++) {
+                if (nov_pe_map_color[i].r != nov_pe_map_color[i].g ||
+                    nov_pe_map_color[i].g != nov_pe_map_color[i].b) {
+                    neutral = 0;
+                }
+            }
+            CHECK(neutral);
+        }
+
+        /* Slot 5 is never written by FUN_004ad7c0, so it is refused. */
+        CHECK(nov_pe_map_color_rgb8(NOV_PE_MAP_COLOR_UNSET, &r8, &g8, &b8) == 0);
+        CHECK(nov_pe_map_color_rgb8(-1, &r8, &g8, &b8) == 0);
+        CHECK(nov_pe_map_color_rgb8(NOV_PE_MAP_COLORS, &r8, &g8, &b8) == 0);
+        CHECK(nov_pe_map_color_rgb8(0, NULL, NULL, NULL) == 1);
+    }
+
     if (fails == 0) {
         printf("PASS nov_test_pemap\n");
     }

@@ -101,3 +101,48 @@ int nov_pe_map_button_hit(const nov_ditl *d,
     }
     return hit;
 }
+
+/*
+ * The star map palette, in the order FUN_004ad7c0 lays it out from
+ * DAT_00733b2c. Each entry is six bytes: red, green, blue.
+ *
+ * PE: FUN_004ad7c0 — match, its thirteen slots.
+ */
+const nov_pe_rgb nov_pe_map_color[NOV_PE_MAP_COLORS] = {
+    { 0x0000, 0x2200, 0x0000 }, /* 0  0x733b2c  darkest green */
+    { 0x0000, 0xffff, 0x0000 }, /* 1  0x733b32  full green */
+    { 0x0000, 0x9900, 0x0000 }, /* 2  0x733b38 */
+    { 0x0000, 0x6666, 0x0000 }, /* 3  0x733b3e */
+    { 0xffff, 0xffff, 0xffff }, /* 4  0x733b44  white */
+    { 0x0000, 0x0000, 0x0000 }, /* 5  0x733b4a  NOT written here */
+    { 0xc000, 0xc000, 0xc000 }, /* 6  0x733b50  light grey: no landable */
+    { 0x8000, 0x8000, 0x8000 }, /* 7  0x733b56 */
+    { 0x4000, 0x4000, 0x4000 }, /* 8  0x733b5c */
+    { 20000, 20000, 20000 },    /* 9  0x733b62  (0x4e20) */
+    { 4000, 4000, 4000 },       /* 10 0x733b68  (0x0fa0) */
+    { 0x0000, 0x0000, 0x428f }, /* 11 0x733b6e  dark blue */
+    { 0x0000, 0x0000, 0x0000 }  /* 12 0x733b74  black */
+};
+
+/*
+ * PE: FUN_004ad7c0 — subset, narrowed to 8 bits per channel.
+ */
+int nov_pe_map_color_rgb8(int i,
+                          unsigned char *r,
+                          unsigned char *g,
+                          unsigned char *b)
+{
+    if (i < 0 || i >= NOV_PE_MAP_COLORS || i == NOV_PE_MAP_COLOR_UNSET) {
+        return 0;
+    }
+    if (r != NULL) {
+        *r = (unsigned char)(nov_pe_map_color[i].r >> 8);
+    }
+    if (g != NULL) {
+        *g = (unsigned char)(nov_pe_map_color[i].g >> 8);
+    }
+    if (b != NULL) {
+        *b = (unsigned char)(nov_pe_map_color[i].b >> 8);
+    }
+    return 1;
+}

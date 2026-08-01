@@ -821,22 +821,6 @@ void nov_unimpl_004aa980(void)
 }
 
 /*
- * PE 004ad7c0
- *
- * All colours are hard-coded RGBColors built at 004ad7c0 (they live in
- *
- * void FUN_004ad7c0(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:346.
- *
- * PE: FUN_004ad7c0 — absent.
- */
-void nov_unimpl_004ad7c0(void)
-{
-    nov_unimplemented("004ad7c0", "FUN_004ad7c0");
-}
-
-/*
  * PE 004c7400
  *
  * (DAT_005914df is also written by FUN_004c7400, the prefs loader).

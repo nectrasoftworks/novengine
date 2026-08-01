@@ -68,6 +68,43 @@ int nov_pe_syst_has_landable(const nov_spob *const *stellars, int count);
 nov_i16 nov_pe_syst_group_leader(nov_i16 syst_id, nov_i16 leader);
 
 /*
+ * The star map's colour table, built once at FUN_004ad7c0 into the run of
+ * RGBColors at DAT_00733b2c. Mac RGBColor components are 16-bit, so these
+ * are stored as the PE stores them; nov_pe_map_color_rgb8 narrows.
+ *
+ * Slot 5 is the odd one: FUN_004ad7c0 writes every other slot and leaves
+ * that one alone, so it is whatever the previous occupant of that memory
+ * was until something else fills it. It is marked rather than invented.
+ *
+ * The four greens are a ramp, and so are the greys — which is the shape
+ * of the map: how well a government knows you in green, how little you
+ * know about a system in grey. map.md already had slot 6 (0xc000 light
+ * grey) as the "no landable stellar" colour; the rest are its neighbours.
+ */
+typedef struct nov_pe_rgb {
+    unsigned short r;
+    unsigned short g;
+    unsigned short b;
+} nov_pe_rgb;
+
+#define NOV_PE_MAP_COLORS 13
+#define NOV_PE_MAP_COLOR_UNSET 5
+
+extern const nov_pe_rgb nov_pe_map_color[NOV_PE_MAP_COLORS];
+
+/*
+ * Slot `i` as 8-bit components. Returns 0 and leaves the outputs alone
+ * for an out-of-range index or the uninitialised slot.
+ *
+ * PE: FUN_004ad7c0 — subset, the table it builds; the PE hands its
+ * RGBColors to the Toolbox at 16 bits and never narrows them.
+ */
+int nov_pe_map_color_rgb8(int i,
+                          unsigned char *r,
+                          unsigned char *g,
+                          unsigned char *b);
+
+/*
  * The star map's six buttons, in the order FUN_0049eef0 returns them, and
  * the DITL 2000 item each one is. The item numbers are not contiguous and
  * not in step with the ordinals, so the mapping has to be written down.
