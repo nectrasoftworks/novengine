@@ -194,7 +194,10 @@ void space_tick(float dt, int win_w, int win_h)
 
                 if (nov_strl_get_one(&store, 2002, 286, sl,
                                      sizeof(sl)) == NOV_OK) {
-                    nov_log("%s: %s\n", sn->name, sl);
+                    char line[220];
+
+                    snprintf(line, sizeof(line), "%s: %s", sn->name, sl);
+                    nov_message_post(line);
                 }
                 nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                     &g_sim.cal);
@@ -807,7 +810,10 @@ void space_tick(float dt, int win_w, int win_h)
                 g_sim.vitals.alive = 1;
                 if (nov_strl_get_one(&store, 2002, 0x180, msg,
                                      sizeof(msg)) == NOV_OK) {
-                    nov_log("%s: %s\n", an->name, msg);
+                    char line[220];
+
+                    snprintf(line, sizeof(line), "%s: %s", an->name, msg);
+                    nov_message_post(line);
                 }
             } else {
                 int add = g_sim.vitals.max_fuel - g_sim.vitals.fuel;

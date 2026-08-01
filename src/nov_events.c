@@ -1012,6 +1012,32 @@ const nov_stellar *nov_stellar_target(void)
     return i < 0 ? NULL : &g_sim.world.stellars[i];
 }
 
+/*
+ * The landing refusals — PE TryLandOrDock 00457580, STR# 2002. Each
+ * family is four consecutive entries picked by what the stellar is:
+ * hypergate, wormhole, station, planet, in that order.
+ *   [65] too far    [69] moving too fast    [73] disengage cloak
+ */
+enum { NOV_MSG_TOO_FAR = 65, NOV_MSG_TOO_FAST = 69, NOV_MSG_CLOAKED = 73 };
+
+static void land_refuse(const nov_spob *sp, int base)
+{
+    char line[200];
+    int off;
+
+    if (sp == NULL) {
+        return;
+    }
+    off = nov_spob_is_hypergate(sp)  ? 0
+          : nov_spob_is_wormhole(sp) ? 1
+          : (sp->flags1 & NOV_SPOB_STATION) != 0u ? 2
+                                                  : 3;
+    if (nov_strl_get_one(&store, 2002, base + off, line, sizeof(line)) ==
+        NOV_OK) {
+        nov_message_post(line);
+    }
+}
+
 /* Name the selected stellar, or say there is none. */
 static void stellar_announce(void)
 {
@@ -1437,8 +1463,25 @@ static void game_keydown(SDL_Event ev)
             float nd = 0.0f;
             const nov_stellar *near;
             const nov_stellar *transit;
-            near = nov_world_nearest(&g_sim.world, g_sim.player.body.x,
-                                     g_sim.player.body.y, &nd);
+            /*
+             * PE 0044bda6: L acts on the *selected* stellar, and when
+             * nothing is selected it selects the nearest usable one
+             * first (0044e8c0 → FUN_00462db0) and lands on that. So
+             * pressing L near a planet still works without a selection,
+             * and the selection leads when there is one.
+             */
+            if (nov_stellar_target() == NULL) {
+                g_sim.stellar_target = nov_world_select_best(
+                    &g_sim.world, g_sim.player.body.x, g_sim.player.body.y);
+                if (g_sim.stellar_target >= 0) {
+                    g_disp.stellar_flash = 256.0f;
+                }
+            }
+            near = nov_stellar_target();
+            if (near == NULL) {
+                near = nov_world_nearest(&g_sim.world, g_sim.player.body.x,
+                                         g_sim.player.body.y, &nd);
+            }
             transit = nov_world_transit_target(
                 &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
                 g_sim.player.body.vx, g_sim.player.body.vy, 0.0f);
@@ -1582,14 +1625,24 @@ static void game_keydown(SDL_Event ev)
                  * PE TryLandOrDock: not enough credits for the
                  * fee → refused (STR# 2002 0x3d + 0x3f/0x40).
                  */
-                printf("You don't have enough credits to pay the "
-                       "%s fee at %s ($%d).\n",
-                       (g_sim.land_tgt->spob.flags1 &
-                        NOV_SPOB_STATION) != 0u
-                           ? "docking"
-                           : "landing",
-                       g_sim.land_tgt->spob.name,
-                       g_sim.land_tgt->spob.land_fee);
+                {
+                    char lead[96];
+                    char tail[96];
+                    char line[280];
+                    const nov_spob *fs = &g_sim.land_tgt->spob;
+                    int tidx = nov_spob_is_hypergate(fs)  ? 62
+                               : (fs->flags1 & NOV_SPOB_STATION) != 0u ? 63
+                                                                       : 64;
+
+                    if (nov_strl_get_one(&store, 2002, 61, lead,
+                                         sizeof(lead)) == NOV_OK &&
+                        nov_strl_get_one(&store, 2002, tidx, tail,
+                                         sizeof(tail)) == NOV_OK) {
+                        snprintf(line, sizeof(line), "%s %d credits %s", lead,
+                                 fs->land_fee - g_sim.pilot.credits, tail);
+                        nov_message_post(line);
+                    }
+                }
             } else if (g_sim.land_tgt != NULL) {
                 mode = MODE_LANDED;
                 g_sim.landed = g_sim.land_tgt;
@@ -1619,17 +1672,31 @@ static void game_keydown(SDL_Event ev)
                 nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                      &g_port.hub_sel);
             } else if (near == NULL) {
-                printf("Land: no stellar nearby.\n");
+                nov_message_post("No stellar objects present.");
             } else if (nov_spob_is_transit(&near->spob)) {
-                printf("Land: %s is a transit (need slow + box).\n",
-                       near->spob.name);
-            } else if ((near->spob.flags1 & NOV_SPOB_UNINHABITED) !=
-                       0u) {
-                printf("Land: %s is uninhabited.\n",
-                       near->spob.name);
-            } else if (!nov_spob_can_land(&near->spob)) {
-                printf("Land: %s is not landable.\n",
-                       near->spob.name);
+                land_refuse(&near->spob, NOV_MSG_TOO_FAR);
+            } else if ((near->spob.flags1 & NOV_SPOB_UNINHABITED) != 0u ||
+                       !nov_spob_can_land(&near->spob)) {
+                /*
+                 * PE composes "Your ship is unable to <land on|dock at>
+                 * <name>." from STR# 2002 [84] + [87|88] + name.
+                 */
+                char lead[96];
+                char verb[64];
+                char line[420];
+
+                if (nov_strl_get_one(&store, 2002, 84, lead, sizeof(lead)) ==
+                        NOV_OK &&
+                    nov_strl_get_one(&store, 2002,
+                                     (near->spob.flags1 & NOV_SPOB_STATION) !=
+                                             0u
+                                         ? 87
+                                         : 88,
+                                     verb, sizeof(verb)) == NOV_OK) {
+                    snprintf(line, sizeof(line), "%s %s%s.", lead, verb,
+                             near->spob.name);
+                    nov_message_post(line);
+                }
             } else {
                 float adx = g_sim.player.body.x - near->wx;
                 float ady = g_sim.player.body.y - near->wy;
@@ -1648,20 +1715,16 @@ static void game_keydown(SDL_Event ev)
                     avy = -avy;
                 }
                 if (adx >= near->radius || ady >= near->radius) {
-                    printf("Land: outside %s box "
-                           "(|dx|=%.0f |dy|=%.0f need both < %.0f).\n",
-                           near->spob.name, (double)adx, (double)ady,
-                           (double)near->radius);
+                    land_refuse(&near->spob, NOV_MSG_TOO_FAR);
                 } else if (avx > NOV_LAND_VMAX_CS ||
                            avy > NOV_LAND_VMAX_CS) {
-                    printf("Land: too fast over %s "
-                           "(|vx|=%.1f |vy|=%.1f need both <= %.1f). "
-                           "Brake with S.\n",
-                           near->spob.name, (double)avx, (double)avy,
-                           (double)NOV_LAND_VMAX_CS);
-                } else {
-                    printf("Land: hold approach (dwell).\n");
+                    land_refuse(&near->spob, NOV_MSG_TOO_FAST);
                 }
+                /*
+                 * Inside the box and slow enough: the approach dwell is
+                 * still counting. The PE has no message for that state
+                 * and neither do we — the brackets are the feedback.
+                 */
             }
         }
         break;
@@ -2211,7 +2274,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                               : 0x35;
                 if (nov_strl_get_one(&store, 2002, idx, line,
                                      sizeof(line)) == NOV_OK) {
-                    printf("%s\n", line);
+                    nov_message_post(line);
                 }
             } else if (hout.result == NOV_HAIL_ERR_NO_TARGET) {
                 /*
@@ -2239,7 +2302,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     if (nov_strl_get_one(&store, 2002, 0x35,
                                          line,
                                          sizeof(line)) == NOV_OK) {
-                        printf("%s\n", line);
+                        nov_message_post(line);
                     }
                 } else {
                     demand_tribute(ws, &g_sim.traffic, &store, &g_sim.pilot,

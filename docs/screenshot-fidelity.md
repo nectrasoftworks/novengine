@@ -93,10 +93,13 @@ Two shïp flags gate the status line, both named verbatim in the Bible:
 state entirely. `SubTitle` was an unparsed C string at disk `+0x6e6`;
 `nov_ship` carries it now.
 
-Still simplified: përs and mission-ship names override the class name in
-the PE (`+0xc8d2` / `+0xc8d0` chains) and we always show the class.
+The PE's name chain is a mission ship's own name, then the përs name
+(`+0xc8d0`), then the hull class. The përs step is wired; **still open**
+is the mission-ship name, which needs the mïsn runtime record we do not
+carry. Subtitles have the same three-step chain and only the class step
+exists.
 
-### 3. Targeting corner brackets — DONE for ships
+### 3. Targeting corner brackets — DONE
 
 `FUN_0042ede0`. The colour does **not** come from the ïntf, as this doc
 assumed — it is fixed cicn art, four corners × four states: cicn
@@ -125,12 +128,10 @@ quick-save, and that is the one deliberate deviation. The nav readout
 shows "Stellar Navigation" over the destination, a branch that had been
 written but was dead because nothing ever set mode 2.
 
-**Still open:** the land key is still proximity-driven (fly into the
-box), where the PE lands on the selection and refuses with the
-too-far/too-fast strings. The ship brackets are also still
-unphotographed — every NPC in the test save spawns far outside the
-viewport — though the stellar ones going up through the same blit is
-good evidence for them.
+The land key is selection-driven now, as the PE's is: `L` acts on the
+selected stellar, and with nothing selected it selects the nearest usable
+one first (`0044e8c0` → `FUN_00462db0`) and lands on that — so pressing
+`L` near a planet still works. Its refusals are the PE's own strings.
 
 ### 4. Bottom-left message line — DONE, needs more callers
 
@@ -143,10 +144,13 @@ which compose from STR# 2002 with the random lead fragment through
 The judgement call was made as the doc asked: only player-facing text is
 routed to the line, and the spawn/weapon diagnostics stay on stdout.
 
-**Still open:** only launch and hyperspace arrival post so far. The
-refusal messages ([30]/[31] hyperspace range, [35]–[42] disable/bomb/jump,
-[49]–[54] stellar/escort/hail, [61]–[70] fees and too-far/too-fast) are
-all still `printf`, and each is a one-line change at its site.
+Callers now: launch, hyperspace arrival, the landing refusals
+(too-far/too-fast/unable/fee, from `TryLandOrDock`), the hail failures
+([53]/[54]), the police-scan contraband line and "Repairs complete".
+
+**Still open:** the disable/bomb/jump refusals ([35]–[42]) and the
+hyperspace-range pair ([30]/[31]), whose sites either do not exist yet or
+still print developer wording.
 
 ### 5. HUD interface set switching
 

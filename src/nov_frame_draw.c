@@ -779,6 +779,31 @@ static void resolve_status_target(nov_status_target *tg)
     tg->valid = 1;
     tg->name = n->name;
     tg->subtitle = n->cls.subtitle;
+    /*
+     * PE 0045f530 name chain: a mission ship's own name wins, then the
+     * përs name (+0xc8d0), then the hull class. We have the përs link,
+     * so that middle step is real; mission-ship names would need the
+     * mïsn runtime record, which we do not carry yet.
+     *
+     * Cached by id — the panel redraws every frame and this would
+     * otherwise re-read the resource each time.
+     */
+    if (n->pers_id >= 128) {
+        static nov_pers pers_cache;
+        static nov_i16 pers_cache_id = -1;
+
+        if (pers_cache_id != n->pers_id) {
+            if (nov_pers_load(&pers_cache, &store, n->pers_id) == NOV_OK) {
+                pers_cache_id = n->pers_id;
+            } else {
+                pers_cache.name[0] = '\0';
+                pers_cache_id = n->pers_id;
+            }
+        }
+        if (pers_cache.name[0] != '\0') {
+            tg->name = pers_cache.name;
+        }
+    }
     tg->shields = n->shields;
     tg->max_shields = n->max_shields;
     tg->armor = n->armor;
