@@ -136,13 +136,26 @@ int nov_spob_parse(nov_spob *out,
 int nov_spob_can_land(const nov_spob *s);
 
 /*
- * The same test plus Flags1 0x00000080, "can only land here if stellar is
- * destroyed first". Callers that know the stellar's runtime state should
- * use this one.
+ * The same test, plus an equality against Flags1 0x00000080, "can only
+ * land here if stellar is destroyed first". Callers that know the
+ * stellar's runtime state should use this one.
  *
- * PE: FUN_00457580 [TryLandOrDock] — subset, the Flags1 gate.
+ * Note it is an equality and not a one-way veto — the flag says which
+ * state lands, so an ordinary stellar you have destroyed is as
+ * unlandable as an intact land-if-dead one.
+ *
+ * PE: FUN_0046e3f0 — match.
  */
 int nov_spob_can_land_state(const nov_spob *s, int destroyed);
+
+/*
+ * The above, and not a hypergate or wormhole. This is what the star
+ * map's legal-status panel counts domination with, so holding a gate
+ * does not make you a Military Governor.
+ *
+ * PE: FUN_0046e440 — match.
+ */
+int nov_spob_is_port_state(const nov_spob *s, int destroyed);
 
 /* Hypergate (flags2) — transit, not outfit port. */
 int nov_spob_is_hypergate(const nov_spob *s);

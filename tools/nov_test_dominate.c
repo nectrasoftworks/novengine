@@ -259,11 +259,30 @@ int main(void)
         expect(nov_spob_can_land_state(&sp, 0),
                "an ordinary stellar is landable intact");
 
+        /*
+         * The other half of the equality (PE FUN_0046e3f0): destroy an
+         * ordinary stellar and you cannot land on it either. You blew up
+         * the spaceport.
+         */
+        expect(!nov_spob_can_land_state(&sp, 1),
+               "and not once you have destroyed it");
+
         sp.flags1 |= NOV_SPOB_LAND_IF_DEAD;
         expect(!nov_spob_can_land_state(&sp, 0),
                "Flags1 0x80 refuses landing while it stands");
         expect(nov_spob_can_land_state(&sp, 1),
                "and allows it once destroyed");
+
+        /* A gate is never a port, whichever state it is in. */
+        sp.flags1 = NOV_SPOB_CAN_LAND;
+        expect(nov_spob_is_port_state(&sp, 0),
+               "an intact ordinary stellar counts as a port");
+        sp.flags2 = NOV_SPOB2_HYPERGATE;
+        expect(!nov_spob_is_port_state(&sp, 0),
+               "a hypergate does not, though it is landable");
+        sp.flags2 = NOV_SPOB2_WORMHOLE;
+        expect(!nov_spob_is_port_state(&sp, 0),
+               "nor does a wormhole");
     }
 
 

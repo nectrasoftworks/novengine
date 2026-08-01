@@ -825,22 +825,6 @@ void nov_unimpl_004682d0(void)
 }
 
 /*
- * PE 0046e3f0
- *
- * flags & 0x20 == 0, FUN_0046e3f0 true) and take the first match: *)
- *
- * undefined1 FUN_0046e3f0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/map.md:356.
- *
- * PE: FUN_0046e3f0 — absent.
- */
-void nov_unimpl_0046e3f0(void)
-{
-    nov_unimplemented("0046e3f0", "FUN_0046e3f0");
-}
-
-/*
  * PE 004982a0
  *
  * 004956a0, 004982a0. Several of those set DAT_007354a6 first — see

@@ -285,22 +285,48 @@ int nov_spob_is_transit(const nov_spob *s)
 }
 
 /*
- * PE: FUN_00457580 [TryLandOrDock] — subset, the Flags1 half of the
- * landing gate.
+ * PE: FUN_0046e3f0 — match.
+ *
+ * The state test is an equality, not a one-way veto: the PE lands you
+ * when `destroyed` EQUALS the Flags1 0x0080 bit. Both halves matter.
+ *
+ *   ordinary stellar, intact      → land
+ *   ordinary stellar, destroyed   → no. You blew up the spaceport.
+ *   land-if-dead, intact          → no (the Bible's stated case)
+ *   land-if-dead, destroyed       → land
+ *
+ * The second row is the one easily missed. Reading Flags1 0x0080 as
+ * "requires destruction" and stopping there leaves every ordinary planet
+ * landable after you have shot it to pieces.
  */
 int nov_spob_can_land_state(const nov_spob *s, int destroyed)
 {
+    int wants_dead;
+
     if (s == NULL) {
         return 0;
     }
-    /*
-     * Bible Flags1 0x00000080: "can only land here if stellar is
-     * destroyed first" — the base can_land test still has to pass.
-     */
-    if ((s->flags1 & NOV_SPOB_LAND_IF_DEAD) != 0u && !destroyed) {
+    wants_dead = ((s->flags1 & NOV_SPOB_LAND_IF_DEAD) != 0u);
+    if (!destroyed != !wants_dead) {
         return 0;
     }
     return nov_spob_can_land(s);
+}
+
+/*
+ * PE: FUN_0046e440 — match: nov_spob_can_land_state, and then not a
+ * hypergate or wormhole. This is the test the star map's legal-status
+ * panel counts domination with (FUN_00468d90), so a gate you hold does
+ * not make you a Military Governor.
+ */
+int nov_spob_is_port_state(const nov_spob *s, int destroyed)
+{
+    if (!nov_spob_can_land_state(s, destroyed)) {
+        return 0;
+    }
+    return ((s->flags2 & (NOV_SPOB2_HYPERGATE | NOV_SPOB2_WORMHOLE)) == 0u)
+               ? 1
+               : 0;
 }
 
 /*

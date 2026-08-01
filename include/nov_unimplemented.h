@@ -55,7 +55,6 @@ void nov_unimpl_0048b250(void);
 void nov_unimpl_00467970(void);
 void nov_unimpl_00468210(void);
 void nov_unimpl_004682d0(void);
-void nov_unimpl_0046e3f0(void);
 void nov_unimpl_004982a0(void);
 void nov_unimpl_004a9d10(void);
 void nov_unimpl_004a9d50(void);
