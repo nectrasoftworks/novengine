@@ -14,7 +14,7 @@ things in the same order?*
 | 2 | `00469c90` | clears the one-byte flag `DAT_007354ab` | no counterpart needed |
 | 3 | `00428340` | HandleShipDisplay — per-ship display state | display pass fills `disp_ship`; `draw_npcs` only blits |
 | 4 | `0046fe80` | ProfileEnd | `nov_profile_end` — ported |
-| 5 | `004772d0` | tiny; Ghidra's decompiler dies on it, listing is a few instructions | no counterpart needed |
+| 5 | `004772d0` | SpriteWorld's animate driver — takes a world and two layers, walks both lists. Not tiny: the decompiler dies, but the listing runs past `004775e6` | no counterpart needed; SDL_Renderer replaces the library |
 | 6 | `00437e20` | stellar tick; owns the string `"destroying stellar"` | `nov_world_damage_stellar` + `nov_world_regen_step` — ported |
 | 7 | `0045d030`, `0045d320` | radar pair | `status_draw_radar` |
 | 8 | `004156a0` | per-ship update (ship table + shipclass) | `nov_traffic_step_v` |

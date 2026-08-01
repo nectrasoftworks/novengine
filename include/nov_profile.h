@@ -44,6 +44,19 @@ int nov_profile_current(void);
  */
 void nov_profile_dump(void *fp);
 
+/*
+ * Write the PE's profile.txt: a call tree, one line per slot, indented by
+ * depth, with iterations / total ms / mean ms and each child's share of
+ * its parent.
+ *
+ * Only writes if `path` already exists — that is the PE's own gate, so
+ * the profiler is opt-in by touching the file. Returns 1 if it wrote, 0
+ * if there was no file or it could not be opened.
+ *
+ * PE: FUN_0046ff00 [ProfileWrite] — match.
+ */
+int nov_profile_write(const char *path);
+
 #ifdef __cplusplus
 }
 #endif

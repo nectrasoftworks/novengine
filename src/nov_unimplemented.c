@@ -29,6 +29,12 @@
  *   00467e60  a bare RET in this CE build — the hook was compiled out
  *   00469c90  clears one byte, DAT_007354ab; our frame has no such flag
  *   0046ab00  sound play-at-rate, likewise
+ *   0046ba10  flushes the OS event queue and records whether it was empty
+ *   00475050  CloneSprite (Sprite.c:1400) — copies a 0xd4-byte record
+ *   00475af0  SetSpritePos (Sprite.c:2308) — moves rect and marks dirty
+ *   00477140  SWAddSprite (SpriteLayer.c:109) — doubly-linked list append
+ *   004772d0  the SpriteWorld animate driver; walks two layer lists
+ *   004ac380  creates the main window and logs its rect
  *   004b6850  event-loop pump and port resync
  *   004b6990  RGBForeColor: three shorts into the current port
  *   004b6b90  RGBBackColor, through the same port
@@ -527,21 +533,6 @@ void nov_unimpl_00443760(void)
     nov_unimplemented("00443760", "FUN_00443760");
 }
 
-/*
- * PE 004772d0
- *
- * 5 · 004772d0 · tiny; Ghidra's decompiler dies on it, listing is a
- * few instructions · no counterpart needed
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:17.
- *
- * PE: FUN_004772d0 — absent.
- */
-void nov_unimpl_004772d0(void)
-{
-    nov_unimplemented("004772d0", "FUN_004772d0");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/functions/GAME-LOOP.md
  */
@@ -612,22 +603,6 @@ void nov_unimpl_00421500(void)
 void nov_unimpl_00439d40(void)
 {
     nov_unimplemented("00439d40", "FUN_00439d40");
-}
-
-/*
- * PE 0046ff00
- *
- * 0046ff00 · ProfileWrite · dump profile.txt on loop exit
- *
- * void FUN_0046ff00(undefined4 param_1)
- *
- * TODO(RE): not implemented. See docs/re/functions/GAME-LOOP.md:37.
- *
- * PE: FUN_0046ff00 — absent.
- */
-void nov_unimpl_0046ff00(void)
-{
-    nov_unimplemented("0046ff00", "FUN_0046ff00");
 }
 
 /* --------------------------------------------------------------------
@@ -765,7 +740,7 @@ void nov_unimpl_00477c70(void)
  *
  * undefined1 FUN_004159c0(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/keys.md:147.
+ * TODO(RE): not implemented. See docs/re/keys.md:153.
  *
  * PE: FUN_004159c0 — absent.
  */
@@ -795,7 +770,7 @@ void nov_unimpl_0044eab4(void)
  *
  * undefined4 FUN_0046ca60(int param_1)
  *
- * TODO(RE): not implemented. See docs/re/keys.md:147.
+ * TODO(RE): not implemented. See docs/re/keys.md:153.
  *
  * PE: FUN_0046ca60 — absent.
  */
@@ -913,23 +888,6 @@ void nov_unimpl_004682d0(void)
 void nov_unimpl_00468d90(void)
 {
     nov_unimplemented("00468d90", "FUN_00468d90");
-}
-
-/*
- * PE 0046ba10
- *
- * 7 · 518, 537, 550, 569 · 32 × 32 (off-window, disabled) · pseudo:
- * DAT_005979a0 = 0; FUN_0046ba10() (flush event queue) · —
- *
- * void FUN_0046ba10(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:69.
- *
- * PE: FUN_0046ba10 — absent.
- */
-void nov_unimpl_0046ba10(void)
-{
-    nov_unimplemented("0046ba10", "FUN_0046ba10");
 }
 
 /*
@@ -1506,72 +1464,6 @@ void nov_unimpl_00456ca0(void)
 void nov_unimpl_004623d0(void)
 {
     nov_unimplemented("004623d0", "FUN_004623d0");
-}
-
-/*
- * PE 00475050
- *
- * +0x00 void* sprite instance (created from DAT_00593efc via
- * FUN_00475050)
- *
- * undefined4 FUN_00475050(undefined4 *param_1,undefined4 *param_2,undefine
- *
- * TODO(RE): not implemented. See docs/re/starfield.md:107.
- *
- * PE: FUN_00475050 — absent.
- */
-void nov_unimpl_00475050(void)
-{
-    nov_unimplemented("00475050", "FUN_00475050");
-}
-
-/*
- * PE 00475af0
- *
- * SetSpritePos(spr, screenX, screenY); // FUN_00475af0, 0x0042e95a
- *
- * void FUN_00475af0(int param_1,short param_2,short param_3)
- *
- * TODO(RE): not implemented. See docs/re/starfield.md:302.
- *
- * PE: FUN_00475af0 — absent.
- */
-void nov_unimpl_00475af0(void)
-{
-    nov_unimplemented("00475af0", "FUN_00475af0");
-}
-
-/*
- * PE 00477140
- *
- * sprite list DAT_00596d04 via FUN_00477140.
- *
- * short FUN_00477140(int param_1,int *param_2)
- *
- * TODO(RE): not implemented. See docs/re/starfield.md:118.
- *
- * PE: FUN_00477140 — absent.
- */
-void nov_unimpl_00477140(void)
-{
-    nov_unimplemented("00477140", "FUN_00477140");
-}
-
-/*
- * PE 004ac380
- *
- * FUN_004ac380 at 0x004ac4cd as round(width * 0.5) / round(height *
- * 0.5)
- *
- * void FUN_004ac380(void)
- *
- * TODO(RE): not implemented. See docs/re/starfield.md:306.
- *
- * PE: FUN_004ac380 — absent.
- */
-void nov_unimpl_004ac380(void)
-{
-    nov_unimplemented("004ac380", "FUN_004ac380");
 }
 
 /*

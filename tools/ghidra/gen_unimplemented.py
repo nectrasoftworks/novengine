@@ -120,6 +120,16 @@ NOT_PORTED = {
     "004d5e10": "TickCount: a CreateThread 60 Hz counter on DAT_00865858",
     "004d67d0": "sound stop, straight into the driver",
     "0046ab00": "sound play-at-rate, likewise",
+    # SpriteWorld, the third-party 2D sprite library the Mac original was
+    # built on. It asserts with its own source file names, which is how
+    # these were identified. SDL_Renderer stands where the whole library
+    # did, so porting its list plumbing would be porting the scaffolding.
+    "00475050": "CloneSprite (Sprite.c:1400) — copies a 0xd4-byte record",
+    "00475af0": "SetSpritePos (Sprite.c:2308) — moves rect and marks dirty",
+    "00477140": "SWAddSprite (SpriteLayer.c:109) — doubly-linked list append",
+    "004772d0": "the SpriteWorld animate driver; walks two layer lists",
+    "004ac380": "creates the main window and logs its rect",
+    "0046ba10": "flushes the OS event queue and records whether it was empty",
     # Nothing to port.
     "00467e60": "a bare RET in this CE build — the hook was compiled out",
     "00469c90": "clears one byte, DAT_007354ab; our frame has no such flag",

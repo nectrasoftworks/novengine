@@ -157,11 +157,101 @@ int nov_profile_current(void)
 }
 
 /*
- * Every slot with a non-zero count, one line each.
+ * One slot and, beneath it, every slot that named it as parent.
  *
- * TODO(RE): PE writes the same figures to profile.txt; the writer is not
- * located. Finding the "profile.txt" string reference and the function
- * that formats around it would settle both the file and the column order.
+ * The line is: two spaces per level, "name:", spaces out to column 32,
+ * then the three figures. A slot with a parent then gets the share it
+ * took of that parent appended to the SAME line, indented one level
+ * deeper than itself — which reads oddly until you see it printed, and
+ * is why it is worth copying rather than tidying.
+ *
+ * PE: FUN_0046fa30 — match.
+ */
+static void profile_write_slot(FILE *f, int slot, int depth, char *visited)
+{
+    int indent = depth * 2;
+    int col;
+    int i;
+    long ms = (long)(g_prof.total[slot] / 1000.0);
+    const char *name = g_prof.name[slot][0] ? g_prof.name[slot] : "(unnamed)";
+
+    for (i = 0; i < indent; i++) {
+        fputc(' ', f);
+    }
+    col = fprintf(f, "%s:", name);
+    if (col < 0) {
+        col = 0;
+    }
+    for (col += indent; col < 32; col++) {
+        fputc(' ', f);
+    }
+    fprintf(f, " %8ld iterations  %8ld ms  %8.1f ms average",
+            g_prof.count[slot], ms,
+            g_prof.count[slot] ? (double)ms / (double)g_prof.count[slot] : 0.0);
+
+    if (g_prof.parent[slot] != -1) {
+        long pms = (long)(g_prof.total[g_prof.parent[slot]] / 1000.0);
+
+        for (i = 0; i < indent + 2; i++) {
+            fputc(' ', f);
+        }
+        fprintf(f, "(%.1f%%)", pms ? (double)ms * 100.0 / (double)pms : 0.0);
+    }
+    fputc('\n', f);
+
+    visited[slot] = 1;
+    for (i = 0; i < NOV_PROFILE_SLOTS; i++) {
+        if (!visited[i] && g_prof.parent[i] == slot) {
+            profile_write_slot(f, i, depth + 1, visited);
+        }
+    }
+}
+
+/*
+ * Write the profile tree to `path`, but only if `path` already exists.
+ *
+ * That gate is the PE's, not ours: FUN_0046ff00 opens the file "r" first
+ * and gives up silently when that fails, then reopens it "w". So the
+ * profiler is opt-in by touching the file, and a build that never had one
+ * writes nothing and says nothing about it. Returns 1 if it wrote.
+ *
+ * PE: FUN_0046ff00 [ProfileWrite] — match.
+ */
+int nov_profile_write(const char *path)
+{
+    FILE *f;
+    char visited[NOV_PROFILE_SLOTS];
+    int i;
+
+    ensure();
+    if (path == NULL) {
+        return 0;
+    }
+    f = fopen(path, "r");
+    if (f == NULL) {
+        return 0; /* no file to overwrite: the PE is silent here too */
+    }
+    fclose(f);
+    f = fopen(path, "w");
+    if (f == NULL) {
+        return 0;
+    }
+    fprintf(f, "Profile report:\n\n");
+    memset(visited, 0, sizeof(visited));
+    for (i = 0; i < NOV_PROFILE_SLOTS; i++) {
+        if (g_prof.count[i] != 0 && !visited[i]) {
+            profile_write_slot(f, i, 0, visited);
+        }
+    }
+    fclose(f);
+    return 1;
+}
+
+/*
+ * Every slot with a non-zero count, one line each. Our own flat form, kept
+ * for stdout; nov_profile_write is the PE's.
+ *
+ * PE: none — the PE has no flat dump.
  */
 void nov_profile_dump(void *fp)
 {

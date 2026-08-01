@@ -83,6 +83,68 @@ int main(void)
     expect(nov_profile_count(0) == 0 && nov_profile_current() == -1,
            "reset clears everything");
 
+    /* profile.txt (PE FUN_0046ff00 / FUN_0046fa30). */
+    {
+        const char *path = "nov-test-profile.txt";
+        FILE *f;
+        char buf[4096];
+        size_t n;
+
+        remove(path);
+
+        nov_profile_reset();
+        nov_profile_register(0, "outer");
+        nov_profile_register(1, "inner");
+        nov_profile_begin(0);
+        nov_profile_begin(1);
+        nov_profile_end(1);
+        nov_profile_end(0);
+
+        /*
+         * The PE opens "r" first and gives up when that fails, so with no
+         * file present nothing is written and nothing is said.
+         */
+        expect(nov_profile_write(path) == 0,
+               "no existing file means no write");
+        expect(fopen(path, "r") == NULL,
+               "and none is created");
+
+        f = fopen(path, "w");
+        if (f != NULL) {
+            fclose(f);
+        }
+        expect(nov_profile_write(path) == 1,
+               "an existing file is overwritten");
+
+        f = fopen(path, "r");
+        n = 0;
+        if (f != NULL) {
+            n = fread(buf, 1, sizeof(buf) - 1, f);
+            fclose(f);
+        }
+        buf[n] = '\0';
+
+        expect(strncmp(buf, "Profile report:\n\n", 17) == 0,
+               "the header is the PE's, verbatim");
+        expect(strstr(buf, "outer:") != NULL, "the parent slot is named");
+        expect(strstr(buf, "  inner:") != NULL,
+               "and the child is indented under it");
+        expect(strstr(buf, "iterations") != NULL &&
+                   strstr(buf, "ms average") != NULL,
+               "each line carries the three figures");
+        /* Only a slot with a parent gets the share line. */
+        expect(strstr(buf, "(") != NULL && strstr(buf, "%)") != NULL,
+               "the child reports its share of the parent");
+        {
+            const char *outer = strstr(buf, "outer:");
+            const char *inner = strstr(buf, "inner:");
+
+            expect(outer != NULL && inner != NULL && outer < inner,
+                   "the parent is printed before its child");
+        }
+        remove(path);
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }
