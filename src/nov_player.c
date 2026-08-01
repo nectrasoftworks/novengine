@@ -95,26 +95,28 @@ void update_player(player_frame *pf)
              * remap in the Key Settings dialog actually takes effect —
              * these are read as scancodes rather than through the event
              * switch, so they need looking up rather than canonicalising.
-             * The arrow keys stay as fixed alternates alongside them.
+             * The bound key is the ONLY key, as in the PE: the old fixed
+             * alternates (WASD arrows both live, RShift/X as extra
+             * secondary triggers) are gone with the switch to the PE's
+             * own defaults.
              */
-            if (keys[SDL_SCANCODE_LEFT] || held(keys, km, NOV_KEY_LEFT)) {
+            if (held(keys, km, NOV_KEY_LEFT)) {
                 player->body.turn -= 1;
             }
-            if (keys[SDL_SCANCODE_RIGHT] || held(keys, km, NOV_KEY_RIGHT)) {
+            if (held(keys, km, NOV_KEY_RIGHT)) {
                 player->body.turn += 1;
             }
-            if (keys[SDL_SCANCODE_UP] || held(keys, km, NOV_KEY_THRUST)) {
+            if (held(keys, km, NOV_KEY_THRUST)) {
                 player->body.thrust += 1;
             }
-            if (keys[SDL_SCANCODE_DOWN] || held(keys, km, NOV_KEY_REVERSE)) {
+            if (held(keys, km, NOV_KEY_REVERSE)) {
                 player->body.thrust -= 1;
             }
             /* Hold-to-fire for primary/secondary. */
             if (held(keys, km, NOV_KEY_FIRE)) {
                 (*fire_primary) = 1;
             }
-            if (held(keys, km, NOV_KEY_SECONDARY) ||
-                keys[SDL_SCANCODE_RSHIFT] || keys[SDL_SCANCODE_X]) {
+            if (held(keys, km, NOV_KEY_SECONDARY)) {
                 (*fire_secondary) = 1;
             }
             /*
@@ -128,7 +130,7 @@ void update_player(player_frame *pf)
             }
 
             /*
-             * Afterburner (docs/re/afterburner.md): Tab held + burner outfit
+             * Afterburner (docs/re/afterburner.md): key held + burner outfit
              * + fuel ≥ one tick of drain → thrust target ×1.8, drain
              * ModVal units/sec. PE gates on hyper spin-up / control loss;
              * engine equivalent is MODE_SPACE-only input.

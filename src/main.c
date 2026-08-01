@@ -102,10 +102,12 @@ int main(int argc, char **argv)
             fprintf(
                 stderr,
                 "Usage: %s [game-dir] [--ship ID] [--system ID]\n"
-                "  Arrows/WASD  turn & thrust (down = flip & brake)\n"
-                "  Tab          afterburner (needs burner outfit + fuel)\n"
+                "  Arrows       turn & thrust (down = flip & brake)\n"
+                "  Z            afterburner (needs burner outfit + fuel)\n"
                 "  Space        fire primary\n"
-                "  X / LShift   fire secondary\n"
+                "  LCtrl        fire secondary\n"
+                "  ` / R / N    target next / nearest / clear (PE keys)\n"
+                "  \\            cycle hyperspace destination\n"
                 "  L            land (green box) / lift off\n"
                 "  H            hyperspace map (↑↓ select, J jump)\n"
                 "  Landed:      ↑↓ menu  Enter open/buy  V sell  Esc back\n"

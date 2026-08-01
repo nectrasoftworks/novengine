@@ -24,20 +24,51 @@ static void expect(int cond, const char *msg)
 
 int main(void)
 {
-    /* Defaults are the keys the engine has always used. */
+    /* Defaults are the PE's factory bindings (docs/re/keys.md). */
     {
         nov_keymap m;
+        char b[32];
 
         nov_keys_defaults(&m);
-        expect(m.key[NOV_KEY_THRUST] == 'w', "thrust defaults to W");
+        expect(strcmp(nov_keys_key_name(m.key[NOV_KEY_THRUST], b,
+                                        sizeof(b)), "Up") == 0,
+               "thrust defaults to the up arrow");
+        expect(strcmp(nov_keys_key_name(m.key[NOV_KEY_REVERSE], b,
+                                        sizeof(b)), "Down") == 0,
+               "reverse to the down arrow");
+        expect(strcmp(nov_keys_key_name(m.key[NOV_KEY_SECONDARY], b,
+                                        sizeof(b)), "LCtrl") == 0,
+               "the secondary trigger to ctrl");
+        expect(m.key[NOV_KEY_AFTERBURNER] == 'z', "the afterburner to Z");
         expect(m.key[NOV_KEY_LAND] == 'l', "land to L");
         expect(m.key[NOV_KEY_JUMP] == 'j', "jump to J");
         expect(m.key[NOV_KEY_FIRE] == 32, "fire to Space");
-        expect(m.key[NOV_KEY_REVERSE] == 's', "reverse to S, as the engine reads it");
+        expect(m.key[NOV_KEY_TARGET_NEXT] == '`', "target-next to backquote");
+        expect(m.key[NOV_KEY_DEST_CYCLE] == '\\', "destination-cycle to backslash");
         expect(nov_keys_action(&m, 'm') == NOV_KEY_MAP,
                "and M resolves to the map action");
         expect(nov_keys_action(&m, 'q') == NOV_KEY_COUNT,
                "an unbound key resolves to nothing");
+
+        /* Every action agrees with the PE table it was read from. */
+        {
+            int a;
+            int agree = 1;
+
+            for (a = 0; a < NOV_KEY_COUNT; a++) {
+                const char *pe = nov_keys_pe_default((nov_key_action)a);
+                const char *ours =
+                    nov_keys_key_name(m.key[a], b, sizeof(b));
+
+                if (pe == NULL || strcmp(pe, ours) != 0) {
+                    printf("  mismatch: %s ours=%s pe=%s\n",
+                           nov_keys_action_name((nov_key_action)a), ours,
+                           pe ? pe : "(none)");
+                    agree = 0;
+                }
+            }
+            expect(agree, "every default matches the PE's name for it");
+        }
     }
 
     /* Rebinding, and the exclusivity that goes with it. */
@@ -52,9 +83,10 @@ int main(void)
                "the old key stops doing anything");
 
         /* Taking a key that another action holds frees it from that one. */
-        nov_keys_bind(&m, NOV_KEY_BOARD, 'w');
-        expect(nov_keys_action(&m, 'w') == NOV_KEY_BOARD,
-               "W now boards");
+        nov_keys_bind(&m, NOV_KEY_BOARD, nov_keys_default_for(NOV_KEY_THRUST));
+        expect(nov_keys_action(&m, nov_keys_default_for(NOV_KEY_THRUST)) ==
+                   NOV_KEY_BOARD,
+               "the thrust key now boards");
         expect(m.key[NOV_KEY_THRUST] == 0,
                "and thrust is left unbound rather than sharing the key");
     }
@@ -101,20 +133,25 @@ int main(void)
         nov_prefs q;
 
         nov_prefs_init(&p);
-        expect(p.keys.key[NOV_KEY_THRUST] == 'w',
+        expect(p.keys.key[NOV_KEY_THRUST] ==
+                   nov_keys_default_for(NOV_KEY_THRUST),
                "fresh prefs carry the default bindings");
-        nov_keys_bind(&p.keys, NOV_KEY_THRUST, 'z');
+        nov_keys_bind(&p.keys, NOV_KEY_THRUST, 'x');
         if (nov_prefs_save(&p, ".") == NOV_OK) {
             nov_prefs_init(&q);
             if (nov_prefs_load(&q, ".") == NOV_OK) {
-                expect(q.keys.key[NOV_KEY_THRUST] == 'z',
+                expect(q.keys.key[NOV_KEY_THRUST] == 'x',
                        "a remap survives save and load");
             }
             (void)remove("./Pilots/prefs.txt");
         }
     }
 
-    /* CE's own default key table, for the mapping work still open. */
+    /*
+     * STR# 129 — the Mac build's keycode->name table (entry i names Mac
+     * keycode i+7). Not a binding source (docs/re/keys.md); the reader
+     * survives for the prefs UI.
+     */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store st;
 

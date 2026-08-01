@@ -15,42 +15,50 @@
 #define NOV_K_SPACE 32
 #define NOV_K_LCTRL 1073742048
 #define NOV_K_LSHIFT 1073742049
+/* SDL arrow keycodes: scancode | 0x40000000. */
+#define NOV_K_RIGHT 1073741903
+#define NOV_K_LEFT 1073741904
+#define NOV_K_DOWN 1073741905
+#define NOV_K_UP 1073741906
 
-/* The keys this engine actually uses, in action order. */
+/*
+ * The PE's factory bindings (FUN_004b4400), translated from set-1
+ * scancodes to SDL keycodes. See docs/re/keys.md for the recovery.
+ */
 static const int k_defaults[NOV_KEY_COUNT] = {
-    'w',          /* thrust */
-    's',          /* reverse */
-    'a',          /* left */
-    'd',          /* right */
+    NOV_K_UP,     /* thrust */
+    NOV_K_DOWN,   /* reverse */
+    NOV_K_LEFT,   /* left */
+    NOV_K_RIGHT,  /* right */
     NOV_K_SPACE,  /* fire */
-    NOV_K_LSHIFT, /* secondary — X is a second, fixed binding */
-    NOV_K_TAB,    /* afterburner */
+    NOV_K_LCTRL,  /* secondary */
+    'z',          /* afterburner */
     'l',          /* land */
-    'h',          /* hyper list */
+    'h',          /* hyper — PE H arms the hyperspace nav */
     'j',          /* jump */
     'm',          /* map */
     'y',          /* hail */
     'b',          /* board */
-    '`',          /* target next — same key the PE uses */
-    'r',          /* target nearest — same key the PE uses */
-    'n'           /* target clear — the PE wants alt held too */
+    '`',          /* target next */
+    'r',          /* target nearest */
+    'n',          /* target clear (alt); plain n clears the destination */
+    '\\'          /* cycle hyperspace destination */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
     "thrust", "reverse", "left",   "right",   "fire",   "second",
     "burner", "land",    "hyper",  "jump",    "map",    "hail",
-    "board",  "tgtnext", "tgtnear", "tgtclear"
+    "board",  "tgtnext", "tgtnear", "tgtclear", "destcycle"
 };
 
 /*
- * What the PE binds each action to by default (FUN_004b4400, decoded
- * through the PE's own keycode->name table at 0x005776dc). NULL where
- * the PE has no slot for one of ours. See docs/re/keys.md.
+ * The same bindings as key names, for the dialog (decoded through the
+ * PE's own keycode->name table at 0x005776dc).
  */
 static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
     "Up",    "Down", "Left", "Right", "Space", "LCtrl",
     "Z",     "L",    "H",    "J",     "M",     "Y",
-    "B",     "`",    "R",    "N"
+    "B",     "`",    "R",    "N",     "\\"
 };
 
 void nov_keys_defaults(nov_keymap *m)
@@ -134,9 +142,18 @@ const char *nov_keys_key_name(int keycode, char *buf, size_t n)
     } else if (keycode == NOV_K_TAB) {
         snprintf(buf, n, "%s", "Tab");
     } else if (keycode == NOV_K_LSHIFT) {
-        snprintf(buf, n, "%s", "Shift");
+        /* Named as the PE's own table at 0x005776dc names them. */
+        snprintf(buf, n, "%s", "LShift");
     } else if (keycode == NOV_K_LCTRL) {
-        snprintf(buf, n, "%s", "Ctrl");
+        snprintf(buf, n, "%s", "LCtrl");
+    } else if (keycode == NOV_K_UP) {
+        snprintf(buf, n, "%s", "Up");
+    } else if (keycode == NOV_K_DOWN) {
+        snprintf(buf, n, "%s", "Down");
+    } else if (keycode == NOV_K_LEFT) {
+        snprintf(buf, n, "%s", "Left");
+    } else if (keycode == NOV_K_RIGHT) {
+        snprintf(buf, n, "%s", "Right");
     } else if (keycode >= 33 && keycode < 127) {
         char c = (char)keycode;
 

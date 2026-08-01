@@ -23,11 +23,11 @@ extern "C" {
  * never carried the slot mapping and nov_keys_ce_default cannot recover
  * one.
  *
- * The bindings below are still this engine's own, deliberately: the
- * screenshot-fidelity work is about what the game draws, and silently
- * moving thrust from W to the up arrow would be an unrelated change.
- * nov_keys_pe_default() exposes the PE binding for an action so that
- * switching wholesale stays a one-line decision.
+ * The defaults below ARE the PE's: arrows to steer, space/ctrl to fire,
+ * Z for the afterburner, and the rest letter-for-letter from
+ * FUN_004b4400. Where the PE hangs two meanings on one key with a
+ * modifier, so do we — plain N clears the jump destination and alt-N
+ * the target, exactly as at 0044ddb5 / 0044b824.
  */
 
 /*
@@ -58,7 +58,8 @@ typedef enum nov_key_action {
      */
     NOV_KEY_TARGET_NEXT,   /* PE: ` — cycle */
     NOV_KEY_TARGET_NEAREST,/* PE: R — nearest, alt to include disabled */
-    NOV_KEY_TARGET_CLEAR,  /* PE: alt-N */
+    NOV_KEY_TARGET_CLEAR,  /* PE: alt-N; plain N clears the destination */
+    NOV_KEY_DEST_CYCLE,    /* PE: \ — cycle the hyperspace destination */
     NOV_KEY_COUNT
 } nov_key_action;
 

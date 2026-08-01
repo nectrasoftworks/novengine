@@ -1015,8 +1015,9 @@ static void target_announce(void)
  */
 static void game_keydown(SDL_Event ev)
 {
-    switch (nov_keys_canonical(&prefs.keys,
-                               (int)ev.key.keysym.sym)) {
+    int canon = nov_keys_canonical(&prefs.keys, (int)ev.key.keysym.sym);
+
+    switch (canon) {
     case SDLK_ESCAPE:
         if (mode == MODE_HYPER || mode == MODE_MAP) {
             /* PE FUN_004a8080: hop 1 becomes the destination. */
@@ -1084,9 +1085,29 @@ static void game_keydown(SDL_Event ev)
         break;
     case SDLK_TAB:
         /*
-         * PE binds Tab (and '\\') to cycling the hyperspace
-         * destination over syst.links[], the same key on the
-         * map and in flight. Arrow keys pan the map instead.
+         * The PE's map dialog accepts Tab as a hardwired
+         * alternate for cycling the destination (004a78b6); in
+         * flight only the bound key does it, which is the
+         * backslash case below.
+         */
+        if (mode == MODE_MAP) {
+            nov_i16 d;
+
+            nov_map_cycle_dest(&map, g_sim.world.syst.hyperlinks, +1);
+            d = nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks);
+            if (d >= 0) {
+                map.selected = d;
+                printf("Destination: %s\n", map_syst_name(&galaxy, d));
+            } else {
+                printf("No hyperlinks from %s.\n",
+                       g_sim.world.syst.name);
+            }
+        }
+        break;
+    case SDLK_BACKSLASH:
+        /*
+         * PE slot 7 (0044b8b9): cycle the hyperspace destination
+         * over syst.links[], in flight and on the map alike.
          */
         if (mode == MODE_MAP || mode == MODE_SPACE) {
             nov_i16 d;
@@ -1094,7 +1115,9 @@ static void game_keydown(SDL_Event ev)
             nov_map_cycle_dest(&map, g_sim.world.syst.hyperlinks, +1);
             d = nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks);
             if (d >= 0) {
-                map.selected = d;
+                if (mode == MODE_MAP) {
+                    map.selected = d;
+                }
                 printf("Destination: %s\n", map_syst_name(&galaxy, d));
             } else {
                 printf("No hyperlinks from %s.\n",
@@ -1184,8 +1207,17 @@ static void game_keydown(SDL_Event ev)
             mode = MODE_SPACE;
         }
         break;
+    case SDLK_LEFT:
+    case SDLK_RIGHT:
+        if (mode == MODE_MAP) {
+            /* PE 004a74f0: arrows pan both axes. */
+            int step = (int)(40.0f * map.scale);
+
+            map.pan_x = (nov_i16)(map.pan_x +
+                                  (canon == SDLK_RIGHT ? step : -step));
+        }
+        break;
     case SDLK_UP:
-    case SDLK_w:
         if (mode == MODE_MAP) {
             /* PE: arrows pan the map; they do not move a
              * selection cursor. Step by a tenth of a screen. */
@@ -1255,7 +1287,6 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_DOWN:
-    case SDLK_s:
         if (mode == MODE_MAP) {
             /* PE: arrows pan the map; they do not move a
              * selection cursor. Step by a tenth of a screen. */
@@ -1694,9 +1725,19 @@ nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
 printf("Job declined.\n");
 g_port.pending_misn_id = -1;
         } else if (mode == MODE_SPACE) {
-            /* PE 0044b824: clears the selected target. */
-            g_sim.target = -1;
-            printf("Target cleared.\n");
+            /*
+             * PE: alt-N drops the target (0044b824), plain N the
+             * hyperspace destination (0044de40) — one key, two
+             * clears, split by the modifier.
+             */
+            if ((SDL_GetModState() & KMOD_ALT) != 0) {
+                g_sim.target = -1;
+                printf("Target cleared.\n");
+            } else {
+                map.nav_mode = NOV_NAV_OFF;
+                map.nav_index = -1;
+                printf("Destination cleared.\n");
+            }
         }
         break;
     case SDLK_y:
