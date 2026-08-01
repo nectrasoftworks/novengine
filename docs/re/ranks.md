@@ -242,9 +242,26 @@ Call sites:
 
 | Site | Uses |
 |------|------|
-| `0048ea70` OutfitShopDialog (`0048f73b`, `0048f881`, `0048ffd0`), `00490c70`, `00491950` | `outfit_mult` with the outfit's cost (oütf runtime `+0x24`) |
-| `00492f30` shipyard (`004937dc`, `00493897`, `00493cbc`), `004948b0`, `00498dc0` | `ship_mult` with the ship's cost (shïp runtime `+0x58`) |
-| `004948b0` / `00498dc0` / `00492f30` | the **trade-in** value (`FUN_00469100` = 25% of ship cost + Σ owned-outfit value) is *also* passed through `AdjustPrice` with `ship_mult` — a discount rank lowers your trade-in too |
+| `0048ea70` OutfitShopDialog (`0048f73b`, `0048f881`, `0048ffd0`), `00490c70` | `outfit_mult` with the outfit's cost (oütf runtime `+0x24`) |
+| `00492f30` shipyard (`004937dc`, `00493897`, `00493cbc`), `004948b0` | `ship_mult` with the ship's cost (shïp runtime `+0x58`) |
+
+`00491950` and `00498dc0` were listed here too and do not belong: they are the
+**purchasable** predicates of §11, not multipliers. `00491950` *calls*
+AdjustPrice (`0049d640`) alongside TestRequire (`0046cd80`) and four IsAlly
+(`0046bc90`) tests to answer "can this be bought here", which is presumably how
+they came to be lumped in with the pricing.
+
+`00498dc0` is not a pricing function at all. It XORs the pair of dwords at
+`DAT_005912a0 + 0x4b7a0` against four magic constants and, when none match,
+clears `DAT_007d4c00` — the shipyard's can-buy flag. It is a registration
+check, and the ship you cannot buy is not priced out of reach, it is switched
+off. We model registration as `nov_bits_ctx.paid` (the `P` operator) and have
+no equivalent gate on the shipyard, which is the right outcome rather than a
+missing feature.
+
+| PE | Effect |
+|----|--------|
+| `004948b0` / `00492f30` | the **trade-in** value (`FUN_00469100` = 25% of ship cost + Σ owned-outfit value) is *also* passed through `AdjustPrice` with `ship_mult` — a discount rank lowers your trade-in too |
 
 Commodity/cargo prices do **not** go through `0049d640` and are unaffected.
 

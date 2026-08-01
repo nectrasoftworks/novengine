@@ -833,7 +833,7 @@ void nov_unimpl_00410b00(void)
  *
  * void FUN_004229d0(void)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:258.
+ * TODO(RE): not implemented. See docs/re/ranks.md:275.
  *
  * PE: FUN_004229d0 — absent.
  */
@@ -847,7 +847,7 @@ void nov_unimpl_004229d0(void)
  *
  * (004229d0, 00440410, 00447d90, 0044d371, 0044f3d0, 00455e10).
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:258.
+ * TODO(RE): not implemented. See docs/re/ranks.md:275.
  *
  * PE: FUN_00447d90 — absent.
  */
@@ -863,7 +863,7 @@ void nov_unimpl_00447d90(void)
  *
  * void FUN_00463260(void)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:310.
+ * TODO(RE): not implemented. See docs/re/ranks.md:327.
  *
  * PE: FUN_00463260 — absent.
  */
@@ -875,12 +875,12 @@ void nov_unimpl_00463260(void)
 /*
  * PE 00491950
  *
- * 0048ea70 OutfitShopDialog (0048f73b, 0048f881, 0048ffd0), 00490c70,
- * 00491950 · outfit_mult with the outfit's cost (oütf runtime +0x24)
+ * 00491950 and 00498dc0 were listed here too and do not belong: they
+ * are the
  *
  * char FUN_00491950(short param_1)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:245.
+ * TODO(RE): not implemented. See docs/re/ranks.md:248.
  *
  * PE: FUN_00491950 — absent.
  */
@@ -892,12 +892,12 @@ void nov_unimpl_00491950(void)
 /*
  * PE 00498dc0
  *
- * 00492f30 shipyard (004937dc, 00493897, 00493cbc), 004948b0, 00498dc0
- * · ship_mult with the ship's cost (shïp runtime +0x58)
+ * 00491950 and 00498dc0 were listed here too and do not belong: they
+ * are the
  *
  * void FUN_00498dc0(void)
  *
- * TODO(RE): not implemented. See docs/re/ranks.md:246.
+ * TODO(RE): not implemented. See docs/re/ranks.md:248.
  *
  * PE: FUN_00498dc0 — absent.
  */
