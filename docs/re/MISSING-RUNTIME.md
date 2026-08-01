@@ -217,3 +217,44 @@ What is left is 92, and all 92 are game logic.
   takes the ordinal of the button to highlight and paints the row; the
   hit-testing lives elsewhere. `FUN_0049eef0` on the map side really is a
   hit test and uses `PtInRect`, which is what makes the difference visible.
+
+### The gap list is now a manifest, not a stub file
+
+`src/nov_unimplemented.c` holds **zero stubs**. Every address our docs
+describe is in one of three states, and the generator enforces the split:
+
+* **implemented**, carrying its `PE:` anchor — `tools/check_annotations.py`
+  proves every function has exactly one;
+* **`NOT_PORTED`** — real PE functions that are Toolbox, C runtime, Win32,
+  the sound driver or SpriteWorld. SDL and libc stand where they did, so
+  they are not work. Each was decompiled before it was ruled out;
+* **`DEFERRED`** — real work, blocked on runtime state or a subsystem the
+  engine does not have. Each carries what the function is and what it
+  needs. These are the ones to pick up.
+
+Both lists live in `tools/ghidra/gen_unimplemented.py` and are copied into
+the head of the generated file, so the reasons travel with the code.
+
+The `DEFERRED` set clusters into five things worth building, in rough
+order of how much else they unblock:
+
+1. **A ship runtime record** with hyper countdown, destination, disable
+   timer and capture intent. Unblocks `00422340` (escort jump propagation),
+   `0041af90` (arrival respawn), `004688e0` (IsDisabled), `00415e80`
+   (capture intent), `0044fff0` (ship destroyed) and the two damage
+   helpers.
+2. **The AI movement layer.** We model the order layer in `nov_ai_decide`;
+   the per-AiType handlers `00402980` / `004038b0` / `00405120` and the
+   attack-move pair `0040ce00` / `0040d470` are the steering underneath it.
+3. **The mïsn runtime** (`DAT_005914b4`, stride `0x8e6`) and its ship
+   slots. Unblocks `00447d90` (auto-abort) and the calendar functions.
+4. **A modal dialog runner.** Fifteen of the deferred entries are dialogs;
+   the DLOG and PICT ids are already in `decomp/DIALOG_IDS.md`, so this is
+   plumbing rather than reversing.
+5. **The political-border raster** — `004a9d10` and `004a9d50`, a
+   coarse-to-fine fill the star map draws underneath everything else.
+
+Two addresses in the deferred list are not function entries at all:
+`0044c2e0`, `0044d371` and `0044eed5` are branch targets inside the flight
+key dispatcher, which Ghidra times out on. They are recorded because our
+own docs cite them, not because they are separately portable.

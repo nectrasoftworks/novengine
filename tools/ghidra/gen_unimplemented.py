@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
 """
-Generate src/nov_unimplemented.c — a stub per PE function we know about
-and have not built.
+Generate src/nov_unimplemented.c — the manifest of PE functions we know
+about and have not built.
+
+It used to emit a stub per function. It emits none now: every address our
+docs describe is either implemented and carrying its PE anchor, or listed
+in NOT_PORTED (the platform layer, which SDL and libc replace) or DEFERRED
+(real work, blocked on runtime we do not have) with the reason. A stub was
+only ever a placeholder for an address nobody had read.
 
 The candidate set is "an address our docs describe that no source file
 cites". That definition only works once every implemented function
@@ -138,10 +144,87 @@ NOT_PORTED = {
 }
 
 
+# Traced, understood, and NOT portable yet — each needs runtime state or a
+# subsystem the engine does not have. These are still work, unlike NOT_PORTED;
+# the difference is that nobody has to re-derive what they are first. A stub
+# saying "TODO: unknown" teaches nothing, and every one of these was read
+# before it was listed.
+#
+# Moving an entry out of here means building the thing named after "needs:".
+DEFERRED = {
+    # --- AI: the movement layer. We model the order layer (nov_ai_decide);
+    # these are the per-AiType handlers FUN_00401000 dispatches to, and the
+    # steering they run. needs: per-ship movement state and the fighter-bay
+    # and defence-fleet models.
+    "00402980": "AiType handler: carrier fighter (bay flags +0x9ec & 3, no parent)",
+    "004038b0": "AiType handler: warship, the govt-patrol variant (govt flag 0x1000)",
+    "00405120": "AiType handler: escort (parent +0x9a != -1)",
+    "0040ce00": "attack move: lead-aim and fire, the half that steers",
+    "0040d470": "attack move, second entry point",
+    "00413990": "picks the largest ship in a fleet by sprite size",
+    "004229d0": "shipyard-side escort repair sweep at a landed stellar",
+    # --- Per-ship runtime we do not hold. needs: a ship record with hyper
+    # countdown, destination, disable timer and capture intent.
+    "00422340": "PropagateJumpToEscorts: copies the leader's jump to escorts",
+    "0041af90": "traffic and escort respawn on hyper arrival",
+    "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
+    "004688e0": "IsDisabled: ship+0x3c > 0 or ship+0x58 <= 0, fields unidentified",
+    "0041ba80": "system population: how many NPCs to spawn and of what",
+    "00423fa0": "swap the player onto a captured hull",
+    "00463260": "clears two shorts per ship record across the table",
+    "00419210": "the ship-and-shot update pass (calls HandleShip, HandleShot)",
+    "00420d30": "projectile damage helper",
+    "00421500": "projectile damage helper, second of the pair",
+    "00415e80": "capture-intent guard: per-shot flag set at fire time",
+    "0044fff0": "the ship-destroyed handler",
+    "00439d40": "PostAnimate, game-loop slot 15",
+    "004216b0": "per-system nebula and dust spawn",
+    # --- Mission and calendar runtime. needs: the mïsn runtime record
+    # (DAT_005914b4, stride 0x8e6) and its ship slots.
+    "00447d90": "auto-abort a mission; logs \"auto-aborting mission\"",
+    "00456ca0": "hypergate travel: picks the far end and moves the player",
+    "00477c40": "day advance, part of the arrival block",
+    "00477c70": "day advance, second entry",
+    "004b4690": "new-game reset of spöb dominated and visited state",
+    "00467970": "RebuildSystemState: recompute every sÿst's known flag",
+    "00410b00": "rank flag 0x0400: summon battle assistance",
+    # --- Addresses inside functions Ghidra will not decompile whole.
+    "0044c2e0": "a branch target inside the flight key dispatcher",
+    "0044d371": "likewise; the decompiler times out on the enclosing function",
+    "0044eab4": "the \"next secondary weapon\" arm of the key dispatcher",
+    "0044eed5": "a branch target in the same dispatcher",
+    # --- Modal dialogs. needs: a dialog runner plus the shop, mission and
+    # pilot state each one reads. The DLOG/PICT ids are in DIALOG_IDS.md.
+    "00482280": "modal dialog on DLOG 1008",
+    "004826a0": "dialog teardown and port restore",
+    "004853a0": "modal dialog on DLOG 1022 with PICT 8513",
+    "0048b280": "main-screen teardown",
+    "004976b0": "modal dialog runner",
+    "00497eb0": "\"may the player fly this hull\" prompt, DLOG 1018 / PICT 8516",
+    "0049e8e0": "modal dialog on DLOG 1003",
+    "004982a0": "player-info panel draw",
+    "0049c050": "PlayerInfoBuildText: the \"Your ranks and honors\" list",
+    "0047d180": "Holovid / news dialog, DLOG 1014",
+    "00469030": "combat-rating readout for the info panel",
+    "00486790": "main-screen layout",
+    "0048b250": "MainScreenLoadSounds: snd 600-610",
+    "004ca120": "auto-open the last pilot file at startup",
+    "00491950": "\"can this outfit be bought here\" predicate",
+    "00498dc0": "registration check that clears the shipyard's buy flag",
+    # --- Map raster and files.
+    "004a9d10": "BordersRestart: kicks off the political-border raster",
+    "004a9d50": "the border raster's coarse-to-fine refine driver",
+    "004c7400": "prefs file loader",
+    "004c7dd0": "pilot file write",
+    "004ce480": "GetResInfo: a resource's id, type and name",
+}
+
+
 def main():
     cited, cens, ctx = cited_in_code(), census(), doc_context()
     gaps = sorted(a for a in ctx
-                  if a in cens and a not in cited and a not in NOT_PORTED)
+                  if a in cens and a not in cited and a not in NOT_PORTED
+                  and a not in DEFERRED)
 
     groups = {}
     for a in gaps:
@@ -153,10 +236,7 @@ def main():
     w(" * PE functions we know about and have not built.")
     w(" *")
     w(" * Generated by tools/ghidra/gen_unimplemented.py — do not hand-edit;")
-    w(" * fix the docs it reads from and regenerate. Each stub carries the PE")
-    w(" * address, what our own notes say the function does, and where that")
-    w(" * note lives, so `grep TODO(RE) src/nov_unimplemented.c` is a work")
-    w(" * list rather than a wish list.")
+    w(" * fix the docs it reads from and regenerate.")
     w(" *")
     w(" * Scope. The candidate set is every address a doc under docs/re/")
     w(" * describes that no source file cites. That is only truthful once")
@@ -166,10 +246,12 @@ def main():
     w(" * The census holds ~2890 game functions. The great majority carry no")
     w(" * role beyond \"function at X, size N bytes\", and a stub whose comment")
     w(" * says nothing teaches nothing — so those are left out rather than")
-    w(" * padded in. What is here is the part we understand.")
+    w(" * padded in.")
     w(" *")
-    w(" * Nothing calls these. They exist to make the missing surface visible")
-    w(" * in the tree, and to fail loudly if something ever does call one.")
+    w(" * There are currently NO stubs. Every address our docs describe is")
+    w(" * either implemented and carrying its anchor, or listed below with")
+    w(" * the reason it is not. A stub was only ever a placeholder for an")
+    w(" * address nobody had read; there are none of those left.")
     w(" *")
     w(" * Deliberately absent below: the platform layer. These are real PE")
     w(" * functions our docs name, but they are Toolbox, C runtime, Win32 or")
@@ -177,6 +259,16 @@ def main():
     w(" * than reimplementing it. Each was decompiled before it was ruled out.")
     for a in sorted(NOT_PORTED):
         w(" *   %s  %s" % (a, NOT_PORTED[a]))
+    w(" *")
+    w(" * Also absent, for a different reason: %d functions that ARE work but"
+      % len(DEFERRED))
+    w(" * cannot be written yet, because each needs runtime state or a")
+    w(" * subsystem the engine does not have. They are listed here rather")
+    w(" * than stubbed because a stub reading \"TODO: unknown\" teaches")
+    w(" * nothing, and every one of these has been read. Building the thing")
+    w(" * each one needs is what moves it out of this list.")
+    for a in sorted(DEFERRED):
+        w(" *   %s  %s" % (a, DEFERRED[a]))
     w(" */")
     w("#include \"nov_unimplemented.h\"")
     w("")
