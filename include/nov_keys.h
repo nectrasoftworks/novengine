@@ -12,26 +12,29 @@ extern "C" {
  * Rebindable controls.
  *
  * The prefs dialog's "Key Settings" button (DITL 4003 item 16) opens the
- * PE's key dialog, DITL 4002 "new key prefs" — three columns of key
- * slots plus OK, Cancel and Set Default. CE supplies a default binding
- * per slot in STR# 129 "Keys" (39 entries: C, V, "", B, Q, W, E, R, A,
- * S, D, F, H, G, Z, X, =, 9, 7, -, 8, 0, ], O, Y, T, 1..6, K, ;,
- * Backslash, comma, /, N, M).
+ * PE's key dialog, DITL 4002 "new key prefs" — three columns of 12/11/11
+ * key slots plus OK, Cancel and Set Default.
  *
- * What is NOT recoverable from the material available here is which
- * action each of those slots drives: the labels are in neither the
- * Bible, CE's STR# resources, nor the executable's strings, and the
- * address our source had recorded for the dialog (FUN_004c7820) turns
- * out to be the prefs writer. So the slot order below is this engine's
- * own, and the defaults are the keys it already used, rather than a
- * guessed reading of CE's table. Loading CE's defaults becomes a one
- * line change the moment that mapping is established.
+ * The PE's 34 slots and their factory bindings are now recovered; see
+ * docs/re/keys.md for the table, the addresses and the evidence. Two
+ * corrections to what this comment used to say: the keycodes are PC
+ * set-1 scancodes, not Mac virtual keycodes, and STR# 129 is the *Mac*
+ * build's keycode->name table (entry i names Mac keycode i+7), so it
+ * never carried the slot mapping and nov_keys_ce_default cannot recover
+ * one.
+ *
+ * The bindings below are still this engine's own, deliberately: the
+ * screenshot-fidelity work is about what the game draws, and silently
+ * moving thrust from W to the up arrow would be an unrelated change.
+ * nov_keys_pe_default() exposes the PE binding for an action so that
+ * switching wholesale stays a one-line decision.
  */
 
 /*
- * The engine's actual controls. The first seven are read as held keys
- * each frame; the rest are one-shot presses handled in the event switch.
- * Nothing is listed here that the engine does not implement.
+ * The engine's controls, in action order. The first seven are read as
+ * held keys each frame; the rest are one-shot presses handled in the
+ * event switch. Nothing is listed here that the engine does not
+ * implement — the PE has 34 actions and we cover a subset.
  */
 typedef enum nov_key_action {
     NOV_KEY_THRUST = 0, /* held */
@@ -47,6 +50,15 @@ typedef enum nov_key_action {
     NOV_KEY_MAP,
     NOV_KEY_HAIL,
     NOV_KEY_BOARD,
+    /*
+     * Target selection. The PE keeps the selected ship in the player
+     * record and drives it from these four; cycling counts down instead
+     * of up when shift is held, and includes the player's own escorts
+     * only while ctrl is.
+     */
+    NOV_KEY_TARGET_NEXT,   /* PE: ` — cycle */
+    NOV_KEY_TARGET_NEAREST,/* PE: R — nearest, alt to include disabled */
+    NOV_KEY_TARGET_CLEAR,  /* PE: alt-N */
     NOV_KEY_COUNT
 } nov_key_action;
 
@@ -89,9 +101,19 @@ const char *nov_keys_action_name(nov_key_action a);
 const char *nov_keys_key_name(int keycode, char *buf, size_t n);
 
 /*
+ * The name of the key the PE binds `a` to out of the box ("`", "R",
+ * "Space"), or NULL for an action the PE has no slot for. Recovered
+ * from FUN_004b4400; see docs/re/keys.md.
+ */
+const char *nov_keys_pe_default(nov_key_action a);
+
+/*
  * CE's default key for slot `index` of STR# 129, or 0 when the slot is
- * empty or the resource is missing. Exposed so the mapping work above
- * can be finished against real data rather than from memory.
+ * empty or the resource is missing.
+ *
+ * Kept for the prefs UI only. STR# 129 turned out to be the Mac build's
+ * keycode->name table rather than a per-slot default list, so this does
+ * NOT yield a binding for an action; use nov_keys_pe_default for that.
  */
 int nov_keys_ce_default(const nov_store *store, int index);
 

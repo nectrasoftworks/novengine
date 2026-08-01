@@ -43,34 +43,45 @@ verbatim the line in the boarding screenshot.
 One per storyline. `src/main.c` loads 128 and nothing ever changes it. The
 bottom decoration art differs per set, not only the colours.
 
-**STR# 129 "Keys" is a keycode→name table, not an action list.** It maps Mac
-virtual keycodes to display names for the prefs UI. It does *not* tell us
-which actions exist or their defaults, so it does not answer task 1. Our own
-`nov_prefs.c` is a key=value text file of our own design and says nothing
-about the original either.
+**STR# 129 "Keys" is a keycode→name table, not an action list.** Entry *i*
+names Mac virtual keycode *i+7*, for the Mac build's prefs UI. It does not
+say which actions exist or what they are bound to, and it does not apply to
+the PE at all, which carries its own name table in the executable and uses
+PC set‑1 scancodes. The action set came out of the binary instead — see
+[docs/re/keys.md](re/keys.md).
 
 ## Open tasks
 
-### 1. Target selection — BLOCKER for 2, 3, 9
+### 1. Target selection — DONE, unblocks 2, 3, 9
 
-The engine has no target concept. `include/nov_keys.h` has thrust, reverse,
-left, right, fire, secondary, afterburner, land, hyper, jump, map, hail,
-board — and nothing else. Tab is bound to cycling hyperspace destinations.
-This is the same gap that forced the hail handler to use "nearest hostile"
-as a stand-in during the code review.
+The PE's action set is recovered: **[docs/re/keys.md](re/keys.md)** has all
+34 rebindable slots, their factory bindings, and the dispatcher site for
+each. `search_code` was never needed — `list_xrefs` on the binding globals
+plus `disassemble` on each site did it, and `read_bytes` on the PE's own
+keycode→name table at `0x005776dc` settled the keycode space (PC set‑1
+scancodes, not Mac virtual keycodes). The shipped PDF manual in
+`EV Nova/Documentation` then confirmed the action names independently.
 
-Needs the PE's action set and default bindings. **Genuinely blocked**: the
-data does not carry them (see STR# 129 above), so this needs Ghidra, and
-`search_code` has never finished indexing — it has been "indexing" for
-25+ minutes while `decompile_function` works fine. Resolving that is a
-prerequisite, not a side quest.
+Two corrections came out of it: STR# 129 is the *Mac* build's name table
+and never carried the slot mapping, and `docs/re/spaceport.md` has the map
+and player-info keys swapped.
 
-Also needs: a selected-target slot in `sim_state`, cycling that skips
-cloaked and dead ships, and clearing when the target dies or the player
-jumps. Slot reuse is a live hazard — `traffic_forget_slot` already exists
-for exactly this class of dangling reference.
+Implemented: `g_sim.target` holds the selected NPC slot (PE player record
+`+0x70`), and `nov_traffic_target_cycle` / `_nearest` / `_valid` in novcore
+reproduce `FUN_00461bd0` / `FUN_00462bd0` / `FUN_00462850`, including the
+modifiers — shift reverses the cycle, ctrl lets it see your own escorts,
+alt lets the nearest search reach a disabled ship so it can be boarded.
+Bound to `` ` ``, `R` and `N`, the PE's own keys.
 
-### 2. HUD target panel *(blocked by 1)*
+Slot reuse is handled by revalidating on every read through
+`nov_target_current()` rather than by a despawn hook, and the target is
+cleared wherever the NPC pool is rebuilt. The hail handler no longer uses
+its "nearest hostile" stand-in; it hails the actual target.
+
+Still open here: the PE also keeps a *stellar* selection (`+0x6a`/`+0x6c`)
+that the star map and the land key share. That is task 7's business.
+
+### 2. HUD target panel *(unblocked)*
 
 Name in bright text, class subtitle under it, the red targeting picture,
 then a status row — "Shield: 100%" and government abbreviation, or
@@ -81,7 +92,7 @@ landable stellar with "approach" / "ready L land", which is a different
 thing entirely. The picture half is unblocked: PICT 3000+ decodes correctly
 now. Draw it additively — the art marks transparency with black.
 
-### 3. Targeting corner brackets *(blocked by 1)*
+### 3. Targeting corner brackets *(unblocked)*
 
 Four corner brackets at the target's bounding box, in the interface set's
 colour — blue in the screenshot because that shot is on the blue skin, so
@@ -135,7 +146,7 @@ rather than hidden when there is nothing to take. We have the boarding
 logic, so this is likely presentation; check whether capture odds and the
 capture path exist at all.
 
-### 9. Hail dialog dressing *(blocked by 1)*
+### 9. Hail dialog dressing *(unblocked)*
 
 Two columns: message text, a box reading "Class: … (government)" and
 "Status: …" with the status in green, then Greetings / Request Assistance /

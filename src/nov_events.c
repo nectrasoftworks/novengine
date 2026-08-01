@@ -894,6 +894,7 @@ static void menu_keydown(SDL_Event ev)
             mode = MODE_SPACE;
             nov_traffic_free(&g_sim.traffic);
             nov_traffic_init(&g_sim.traffic);
+            g_sim.target = -1; /* fresh pool: the slot means someone else */
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
                                    g_sim.player.body.x, g_sim.player.body.y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
@@ -977,6 +978,33 @@ static void map_find_keydown(SDL_Event ev)
             nov_dialog_backspace(&map_find_dlg);
         }
         return;
+}
+
+/*
+ * The selected target, revalidated. Slots are reused as ships come and
+ * go, so a stored index can quietly come to mean a different ship; every
+ * read goes through here and clears the stale one rather than trusting
+ * a despawn hook to have fired.
+ */
+int nov_target_current(void)
+{
+    if (!nov_traffic_target_valid(&g_sim.traffic, g_sim.target)) {
+        g_sim.target = -1;
+    }
+    return g_sim.target;
+}
+
+/* Announce the selection the way the PE's status panel names it. */
+static void target_announce(void)
+{
+    int ti = nov_target_current();
+
+    if (ti < 0) {
+        printf("No target.\n");
+        return;
+    }
+    printf("Target: %s%s.\n", g_sim.traffic.npcs[ti].name,
+           g_sim.traffic.npcs[ti].disabled ? " (disabled)" : "");
 }
 
 /*
@@ -1665,6 +1693,10 @@ mw.legal_map = &legal_map;
 nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
 printf("Job declined.\n");
 g_port.pending_misn_id = -1;
+        } else if (mode == MODE_SPACE) {
+            /* PE 0044b824: clears the selected target. */
+            g_sim.target = -1;
+            printf("Target cleared.\n");
         }
         break;
     case SDLK_y:
@@ -1701,14 +1733,12 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             nov_hail_in hin;
             nov_hail_out hout;
             /*
-             * PE hails whatever the g_sim.player has targeted, friend or foe;
-             * with no target cursor yet, the nearest ship stands in. It
-             * must not be the hostile-only query: your own escort is
-             * friendly and would never be found by it.
+             * PE 00454910 hails whatever the player has targeted, friend
+             * or foe. That target now exists, so the old "nearest ship"
+             * stand-in is gone; with nothing selected there is nothing
+             * to hail, which is what the PE does too.
              */
-            int ti = nov_traffic_nearest_ship_at(
-                &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, -1,
-                NULL);
+            int ti = nov_target_current();
             memset(&hin, 0, sizeof(hin));
             hin.self_cloaked = 0;
             hin.self_disabled = !g_sim.vitals.alive;
@@ -2148,6 +2178,22 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             } else {
                 printf("Hail: unable to transmit.\n");
             }
+        }
+        break;
+    /*
+     * Target selection (PE FUN_00461bd0 / 00462bd0, docs/re/keys.md).
+     * Shift walks the cycle backwards and ctrl lets it see the player's
+     * own escorts; alt lets the nearest search see disabled ships, which
+     * is how you pick a derelict to board.
+     */
+    case SDLK_BACKQUOTE:
+        if (mode == MODE_SPACE) {
+            SDL_Keymod km = SDL_GetModState();
+
+            g_sim.target = nov_traffic_target_cycle(
+                &g_sim.traffic, nov_target_current(),
+                (km & KMOD_CTRL) != 0, (km & KMOD_SHIFT) != 0);
+            target_announce();
         }
         break;
     case SDLK_b:
@@ -2654,6 +2700,7 @@ mw.legal_map = &legal_map;
             if (mode == MODE_SPACE) {
                 nov_traffic_free(&g_sim.traffic);
                 nov_traffic_init(&g_sim.traffic);
+                g_sim.target = -1;
                 /*
                  * A fresh pool knows nothing about this g_sim.pilot, and its
                  * counters are read as lifetime totals by the rating, by
@@ -2681,10 +2728,20 @@ mw.legal_map = &legal_map;
         break;
     }
     case SDLK_r:
-        /* Debug teleport + top-up; not a shipping control. */
         if (mode == MODE_SPACE && debug_keys) {
+            /* Debug teleport + top-up; not a shipping control. */
             place_at_first_stellar(&g_sim.player, &g_sim.world);
             nov_player_vitals_refill(&g_sim.vitals);
+        } else if (mode == MODE_SPACE) {
+            /*
+             * PE 00462bd0: target nearest. Alt (00462850) drops the
+             * disabled test, which is how a derelict gets selected so
+             * it can be boarded.
+             */
+            g_sim.target = nov_traffic_target_nearest(
+                &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y,
+                (SDL_GetModState() & KMOD_ALT) != 0, NULL);
+            target_announce();
         }
         break;
     case SDLK_LEFTBRACKET:

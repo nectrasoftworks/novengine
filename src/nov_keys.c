@@ -30,13 +30,27 @@ static const int k_defaults[NOV_KEY_COUNT] = {
     'j',          /* jump */
     'm',          /* map */
     'y',          /* hail */
-    'b'           /* board */
+    'b',          /* board */
+    '`',          /* target next — same key the PE uses */
+    'r',          /* target nearest — same key the PE uses */
+    'n'           /* target clear — the PE wants alt held too */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
-    "thrust", "reverse", "left", "right", "fire", "second",
-    "burner", "land",    "hyper", "jump", "map",  "hail",
-    "board"
+    "thrust", "reverse", "left",   "right",   "fire",   "second",
+    "burner", "land",    "hyper",  "jump",    "map",    "hail",
+    "board",  "tgtnext", "tgtnear", "tgtclear"
+};
+
+/*
+ * What the PE binds each action to by default (FUN_004b4400, decoded
+ * through the PE's own keycode->name table at 0x005776dc). NULL where
+ * the PE has no slot for one of ours. See docs/re/keys.md.
+ */
+static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
+    "Up",    "Down", "Left", "Right", "Space", "LCtrl",
+    "Z",     "L",    "H",    "J",     "M",     "Y",
+    "B",     "`",    "R",    "N"
 };
 
 void nov_keys_defaults(nov_keymap *m)
@@ -134,6 +148,14 @@ const char *nov_keys_key_name(int keycode, char *buf, size_t n)
         snprintf(buf, n, "key %d", keycode);
     }
     return buf;
+}
+
+const char *nov_keys_pe_default(nov_key_action a)
+{
+    if ((int)a < 0 || (int)a >= NOV_KEY_COUNT) {
+        return NULL;
+    }
+    return k_pe_defaults[a];
 }
 
 int nov_keys_ce_default(const nov_store *store, int index)

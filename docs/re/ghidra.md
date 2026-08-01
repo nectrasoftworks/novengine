@@ -50,6 +50,16 @@ returns `Analysis incomplete for binary …`.
 server must already be running. Stale `session.lock` with no live Ghidra
 process can be removed.
 
+**`search_code` and `search_strings` do not work** on this project — both
+report their index as incomplete and never finish building it, however long
+the server has been up. Do not wait on them and do not send an agent at a
+question that needs them. Everything else works and is enough:
+`list_xrefs` on a global finds every reader and writer, `disassemble` reads
+a site that `decompile_function` renders badly (large functions come back
+with the key reads stripped into `unaff_ESI` noise), and `read_bytes` walks
+static tables directly. That combination recovered the whole key map in
+[keys.md](keys.md) without either search tool.
+
 Legacy Mac headless paths in `tools/ghidra/run_export_anchors.sh` need Linux
 override:
 
@@ -132,6 +142,7 @@ Ghidra 12 headless needs **Java** scripts here (PyGhidra not enabled for plain `
 |-----|------|
 | **[GHIDRA-BIBLE.md](GHIDRA-BIBLE.md)** | Full engine bible from RE (start here) |
 | [physics-and-landing.md](physics-and-landing.md) | Short physics / land cheat sheet |
+| [keys.md](keys.md) | All 34 rebindable actions, defaults, target selection |
 | [engine-vs-ghidra.md](engine-vs-ghidra.md) | novengine vs original scorecard |
 
 ## Legal

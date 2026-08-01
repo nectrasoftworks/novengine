@@ -114,8 +114,10 @@ re-evaluating the hit rect each iteration so dragging off un-hilites and
 dragging back re-hilites; it returns −1 if released off the original button.
 
 Off-screen pseudo-items reached only by the configurable in-flight keys
-(`00469d10` key-pref test): `DAT_005914f8` → Player Info, `DAT_00591518` → Map,
-`DAT_00591536` → Escorts. The Escorts item additionally requires ≥ 1 live
+(`00469d10` key-pref test): `DAT_005914f8` → **Map** (default `M`),
+`DAT_00591518` → **Player Info** (default `P`), `DAT_00591536` → Escorts
+(default `I`). These first two were written the wrong way round here; the
+full binding table is [keys.md](keys.md). The Escorts item additionally requires ≥ 1 live
 escort slot without flag `0x400` (`DAT_005914b8`, 16 slots × 0x14).
 
 ### Text and assets

@@ -675,6 +675,71 @@ int main(void)
         nov_traffic_free(&ft);
     }
 
+    /*
+     * Player target selection (PE FUN_00461bd0 / 00462bd0; docs/re/keys.md).
+     */
+    {
+        static nov_traffic tt;
+        float d = 0.0f;
+
+        nov_traffic_init(&tt);
+        /* Slot 1 near, slot 3 far, slot 5 near but cloaked. */
+        tt.npcs[1].alive = 1;
+        tt.npcs[1].body.x = 100.0f;
+        tt.npcs[3].alive = 1;
+        tt.npcs[3].body.x = 900.0f;
+        tt.npcs[5].alive = 1;
+        tt.npcs[5].body.x = 10.0f;
+        tt.npcs[5].has_cloak = 1;
+        tt.npcs[5].cloak = 30.0f;
+        tt.npcs[5].cloak_dir = 1;
+
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 0, &d) == 1,
+               "nearest target skips the cloaked ship that is closer");
+        expect(nov_traffic_target_cycle(&tt, -1, 0, 0) == 1,
+               "cycling from nothing selects the first live ship");
+        expect(nov_traffic_target_cycle(&tt, 1, 0, 0) == 3,
+               "cycling forward reaches the next one");
+        expect(nov_traffic_target_cycle(&tt, 3, 0, 0) == 1,
+               "and wraps past the cloaked ship back to the first");
+        expect(nov_traffic_target_cycle(&tt, 1, 0, 1) == 3,
+               "shift cycles the other way");
+
+        /* An escort is skipped unless ctrl asks for it. */
+        tt.npcs[3].role = 1;
+        expect(nov_traffic_target_cycle(&tt, 1, 0, 0) == 1,
+               "cycling skips the player's own escort");
+        expect(nov_traffic_target_cycle(&tt, 1, 1, 0) == 3,
+               "and ctrl includes it");
+
+        /* Disabled: cycle reaches it, plain nearest does not, alt does. */
+        tt.npcs[3].role = 0;
+        tt.npcs[1].disabled = 1;
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 0, &d) == 3,
+               "nearest skips a disabled ship");
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 1,
+               "alt-nearest selects the derelict so it can be boarded");
+
+        /* Validity: a live slot holds, death releases, cloak does not. */
+        expect(nov_traffic_target_valid(&tt, 5) == 1,
+               "an already-selected target survives cloaking");
+        tt.npcs[5].alive = 0;
+        expect(nov_traffic_target_valid(&tt, 5) == 0,
+               "but not death");
+        expect(nov_traffic_target_valid(&tt, -1) == 0,
+               "and -1 is never valid");
+
+        /* Nothing targetable at all is -1, not slot 0. */
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            tt.npcs[i].alive = 0;
+        }
+        expect(nov_traffic_target_cycle(&tt, -1, 1, 0) == -1,
+               "an empty system yields no target");
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == -1,
+               "and neither does the nearest search");
+        nov_traffic_free(&tt);
+    }
+
     printf("nov_test_traffic: ALL PASS\n");
     }
     return fails ? 1 : 0;

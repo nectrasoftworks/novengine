@@ -128,6 +128,7 @@ int main(int argc, char **argv)
     nov_world_init(&g_sim.world);
     nov_combat_init(&g_sim.combat);
     nov_traffic_init(&g_sim.traffic);
+    g_sim.target = -1; /* 0 is a real slot; "none" has to be said */
     nov_nebu_set_init(&nebulae);
     hyper_dests_clear(&g_sim.hyper);
     nov_galaxy_init(&galaxy);

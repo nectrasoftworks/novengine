@@ -750,6 +750,37 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 float *out_dist);
 
 /*
+ * Player target selection, PE-faithful (docs/re/keys.md).
+ *
+ * Cycle from `cur` (pass -1 for "none selected") to the next targetable
+ * slot, wrapping; returns -1 only when nothing at all qualifies. The PE
+ * skips the player's own fighters and escorts unless ctrl is held, which
+ * is `include_escorts`; shift reverses the walk, which is `backward`.
+ */
+int nov_traffic_target_cycle(const nov_traffic *t,
+                             int cur,
+                             int include_escorts,
+                             int backward);
+
+/*
+ * Nearest targetable NPC to (x,y), or -1. `include_disabled` is the PE's
+ * alt modifier: without it a disabled ship is skipped, with it a
+ * derelict can be selected so it can be boarded.
+ */
+int nov_traffic_target_nearest(const nov_traffic *t,
+                               float x,
+                               float y,
+                               int include_disabled,
+                               float *out_dist);
+
+/*
+ * Whether a stored target index still refers to a live ship. Slots are
+ * reused, so this must be checked every frame that the selection is
+ * used; a cloaked or disabled target stays valid, only death clears it.
+ */
+int nov_traffic_target_valid(const nov_traffic *t, int index);
+
+/*
  * Player-team shots vs NPCs: pilot combat pool + escort (role=1) pools.
  * Wingmen fire NOV_TEAM_PLAYER (docs/re/escorts.md); both must damage hostiles.
  */

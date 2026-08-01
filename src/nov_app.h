@@ -323,9 +323,27 @@ typedef struct sim_state {
     const nov_nebu    *active_nebu;
     const nov_stellar *landed;   /* the stellar we are on, or NULL */
     const nov_stellar *land_tgt; /* the one being approached, or NULL */
+    /*
+     * The selected target ship — PE player record +0x70, an index into
+     * the NPC array, or -1 for none. See docs/re/keys.md.
+     *
+     * It is a slot index into an array that gets reused, so it is a
+     * dangling reference waiting to happen: nov_target_forget() must be
+     * called whenever a slot dies, and is wired into the same place
+     * traffic_forget_slot is.
+     */
+    int                target;
 } sim_state;
 
 extern sim_state g_sim;
+
+/*
+ * g_sim.target, revalidated against the pool and cleared if the ship it
+ * named is gone. Everything that reads the selection goes through this
+ * rather than the field, so a reused slot cannot be mistaken for the
+ * ship that used to hold it.
+ */
+int nov_target_current(void);
 
 /*
  * The spaceport: which screen is up and what it is showing.

@@ -969,6 +969,117 @@ int nov_traffic_nearest_ship_at(const nov_traffic *t,
     return traffic_nearest_at(t, x, y, exclude_index, 0, out_dist);
 }
 
+/*
+ * Player target selection — PE FUN_00461bd0 / FUN_00461f60 (cycle) and
+ * FUN_00462bd0 / FUN_00462850 (nearest). See docs/re/keys.md.
+ *
+ * A candidate must be alive, uncloaked, and not one of the player's own
+ * escorts unless the caller asks for them. Being disabled disqualifies a
+ * ship from the plain nearest-ship search but not from the cycle, which
+ * is what lets `alt` reach a derelict you mean to board.
+ */
+static int target_ok(const nov_npc *o, int include_escorts,
+                     int include_disabled)
+{
+    if (o == NULL || !o->alive) {
+        return 0;
+    }
+    if (nov_npc_cloaked(o)) {
+        return 0;
+    }
+    if (o->role == 1 && !include_escorts) {
+        return 0;
+    }
+    if (o->disabled && !include_disabled) {
+        return 0;
+    }
+    return 1;
+}
+
+int nov_traffic_target_cycle(const nov_traffic *t,
+                             int cur,
+                             int include_escorts,
+                             int backward)
+{
+    int step = backward ? -1 : 1;
+    int i;
+
+    if (t == NULL) {
+        return -1;
+    }
+    /*
+     * The PE walks outward from the current slot and stops at the first
+     * candidate, so a full lap lands back where it started rather than
+     * on -1. Starting from -1 walks the whole array; going backward from
+     * -1 starts at the top end.
+     */
+    if (cur < 0 || cur >= NOV_MAX_NPCS) {
+        cur = backward ? NOV_MAX_NPCS : -1;
+    }
+    for (i = 1; i <= NOV_MAX_NPCS; i++) {
+        int idx = cur + i * step;
+
+        while (idx < 0) {
+            idx += NOV_MAX_NPCS;
+        }
+        idx %= NOV_MAX_NPCS;
+        if (target_ok(&t->npcs[idx], include_escorts, 1)) {
+            return idx;
+        }
+    }
+    return -1;
+}
+
+int nov_traffic_target_nearest(const nov_traffic *t,
+                               float x,
+                               float y,
+                               int include_disabled,
+                               float *out_dist)
+{
+    int i;
+    int best = -1;
+    float best_d = 0.0f;
+
+    if (t == NULL) {
+        return -1;
+    }
+    for (i = 0; i < NOV_MAX_NPCS; i++) {
+        const nov_npc *o = &t->npcs[i];
+        float dx;
+        float dy;
+        float d2;
+
+        if (!target_ok(o, 0, include_disabled)) {
+            continue;
+        }
+        dx = o->body.x - x;
+        dy = o->body.y - y;
+        d2 = dx * dx + dy * dy; /* PE compares squared distance */
+        if (best < 0 || d2 < best_d) {
+            best_d = d2;
+            best = i;
+        }
+    }
+    if (out_dist != NULL && best >= 0) {
+        *out_dist = sqrtf(best_d);
+    }
+    return best;
+}
+
+int nov_traffic_target_valid(const nov_traffic *t, int index)
+{
+    if (t == NULL || index < 0 || index >= NOV_MAX_NPCS) {
+        return 0;
+    }
+    /*
+     * Deliberately not target_ok: a ship you already have selected stays
+     * selected when it cloaks or is disabled — the PE keeps drawing its
+     * panel, and dropping the lock on a kill you are lining up would be
+     * worse than showing a cloaked contact. Only death clears it.
+     */
+    return t->npcs[index].alive;
+}
+
 int nov_traffic_nearest_hostile(const nov_traffic *t,
                                 int self_index,
                                 float *out_dist)
