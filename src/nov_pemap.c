@@ -146,3 +146,94 @@ int nov_pe_map_color_rgb8(int i,
     }
     return 1;
 }
+
+/*
+ * The Flags1 bit each service sits behind. The PE writes this as three
+ * `if (arg == n) bits = k;` in a row rather than a shift, which is why
+ * it is a table here and not arithmetic.
+ *
+ * PE: FUN_004682d0 — subset, its service-to-flag mapping.
+ */
+static unsigned int service_flag(nov_pe_service s)
+{
+    switch (s) {
+    case NOV_PE_SERVICE_TRADING:
+        return NOV_SPOB_COMMODITY;
+    case NOV_PE_SERVICE_OUTFITTING:
+        return NOV_SPOB_OUTFIT;
+    case NOV_PE_SERVICE_SHIPYARD:
+        return NOV_SPOB_SHIPYARD;
+    default:
+        return 0u;
+    }
+}
+
+/*
+ * PE: FUN_004682d0 — match.
+ */
+int nov_pe_syst_has_service(const nov_spob *const *stellars,
+                            const int *destroyed,
+                            int count,
+                            nov_pe_service service)
+{
+    unsigned int want = service_flag(service);
+    int i;
+
+    if (stellars == NULL || want == 0u) {
+        return 0;
+    }
+    if (count > NOV_SYST_MAX_STELLARS) {
+        count = NOV_SYST_MAX_STELLARS;
+    }
+    for (i = 0; i < count; i++) {
+        const nov_spob *sp = stellars[i];
+
+        if (sp == NULL) {
+            continue;
+        }
+        if (!nov_spob_is_port_state(sp, destroyed ? destroyed[i] : 0)) {
+            continue;
+        }
+        if ((sp->flags1 & want) != 0u) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
+ * PE: FUN_00468210 — match.
+ */
+int nov_pe_syst_trades(const nov_spob *const *stellars,
+                       const int *destroyed,
+                       int count,
+                       int commodity,
+                       int (*trades)(const nov_spob *sp, int commodity))
+{
+    int i;
+
+    if (stellars == NULL) {
+        return 0;
+    }
+    if (count > NOV_SYST_MAX_STELLARS) {
+        count = NOV_SYST_MAX_STELLARS;
+    }
+    for (i = 0; i < count; i++) {
+        const nov_spob *sp = stellars[i];
+
+        if (sp == NULL) {
+            continue;
+        }
+        if (!nov_spob_is_port_state(sp, destroyed ? destroyed[i] : 0)) {
+            continue;
+        }
+        /* The exchange bit gates the trade-level test, not the reverse. */
+        if ((sp->flags1 & NOV_SPOB_COMMODITY) == 0u) {
+            continue;
+        }
+        if (trades == NULL || trades(sp, commodity)) {
+            return 1;
+        }
+    }
+    return 0;
+}

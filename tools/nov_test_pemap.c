@@ -139,6 +139,68 @@ int main(void)
         CHECK(nov_pe_map_button_hit(&d, en, 5, 5) == 5);
     }
 
+    /* Services and trade (PE FUN_004682d0 / FUN_00468210). */
+    {
+        nov_spob yard;
+        nov_spob market;
+        const nov_spob *ss[NOV_SYST_MAX_STELLARS];
+        int dead[NOV_SYST_MAX_STELLARS];
+        int k;
+
+        memset(&yard, 0, sizeof(yard));
+        memset(&market, 0, sizeof(market));
+        /*
+         * CAN_LAND is required: the service walk goes through
+         * nov_spob_is_port_state, so a stellar advertising a shipyard
+         * you cannot land on is not listed. Leaving it off here failed
+         * the first run, which is the rule working.
+         */
+        yard.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_SHIPYARD;
+        market.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_COMMODITY;
+        for (k = 0; k < NOV_SYST_MAX_STELLARS; k++) {
+            ss[k] = NULL;
+            dead[k] = 0;
+        }
+
+        ss[0] = &yard;
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_SHIPYARD) == 1);
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_TRADING) == 0);
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_OUTFITTING) == 0);
+
+        /*
+         * Sixteen slots here, where the landable test reads four and the
+         * domination count reads three. So a shipyard in slot 15 IS
+         * reported, in a system the same panel paints as having nothing
+         * to land on.
+         */
+        ss[0] = NULL;
+        ss[15] = &yard;
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_SHIPYARD) == 1);
+        CHECK(nov_pe_syst_has_landable(ss, NOV_SYST_MAX_STELLARS) == 0);
+
+        /* A destroyed stellar offers nothing, since it is not a port. */
+        dead[15] = 1;
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_SHIPYARD) == 0);
+        dead[15] = 0;
+
+        /* A gate with the shipyard bit set is still not a port. */
+        yard.flags2 = NOV_SPOB2_HYPERGATE;
+        CHECK(nov_pe_syst_has_service(ss, dead, NOV_SYST_MAX_STELLARS,
+                                      NOV_PE_SERVICE_SHIPYARD) == 0);
+        yard.flags2 = 0;
+
+        /* Trade needs the exchange bit before the commodity is consulted. */
+        ss[15] = &yard; /* shipyard only */
+        CHECK(nov_pe_syst_trades(ss, dead, NOV_SYST_MAX_STELLARS, 0, NULL) == 0);
+        ss[15] = &market;
+        CHECK(nov_pe_syst_trades(ss, dead, NOV_SYST_MAX_STELLARS, 0, NULL) == 1);
+    }
+
     /* Map palette (PE FUN_004ad7c0). */
     {
         unsigned char r8 = 9;

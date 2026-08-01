@@ -668,42 +668,6 @@ void nov_unimpl_00467970(void)
 }
 
 /*
- * PE 00468210
- *
- * (x1+10, y1+155) / (x1+15, y1+168 + 12·n) · 0x147 "Goods Traded:" /
- * up to 6 commodity names (DAT_0067cccc, stride 0x100) filtered by
- * FUN_00468210(sel,
- *
- * undefined4 FUN_00468210(short param_1,short param_2)
- *
- * TODO(RE): not implemented. See docs/re/map.md:591.
- *
- * PE: FUN_00468210 — absent.
- */
-void nov_unimpl_00468210(void)
-{
-    nov_unimplemented("00468210", "FUN_00468210");
-}
-
-/*
- * PE 004682d0
- *
- * (x1+10, y1+250) / (x1+15, y1+263 + 12·n) · 0x148 "Services:" / 0x149
- * "Trading", 0x14a "Outfitting", 0x14b "Shipyard" filtered by
- * FUN_004682d0(sel, n);
- *
- * undefined4 FUN_004682d0(short param_1,short param_2)
- *
- * TODO(RE): not implemented. See docs/re/map.md:592.
- *
- * PE: FUN_004682d0 — absent.
- */
-void nov_unimpl_004682d0(void)
-{
-    nov_unimplemented("004682d0", "FUN_004682d0");
-}
-
-/*
  * PE 004982a0
  *
  * 004956a0, 004982a0. Several of those set DAT_007354a6 first — see

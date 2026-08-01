@@ -68,6 +68,59 @@ int nov_pe_syst_has_landable(const nov_spob *const *stellars, int count);
 nov_i16 nov_pe_syst_group_leader(nov_i16 syst_id, nov_i16 leader);
 
 /*
+ * The three services the star map's info panel lists under "Services:",
+ * in the order FUN_004682d0 takes them. Each maps to a spöb Flags1 bit,
+ * and the mapping is by argument rather than by bit position, so it has
+ * to be written down.
+ */
+typedef enum nov_pe_service {
+    NOV_PE_SERVICE_TRADING = 0,   /* Flags1 0x0002, STR# 150 0x149 */
+    NOV_PE_SERVICE_OUTFITTING = 1, /* Flags1 0x0004, 0x14a */
+    NOV_PE_SERVICE_SHIPYARD = 2   /* Flags1 0x0008, 0x14b */
+} nov_pe_service;
+
+/*
+ * Does any stellar in this system offer `service`?
+ *
+ * `stellars` is the system's slots and `destroyed` the matching
+ * destroyed-state flags (pass NULL for all intact). A stellar counts
+ * only when it is a port by nov_spob_is_port_state — so a hypergate
+ * with the shipyard bit set, or a planet you have blown up, offers
+ * nothing.
+ *
+ * This walks ALL SIXTEEN slots. That is worth stating next to its
+ * neighbours, because the PE is not consistent about it: the landable
+ * test (FUN_00468af0) reads four slots, the legal-status panel's
+ * domination count reads three, and this reads sixteen. Same array,
+ * same file, three different bounds — so the star map can report a
+ * shipyard in a system it simultaneously paints as having nothing to
+ * land on.
+ *
+ * PE: FUN_004682d0 — match.
+ */
+int nov_pe_syst_has_service(const nov_spob *const *stellars,
+                            const int *destroyed,
+                            int count,
+                            nov_pe_service service);
+
+/*
+ * Does any stellar in this system trade `commodity`? Same walk, and the
+ * stellar must additionally carry Flags1 0x0002 (a commodity exchange)
+ * before its trade level is consulted.
+ *
+ * `trades` answers "does this stellar deal in that commodity", which in
+ * the PE is FUN_00469d30 reading the spöb's flags; pass NULL to accept
+ * any stellar with the exchange bit.
+ *
+ * PE: FUN_00468210 — match.
+ */
+int nov_pe_syst_trades(const nov_spob *const *stellars,
+                       const int *destroyed,
+                       int count,
+                       int commodity,
+                       int (*trades)(const nov_spob *sp, int commodity));
+
+/*
  * The star map's colour table, built once at FUN_004ad7c0 into the run of
  * RGBColors at DAT_00733b2c. Mac RGBColor components are 16-bit, so these
  * are stored as the PE stores them; nov_pe_map_color_rgb8 narrows.
