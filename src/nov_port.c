@@ -1135,6 +1135,13 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 pilot->has_escape_pod = 1;
                 break;
             case NOV_MOD_AUTOEJECT:
+                /*
+                 * PE FUN_00464700 is a bare presence walk over the
+                 * outfits and nothing more — it does not check for the
+                 * escape pod the Bible says is required. Its one caller
+                 * is the ship-destroyed handler, so the flag is all
+                 * there is. Recording it the same way.
+                 */
                 pilot->has_autoeject = 1;
                 break;
             case NOV_MOD_MINING_SCOOP:

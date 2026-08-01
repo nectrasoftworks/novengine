@@ -255,3 +255,42 @@ int nov_sound_total_plays(void)
 {
     return g_snd.total;
 }
+
+/*
+ * PE: FUN_004311f0 — subset, the voice id arithmetic and variant choice.
+ *
+ * The odd-count fallback is the PE's, not a simplification: it tests the
+ * low bit of the count before it tests anything else about `forced`, and
+ * an odd count sends every request down the free-roll path however
+ * specific the caller was trying to be.
+ */
+int nov_sound_voice_id(int voice_type,
+                       int kind,
+                       int count,
+                       int forced,
+                       int (*rnd)(int))
+{
+    int base;
+    int variant;
+
+    if (kind < 0 || kind >= NOV_SOUND_VOICE_KINDS) {
+        return -1;
+    }
+    if (voice_type < 0) {
+        voice_type = 0; /* PE substitutes 0 for an out-of-range govt */
+    }
+    if (count <= 0 || rnd == NULL) {
+        return -1;
+    }
+
+    if (forced < 0 || forced > 1 || (count & 1) != 0) {
+        variant = rnd(count);
+    } else if (count == 2) {
+        variant = forced;
+    } else {
+        variant = rnd(count / 2) * 2 + forced;
+    }
+
+    base = NOV_SOUND_VOICE_BASE + voice_type * 100 + kind * 10;
+    return base + variant;
+}

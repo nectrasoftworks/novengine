@@ -20,7 +20,7 @@ things in the same order?*
 | 8 | `004156a0` | per-ship update (ship table + shipclass) | `nov_traffic_step_v` |
 | 9 | `00410f00` | predicate: is this ship's AI order 4 | inline in our AI |
 | 10 | `00443760` | tiny (158 chars) | no counterpart needed |
-| 11 | `004311f0` | govt table tick (`DAT_005912d0`) | partially in `nov_govt` / legal decay |
+| 11 | `004311f0` | comm **voice** playback — frees the finished sound, then picks and plays the next queued line. It touches `DAT_005912d0` only to read the government's VoiceType at `+0x3e`, which is what made it look like a govt tick | `nov_sound_voice_id` |
 | 12 | `0042f1b0` | — | beam FX (`0042f270` BeamHits is adjacent) |
 | 13 | `00422210` | player + wëap table + `DAT_005914b0` | weapon runtime, in `nov_combat` |
 | 14 | `0041d6e0` | mission ship spawn tick — walks the mïsn runtime (`DAT_005914b4`/`b8`), calls MisnShipSpawn `0041cf40` and Hector `0046ac50` | `respawn_mission_specials` + `nov_traffic_spawn_hector` |
@@ -56,7 +56,8 @@ frame, so the relative order is the same.
    let a blaster destroy Earth. DeadType now actually swaps the drawn
    sprite, and Flags2 0x0080 inverts which state animates.
 3. ~~Nine slots unidentified~~ — **all read** (table above). Four are
-   stubs or predicates with nothing to port; `004311f0`, `00422210` and
+   stubs or predicates with nothing to port; `004311f0` is the voice
+   player and not a government tick — see the table; `00422210` and
    `0041d6e0` have counterparts; the rest are the display pass, which is
    point 4.
 4. Display-state updating (slots 3, 16-18, 21-22) is a separate pass in PE

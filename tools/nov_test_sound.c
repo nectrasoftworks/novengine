@@ -14,6 +14,20 @@ static void expect(int c, const char *m)
     }
 }
 
+static int rnd_zero(int n)
+{
+    (void)n;
+    return 0;
+}
+
+/* Walks 0,1,2,... so the parity assertions see more than one variant. */
+static int rnd_seq(int n)
+{
+    static int k;
+
+    return (n > 0) ? (k++ % n) : 0;
+}
+
 int main(void)
 {
     fails = 0;
@@ -72,6 +86,55 @@ int main(void)
     }
 
     nov_sound_shutdown();
+    /* Comm voice ids (PE FUN_004311f0). */
+    {
+        int i;
+
+        /* The base is pure arithmetic: 1000 + voice*100 + kind*10. */
+        expect(nov_sound_voice_id(0, 0, 1, -1, rnd_zero) == 1000,
+               "voice 0 kind 0 starts at snd 1000");
+        expect(nov_sound_voice_id(3, 0, 1, -1, rnd_zero) == 1300,
+               "each voice is 100 apart");
+        expect(nov_sound_voice_id(3, 2, 1, -1, rnd_zero) == 1320,
+               "each kind is 10 apart");
+        expect(nov_sound_voice_id(-5, 0, 1, -1, rnd_zero) == 1000,
+               "an out-of-range govt falls back to voice 0");
+        expect(nov_sound_voice_id(0, 3, 1, -1, rnd_zero) == -1,
+               "there is no fourth kind");
+        expect(nov_sound_voice_id(0, 0, 0, -1, rnd_zero) == -1,
+               "a voice with no lines plays nothing");
+
+        /*
+         * forced 0/1 keeps the parity, so a yes and a no always come
+         * from the matching half of the pair.
+         */
+        expect(nov_sound_voice_id(0, 0, 2, 0, rnd_zero) == 1000,
+               "forced 0 takes the even variant of a pair");
+        expect(nov_sound_voice_id(0, 0, 2, 1, rnd_zero) == 1001,
+               "forced 1 takes the odd one");
+        {
+            int odd_always = 1;
+
+            for (i = 0; i < 4; i++) {
+                int id = nov_sound_voice_id(0, 0, 6, 1, rnd_seq);
+
+                if ((id - 1000) % 2 != 1) {
+                    odd_always = 0;
+                }
+            }
+            expect(odd_always, "forced 1 always lands on an odd variant");
+        }
+
+        /*
+         * And the fallback: an odd count cannot be split into pairs, so
+         * the PE ignores `forced` entirely and rolls free. A voice that
+         * ships an odd number of lines quietly loses the ability to
+         * answer either way.
+         */
+        expect(nov_sound_voice_id(0, 0, 3, 1, rnd_zero) == 1000,
+               "an odd count ignores forced and rolls from zero");
+    }
+
     if (fails == 0) {
         printf("nov_test_sound: ALL PASS\n");
         return 0;

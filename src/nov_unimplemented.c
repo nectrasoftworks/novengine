@@ -451,40 +451,6 @@ void nov_unimpl_004826a0(void)
  */
 
 /*
- * PE 00422210
- *
- * 13 · 00422210 · player + wëap table + DAT_005914b0 · weapon runtime,
- * in nov_combat
- *
- * void FUN_00422210(void)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:25.
- *
- * PE: FUN_00422210 — absent.
- */
-void nov_unimpl_00422210(void)
-{
-    nov_unimplemented("00422210", "FUN_00422210");
-}
-
-/*
- * PE 004311f0
- *
- * 11 · 004311f0 · govt table tick (DAT_005912d0) · partially in
- * nov_govt / legal decay
- *
- * void FUN_004311f0(void)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:23.
- *
- * PE: FUN_004311f0 — absent.
- */
-void nov_unimpl_004311f0(void)
-{
-    nov_unimplemented("004311f0", "FUN_004311f0");
-}
-
-/*
  * PE 00443760
  *
  * 10 · 00443760 · tiny (158 chars) · no counterpart needed
@@ -939,22 +905,6 @@ void nov_unimpl_004c7400(void)
 void nov_unimpl_0044fff0(void)
 {
     nov_unimplemented("0044fff0", "FUN_0044fff0");
-}
-
-/*
- * PE 00464700
- *
- * work)". The PE side is now traced: FUN_00464700 is a bare presence
- *
- * uint FUN_00464700(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/modtypes.md:36.
- *
- * PE: FUN_00464700 — absent.
- */
-void nov_unimpl_00464700(void)
-{
-    nov_unimplemented("00464700", "FUN_00464700");
 }
 
 /* --------------------------------------------------------------------

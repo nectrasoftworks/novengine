@@ -237,6 +237,11 @@ int nov_combat_load_ship(nov_combat *c,
 }
 
 /*
+ * The PE reaches this from FUN_00422210, step 13 of its frame: that
+ * walks the whole shot table at DAT_005914b0 and calls HandleShot per
+ * live entry. We keep the pool per combat context instead, so the walk
+ * is the loop below and there is no separate table pass.
+ *
  * PE: FUN_00435830 [HandleShot] — subset, the reload timers plus shot
  * advance and expiry; PE's integrator also runs blast on expiry,
  * proximity arming, guided revalidation and frame animation (audit A4).

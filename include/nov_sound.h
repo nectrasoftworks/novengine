@@ -23,6 +23,39 @@ int nov_sound_get_volume(void);
 int nov_sound_play_count(const char *tag);
 
 /*
+ * Comm voice lines. The PE picks one each frame in step 11 of its game
+ * loop and the resource id is arithmetic, not a table:
+ *
+ *   snd id = 1000 + VoiceType*100 + kind*10 + variant
+ *
+ * VoiceType is the government's (gövt +0x00, our voice_type), or 0 when
+ * the government id is out of range. `kind` is 0..2 — three kinds of
+ * line per voice. `count` is how many variants that (voice, kind) pair
+ * actually ships.
+ *
+ * `forced` is the interesting argument. Pass -1 for "any variant" and
+ * the PE rolls freely. Pass 0 or 1 and it treats the variants as
+ * yes/no PAIRS, keeping the parity: variant 0 and 2 and 4 are one
+ * answer, 1 and 3 and 5 the other. That only works when the count is
+ * even, so an odd count falls back to a free roll — which means a voice
+ * shipping an odd number of lines silently loses the ability to answer
+ * a question either way.
+ *
+ * `rnd` takes an exclusive upper bound.
+ *
+ * PE: FUN_004311f0 — subset, the id arithmetic and variant choice; the
+ * PE also owns the playing handle and frees it when the sound ends.
+ */
+#define NOV_SOUND_VOICE_BASE 1000
+#define NOV_SOUND_VOICE_KINDS 3
+
+int nov_sound_voice_id(int voice_type,
+                       int kind,
+                       int count,
+                       int forced,
+                       int (*rnd)(int));
+
+/*
  * Duration of a Mac 'snd ' resource in seconds, or 0 when it cannot be
  * read. Format 1 with a bufferCmd: the sampled header at the command's
  * offset gives sampleRate as 16.16 Fixed, then either a plain sample count
