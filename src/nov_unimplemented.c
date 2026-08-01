@@ -700,23 +700,6 @@ void nov_unimpl_004a9d50(void)
 }
 
 /*
- * PE 004aa980
- *
- * 004aa980 · MapCollectMissionSystems · fills DAT_007dcf48[32] from
- * the 16 active mïsn slots
- *
- * void FUN_004aa980(void)
- *
- * TODO(RE): not implemented. See docs/re/map.md:28.
- *
- * PE: FUN_004aa980 — absent.
- */
-void nov_unimpl_004aa980(void)
-{
-    nov_unimplemented("004aa980", "FUN_004aa980");
-}
-
-/*
  * PE 004c7400
  *
  * (DAT_005914df is also written by FUN_004c7400, the prefs loader).

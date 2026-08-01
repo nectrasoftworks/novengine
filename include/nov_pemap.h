@@ -68,6 +68,51 @@ int nov_pe_syst_has_landable(const nov_spob *const *stellars, int count);
 nov_i16 nov_pe_syst_group_leader(nov_i16 syst_id, nov_i16 leader);
 
 /*
+ * Mission markers on the star map. The PE fills a 32-entry array from
+ * the 16 active mission slots.
+ *
+ * mïsn Flags (+0x55) bits it reads:
+ *   0x0002  keep this mission off the map entirely
+ *   0x0200  also mark the mission's ship system
+ */
+#define NOV_PE_MAP_MISN_MARKERS 32
+#define NOV_PE_MISN_FLAG_HIDE_ON_MAP 0x0002u
+#define NOV_PE_MISN_FLAG_MARK_SHIP_SYST 0x0200u
+
+typedef struct nov_pe_misn_slot {
+    int      active;     /* the slot is in use */
+    int      ret_active; /* its second byte: the return leg is live */
+    int      dest_spob;  /* mïsn +0x00, -1 for none */
+    int      ret_spob;   /* mïsn +0x04, -1 for none */
+    unsigned flags;      /* mïsn +0x55 */
+    int      ship_count; /* mïsn +0x06 */
+    int      ship_syst;  /* mïsn +0x10, -1 for none */
+} nov_pe_misn_slot;
+
+/*
+ * Collect the systems to mark, writing at most `max` of them to `out`
+ * and returning how many were written.
+ *
+ * `spob_syst` maps a stellar id to its system, or -1 when the stellar is
+ * not yet known to the player — the PE checks the stellar's known byte
+ * before reading its system, so an unexplored destination is silently
+ * skipped rather than marked.
+ *
+ * The return stellar OVERWRITES the destination rather than adding a
+ * second marker. A mission with both marks only where you are going
+ * back to, never where you are going first. That reads like an oversight
+ * and it is what the PE does.
+ *
+ * PE: FUN_004aa980 [MapCollectMissionSystems] — match.
+ */
+int nov_pe_map_mission_systems(const nov_pe_misn_slot *slots,
+                               int n,
+                               int (*spob_syst)(void *ctx, int spob_id),
+                               void *ctx,
+                               int *out,
+                               int max);
+
+/*
  * The three services the star map's info panel lists under "Services:",
  * in the order FUN_004682d0 takes them. Each maps to a spöb Flags1 bit,
  * and the mapping is by argument rather than by bit position, so it has

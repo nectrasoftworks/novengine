@@ -16,6 +16,22 @@ static int fails;
         }                                                                \
     } while (0)
 
+/*
+ * Stellars 10 and 11 sit in systems 200 and 201; anything else is
+ * unknown to the player, which the PE reports as no system at all.
+ */
+static int known_spob_syst(void *ctx, int spob_id)
+{
+    (void)ctx;
+    if (spob_id == 10) {
+        return 200;
+    }
+    if (spob_id == 11) {
+        return 201;
+    }
+    return -1;
+}
+
 int main(void)
 {
     nov_spob port;
@@ -199,6 +215,82 @@ int main(void)
         CHECK(nov_pe_syst_trades(ss, dead, NOV_SYST_MAX_STELLARS, 0, NULL) == 0);
         ss[15] = &market;
         CHECK(nov_pe_syst_trades(ss, dead, NOV_SYST_MAX_STELLARS, 0, NULL) == 1);
+    }
+
+    /* Mission markers (PE FUN_004aa980). */
+    {
+        nov_pe_misn_slot ms[4];
+        int out[NOV_PE_MAP_MISN_MARKERS];
+        int got;
+
+        memset(ms, 0, sizeof(ms));
+        for (i = 0; i < 4; i++) {
+            ms[i].dest_spob = -1;
+            ms[i].ret_spob = -1;
+            ms[i].ship_syst = -1;
+        }
+
+        ms[0].active = 1;
+        ms[0].dest_spob = 10; /* known_spob_syst maps 10 -> 200 */
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 1 && out[0] == 200);
+
+        /* An unknown stellar is skipped, not marked. */
+        ms[0].dest_spob = 99; /* maps to -1 */
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 0);
+
+        /*
+         * The return leg REPLACES the destination — one marker, not two,
+         * and it is the return system that survives.
+         */
+        ms[0].dest_spob = 10; /* -> 200 */
+        ms[0].ret_spob = 11;  /* -> 201 */
+        ms[0].ret_active = 1;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 1 && out[0] == 201);
+
+        /* Without the second byte set the return leg is ignored. */
+        ms[0].ret_active = 0;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 1 && out[0] == 200);
+
+        /* Flags 0x0002 suppresses the mission entirely. */
+        ms[0].flags = NOV_PE_MISN_FLAG_HIDE_ON_MAP;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 0);
+
+        /* Flags 0x0200 adds the ship system as a SECOND marker. */
+        ms[0].flags = NOV_PE_MISN_FLAG_MARK_SHIP_SYST;
+        ms[0].ship_count = 2;
+        ms[0].ship_syst = 300;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 2 && out[0] == 200 && out[1] == 300);
+
+        /* …but not with no ships, and not when 0x0002 is also set. */
+        ms[0].ship_count = 0;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 1);
+        ms[0].ship_count = 2;
+        ms[0].flags |= NOV_PE_MISN_FLAG_HIDE_ON_MAP;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 0);
+
+        /* An inactive slot contributes nothing. */
+        ms[0].active = 0;
+        got = nov_pe_map_mission_systems(ms, 4, known_spob_syst, NULL, out,
+                                         NOV_PE_MAP_MISN_MARKERS);
+        CHECK(got == 0);
+        CHECK(nov_pe_map_mission_systems(NULL, 4, known_spob_syst, NULL, out,
+                                         4) == 0);
     }
 
     /* Map palette (PE FUN_004ad7c0). */

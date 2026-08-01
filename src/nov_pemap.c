@@ -237,3 +237,60 @@ int nov_pe_syst_trades(const nov_spob *const *stellars,
     }
     return 0;
 }
+
+/*
+ * PE: FUN_004aa980 [MapCollectMissionSystems] — match.
+ *
+ * Two markers can come out of one slot: the destination (or return)
+ * system, and separately the mission's ship system when Flags 0x0200 is
+ * set. Flags 0x0002 suppresses both.
+ */
+int nov_pe_map_mission_systems(const nov_pe_misn_slot *slots,
+                               int n,
+                               int (*spob_syst)(void *ctx, int spob_id),
+                               void *ctx,
+                               int *out,
+                               int max)
+{
+    int i;
+    int count = 0;
+
+    if (slots == NULL || out == NULL || spob_syst == NULL || max <= 0) {
+        return 0;
+    }
+    for (i = 0; i < n && count < max; i++) {
+        const nov_pe_misn_slot *m = &slots[i];
+        int syst = -1;
+
+        if (!m->active) {
+            continue;
+        }
+        if (m->dest_spob >= 0) {
+            syst = spob_syst(ctx, m->dest_spob);
+        }
+        /*
+         * Assignment, not a second append: the return leg replaces the
+         * destination marker.
+         */
+        if (m->ret_spob >= 0 && m->ret_spob != m->dest_spob && m->ret_active) {
+            int r = spob_syst(ctx, m->ret_spob);
+
+            if (r != -1) {
+                syst = r;
+            }
+        }
+        if (syst != -1 &&
+            (m->flags & NOV_PE_MISN_FLAG_HIDE_ON_MAP) == 0u) {
+            out[count++] = syst;
+        }
+        if (count >= max) {
+            break;
+        }
+        if ((m->flags & NOV_PE_MISN_FLAG_MARK_SHIP_SYST) != 0u &&
+            (m->flags & NOV_PE_MISN_FLAG_HIDE_ON_MAP) == 0u &&
+            m->ship_count > 0 && m->ship_syst >= 0) {
+            out[count++] = m->ship_syst;
+        }
+    }
+    return count;
+}

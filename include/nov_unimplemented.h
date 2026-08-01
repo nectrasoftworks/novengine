@@ -48,7 +48,6 @@ void nov_unimpl_00467970(void);
 void nov_unimpl_004982a0(void);
 void nov_unimpl_004a9d10(void);
 void nov_unimpl_004a9d50(void);
-void nov_unimpl_004aa980(void);
 void nov_unimpl_004c7400(void);
 void nov_unimpl_0044fff0(void);
 void nov_unimpl_00410b00(void);
