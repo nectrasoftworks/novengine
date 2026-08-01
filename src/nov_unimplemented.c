@@ -64,6 +64,22 @@ void nov_unimplemented(const char *pe_addr, const char *what)
  */
 
 /*
+ * PE 0040fc00
+ *
+ * FUN_0040fc00 compares two fields of the same ship. At 0040fc51 it
+ *
+ * uint FUN_0040fc00(int param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:199.
+ *
+ * PE: FUN_0040fc00 — absent.
+ */
+void nov_unimpl_0040fc00(void)
+{
+    nov_unimplemented("0040fc00", "FUN_0040fc00");
+}
+
+/*
  * PE 0041f330
  *
  * +0x12 · a ship index, -1 when unset · FUN_0041f330
@@ -77,6 +93,23 @@ void nov_unimplemented(const char *pe_addr, const char *what)
 void nov_unimpl_0041f330(void)
 {
     nov_unimplemented("0041f330", "FUN_0041f330");
+}
+
+/*
+ * PE 0049eef0
+ *
+ * hit-testing lives elsewhere. FUN_0049eef0 on the map side really is
+ * a
+ *
+ * undefined4 FUN_0049eef0(undefined4 param_1)
+ *
+ * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:207.
+ *
+ * PE: FUN_0049eef0 — absent.
+ */
+void nov_unimpl_0049eef0(void)
+{
+    nov_unimplemented("0049eef0", "FUN_0049eef0");
 }
 
 /* --------------------------------------------------------------------
@@ -602,23 +635,6 @@ void nov_unimpl_0046ff00(void)
  */
 
 /*
- * PE 0040fc00
- *
- * FUN_0040fc00 IsUnderAttack · some other live ship is targeting it
- * with a non-busy order
- *
- * uint FUN_0040fc00(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/hail.md:121.
- *
- * PE: FUN_0040fc00 — absent.
- */
-void nov_unimpl_0040fc00(void)
-{
-    nov_unimplemented("0040fc00", "FUN_0040fc00");
-}
-
-/*
  * PE 004688e0
  *
  * player cloaked (0046c7a0), disabled (004688e0), or hyper countdown
@@ -770,40 +786,6 @@ void nov_unimpl_004159c0(void)
 void nov_unimpl_0044eab4(void)
 {
     nov_unimplemented("0044eab4", "FUN_0044eab4");
-}
-
-/*
- * PE 00469ca0
- *
- * select. FUN_00469ca0 suppresses exactly these five while a menu is
- * up
- *
- * uint FUN_00469ca0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/keys.md:107.
- *
- * PE: FUN_00469ca0 — absent.
- */
-void nov_unimpl_00469ca0(void)
-{
-    nov_unimplemented("00469ca0", "FUN_00469ca0");
-}
-
-/*
- * PE 00469cf0
- *
- * group keys during menus); FUN_00469cf0 is the raw test; FUN_00469d10
- * is the
- *
- * undefined1 FUN_00469cf0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/keys.md:123.
- *
- * PE: FUN_00469cf0 — absent.
- */
-void nov_unimpl_00469cf0(void)
-{
-    nov_unimplemented("00469cf0", "FUN_00469cf0");
 }
 
 /*
@@ -979,23 +961,6 @@ void nov_unimpl_0046e3f0(void)
 void nov_unimpl_004982a0(void)
 {
     nov_unimplemented("004982a0", "FUN_004982a0");
-}
-
-/*
- * PE 0049eef0
- *
- * 0049eef0 · MapButtonsHitTest · point → 0..5 (button ordinal), −1 =
- * miss
- *
- * undefined4 FUN_0049eef0(undefined4 param_1)
- *
- * TODO(RE): not implemented. See docs/re/map.md:26.
- *
- * PE: FUN_0049eef0 — absent.
- */
-void nov_unimpl_0049eef0(void)
-{
-    nov_unimplemented("0049eef0", "FUN_0049eef0");
 }
 
 /*
@@ -1340,22 +1305,6 @@ void nov_unimpl_004ce480(void)
 /* --------------------------------------------------------------------
  * From docs/re/spaceport.md
  */
-
-/*
- * PE 00469d10
- *
- * (00469d10 key-pref test): DAT_005914f8 → Map (default M),
- *
- * void FUN_00469d10(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/spaceport.md:117.
- *
- * PE: FUN_00469d10 — absent.
- */
-void nov_unimpl_00469d10(void)
-{
-    nov_unimplemented("00469d10", "FUN_00469d10");
-}
 
 /*
  * PE 0047d180

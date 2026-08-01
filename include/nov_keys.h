@@ -128,6 +128,47 @@ const char *nov_keys_pe_default(nov_key_action a);
  */
 int nov_keys_ce_default(const nov_store *store, int index);
 
+/*
+ * The PE reads the keyboard through three wrappers over the same platform
+ * test (FUN_004f1900), and which one a call site uses decides what still
+ * works while something is on screen. See docs/re/keys.md.
+ *
+ *   NOV_KEYGATE_FLIGHT   FUN_00469ca0 — the flight test. Honours the
+ *                        keys-disabled flag, and while a menu is up also
+ *                        swallows exactly the five escort-group keys 1-5.
+ *                        That narrow blacklist is the whole reason the
+ *                        wrapper exists.
+ *   NOV_KEYGATE_PLAIN    FUN_00469cf0 — honours the keys-disabled flag
+ *                        and nothing else.
+ *   NOV_KEYGATE_PUMP     FUN_00469d10 — pumps the event queue first and
+ *                        honours NOTHING. It is the only one of the three
+ *                        that still answers while keys are disabled, which
+ *                        is what lets a modal read a key the flight loop
+ *                        cannot see.
+ *
+ * `scancode` is a PC set-1 code. `disabled` is the PE's DAT_00596d3c and
+ * `menu_depth` its DAT_007354b4; pass 0 for both in ordinary flight.
+ * Returns whether the caller should see the key at all — the actual key
+ * state is the caller's to supply.
+ *
+ * PE: FUN_00469ca0 / FUN_00469cf0 / FUN_00469d10 — match, the gate each
+ * applies; the platform read underneath is SDL's.
+ */
+typedef enum nov_keygate {
+    NOV_KEYGATE_FLIGHT = 0,
+    NOV_KEYGATE_PLAIN,
+    NOV_KEYGATE_PUMP
+} nov_keygate;
+
+/* The five escort-group scancodes 1-5 that a menu swallows: 0x02..0x06. */
+#define NOV_KEY_GROUP_FIRST_SCAN 0x02
+#define NOV_KEY_GROUP_COUNT 5
+
+int nov_keys_gate_allows(nov_keygate gate,
+                         int scancode,
+                         int disabled,
+                         int menu_depth);
+
 #ifdef __cplusplus
 }
 #endif

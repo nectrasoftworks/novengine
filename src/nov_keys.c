@@ -254,3 +254,35 @@ int nov_keys_ce_default(const nov_store *store, int index)
     }
     return (int)(unsigned char)s[0];
 }
+
+/*
+ * PE: FUN_00469ca0 / FUN_00469cf0 / FUN_00469d10 — match.
+ *
+ * The order of the two tests in FUN_00469ca0 matters and is preserved: the
+ * keys-disabled flag is checked first and unconditionally, so a disabled
+ * keyboard swallows everything, not merely the group keys. The menu
+ * blacklist only ever narrows things further.
+ *
+ * FUN_00469d10 applies neither test. It pumps the event queue and reads,
+ * which is how a modal dialog keeps working while the flight loop's keys
+ * are switched off — the disabled flag is what switched them off in the
+ * first place.
+ */
+int nov_keys_gate_allows(nov_keygate gate,
+                         int scancode,
+                         int disabled,
+                         int menu_depth)
+{
+    if (gate == NOV_KEYGATE_PUMP) {
+        return 1;
+    }
+    if (disabled) {
+        return 0;
+    }
+    if (gate == NOV_KEYGATE_FLIGHT && menu_depth > 0 &&
+        scancode >= NOV_KEY_GROUP_FIRST_SCAN &&
+        scancode < NOV_KEY_GROUP_FIRST_SCAN + NOV_KEY_GROUP_COUNT) {
+        return 0;
+    }
+    return 1;
+}

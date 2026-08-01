@@ -174,6 +174,58 @@ int main(void)
         }
     }
 
+    /* The three key gates (PE FUN_00469ca0 / 00469cf0 / 00469d10). */
+    {
+        const int group = NOV_KEY_GROUP_FIRST_SCAN + 2; /* the "3" key */
+        const int other = 0x10;                         /* Q */
+
+        /* Nothing in the way: every gate lets everything through. */
+        expect(nov_keys_gate_allows(NOV_KEYGATE_FLIGHT, group, 0, 0) == 1,
+               "flight gate passes a group key with no menu up");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_PLAIN, group, 0, 0) == 1,
+               "plain gate likewise");
+
+        /* A menu swallows the five group keys, and only those. */
+        expect(nov_keys_gate_allows(NOV_KEYGATE_FLIGHT, group, 0, 1) == 0,
+               "a menu swallows the group keys");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_FLIGHT, other, 0, 1) == 1,
+               "…and nothing else");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_PLAIN, group, 0, 1) == 1,
+               "the plain gate does not know about menus");
+
+        /* All five, and neither neighbour. */
+        {
+            int i;
+            int swallowed = 0;
+
+            for (i = 0; i < NOV_KEY_GROUP_COUNT; i++) {
+                if (!nov_keys_gate_allows(NOV_KEYGATE_FLIGHT,
+                                          NOV_KEY_GROUP_FIRST_SCAN + i, 0, 1)) {
+                    swallowed++;
+                }
+            }
+            expect(swallowed == NOV_KEY_GROUP_COUNT,
+                   "exactly five group keys are swallowed");
+            expect(nov_keys_gate_allows(NOV_KEYGATE_FLIGHT,
+                                        NOV_KEY_GROUP_FIRST_SCAN - 1, 0, 1) == 1,
+                   "the key below the group is not");
+            expect(nov_keys_gate_allows(
+                       NOV_KEYGATE_FLIGHT,
+                       NOV_KEY_GROUP_FIRST_SCAN + NOV_KEY_GROUP_COUNT, 0, 1) == 1,
+                   "nor the key above it");
+        }
+
+        /* Disabled beats everything — except the gate that pumps. */
+        expect(nov_keys_gate_allows(NOV_KEYGATE_FLIGHT, other, 1, 0) == 0,
+               "disabled keys swallow ordinary keys too");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_PLAIN, other, 1, 0) == 0,
+               "…on the plain gate as well");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_PUMP, other, 1, 1) == 1,
+               "the pumping gate ignores both, which is the point of it");
+        expect(nov_keys_gate_allows(NOV_KEYGATE_PUMP, group, 1, 1) == 1,
+               "including for the group keys");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

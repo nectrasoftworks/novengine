@@ -120,8 +120,14 @@ Read directly, never through a slot: `0x2a`/`0x36` LShift/RShift, `0x38`/`0x6f`
 LAlt/RAlt, `0x1d`/`0x6b` LCtrl/RCtrl.
 
 `FUN_00469ca0(code)` is the edge-safe test used in flight (suppresses the 1–5
-group keys during menus); `FUN_00469cf0` is the raw test; `FUN_00469d10` is the
-test that also pumps the event queue.
+group keys during menus); `FUN_00469cf0` drops the menu blacklist but keeps the
+keys-disabled flag `DAT_00596d3c`; `FUN_00469d10` pumps the event queue and
+applies **neither** test.
+
+So `FUN_00469d10` is the only genuinely raw one of the three, and that is what
+it is for: while `DAT_00596d3c` is set the flight loop sees no keys at all, and
+a modal that reads through `00469d10` still does. Ported as
+`nov_keys_gate_allows` (`NOV_KEYGATE_FLIGHT` / `_PLAIN` / `_PUMP`).
 
 ## Target selection
 
