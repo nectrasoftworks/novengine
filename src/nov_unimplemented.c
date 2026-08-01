@@ -85,23 +85,6 @@ void nov_unimpl_0041f330(void)
     nov_unimplemented("0041f330", "FUN_0041f330");
 }
 
-/*
- * PE 0049eef0
- *
- * hit-testing lives elsewhere. FUN_0049eef0 on the map side really is
- * a
- *
- * undefined4 FUN_0049eef0(undefined4 param_1)
- *
- * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:218.
- *
- * PE: FUN_0049eef0 — absent.
- */
-void nov_unimpl_0049eef0(void)
-{
-    nov_unimplemented("0049eef0", "FUN_0049eef0");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/PLAY-GAPS-INVENTORY.md
  */

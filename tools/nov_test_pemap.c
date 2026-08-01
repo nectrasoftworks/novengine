@@ -84,6 +84,61 @@ int main(void)
     CHECK(nov_pe_syst_group_leader(130, -1) == 130);
     CHECK(nov_pe_syst_group_leader(531, 130) == 130);
 
+    /* Map button hit test (PE FUN_0049eef0). */
+    {
+        nov_ditl d;
+        int en[NOV_PE_MAP_BUTTONS];
+        int k;
+
+        memset(&d, 0, sizeof(d));
+        d.count = 12;
+        /* One 10x10 box per button, laid out left to right. */
+        for (k = 0; k < NOV_PE_MAP_BUTTONS; k++) {
+            nov_ditl_item *it = &d.items[nov_pe_map_button_item[k] - 1];
+
+            it->left = (nov_i16)(k * 20);
+            it->right = (nov_i16)(k * 20 + 10);
+            it->top = 0;
+            it->bottom = 10;
+        }
+        for (k = 0; k < NOV_PE_MAP_BUTTONS; k++) {
+            en[k] = 1;
+        }
+
+        for (k = 0; k < NOV_PE_MAP_BUTTONS; k++) {
+            if (nov_pe_map_button_hit(&d, en, k * 20 + 5, 5) != k) {
+                break;
+            }
+        }
+        CHECK(k == NOV_PE_MAP_BUTTONS);
+        CHECK(nov_pe_map_button_hit(&d, en, 15, 5) == -1); /* between boxes */
+        CHECK(nov_pe_map_button_hit(&d, en, 5, 50) == -1); /* below them */
+        CHECK(nov_pe_map_button_hit(NULL, en, 5, 5) == -1);
+
+        /*
+         * Only ordinals 1..3 are gated. With everything disabled the PE
+         * still reports 0, 4 and 5, because it tests no flag for them.
+         */
+        for (k = 0; k < NOV_PE_MAP_BUTTONS; k++) {
+            en[k] = 0;
+        }
+        CHECK(nov_pe_map_button_hit(&d, en, 5, 5) == 0);
+        CHECK(nov_pe_map_button_hit(&d, en, 25, 5) == -1);
+        CHECK(nov_pe_map_button_hit(&d, en, 45, 5) == -1);
+        CHECK(nov_pe_map_button_hit(&d, en, 65, 5) == -1);
+        CHECK(nov_pe_map_button_hit(&d, en, 85, 5) == 4);
+        CHECK(nov_pe_map_button_hit(&d, en, 105, 5) == 5);
+        CHECK(nov_pe_map_button_hit(&d, NULL, 25, 5) == -1);
+
+        /* Overlapping rects resolve to the highest ordinal, not the first. */
+        for (k = 0; k < NOV_PE_MAP_BUTTONS; k++) {
+            en[k] = 1;
+        }
+        d.items[nov_pe_map_button_item[5] - 1].left = 0;
+        d.items[nov_pe_map_button_item[5] - 1].right = 200;
+        CHECK(nov_pe_map_button_hit(&d, en, 5, 5) == 5);
+    }
+
     if (fails == 0) {
         printf("PASS nov_test_pemap\n");
     }

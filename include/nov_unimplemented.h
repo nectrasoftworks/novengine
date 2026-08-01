@@ -13,7 +13,6 @@ extern "C" {
 void nov_unimplemented(const char *pe_addr, const char *what);
 
 void nov_unimpl_0041f330(void);
-void nov_unimpl_0049eef0(void);
 void nov_unimpl_00486790(void);
 void nov_unimpl_004ca120(void);
 void nov_unimpl_0040ce00(void);

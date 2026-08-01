@@ -1,6 +1,7 @@
 #ifndef NOV_PEMAP_H
 #define NOV_PEMAP_H
 
+#include "nov_ditl.h"
 #include "nov_spob.h"
 #include "nov_syst.h"
 
@@ -65,6 +66,35 @@ int nov_pe_syst_has_landable(const nov_spob *const *stellars, int count);
  * PE: FUN_0046b9b0 [SystGroupLeader] — match.
  */
 nov_i16 nov_pe_syst_group_leader(nov_i16 syst_id, nov_i16 leader);
+
+/*
+ * The star map's six buttons, in the order FUN_0049eef0 returns them, and
+ * the DITL 2000 item each one is. The item numbers are not contiguous and
+ * not in step with the ordinals, so the mapping has to be written down.
+ */
+#define NOV_PE_MAP_BUTTONS 6
+extern const int nov_pe_map_button_item[NOV_PE_MAP_BUTTONS];
+
+/*
+ * Which map button is under (x, y), or -1.
+ *
+ * `enabled` is indexed by ordinal. Ordinals 1, 2 and 3 are the only ones
+ * the PE gates — 0, 4 and 5 are hit whatever `enabled` says, because the
+ * PE simply does not test a flag for them. Passing an all-zero `enabled`
+ * therefore still returns 0, 4 or 5, which is the PE's behaviour and not
+ * an oversight here.
+ *
+ * Later items win: the PE tests all six in order and lets each hit
+ * overwrite the last, so overlapping rects resolve to the highest
+ * ordinal rather than the first match.
+ *
+ * PE: FUN_0049eef0 [MapButtonsHitTest] — subset, the hit test; the PE
+ * goes on to run a press-and-hold tracking loop from the same rects.
+ */
+int nov_pe_map_button_hit(const nov_ditl *d,
+                          const int enabled[NOV_PE_MAP_BUTTONS],
+                          int x,
+                          int y);
 
 #ifdef __cplusplus
 }
