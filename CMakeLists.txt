@@ -120,6 +120,9 @@ target_link_libraries(nov-test-rle PRIVATE novcore)
 add_executable(nov-test-rules tools/nov_test_rules.c)
 target_link_libraries(nov-test-rules PRIVATE novcore)
 
+add_executable(nov-test-pict tools/nov_test_pict.c)
+target_link_libraries(nov-test-pict PRIVATE novcore)
+
 
 add_executable(nov-test-goals tools/nov_test_goals.c)
 target_link_libraries(nov-test-goals PRIVATE novcore)

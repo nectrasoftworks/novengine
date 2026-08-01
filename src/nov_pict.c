@@ -128,6 +128,8 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
     int w, h;
     nov_i16 pack_type;
     nov_i16 pixel_size;
+    nov_i16 cmp_count;
+    size_t plane_row;
     size_t off;
     const nov_u8 *pixdata;
     size_t pixlen;
@@ -175,6 +177,18 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
     if (pixel_size != 16 && pixel_size != 32) {
         return NOV_ERR_FORMAT;
     }
+    /*
+     * packType 4 stores each row as colour planes rather than pixels: all
+     * the red bytes, then all the green, then all the blue, PackBits
+     * compressed as one run. cmpCount says how many planes — 3 for RGB, 4
+     * when an alpha plane leads. The unpacked row is therefore w * cmpCount
+     * bytes, not rowBytes, which describes the pixel form.
+     */
+    cmp_count = nov_read_be16s(data + pm + 34);
+    if (cmp_count < 1 || cmp_count > 4) {
+        cmp_count = 3;
+    }
+    plane_row = (size_t)w * (size_t)cmp_count;
 
     /* pixMap 50 + srcRect 8 + dstRect 8 + mode 2 */
     off = pm + 50 + 8 + 8 + 2;
@@ -185,7 +199,9 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
     pixlen = size - off;
 
     pixels = (nov_u8 *)calloc((size_t)w * (size_t)h * 4u, 1);
-    rowbuf = (nov_u8 *)malloc(row_bytes + 16u);
+    /* Planar rows can be shorter than rowBytes, never longer; take the max. */
+    rowbuf = (nov_u8 *)malloc((row_bytes > plane_row ? row_bytes : plane_row) +
+                              16u);
     if (pixels == NULL || rowbuf == NULL) {
         free(pixels);
         free(rowbuf);
@@ -269,8 +285,9 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
                 free(rowbuf);
                 return NOV_ERR_FORMAT;
             }
-            /* 32-bit component PackBits (byte-wise per row chunk). */
-            if (unpack_packbits(pixdata + pos, nbytes, rowbuf, row_bytes) !=
+            /* Component PackBits: the run expands to the planes, not
+             * to rowBytes, which describes the pixel form instead. */
+            if (unpack_packbits(pixdata + pos, nbytes, rowbuf, plane_row) !=
                 NOV_OK) {
                 free(pixels);
                 free(rowbuf);
@@ -285,7 +302,18 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
 
         for (x = 0; x < w; x++) {
             nov_u8 *px = pixels + ((size_t)y * (size_t)w + (size_t)x) * 4u;
-            if (pixel_size == 16) {
+            if (pack_type == 4) {
+                /*
+                 * Planar: each component is a full row of its own. With
+                 * four planes the first is alpha, which Nova's target
+                 * pictures do not use — they mark transparency with black.
+                 */
+                const nov_u8 *r = rowbuf + (size_t)(cmp_count - 3) * (size_t)w;
+                px[0] = r[(size_t)x];
+                px[1] = r[(size_t)w + (size_t)x];
+                px[2] = r[(size_t)w * 2u + (size_t)x];
+                px[3] = 255;
+            } else if (pixel_size == 16) {
                 /*
                  * rowBytes and the bounds width are independent file
                  * fields, so a row buffer can be far narrower than the
