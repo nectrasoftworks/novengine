@@ -156,11 +156,11 @@ int main(void)
 
         /* The greens are a ramp, and every one of them is pure green. */
         {
-            int i;
+            int c;
             int ramp_ok = 1;
 
-            for (i = 0; i < 4; i++) {
-                if (nov_pe_map_color[i].r != 0 || nov_pe_map_color[i].b != 0) {
+            for (c = 0; c < 4; c++) {
+                if (nov_pe_map_color[c].r != 0 || nov_pe_map_color[c].b != 0) {
                     ramp_ok = 0;
                 }
             }
@@ -182,12 +182,12 @@ int main(void)
         CHECK(nov_pe_map_color[10].r < nov_pe_map_color[9].r);
         /* All five are neutral grey. */
         {
-            int i;
+            int c;
             int neutral = 1;
 
-            for (i = 6; i <= 10; i++) {
-                if (nov_pe_map_color[i].r != nov_pe_map_color[i].g ||
-                    nov_pe_map_color[i].g != nov_pe_map_color[i].b) {
+            for (c = 6; c <= 10; c++) {
+                if (nov_pe_map_color[c].r != nov_pe_map_color[c].g ||
+                    nov_pe_map_color[c].g != nov_pe_map_color[c].b) {
                     neutral = 0;
                 }
             }

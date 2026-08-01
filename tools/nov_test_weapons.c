@@ -249,6 +249,35 @@ int main(void)
         }
     }
 
+    /* Blast falloff (PE FUN_0046f3f0). Radius 100, so r2 = 10000. */
+    {
+        expect(nov_weap_blast_damage(100, 0.0f, 100) == 100,
+               "the centre of the blast takes it all");
+        /* Half the radius is a QUARTER of the squared ratio, not half. */
+        expect(nov_weap_blast_damage(100, 50.0f * 50.0f, 100) == 75,
+               "half the radius still takes three quarters");
+        expect(nov_weap_blast_damage(100, 70.0f * 70.0f, 100) == 51,
+               "and seven tenths of it takes about half");
+        expect(nov_weap_blast_damage(100, 100.0f * 100.0f, 100) == 0,
+               "the rim takes nothing — the circle is open");
+        expect(nov_weap_blast_damage(100, 101.0f * 101.0f, 100) == 0,
+               "and beyond it, nothing");
+
+        /*
+         * The test is circular. A target at (90, 90) sits inside the
+         * bounding box of a radius-100 blast but well outside the circle,
+         * and used to take full damage from our box test.
+         */
+        expect(nov_weap_blast_damage(100, 90.0f * 90.0f + 90.0f * 90.0f,
+                                     100) == 0,
+               "a diagonal corner of the bounding box is outside the blast");
+
+        expect(nov_weap_blast_damage(100, 10.0f, 0) == 0,
+               "a weapon with no blast radius has no blast");
+        expect(nov_weap_blast_damage(0, 0.0f, 100) == 0,
+               "and no base damage stays no damage");
+    }
+
     printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");
     return fails ? 1 : 0;
 }

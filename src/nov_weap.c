@@ -397,3 +397,34 @@ nov_i16 nov_weap_sound_id(const nov_weap *w)
     return (nov_i16)(200 + w->sound);
 }
 
+
+/*
+ * PE: FUN_0046f3f0 — match.
+ *
+ * Three arms, in the PE's order. Beyond the radius is zero; exactly at
+ * the centre the PE's `else if (0 < dist2)` guard fails and the base
+ * damage passes through untouched; everything between is scaled and
+ * rounded. At exactly the radius the scale is zero, so the rim does
+ * nothing — the blast circle is open, not closed.
+ */
+int nov_weap_blast_damage(int base, float dist2, int blast_radius)
+{
+    float r2;
+    float scaled;
+
+    if (blast_radius <= 0) {
+        return 0;
+    }
+    r2 = (float)blast_radius * (float)blast_radius;
+    if (r2 < dist2) {
+        return 0;
+    }
+    if (dist2 <= 0.0f) {
+        return base;
+    }
+    scaled = (float)base * (1.0f - dist2 / r2);
+    if (scaled <= 0.0f) {
+        return 0;
+    }
+    return (int)(scaled + 0.5f);
+}

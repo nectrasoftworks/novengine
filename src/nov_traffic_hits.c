@@ -447,21 +447,34 @@ static int apply_player_team_pool(nov_traffic *t,
                     nov_npc *bn = &t->npcs[bi];
                     float bdx;
                     float bdy;
-                    float br = (float)s->blast_radius;
+                    float bd2;
+                    int bmass;
+                    int benergy;
 
                     if (!bn->alive || bn == n || bn->role == 1) {
                         continue;
                     }
                     bdx = bn->body.x - s->x;
                     bdy = bn->body.y - s->y;
-                    if (fabsf(bdx) > br || fabsf(bdy) > br) {
+                    bd2 = bdx * bdx + bdy * bdy;
+                    /*
+                     * PE FUN_0046f3f0: a circular test and a falloff, not
+                     * a box and a flat hit. Both halves matter — the
+                     * corners of the old bounding box were taking full
+                     * damage from a blast they were outside of.
+                     */
+                    bmass = nov_weap_blast_damage((int)s->mass_damage, bd2,
+                                                  s->blast_radius);
+                    benergy = nov_weap_blast_damage((int)s->energy_damage, bd2,
+                                                    s->blast_radius);
+                    if (bmass <= 0 && benergy <= 0) {
                         continue;
                     }
                     bn->ion = nov_ion_add(bn->ion, s->ionization,
                                           (int)bn->cls.ionize_max);
                     nov_damage_apply(&bn->shields, &bn->armor,
-                                     bn->max_shields, s->energy_damage,
-                                     s->mass_damage, s->shield_pierce, 0);
+                                     bn->max_shields, (nov_i16)benergy,
+                                     (nov_i16)bmass, s->shield_pierce, 0);
                     /* Blast victims hold the same grudge as direct hits. */
                     bn->took_damage = 1;
                     /* And can die of it, which they previously could not. */

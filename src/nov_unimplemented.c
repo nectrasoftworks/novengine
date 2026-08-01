@@ -249,22 +249,6 @@ void nov_unimpl_00432ea0(void)
     nov_unimplemented("00432ea0", "FUN_00432ea0");
 }
 
-/*
- * PE 0046f3f0
- *
- * implemented (weap 171 live). Remaining: FUN_0046f3f0 compare;
- *
- * void FUN_0046f3f0(int param_1,int param_2,int param_3)
- *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:124.
- *
- * PE: FUN_0046f3f0 — absent.
- */
-void nov_unimpl_0046f3f0(void)
-{
-    nov_unimplemented("0046f3f0", "FUN_0046f3f0");
-}
-
 /* --------------------------------------------------------------------
  * From docs/re/boarding.md
  */

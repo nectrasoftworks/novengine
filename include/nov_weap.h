@@ -170,6 +170,26 @@ int nov_weap_is_planet_type(const nov_weap *w);
 int nov_weap_is_guided(const nov_weap *w);
 
 /*
+ * Blast damage at squared distance `dist2` from the centre, for a weapon
+ * whose BlastRadius is `blast_radius`.
+ *
+ * The falloff is linear in the SQUARED ratio, not in distance:
+ *
+ *     damage = base * (1 - dist2 / radius2)
+ *
+ * which falls off far more sharply near the rim than a linear-in-distance
+ * ramp would. Beyond the radius it is zero, and exactly at the centre the
+ * PE skips the scaling entirely rather than multiplying by one.
+ *
+ * The test is circular — dist2 against radius squared — so a target
+ * diagonally outside the blast circle but inside its bounding box takes
+ * nothing.
+ *
+ * PE: FUN_0046f3f0 — match.
+ */
+int nov_weap_blast_damage(int base, float dist2, int blast_radius);
+
+/*
  * The snd resource a weapon fires with. Bible wëap Sound: "-1 silent but
  * deadly; 0-63 play this sound (snd ID 200-263)" — the field is an index
  * into that block, not a resource id. Returns -1 for silence.
