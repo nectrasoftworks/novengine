@@ -840,6 +840,87 @@ void fill_circle(SDL_Renderer *ren, int cx, int cy, int radius)
     }
 }
 
+/*
+ * A set of four corner-bracket icons, indexed band*4 + corner. Both the
+ * ship brackets (PE 0042ede0) and the stellar ones (0042eac0) are this
+ * same blit over different cicn families, so they share it.
+ */
+typedef struct corner_set {
+    SDL_Texture *tex[16];
+    int          w[16];
+    int          h[16];
+    int          loaded;
+} corner_set;
+
+static void corner_set_load(SDL_Renderer *ren,
+                            const nov_store *st,
+                            corner_set *cs,
+                            int first_id,
+                            int count)
+{
+    int k;
+
+    if (cs->loaded || st == NULL) {
+        return;
+    }
+    cs->loaded = 1;
+    for (k = 0; k < count && k < 16; k++) {
+        nov_image img;
+
+        if (nov_cicn_load(&img, st, (nov_i16)(first_id + k)) == NOV_OK) {
+            cs->tex[k] = image_texture(ren, &img);
+            cs->w[k] = img.width;
+            cs->h[k] = img.height;
+            nov_image_free(&img);
+        }
+    }
+}
+
+/*
+ * Corners run TL, TR, BR, BL, each sitting just outside `half` of the
+ * subject's centre so the four together read as a box around it.
+ */
+static void draw_corner_brackets(SDL_Renderer *ren,
+                                 const corner_set *cs,
+                                 int band,
+                                 int cx,
+                                 int cy,
+                                 int half)
+{
+    int k;
+
+    if (cs == NULL) {
+        return;
+    }
+    for (k = 0; k < 4; k++) {
+        SDL_Texture *tex = cs->tex[band * 4 + k];
+        SDL_Rect d;
+
+        if (tex == NULL) {
+            continue;
+        }
+        d.w = cs->w[band * 4 + k];
+        d.h = cs->h[band * 4 + k];
+        d.x = (k == 1 || k == 2) ? cx + half : cx - half - d.w;
+        d.y = (k == 2 || k == 3) ? cy + half : cy - half - d.h;
+        SDL_RenderCopy(ren, tex, NULL, &d);
+    }
+}
+
+/*
+ * The stellar bracket art — PE 0042eac0, cicn 10000-10007: band 0 blue
+ * for an inhabited stellar, band 1 green for an uninhabited one. Wider
+ * corners than the ship set, and a different resource family, so it is
+ * a separate cache. Loaded on the first draw; NULL until a store has
+ * been seen.
+ */
+static corner_set g_stellar_corners;
+
+void nov_draw_load_brackets(SDL_Renderer *ren, const nov_store *st)
+{
+    corner_set_load(ren, st, &g_stellar_corners, 10000, 8);
+}
+
 void draw_stellars(SDL_Renderer *ren,
                           const nov_world *world,
                           float cam_x,
@@ -928,29 +1009,22 @@ void draw_stellars(SDL_Renderer *ren,
         }
         }
 
-        /* Land AABB outline (original uses box, not circle). */
-        if (st == landable || (st == highlight && nov_spob_can_land(&st->spob))) {
-            SDL_Rect box;
-            box.x = sx - rad;
-            box.y = sy - rad;
-            box.w = rad * 2;
-            box.h = rad * 2;
-            if (st == landable) {
-                SDL_SetRenderDrawColor(ren, 80, 255, 120, 255);
-            } else {
-                SDL_SetRenderDrawColor(ren, 255, 200, 60, 255);
-            }
-            SDL_RenderDrawRect(ren, &box);
-            if (st == landable) {
-                box.x -= 2;
-                box.y -= 2;
-                box.w += 4;
-                box.h += 4;
-                SDL_RenderDrawRect(ren, &box);
-            }
-        } else if (st == highlight) {
-            SDL_SetRenderDrawColor(ren, 180, 180, 200, 255);
-            draw_circle(ren, sx, sy, half_w + 4);
+        /*
+         * The selected stellar gets the same corner brackets a target
+         * ship does — PE 0042eac0, cicn 10000-10007. Blue for an
+         * inhabited stellar, green for an uninhabited one (spöb runtime
+         * +0x46, which FUN_004b4220 derives from Flags 0x0020).
+         *
+         * What used to be here was placeholder chrome: a green
+         * double-rect on the landing target, an orange rect on a
+         * landable neighbour and a grey circle on everything else. None
+         * of it is in the original.
+         */
+        if (st == landable || st == highlight) {
+            int band = (st->spob.flags1 & NOV_SPOB_UNINHABITED) != 0u ? 1 : 0;
+
+            draw_corner_brackets(ren, &g_stellar_corners, band, sx, sy,
+                                 (half_w > half_h ? half_w : half_h));
         }
     }
 }
@@ -1139,11 +1213,10 @@ void draw_ring(SDL_Renderer *ren, int cx, int cy, int r)
  * corner, and the band is the target's state: 0 attacking you (red),
  * 1 anything else (yellow), 2 your own escorts and their fighters
  * (green), 3 disabled (grey). Colours measured from the shipped art,
- * not from the manual, which calls band 1 blue. Corners run TL, TR,
- * BR, BL. Each corner icon sits just outside the target's bound
- * box, pushed a further `target_flash` px out — the flash starts at 256
- * when an off-screen target is selected and decays at 60 px/sec, so the
- * brackets converge onto the new lock.
+ * not from the manual, which calls band 1 blue. Each corner sits just
+ * outside the target's bound box, pushed a further `target_flash` px
+ * out — the flash starts at 256 when an off-screen target is selected
+ * and decays at 60 px/sec, so the brackets converge onto the new lock.
  */
 void draw_target_brackets(SDL_Renderer *ren,
                           const nov_store *st,
@@ -1153,16 +1226,12 @@ void draw_target_brackets(SDL_Renderer *ren,
                           float cam_y,
                           int scale)
 {
-    static SDL_Texture *corner_tex[16];
-    static int corner_w[16];
-    static int corner_h[16];
-    static int tried;
+    static corner_set ship_corners;
     const nov_npc *n;
-    int colour;
+    int band;
     int half;
     int cx;
     int cy;
-    int k;
 
     if (ren == NULL || traffic == NULL || target < 0 ||
         target >= NOV_MAX_NPCS) {
@@ -1172,31 +1241,18 @@ void draw_target_brackets(SDL_Renderer *ren,
     if (!n->alive) {
         return;
     }
-
-    if (!tried && st != NULL) {
-        tried = 1;
-        for (k = 0; k < 16; k++) {
-            nov_image img;
-
-            if (nov_cicn_load(&img, st, (nov_i16)(10008 + k)) == NOV_OK) {
-                corner_tex[k] = image_texture(ren, &img);
-                corner_w[k] = img.width;
-                corner_h[k] = img.height;
-                nov_image_free(&img);
-            }
-        }
-    }
+    corner_set_load(ren, st, &ship_corners, 10008, 16);
 
     if (n->disabled) {
-        colour = 3;
+        band = 3;
     } else if (n->role == 1 ||
                (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
                 traffic->npcs[n->parent].role == 1)) {
-        colour = 2;
+        band = 2;
     } else if (n->fof == NOV_FOF_HOSTILE) {
-        colour = 0;
+        band = 0;
     } else {
-        colour = 1;
+        band = 1;
     }
 
     cx = (int)(n->body.x - cam_x);
@@ -1207,18 +1263,5 @@ void draw_target_brackets(SDL_Renderer *ren,
 
         half = ((w > h ? w : h) + 1) / 2 + (int)g_disp.target_flash;
     }
-    for (k = 0; k < 4; k++) {
-        SDL_Texture *tex = corner_tex[colour * 4 + k];
-        SDL_Rect d;
-
-        if (tex == NULL) {
-            continue;
-        }
-        d.w = corner_w[colour * 4 + k];
-        d.h = corner_h[colour * 4 + k];
-        /* TL, TR, BR, BL — icons sit outside the box on the lead sides. */
-        d.x = (k == 1 || k == 2) ? cx + half : cx - half - d.w;
-        d.y = (k == 2 || k == 3) ? cy + half : cy - half - d.h;
-        SDL_RenderCopy(ren, tex, NULL, &d);
-    }
+    draw_corner_brackets(ren, &ship_corners, band, cx, cy, half);
 }

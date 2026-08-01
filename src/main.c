@@ -108,14 +108,13 @@ int main(int argc, char **argv)
                 "  LCtrl        fire secondary\n"
                 "  ` / R / N    target next / nearest / clear (PE keys)\n"
                 "  \\            cycle hyperspace destination\n"
-                "  L            land (green box) / lift off\n"
-                "  H            hyperspace map (↑↓ select, J jump)\n"
+                "  L            land / lift off\n"
+                "  H / M        star map (arrows pan, J jump)\n"
                 "  Landed:      ↑↓ menu  Enter open/buy  V sell  Esc back\n"
-                "  R            reset near first stellar (+ full fuel)\n"
-                "  , / .        prev / next ship (or cycle g_sim.hyper dest)\n"
+                "  , / .        prev / next ship\n"
                 "  [/]          zoom\n"
-                "  A            abort active mission (g_sim.landed)\n"
-                "  Q / Esc      quit / close g_sim.hyper / lift off\n"
+                "  A            abort active mission (landed)\n"
+                "  Q / Esc      quit / close the map / lift off\n"
                 "Default system 130 = Sol. Land refuels. Start 75k cr.\n"
                 "Nebula samples: 155 Obatta, 271 Holpa, 288 Kipa.\n",
                 argv[0]);
@@ -313,11 +312,13 @@ int main(int argc, char **argv)
     if (nov_port_ui_load_all(&pui, ren, &store) != NOV_OK) {
         fprintf(stderr, "Warning: port DITL/PICT dialogs failed to load\n");
     }
+    nov_draw_load_brackets(ren, &store);
 
     printf("Main screen (PE FUN_00486ed0): N=New O/C=Open Q=Quit E=Resume "
            "P=Prefs A=About.\n");
     printf(
-        "In space: Space fire, L land, H g_sim.hyper, S brake, W engines.\n");
+        "In space: Space fire, L land, H map, arrows fly, Z burner, "
+        "` / R target.\n");
     printf("Port UI: PE DLOG+DITL+PICT chrome; mouse + keyboard.\n");
     /* PE FUN_004aaf60 splash PICT 131 then FUN_00488380 title 8000. */
     memset(&menu_colr, 0, sizeof(menu_colr));

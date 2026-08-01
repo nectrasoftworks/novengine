@@ -198,6 +198,11 @@ void draw_fx(SDL_Renderer *ren, const nov_traffic *traffic, float cam_x,
  * green / disabled grey) at the target's bound box, pushed out by
  * g_disp.target_flash (decayed by the tick).
  */
+/*
+ * Load the stellar bracket art (cicn 10000-10007) once at startup; the
+ * stellar draw has no store to load it from lazily. Safe to call twice.
+ */
+void nov_draw_load_brackets(SDL_Renderer *ren, const nov_store *st);
 void draw_target_brackets(SDL_Renderer *ren,
                           const nov_store *st,
                           const nov_traffic *traffic,

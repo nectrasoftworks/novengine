@@ -110,11 +110,20 @@ note about not being able to draw the mission markers for the same
 reason. `nov_cicn.c` + `nov-test-cicn`; the trap is that pixelSize is at
 PixMap`+0x20` here, not `+0x2c`.
 
-**Still open:** the stellar brackets. cicn 10000-10007 are a separate,
-wider pair of bands (blue and green) drawn on the selected *stellar*,
-which needs the stellar selection in task 7. Also unphotographed: every
-NPC in the test save spawns far outside the viewport, so the ship
-brackets are confirmed numerically rather than visually.
+Stellars get them too (`0042eac0`, cicn 10000-10007): band 0 blue for an
+inhabited stellar, band 1 green for an uninhabited one — the runtime
+`+0x46` that `FUN_004b4220` derives from spöb Flags `0x0020`. Drawing
+these replaced the placeholder chrome that used to mark planets: a green
+double-rect on the landing target, an orange rect on a landable
+neighbour, a grey circle on everything else, none of it in the original.
+
+**Still open:** the PE brackets the stellar selected in nav mode 2
+(`+0x6a`/`+0x6c`); we bracket the approach/nearest stellar instead, until
+task 7 gives us a real stellar selection. Stellars also do not get the
+256 px convergence flash the ships do (`DAT_00735490`, its own copy of
+the ship one). And the ship brackets are still unphotographed — every NPC
+in the test save spawns far outside the viewport — though the stellar
+brackets going up through the same blit is good evidence for them.
 
 ### 4. Bottom-left message line — DONE, needs more callers
 
