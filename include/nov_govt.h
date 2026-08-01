@@ -104,6 +104,14 @@ typedef struct nov_govt {
 #define NOV_GOVT_IGNORE_ATTACKED 0x0020u
 #define NOV_GOVT_NEVER_ATTACK   0x0040u
 #define NOV_GOVT_FREIGHTER_JAM  0x0080u
+/*
+ * "Keeps no legal record". It does more than suppress the record: the PE's
+ * relation tests (FUN_0046bc90 / FUN_0046bdf0) both bail out the moment
+ * either side carries it, so such a government is neither ally nor enemy
+ * of anyone — not even of a government that names its class. Bounty
+ * hunters and the like sit outside the diplomatic graph entirely.
+ */
+#define NOV_GOVT_NO_RECORD      0x0800u
 #define NOV_GOVT_GREEDY_BRIBE   0x8000u /* larger bribe %, planets always take */
 
 enum { NOV_GOVT_MAX = 256, NOV_GOVT_FIRST_ID = 128 };

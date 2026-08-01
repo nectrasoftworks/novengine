@@ -1,0 +1,169 @@
+#include "nov_pemath.h"
+
+#include <math.h>
+
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
+
+/*
+ * PE _DAT_00575708 = pi/180 and _DAT_00575718 = 180/pi, both doubles in
+ * .rdata. The PE computes each table entry in 80-bit x87 and stores a
+ * float; we do the same width reduction by assigning through a float.
+ */
+static float g_sin[NOV_PE_TRIG_DEG];
+static float g_cos[NOV_PE_TRIG_DEG];
+static float g_tan[NOV_PE_TRIG_DEG];
+static short g_atan[NOV_PE_ATAN_ENTRIES];
+static int g_built;
+
+/*
+ * PE: FUN_00461830 — match.
+ */
+void nov_pe_trig_init(void)
+{
+    int i;
+
+    if (g_built) {
+        return;
+    }
+    for (i = 0; i < NOV_PE_TRIG_DEG; i++) {
+        double r = (double)i * (M_PI / 180.0);
+
+        g_sin[i] = (float)sin(r);
+        g_cos[i] = (float)cos(r);
+        g_tan[i] = (float)tan(r);
+    }
+    /*
+     * The PE rounds the degree value to a short with an explicit
+     * round-half-away-from-zero, then nudges by the sign of the residue.
+     * Every argument here is non-negative, so plain rounding matches.
+     */
+    for (i = 0; i < NOV_PE_ATAN_ENTRIES; i++) {
+        double ratio = (double)i * (double)NOV_PE_ATAN_STEP;
+
+        g_atan[i] = (short)floor(atan(ratio) * (180.0 / M_PI) + 0.5);
+    }
+    g_built = 1;
+}
+
+/*
+ * The PE wraps with two counting loops rather than a remainder. Reproduced
+ * as arithmetic: the result is identical and an absurd input does not hang.
+ *
+ * PE: FUN_00461930 / FUN_00461970 — match, the wrap.
+ */
+static int wrap_deg(int deg)
+{
+    deg %= NOV_PE_TRIG_DEG;
+    if (deg < 0) {
+        deg += NOV_PE_TRIG_DEG;
+    }
+    return deg;
+}
+
+/*
+ * PE: FUN_00461930 — match.
+ */
+float nov_pe_sin_deg(int deg)
+{
+    nov_pe_trig_init();
+    return g_sin[wrap_deg(deg)];
+}
+
+/*
+ * PE: FUN_00461970 — match.
+ */
+float nov_pe_cos_deg(int deg)
+{
+    nov_pe_trig_init();
+    return g_cos[wrap_deg(deg)];
+}
+
+/*
+ * PE: FUN_00461830 — subset, the tan table it fills at DAT_007cb6e8.
+ */
+float nov_pe_tan_deg(int deg)
+{
+    nov_pe_trig_init();
+    return g_tan[wrap_deg(deg)];
+}
+
+/*
+ * PE: FUN_00461830 — subset, the arctangent table at DAT_007cbc8c.
+ */
+int nov_pe_atan_deg(float ratio)
+{
+    int i;
+
+    nov_pe_trig_init();
+    if (ratio <= 0.0f) {
+        return 0;
+    }
+    i = (int)(ratio / NOV_PE_ATAN_STEP);
+    if (i >= NOV_PE_ATAN_ENTRIES) {
+        i = NOV_PE_ATAN_ENTRIES - 1;
+    }
+    return (int)g_atan[i];
+}
+
+/*
+ * PE: FUN_0043b710 [Dist2] — match.
+ */
+float nov_pe_dist2(const float a[2], const float b[2])
+{
+    float dx = a[0] - b[0];
+    float dy = a[1] - b[1];
+
+    return dx * dx + dy * dy;
+}
+
+/*
+ * PE: FUN_0043b4a0 [AddPolar] — match.
+ */
+void nov_pe_add_polar(int heading_deg, float amt, float out[2])
+{
+    out[0] += nov_pe_sin_deg(heading_deg) * amt;
+    out[1] -= nov_pe_cos_deg(heading_deg) * amt;
+}
+
+/*
+ * One axis of the cap. `v` is the current component, `d` the thrust
+ * component and `m` the maximum's component; all three share a heading, so
+ * d and m always agree in sign unless one of them is zero.
+ *
+ * PE: FUN_0043b4e0 — subset, one axis of its pair.
+ */
+static float thrust_axis(float v, float d, float m)
+{
+    if (d > 0.0f && m > 0.0f) {
+        return (v < m) ? v + d : v;
+    }
+    if (d < 0.0f && m < 0.0f) {
+        return (m < v) ? v + d : v;
+    }
+    /* Zero on one side: the PE adds unconditionally, which adds nothing. */
+    return v + d;
+}
+
+/*
+ * PE: FUN_0043b4e0 — match.
+ */
+void nov_pe_thrust_apply(int heading_deg,
+                         float amt,
+                         float vel[2],
+                         float max_speed)
+{
+    float cap[2];
+    float d[2];
+
+    cap[0] = 0.0f;
+    cap[1] = 0.0f;
+    d[0] = 0.0f;
+    d[1] = 0.0f;
+    nov_pe_add_polar(heading_deg, max_speed, cap);
+    nov_pe_add_polar(heading_deg, amt, d);
+
+    vel[0] = thrust_axis(vel[0], d[0], cap[0]);
+    vel[1] = thrust_axis(vel[1], d[1], cap[1]);
+}

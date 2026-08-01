@@ -83,6 +83,8 @@ set(NOV_CORE_SOURCES
   src/nov_dude.c
   src/nov_legal.c
   src/nov_board.c
+  src/nov_pemath.c
+  src/nov_pemap.c
   src/nov_unimplemented.c
 )
 
@@ -232,6 +234,12 @@ target_link_libraries(nov-test-rank PRIVATE novcore)
 
 add_executable(nov-test-hyper tools/nov_test_hyper.c)
 target_link_libraries(nov-test-hyper PRIVATE novcore)
+
+add_executable(nov-test-pemath tools/nov_test_pemath.c)
+target_link_libraries(nov-test-pemath PRIVATE novcore)
+
+add_executable(nov-test-pemap tools/nov_test_pemap.c)
+target_link_libraries(nov-test-pemap PRIVATE novcore)
 
 add_executable(nov-test-spaceport tools/nov_test_spaceport.c)
 target_link_libraries(nov-test-spaceport PRIVATE novcore)

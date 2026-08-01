@@ -99,23 +99,6 @@ void nov_unimpl_004ca120(void)
  */
 
 /*
- * PE 0043b4e0
- *
- * FUN_0043b4e0(heading, GetAccel()*dt, &vel, GetMaxSpeed() * 1.8) —
- * same
- *
- * void FUN_0043b4e0(short param_1,undefined4 param_2,float *param_3,undefi
- *
- * TODO(RE): not implemented. See docs/re/afterburner.md:35.
- *
- * PE: FUN_0043b4e0 — absent.
- */
-void nov_unimpl_0043b4e0(void)
-{
-    nov_unimplemented("0043b4e0", "FUN_0043b4e0");
-}
-
-/*
  * PE 0046df70
  *
  * IsInertialess 0046df70, GetAccel 004640a0, GetMaxSpeed 004642e0,
@@ -273,38 +256,6 @@ void nov_unimpl_00432ea0(void)
 void nov_unimpl_00465090(void)
 {
     nov_unimplemented("00465090", "FUN_00465090");
-}
-
-/*
- * PE 0046bc90
- *
- * 2. Ally pool = allied governments (FUN_0046bc90), skip disabled.
- *
- * undefined4 FUN_0046bc90(short param_1,short param_2)
- *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:74.
- *
- * PE: FUN_0046bc90 — absent.
- */
-void nov_unimpl_0046bc90(void)
-{
-    nov_unimplemented("0046bc90", "FUN_0046bc90");
-}
-
-/*
- * PE 0046bdf0
- *
- * 3. Hostile pool = enemy governments (FUN_0046bdf0) or any ship
- *
- * uint FUN_0046bdf0(short param_1,short param_2)
- *
- * TODO(RE): not implemented. See docs/re/audit-pe-fidelity.md:75.
- *
- * PE: FUN_0046bdf0 — absent.
- */
-void nov_unimpl_0046bdf0(void)
-{
-    nov_unimplemented("0046bdf0", "FUN_0046bdf0");
 }
 
 /*
@@ -737,22 +688,6 @@ void nov_unimpl_00422340(void)
 }
 
 /*
- * PE 0043b710
- *
- * 0043b710 · Dist2(a,b) · dx²+dy²
- *
- * float10 FUN_0043b710(float *param_1,float *param_2)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:21.
- *
- * PE: FUN_0043b710 — absent.
- */
-void nov_unimpl_0043b710(void)
-{
-    nov_unimplemented("0043b710", "FUN_0043b710");
-}
-
-/*
  * PE 0044c2e0
  *
  * if (bl == 0): (* 0044eed5 -> 0044c2e0 *)
@@ -785,40 +720,6 @@ void nov_unimpl_0044eed5(void)
 }
 
 /*
- * PE 00461930
- *
- * 00461930 / 00461970 · sin / cos deg tables DAT_007caba8 /
- * DAT_007cb148 (built at 00461830)
- *
- * void FUN_00461930(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:20.
- *
- * PE: FUN_00461930 — absent.
- */
-void nov_unimpl_00461930(void)
-{
-    nov_unimplemented("00461930", "FUN_00461930");
-}
-
-/*
- * PE 00461970
- *
- * 00461930 / 00461970 · sin / cos deg tables DAT_007caba8 /
- * DAT_007cb148 (built at 00461830)
- *
- * void FUN_00461970(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:20.
- *
- * PE: FUN_00461970 — absent.
- */
-void nov_unimpl_00461970(void)
-{
-    nov_unimplemented("00461970", "FUN_00461970");
-}
-
-/*
  * PE 0046ab00
  *
  * 004d6770 / 004d67d0 / 0046ab00 / 0046aad0 · sound is-playing / stop
@@ -833,23 +734,6 @@ void nov_unimpl_00461970(void)
 void nov_unimpl_0046ab00(void)
 {
     nov_unimplemented("0046ab00", "FUN_0046ab00");
-}
-
-/*
- * PE 0046cdd0
- *
- * FUN_0046cdd0() times, re-picking the next system with FUN_0046b920
- * and
- *
- * short FUN_0046cdd0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/hyperspace.md:391.
- *
- * PE: FUN_0046cdd0 — absent.
- */
-void nov_unimpl_0046cdd0(void)
-{
-    nov_unimplemented("0046cdd0", "FUN_0046cdd0");
 }
 
 /*
@@ -1163,23 +1047,6 @@ void nov_unimpl_004682d0(void)
 }
 
 /*
- * PE 00468af0
- *
- * if (!FUN_00468af0(real)) (* no landable *)-> DAT_00733b50
- * {0xC000,0xC000,0xC000} light grey
- *
- * uint FUN_00468af0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/map.md:353.
- *
- * PE: FUN_00468af0 — absent.
- */
-void nov_unimpl_00468af0(void)
-{
-    nov_unimplemented("00468af0", "FUN_00468af0");
-}
-
-/*
  * PE 00468d90
  *
  * (x1+10, y1+119) / (x1+15, y1+132) · 0x146 "Legal Status:" /
@@ -1194,22 +1061,6 @@ void nov_unimpl_00468af0(void)
 void nov_unimpl_00468d90(void)
 {
     nov_unimplemented("00468d90", "FUN_00468d90");
-}
-
-/*
- * PE 0046b9b0
- *
- * 0046b9b0 · SystGroupLeader(sys) · syst+0xba if set, else self
- *
- * short FUN_0046b9b0(short param_1)
- *
- * TODO(RE): not implemented. See docs/re/map.md:35.
- *
- * PE: FUN_0046b9b0 — absent.
- */
-void nov_unimpl_0046b9b0(void)
-{
-    nov_unimplemented("0046b9b0", "FUN_0046b9b0");
 }
 
 /*

@@ -193,6 +193,24 @@ int main(void)
         expect(nov_govt_allied(&t, -1, 128) == 0, "independent not allied");
         expect(nov_govt_enemy(&t, -1, 128) == 0, "independent not enemy");
         expect(nov_govt_get(&t, 200) == NULL, "absent govt id → NULL");
+
+        /*
+         * Flags 0x0800 takes a government out of the relation graph, in
+         * both directions and whichever side carries it (PE FUN_0046bc90
+         * and FUN_0046bdf0 test it before reading any class list).
+         */
+        t.g[129].flags |= NOV_GOVT_NO_RECORD;
+        expect(nov_govt_allied(&t, 128, 129) == 0, "no-record breaks ally");
+        expect(nov_govt_allied(&t, 129, 128) == 0, "…in either direction");
+        expect(nov_govt_allied(&t, 129, 129) == 1, "…but still self-allied");
+        t.g[129].flags &= (nov_u16)~NOV_GOVT_NO_RECORD;
+
+        t.g[130].flags |= NOV_GOVT_NO_RECORD;
+        expect(nov_govt_enemy(&t, 128, 130) == 0, "no-record breaks enemy");
+        expect(nov_govt_enemy(&t, 130, 128) == 0, "…in either direction");
+        /* And it outranks xenophobia, which the PE tests further down. */
+        expect(nov_govt_enemy(&t, 131, 130) == 0, "no-record beats xenophobe");
+        t.g[130].flags &= (nov_u16)~NOV_GOVT_NO_RECORD;
     }
 
     /* Player hostility: CrimeTol vs legal record, flag overrides. */

@@ -232,9 +232,26 @@ static int list_hits_class(const nov_i16 list[4], const nov_govt *b)
 }
 
 /*
- * PE: Bible gövt Allies — match, including the symmetry: either side
+ * Either side keeping no legal record takes both governments out of the
+ * relation graph. The PE tests runtime +0x20 & 0x0800 at the top of both
+ * IsAlly and IsEnemy and returns false without looking at a single class,
+ * so a bounty-hunter government is not an ally of the government whose
+ * class it names, nor an enemy of the one that names its class.
+ *
+ * PE: FUN_0046bc90 / FUN_0046bdf0 — subset, the shared guard.
+ */
+static int relations_apply(const nov_govt *ga, const nov_govt *gb)
+{
+    return ((ga->flags & NOV_GOVT_NO_RECORD) == 0u &&
+            (gb->flags & NOV_GOVT_NO_RECORD) == 0u);
+}
+
+/*
+ * PE: FUN_0046bc90 [IsAlly] — match, including the symmetry: either side
  * naming the other's class makes them allies, and a government is always
  * allied with itself. Independent (id < 0) is neither ally nor enemy.
+ * Identity is checked before the no-record guard, exactly as the PE does,
+ * so a no-record government is still allied with itself.
  */
 int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
@@ -251,13 +268,20 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
     if (ga == NULL || gb == NULL) {
         return 0;
     }
+    if (!relations_apply(ga, gb)) {
+        return 0;
+    }
     return (list_hits_class(ga->ally, gb) || list_hits_class(gb->ally, ga)) ? 1
                                                                            : 0;
 }
 
 /*
- * PE: Bible gövt Enemies and Flags 0x0001 (xenophobic) — match; a
- * xenophobe treats every government it is not allied with as an enemy.
+ * PE: FUN_0046bdf0 [IsEnemy] — match: the Enemies lists both ways, then
+ * Flags 0x0001, and the same no-record guard as IsAlly.
+ *
+ * The xenophobia test sits AFTER the guard in the PE, which is what stops
+ * a xenophobic no-record government from declaring war on the galaxy: the
+ * guard has already returned false by then.
  */
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
@@ -269,6 +293,9 @@ int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
     ga = nov_govt_get(t, a);
     gb = nov_govt_get(t, b);
     if (ga == NULL || gb == NULL) {
+        return 0;
+    }
+    if (!relations_apply(ga, gb)) {
         return 0;
     }
     if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {

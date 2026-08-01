@@ -1726,6 +1726,13 @@ static void game_keydown(SDL_Event ev)
                                         &g_sim.vitals, &g_sim.world,
                                         &g_sim.pilot, &store,
                                         dest) == NOV_OK) {
+                /*
+                 * PE FUN_0046cdd0 returns the TOTAL number of hops, which
+                 * is 1 + the summed ModVal of every ModType 32 outfit,
+                 * floored at 1. pilot.multi_jump is that sum, and the hop
+                 * we are starting here is the leading 1, so the hops still
+                 * owed afterwards is the sum unchanged.
+                 */
                 g_tick.multi_jump_left = g_sim.pilot.multi_jump;
             }
         }
