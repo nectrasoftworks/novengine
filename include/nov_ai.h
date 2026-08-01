@@ -38,8 +38,51 @@ typedef enum nov_ai_order {
     NOV_AIO_ATKASTER = 16,
     NOV_AIO_SCOOP = 17,
     NOV_AIO_DESTSTE = 18,
-    NOV_AIO_COUNTWAIT = 22 /* PE 0x16: busy, handler returns immediately */
+    /*
+     * The last four names come out of the PE's own order namer,
+     * FUN_0040db70, which maps each order to a Pascal string it logs.
+     * They were missing here because nothing in our AI reaches them yet.
+     */
+    NOV_AIO_CONFUSED = 19,   /* PE "Confused" */
+    NOV_AIO_GOHGATE = 20,    /* PE "GoHGate": head for a hypergate */
+    NOV_AIO_EMERGE = 21,     /* PE "Emerge": arriving, not yet flying */
+    NOV_AIO_COUNTWAIT = 22   /* PE 0x16: busy, handler returns immediately */
 } nov_ai_order;
+
+/*
+ * Is this ship still emerging from a gate or a jump? The police scanner
+ * asks before deciding whether to want a look at it (FUN_00464a90 calls
+ * this first and gives up when it answers yes), so a ship is never
+ * inspected on the frame it arrives.
+ *
+ * PE: FUN_004159c0 — match.
+ */
+int nov_ai_order_is_emerging(int order);
+
+/*
+ * Is this ship fighting another ship? Order 4, on its own. The PE keeps
+ * this as its own function rather than comparing inline, and calls it
+ * from the frame loop.
+ *
+ * PE: FUN_00410f00 — match.
+ */
+int nov_ai_order_is_fighting(int order);
+
+/*
+ * Does this order leave the ship free to pick a fight?
+ *
+ * The PE spells the complement out as a run of inequalities — 5, 7, 9,
+ * 10, 11, 12, 15 and, at one of the two sites, 18 — rather than as a
+ * range, and the two sites disagree about 18. `include_deststel` picks
+ * which: FUN_0040faa0 counts DestStel as busy, FUN_0040fc00 does not.
+ *
+ * Reading the list back: GoHome, Inspect, Refuel, FlyPr, HypPr, Protect
+ * and Repair. Every one is a ship already committed to going somewhere
+ * or doing something to another ship.
+ *
+ * PE: FUN_0040faa0 / FUN_0040fc00 — subset, the order test they share.
+ */
+int nov_ai_order_is_available(int order, int include_deststel);
 
 /* Bible AiType (dëde / shïp), the PE dispatch selector at ship+0x88. */
 typedef enum nov_ai_type {

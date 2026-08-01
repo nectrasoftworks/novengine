@@ -12,7 +12,6 @@ extern "C" {
 
 void nov_unimplemented(const char *pe_addr, const char *what);
 
-void nov_unimpl_0040fc00(void);
 void nov_unimpl_0041f330(void);
 void nov_unimpl_0049eef0(void);
 void nov_unimpl_00486790(void);
@@ -35,7 +34,6 @@ void nov_unimpl_0048b280(void);
 void nov_unimpl_004976b0(void);
 void nov_unimpl_0049e8e0(void);
 void nov_unimpl_004826a0(void);
-void nov_unimpl_00410f00(void);
 void nov_unimpl_00422210(void);
 void nov_unimpl_004311f0(void);
 void nov_unimpl_00443760(void);
@@ -50,7 +48,6 @@ void nov_unimpl_0044c2e0(void);
 void nov_unimpl_0044eed5(void);
 void nov_unimpl_00477c40(void);
 void nov_unimpl_00477c70(void);
-void nov_unimpl_004159c0(void);
 void nov_unimpl_0044eab4(void);
 void nov_unimpl_0046ca60(void);
 void nov_unimpl_00469030(void);
@@ -68,7 +65,6 @@ void nov_unimpl_004ad7c0(void);
 void nov_unimpl_004c7400(void);
 void nov_unimpl_0044fff0(void);
 void nov_unimpl_00464700(void);
-void nov_unimpl_00464a90(void);
 void nov_unimpl_00410b00(void);
 void nov_unimpl_004229d0(void);
 void nov_unimpl_00447d90(void);

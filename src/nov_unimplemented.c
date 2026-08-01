@@ -70,22 +70,6 @@ void nov_unimplemented(const char *pe_addr, const char *what)
  */
 
 /*
- * PE 0040fc00
- *
- * FUN_0040fc00 compares two fields of the same ship. At 0040fc51 it
- *
- * uint FUN_0040fc00(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/MISSING-RUNTIME.md:199.
- *
- * PE: FUN_0040fc00 — absent.
- */
-void nov_unimpl_0040fc00(void)
-{
-    nov_unimplemented("0040fc00", "FUN_0040fc00");
-}
-
-/*
  * PE 0041f330
  *
  * +0x12 · a ship index, -1 when unset · FUN_0041f330
@@ -467,23 +451,6 @@ void nov_unimpl_004826a0(void)
  */
 
 /*
- * PE 00410f00
- *
- * 9 · 00410f00 · predicate: is this ship's AI order 4 · inline in our
- * AI
- *
- * undefined1 FUN_00410f00(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/frame-order.md:21.
- *
- * PE: FUN_00410f00 — absent.
- */
-void nov_unimpl_00410f00(void)
-{
-    nov_unimplemented("00410f00", "FUN_00410f00");
-}
-
-/*
  * PE 00422210
  *
  * 13 · 00422210 · player + wëap table + DAT_005914b0 · weapon runtime,
@@ -732,22 +699,6 @@ void nov_unimpl_00477c70(void)
 /* --------------------------------------------------------------------
  * From docs/re/keys.md
  */
-
-/*
- * PE 004159c0
- *
- * via FUN_0046ca60), and pass FUN_004159c0.
- *
- * undefined1 FUN_004159c0(int param_1)
- *
- * TODO(RE): not implemented. See docs/re/keys.md:153.
- *
- * PE: FUN_004159c0 — absent.
- */
-void nov_unimpl_004159c0(void)
-{
-    nov_unimplemented("004159c0", "FUN_004159c0");
-}
 
 /*
  * PE 0044eab4
@@ -1037,26 +988,6 @@ void nov_unimpl_0044fff0(void)
 void nov_unimpl_00464700(void)
 {
     nov_unimplemented("00464700", "FUN_00464700");
-}
-
-/* --------------------------------------------------------------------
- * From docs/re/police-scan.md
- */
-
-/*
- * PE 00464a90
- *
- * PE anchors: scanner 00401800, wants-inspect test 00464a90,
- *
- * undefined2 FUN_00464a90(int param_1,int param_2)
- *
- * TODO(RE): not implemented. See docs/re/police-scan.md:3.
- *
- * PE: FUN_00464a90 — absent.
- */
-void nov_unimpl_00464a90(void)
-{
-    nov_unimplemented("00464a90", "FUN_00464a90");
 }
 
 /* --------------------------------------------------------------------

@@ -428,6 +428,50 @@ int main(void)
                "EnterHG state reports arrival at the gate");
     }
 
+    /* Order predicates (PE FUN_004159c0 / FUN_00410f00 / FUN_0040faa0). */
+    {
+        int o;
+
+        int ok = 1;
+
+        expect(nov_ai_order_is_emerging(NOV_AIO_EMERGE) == 1,
+               "Emerge is the emerging order");
+        expect(nov_ai_order_is_emerging(NOV_AIO_GOHGATE) == 0 &&
+                   nov_ai_order_is_emerging(NOV_AIO_JUMPIN) == 0,
+               "and it is the only one");
+        expect(nov_ai_order_is_fighting(NOV_AIO_FIGHTSH) == 1,
+               "FightSh is the fighting order");
+        expect(nov_ai_order_is_fighting(NOV_AIO_DEFRET) == 0,
+               "and DefRet next door is not");
+
+        /* The busy list, exactly: 5, 7, 9, 10, 11, 12, 15. */
+        for (o = 0; o <= NOV_AIO_COUNTWAIT; o++) {
+            int busy = (o == NOV_AIO_GOHOME || o == NOV_AIO_INSPECT ||
+                        o == NOV_AIO_REFUEL || o == NOV_AIO_FLYPR ||
+                        o == NOV_AIO_HYPPR || o == NOV_AIO_PROTECT ||
+                        o == NOV_AIO_REPAIR);
+
+            if (nov_ai_order_is_available(o, 0) != !busy) {
+                ok = 0;
+            }
+        }
+        expect(ok, "busy list matches at every order");
+
+        /*
+         * The two call sites disagree about DestStel, and the flag is
+         * there to preserve that rather than pick a winner.
+         */
+        expect(nov_ai_order_is_available(NOV_AIO_DESTSTE, 1) == 0,
+               "DestStel is busy for FUN_0040faa0");
+        expect(nov_ai_order_is_available(NOV_AIO_DESTSTE, 0) == 1,
+               "and available for FUN_0040fc00");
+        /* Orders sitting inside the busy run are still available. */
+        expect(nov_ai_order_is_available(NOV_AIO_WAIT, 1) == 1,
+               "Wait, between Inspect and GoHome, is available");
+        expect(nov_ai_order_is_available(NOV_AIO_JUMPIN, 1) == 1,
+               "JumpIn, between Inspect and Refuel, is available");
+    }
+
     if (fails == 0) {
         printf("nov_test_ai: ALL PASS\n");
         return 0;

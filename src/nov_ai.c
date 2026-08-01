@@ -199,3 +199,45 @@ void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out)
         out->clear_target = 1;
     }
 }
+
+/*
+ * PE: FUN_004159c0 — match.
+ */
+int nov_ai_order_is_emerging(int order)
+{
+    return (order == NOV_AIO_EMERGE) ? 1 : 0;
+}
+
+/*
+ * PE: FUN_00410f00 — match.
+ */
+int nov_ai_order_is_fighting(int order)
+{
+    return (order == NOV_AIO_FIGHTSH) ? 1 : 0;
+}
+
+/*
+ * PE: FUN_0040faa0 / FUN_0040fc00 — subset, the shared order test.
+ *
+ * Written as the PE writes it: a list, not a range. The orders are not
+ * contiguous — 4, 6, 8, 13, 14, 16 and 17 are all "available" and sit in
+ * amongst the busy ones — so a range test would be wrong in both
+ * directions.
+ */
+int nov_ai_order_is_available(int order, int include_deststel)
+{
+    switch (order) {
+    case NOV_AIO_GOHOME:
+    case NOV_AIO_INSPECT:
+    case NOV_AIO_REFUEL:
+    case NOV_AIO_FLYPR:
+    case NOV_AIO_HYPPR:
+    case NOV_AIO_PROTECT:
+    case NOV_AIO_REPAIR:
+        return 0;
+    case NOV_AIO_DESTSTE:
+        return include_deststel ? 0 : 1;
+    default:
+        return 1;
+    }
+}
