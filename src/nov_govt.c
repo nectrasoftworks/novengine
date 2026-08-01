@@ -87,6 +87,18 @@ int nov_govt_parse(nov_govt *out,
     if (size >= 0x36u) {
         out->news_pic = nov_read_be16s(data + 0x34);
     }
+    /*
+     * Bible Interface @ +0xac, the ïntf this government's ships give the
+     * player. The PE floors anything under 128 to "unset" (004bd3c0:
+     * `if (id < 0x80) id = -1`), so a scenario cannot point at a
+     * non-resource id by accident.
+     */
+    out->interface_id = -1;
+    if (size >= 0xaeu) {
+        nov_i16 v = nov_read_be16s(data + 0xac);
+
+        out->interface_id = v >= 128 ? v : (nov_i16)-1;
+    }
     if (out->name[0] == '\0') {
         /* Bible: govt name string follows the fields at +0x34. */
         size_t j;

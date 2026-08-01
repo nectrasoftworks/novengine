@@ -152,13 +152,24 @@ Callers now: launch, hyperspace arrival, the landing refusals
 hyperspace-range pair ([30]/[31]), whose sites either do not exist yet or
 still print developer wording.
 
-### 5. HUD interface set switching
+### 5. HUD interface set switching — DONE
 
-Plumbing is clear: make the status bar reloadable with a different id, free
-the old textures, verify all seven load. What is *not* established is how
-the game picks the id — a control bit, a mission field, or something else.
-Do not invent it. A working mechanism with the trigger wired to one
-clearly-marked site and an honest note beats a guessed rule.
+The trigger did not have to be guessed after all. `FUN_004cda50` picks by
+**the hull the player is flying**: the ship's inherent combat government,
+else its inherent attributes government, gives a gövt whose `Interface`
+field names the ïntf; anything unresolved falls back to 128. The Bible
+says the same thing in words — "ID of an ntf resource to use when the
+player is flying a ship whose inherent attributes govt or inherent combat
+govt is equal to this govt type".
+
+The shipped data confirms it cleanly: every government points at the ïntf
+matching its own name, Federation hulls give 130 "Federation Status bar",
+pirate hulls 133 "Pirate status bar". Two new parsed fields carry it —
+shïp `InherentGovt` (disk `+0x48`, range-decoded into two govt slots) and
+gövt `Interface` (disk `+0xac`).
+
+All seven load and each brings its own PICT 700–706, so the bottom
+decoration changes with the colours, as the screenshots show.
 
 ### 6. Ship info dialog (shipyard Info button)
 

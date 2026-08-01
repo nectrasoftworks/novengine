@@ -67,6 +67,13 @@ typedef struct nov_govt {
     nov_i16 skill_mult;
     nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified —
                              +0x34 also begins the name string; suspect) */
+    /*
+     * Bible Interface, disk +0xac (PE loader 004bd3c0 → govt runtime
+     * +0x42, floored to -1 below 128): "ID of an ntf resource to use
+     * when the player is flying a ship whose inherent attributes govt or
+     * inherent combat govt is equal to this govt type." -1 = unset.
+     */
+    nov_i16 interface_id;
     int     loaded;
 } nov_govt;
 

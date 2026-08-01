@@ -96,6 +96,12 @@ void space_tick(float dt, int win_w, int win_h)
         .render = { ren, &nebu_tex, &nebu_w, &nebu_h, &tex, &last_frame }
     };
 
+    /*
+     * The HUD skin follows the hull; buying a ship changes it. Checked
+     * here rather than at every ship-change site so none can be missed.
+     */
+    sync_status_bar_intf();
+
     nov_profile_begin(2); /* UpdatePlayer */
     pf.keys = SDL_GetKeyboardState(NULL);
     update_player(&pf);

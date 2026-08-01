@@ -85,6 +85,7 @@ int nov_status_bar_load(nov_status_bar *sb, SDL_Renderer *ren, const nov_store *
         return NOV_ERR_NOMEM;
     }
     sb->loaded = 1;
+    sb->intf_id = intf_id;
     printf("Status bar: ïntf %d + PICT %d (%dx%d) font \"%s\" %dpt\n",
            (int)intf_id, (int)pict_id, sb->pict_w, sb->pict_h,
            sb->intf.status_font, (int)sb->intf.stat_font_size);

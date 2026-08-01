@@ -243,6 +243,42 @@ void post_arrival_message(const nov_store *st,
     nov_message_post(line);
 }
 
+/*
+ * The HUD skin — PE FUN_004cda50. Seven ïntf resources ship, one per
+ * storyline, and the game picks by the *hull the player is flying*: the
+ * ship's inherent combat government, else its inherent attributes
+ * government, supplies a gövt whose Interface field names the ïntf. The
+ * Bible says it outright — "ID of an ntf resource to use when the player
+ * is flying a ship whose inherent attributes govt or inherent combat
+ * govt is equal to this govt type" — and the shipped data agrees exactly:
+ * Federation hulls give ïntf 130 "Federation Status bar", pirate hulls
+ * 133 "Pirate status bar". Anything unresolved falls back to 128.
+ */
+void sync_status_bar_intf(void)
+{
+    nov_i16 want = 128;
+    nov_i16 g = g_sim.player.cls.inherent_combat_govt;
+
+    if (g < 0) {
+        g = g_sim.player.cls.inherent_govt;
+    }
+    if (g >= 0) {
+        const nov_govt *gv = nov_govt_get(&govts, (nov_i16)(g + 128));
+
+        if (gv != NULL && gv->interface_id >= 128) {
+            want = gv->interface_id;
+        }
+    }
+    if (want == sbar.intf_id && sbar.loaded) {
+        return;
+    }
+    if (nov_status_bar_load(&sbar, ren, &store, want) != NOV_OK &&
+        want != 128) {
+        /* A scenario can name an ïntf it does not ship; 128 always exists. */
+        (void)nov_status_bar_load(&sbar, ren, &store, 128);
+    }
+}
+
 /* The spaceport screen and what it is showing. */
 port_state g_port;
 

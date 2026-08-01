@@ -194,6 +194,25 @@ int nov_ship_parse(nov_ship_class *out,
         out->availability[i] = '\0';
     }
     /*
+     * InherentGovt @ +0x48, split into the two govt slots the PE keeps.
+     * The three ranges are the scenario's way of saying "this hull reads
+     * as Federation for attributes, for combat, or for both".
+     */
+    out->inherent_govt = -1;
+    out->inherent_combat_govt = -1;
+    if (size >= 0x4au) {
+        nov_i16 v = nov_read_be16s(data + 0x48);
+
+        if (v >= 128 && v <= 383) {
+            out->inherent_govt = (nov_i16)(v - 128);
+            out->inherent_combat_govt = out->inherent_govt;
+        } else if (v >= 1128 && v <= 1383) {
+            out->inherent_combat_govt = (nov_i16)(v - 1128);
+        } else if (v >= 2128 && v <= 2383) {
+            out->inherent_govt = (nov_i16)(v - 2128);
+        }
+    }
+    /*
      * SubTitle: C-string field at disk +0x6e6 (PE loader 004bd3c0 copies
      * it to type record +0xac, where the target display draws it under
      * the name).

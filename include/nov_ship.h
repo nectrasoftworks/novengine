@@ -78,6 +78,18 @@ typedef struct nov_ship_class {
      */
     nov_i16 skill_var;
     nov_u16 flags;    /* Bible Flags @74; 0x0010 = disable at 10% armor */
+    /*
+     * Bible InherentGovt, disk +0x48, decoded by range exactly as the PE
+     * loader does (004bd3c0 → type record +0x9f4 / +0x9f6):
+     *   128..383   both attributes and combat govt = v - 128
+     *   1128..1383 combat govt only  = v - 1128
+     *   2128..2383 attributes govt only = v - 2128
+     *   anything else → neither
+     * Either being set makes that government's ïntf the player's HUD
+     * while flying this hull (gövt Interface).
+     */
+    nov_i16 inherent_govt;      /* "attributes" govt, -1 unset */
+    nov_i16 inherent_combat_govt; /* -1 unset */
     /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
     char availability[256];
     /* Bible BuyRandom: 0 = never for sale. -1 = unset (treat as 100). */

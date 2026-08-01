@@ -16,6 +16,7 @@ extern "C" {
 /* Status bar layout: PICT-local coords → screen (right strip). */
 typedef struct nov_status_bar {
     nov_intf     intf;
+    nov_i16      intf_id; /* which ïntf is loaded, for change detection */
     SDL_Texture *bg;
     int          pict_w;
     int          pict_h;

@@ -413,6 +413,12 @@ int nov_target_current(void);
  * system change, so nothing reads the field directly.
  */
 int nov_stellar_target_current(void);
+
+/*
+ * Reload the status bar if the player's hull calls for a different ïntf
+ * (PE FUN_004cda50). Cheap to call every frame — it compares ids first.
+ */
+void sync_status_bar_intf(void);
 const nov_stellar *nov_stellar_target(void);
 
 /*
