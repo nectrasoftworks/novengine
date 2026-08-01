@@ -97,24 +97,26 @@ int main(int argc, char **argv)
             ship_override = start_id;
         } else if (strcmp(argv[i], "--system") == 0 && i + 1 < argc) {
             syst_id = (nov_i16)atoi(argv[++i]);
-        } else if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            fprintf(stderr,
-                    "Usage: %s [game-dir] [--ship ID] [--system ID]\n"
-                    "  Arrows/WASD  turn & thrust (down = flip & brake)\n"
-                    "  Tab          afterburner (needs burner outfit + fuel)\n"
-                    "  Space        fire primary\n"
-                    "  X / LShift   fire secondary\n"
-                    "  L            land (green box) / lift off\n"
-                    "  H            hyperspace map (↑↓ select, J jump)\n"
-                    "  Landed:      ↑↓ menu  Enter open/buy  V sell  Esc back\n"
-                    "  R            reset near first stellar (+ full fuel)\n"
-                    "  , / .        prev / next ship (or cycle g_sim.hyper dest)\n"
-                    "  [/]          zoom\n"
-                    "  A            abort active mission (g_sim.landed)\n"
-                    "  Q / Esc      quit / close g_sim.hyper / lift off\n"
-                    "Default system 130 = Sol. Land refuels. Start 75k cr.\n"
-                    "Nebula samples: 155 Obatta, 271 Holpa, 288 Kipa.\n",
-                    argv[0]);
+        } else if (strcmp(argv[i], "-h") == 0 ||
+                   strcmp(argv[i], "--help") == 0) {
+            fprintf(
+                stderr,
+                "Usage: %s [game-dir] [--ship ID] [--system ID]\n"
+                "  Arrows/WASD  turn & thrust (down = flip & brake)\n"
+                "  Tab          afterburner (needs burner outfit + fuel)\n"
+                "  Space        fire primary\n"
+                "  X / LShift   fire secondary\n"
+                "  L            land (green box) / lift off\n"
+                "  H            hyperspace map (↑↓ select, J jump)\n"
+                "  Landed:      ↑↓ menu  Enter open/buy  V sell  Esc back\n"
+                "  R            reset near first stellar (+ full fuel)\n"
+                "  , / .        prev / next ship (or cycle g_sim.hyper dest)\n"
+                "  [/]          zoom\n"
+                "  A            abort active mission (g_sim.landed)\n"
+                "  Q / Esc      quit / close g_sim.hyper / lift off\n"
+                "Default system 130 = Sol. Land refuels. Start 75k cr.\n"
+                "Nebula samples: 155 Obatta, 271 Holpa, 288 Kipa.\n",
+                argv[0]);
             return 0;
         } else if (argv[i][0] != '-') {
             root = argv[i];
@@ -202,7 +204,8 @@ int main(int argc, char **argv)
     } else {
         printf("  starfield: spïn %d → %dx%d × %d frames\n",
                NOV_STARFIELD_SPIN, g_sim.starfield.sprite.width,
-               g_sim.starfield.sprite.height, g_sim.starfield.sprite.frame_count);
+               g_sim.starfield.sprite.height,
+               g_sim.starfield.sprite.frame_count);
     }
     if (nov_world_load_system(&g_sim.world, &store, syst_id) != NOV_OK) {
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
@@ -215,11 +218,12 @@ int main(int argc, char **argv)
     }
 
     /* Nebula texture created after SDL renderer is ready. */
-    g_sim.active_nebu =
-        nov_nebu_at(&nebulae, g_sim.world.syst.galaxy_x, g_sim.world.syst.galaxy_y);
+    g_sim.active_nebu = nov_nebu_at(&nebulae, g_sim.world.syst.galaxy_x,
+                                    g_sim.world.syst.galaxy_y);
     if (g_sim.active_nebu != NULL && g_sim.active_nebu->has_image) {
-        printf("System in nebula %d \"%s\" (%dx%d art)\n", (int)g_sim.active_nebu->id,
-               g_sim.active_nebu->name, g_sim.active_nebu->image.width,
+        printf("System in nebula %d \"%s\" (%dx%d art)\n",
+               (int)g_sim.active_nebu->id, g_sim.active_nebu->name,
+               g_sim.active_nebu->image.width,
                g_sim.active_nebu->image.height);
     } else {
         printf("System outside nebulae (stars-only backdrop).\n");
@@ -252,10 +256,12 @@ int main(int argc, char **argv)
     nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, 0);
     nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
     {
-        float hx = (float)(g_sim.player.shan.base_x_size > 0 ? g_sim.player.shan.base_x_size
-                                                       : 32);
-        float hy = (float)(g_sim.player.shan.base_y_size > 0 ? g_sim.player.shan.base_y_size
-                                                       : 32);
+        float hx = (float)(g_sim.player.shan.base_x_size > 0
+                               ? g_sim.player.shan.base_x_size
+                               : 32);
+        float hy = (float)(g_sim.player.shan.base_y_size > 0
+                               ? g_sim.player.shan.base_y_size
+                               : 32);
         g_sim.vitals.radius = (hx < hy ? hx : hy) * 0.40f;
         if (g_sim.vitals.radius < 10.0f) {
             g_sim.vitals.radius = 10.0f;
@@ -279,8 +285,8 @@ int main(int argc, char **argv)
         rc = 1;
         goto done;
     }
-    ren = SDL_CreateRenderer(win, -1,
-                             SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    ren = SDL_CreateRenderer(
+        win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
     if (ren == NULL) {
         ren = SDL_CreateRenderer(win, -1, 0);
     }
@@ -307,7 +313,8 @@ int main(int argc, char **argv)
 
     printf("Main screen (PE FUN_00486ed0): N=New O/C=Open Q=Quit E=Resume "
            "P=Prefs A=About.\n");
-    printf("In space: Space fire, L land, H g_sim.hyper, S brake, W engines.\n");
+    printf(
+        "In space: Space fire, L land, H g_sim.hyper, S brake, W engines.\n");
     printf("Port UI: PE DLOG+DITL+PICT chrome; mouse + keyboard.\n");
     /* PE FUN_004aaf60 splash PICT 131 then FUN_00488380 title 8000. */
     memset(&menu_colr, 0, sizeof(menu_colr));
@@ -317,10 +324,10 @@ int main(int argc, char **argv)
     if (load_landscape_tex(ren, &store, (nov_i16)NOV_MENU_PICT_SPLASH,
                            &g_menu_art.splash.tex) == NOV_OK &&
         g_menu_art.splash.tex != NULL) {
-        SDL_QueryTexture(g_menu_art.splash.tex, NULL, NULL, &g_menu_art.splash.w,
-                         &g_menu_art.splash.h);
-        printf("  splash PICT %d (%dx%d)\n", NOV_MENU_PICT_SPLASH, g_menu_art.splash.w,
-               g_menu_art.splash.h);
+        SDL_QueryTexture(g_menu_art.splash.tex, NULL, NULL,
+                         &g_menu_art.splash.w, &g_menu_art.splash.h);
+        printf("  splash PICT %d (%dx%d)\n", NOV_MENU_PICT_SPLASH,
+               g_menu_art.splash.w, g_menu_art.splash.h);
         menu_phase = 0;
         menu_splash_until = SDL_GetTicks() + 1500u; /* brief PE splash */
     } else {
@@ -350,7 +357,8 @@ int main(int argc, char **argv)
         printf("  cölr %d not loaded — fallback button layout\n",
                NOV_MENU_COLR_ID);
     }
-    /* PE spïn 600–605 main menu buttons (Bible + FUN_004ad960), not port 7500. */
+    /* PE spïn 600–605 main menu buttons (Bible + FUN_004ad960), not port 7500.
+     */
     {
         int bi;
         memset(g_menu_art.btn_sp, 0, sizeof(g_menu_art.btn_sp));
@@ -367,7 +375,8 @@ int main(int argc, char **argv)
             }
             g_menu_art.btn_sizes[bi][0] = spn.x_size > 0 ? spn.x_size : 100;
             g_menu_art.btn_sizes[bi][1] = spn.y_size > 0 ? spn.y_size : 60;
-            if (load_glow_sprite(&store, spn.sprites_id, &g_menu_art.btn_sp[bi], NULL,
+            if (load_glow_sprite(&store, spn.sprites_id,
+                                 &g_menu_art.btn_sp[bi], NULL,
                                  NULL) == NOV_OK) {
                 int fr;
                 int nfr = g_menu_art.btn_sp[bi].frame_count;
@@ -380,10 +389,12 @@ int main(int argc, char **argv)
                 }
                 if (g_menu_art.btn_tex[bi][0] != NULL) {
                     g_menu_art.btn_loaded++;
-                    printf("  main menu button spin %d → rle %d (%dx%d, %d fr)\n",
-                           NOV_MENU_SPIN_BTN0 + bi, (int)spn.sprites_id,
-                           g_menu_art.btn_sizes[bi][0], g_menu_art.btn_sizes[bi][1],
-                           g_menu_art.btn_sp[bi].frame_count);
+                    printf(
+                        "  main menu button spin %d → rle %d (%dx%d, %d fr)\n",
+                        NOV_MENU_SPIN_BTN0 + bi, (int)spn.sprites_id,
+                        g_menu_art.btn_sizes[bi][0],
+                        g_menu_art.btn_sizes[bi][1],
+                        g_menu_art.btn_sp[bi].frame_count);
                 }
             }
         }
@@ -403,13 +414,15 @@ int main(int argc, char **argv)
             lsp.sprites_id > 0 && lsp.y_size > 0) {
             logo_max = lsp.y_tiles > 0 ? lsp.y_tiles : 1;
             if (load_pict_strip_frames(ren, &store, lsp.sprites_id, lsp.y_size,
-                                       16, g_menu_art.logo.tex, &g_menu_art.logo.n,
-                                       &g_menu_art.logo.cw, &g_menu_art.logo.ch) ==
-                NOV_OK) {
-                logo_max = g_menu_art.logo.n > 0 ? g_menu_art.logo.n : logo_max;
+                                       16, g_menu_art.logo.tex,
+                                       &g_menu_art.logo.n, &g_menu_art.logo.cw,
+                                       &g_menu_art.logo.ch) == NOV_OK) {
+                logo_max =
+                    g_menu_art.logo.n > 0 ? g_menu_art.logo.n : logo_max;
                 printf("  logo spin %d → PICT %d (%dx%d × %d fr)\n",
-                       NOV_MENU_SPIN_LOGO, (int)lsp.sprites_id, g_menu_art.logo.cw,
-                       g_menu_art.logo.ch, g_menu_art.logo.n);
+                       NOV_MENU_SPIN_LOGO, (int)lsp.sprites_id,
+                       g_menu_art.logo.cw, g_menu_art.logo.ch,
+                       g_menu_art.logo.n);
             }
         }
         for (si = 0; si < NOV_MENU_SPIN_SLIDE_COUNT; si++) {
@@ -422,19 +435,23 @@ int main(int argc, char **argv)
             slide_max[si] = ssp.y_tiles > 0 ? ssp.y_tiles : 1;
             if (ssp.sprites_id > 0 && ssp.y_size > 0 &&
                 load_pict_strip_frames(ren, &store, ssp.sprites_id, ssp.y_size,
-                                       16, g_menu_art.slide[si].tex, &g_menu_art.slide[si].n,
+                                       16, g_menu_art.slide[si].tex,
+                                       &g_menu_art.slide[si].n,
                                        &g_menu_art.slide[si].cw,
                                        &g_menu_art.slide[si].ch) == NOV_OK) {
-                slide_max[si] =
-                    g_menu_art.slide[si].n > 0 ? g_menu_art.slide[si].n : slide_max[si];
+                slide_max[si] = g_menu_art.slide[si].n > 0
+                                    ? g_menu_art.slide[si].n
+                                    : slide_max[si];
                 printf("  slide spin %d → PICT %d (%dx%d × %d fr)\n",
                        NOV_MENU_SPIN_SLIDE0 + si, (int)ssp.sprites_id,
-                       g_menu_art.slide[si].cw, g_menu_art.slide[si].ch, g_menu_art.slide[si].n);
+                       g_menu_art.slide[si].cw, g_menu_art.slide[si].ch,
+                       g_menu_art.slide[si].n);
             }
         }
         nov_menu_anim_init(&menu_anim, slide_max, logo_max);
     }
-    /* PE spïn 607 rollover glow (rlëD 8020/8021, 7 fr; MainScreenRolloverDraw). */
+    /* PE spïn 607 rollover glow (rlëD 8020/8021, 7 fr;
+     * MainScreenRolloverDraw). */
     {
         nov_menu_spin rsp;
         memset(&menu_roll_sp, 0, sizeof(menu_roll_sp));
@@ -449,16 +466,18 @@ int main(int argc, char **argv)
                 g_menu_art.roll.n = 16;
             }
             for (fr = 0; fr < g_menu_art.roll.n; fr++) {
-                g_menu_art.roll.tex[fr] = frame_texture(ren, &menu_roll_sp, fr);
+                g_menu_art.roll.tex[fr] =
+                    frame_texture(ren, &menu_roll_sp, fr);
             }
             g_menu_art.roll.cw = rsp.x_size > 0 ? rsp.x_size : 136;
             g_menu_art.roll.ch = rsp.y_size > 0 ? rsp.y_size : 98;
             printf("  rollover spin %d → rle %d (%dx%d × %d fr)\n",
-                   NOV_MENU_SPIN_ROLLOVER, (int)rsp.sprites_id, g_menu_art.roll.cw,
-                   g_menu_art.roll.ch, g_menu_art.roll.n);
+                   NOV_MENU_SPIN_ROLLOVER, (int)rsp.sprites_id,
+                   g_menu_art.roll.cw, g_menu_art.roll.ch, g_menu_art.roll.n);
         }
     }
-    nov_menu_hover_init(&menu_hover, g_menu_art.roll.n > 0 ? g_menu_art.roll.n - 1 : 0, 0);
+    nov_menu_hover_init(&menu_hover,
+                        g_menu_art.roll.n > 0 ? g_menu_art.roll.n - 1 : 0, 0);
     /* PE prefs dialog: DLOG/DITL 4003 layout + saved settings. */
     memset(&menu_dlg, 0, sizeof(menu_dlg));
     (void)nov_prefs_load(&prefs, root);
@@ -474,13 +493,13 @@ int main(int argc, char **argv)
     if (nov_govt_table_load(&govts, &store) == NOV_OK) {
         const nov_govt *g0 = nov_govt_get(&govts, 128);
         nov_legal_init(&g_sim.legal, &legal_map, &govts);
-        printf("  govts: %d loaded%s%s; g_sim.legal map %d systems\n", govts.count,
-               g0 != NULL ? ", 128=" : "", g0 != NULL ? g0->name : "",
-               legal_map.count);
+        printf("  govts: %d loaded%s%s; g_sim.legal map %d systems\n",
+               govts.count, g0 != NULL ? ", 128=" : "",
+               g0 != NULL ? g0->name : "", legal_map.count);
     }
     /*
-     * PE CalcAIOdds g_sim.player term scales rating by shïp 128 Strength × 6400
-     * (DAT_005912a4 + 0xc with no index = class slot 0).
+     * PE CalcAIOdds g_sim.player term scales rating by shïp 128 Strength ×
+     * 6400 (DAT_005912a4 + 0xc with no index = class slot 0).
      */
     {
         nov_type t_ship;
@@ -514,7 +533,8 @@ int main(int argc, char **argv)
             (void)nov_strl_get_one(&store, 2002, ids[li], menu_pnl_lbl[li],
                                    sizeof(menu_pnl_lbl[li]));
         }
-        /* 0x114 "no g_sim.pilot" notice, shown centered when none is loaded. */
+        /* 0x114 "no g_sim.pilot" notice, shown centered when none is loaded.
+         */
         if (nov_strl_get_one(&store, 2002, 0x114, menu_pnl_nopilot,
                              sizeof(menu_pnl_nopilot)) != NOV_OK) {
             menu_pnl_nopilot[0] = '\0';
@@ -661,7 +681,8 @@ int main(int argc, char **argv)
                  */
                 if (!nov_sound_playing(tag)) {
                     (void)nov_sound_play_for(
-                        tag, snd_duration(&store, g_sim.landed->spob.cust_snd_id));
+                        tag,
+                        snd_duration(&store, g_sim.landed->spob.cust_snd_id));
                 }
             } else {
                 ambient_timer -= dt;
@@ -683,14 +704,17 @@ int main(int argc, char **argv)
             nov_world_step(&g_sim.world, dt);
         }
 
-        frames_per = g_sim.player.shan.frames_per > 0 ? g_sim.player.shan.frames_per : 36;
+        frames_per = g_sim.player.shan.frames_per > 0
+                         ? g_sim.player.shan.frames_per
+                         : 36;
         frame = (g_sim.player.shan.flags & NOV_SHAN_SKEW_FIX) != 0u
                     ? nov_shan_skew_frame(&g_sim.player.shan,
                                           g_sim.player.body.heading_deg)
                     : nov_body_frame(&g_sim.player.body, frames_per);
         /* Bible shän Flags 0x0001 banking sets / 0x0008 sequence. */
         {
-            int set = nov_shan_bank_row(&g_sim.player.shan, g_sim.player.body.bank);
+            int set =
+                nov_shan_bank_row(&g_sim.player.shan, g_sim.player.body.bank);
             if (set == 0) {
                 set = nov_shan_seq_set(&g_sim.player.shan,
                                        (float)SDL_GetTicks() / 1000.0f);
@@ -729,8 +753,8 @@ int main(int argc, char **argv)
 
                 for (di = 0; di < g_sim.world.stellar_count; di++) {
                     if (g_sim.world.stellars[di].valid &&
-                        nov_pilot_spob_dominated(&g_sim.pilot,
-                                                 g_sim.world.stellars[di].spob.id)) {
+                        nov_pilot_spob_dominated(
+                            &g_sim.pilot, g_sim.world.stellars[di].spob.id)) {
                         any_here = 1;
                         break;
                     }
@@ -739,9 +763,10 @@ int main(int argc, char **argv)
             }
             if (star_syst != g_sim.world.syst.id) {
                 star_syst = g_sim.world.syst.id;
-                nov_starfield_seed(&g_sim.starfield, view_w, win_h, g_sim.player.body.x,
-                                   g_sim.player.body.y,
-                                   g_sim.world.syst.murk + g_sim.pilot.murk_mod,
+                nov_starfield_seed(&g_sim.starfield, view_w, win_h,
+                                   g_sim.player.body.x, g_sim.player.body.y,
+                                   g_sim.world.syst.murk +
+                                       g_sim.pilot.murk_mod,
                                    prefs.parallax, star_rnd);
                 star_prev_x = g_sim.player.body.x;
                 star_prev_y = g_sim.player.body.y;
@@ -767,56 +792,64 @@ int main(int argc, char **argv)
             }
             star_prev_x = g_sim.player.body.x;
             star_prev_y = g_sim.player.body.y;
-            nov_starfield_wrap(&g_sim.starfield, view_w, win_h, g_sim.player.body.x,
-                               g_sim.player.body.y, star_rnd);
+            nov_starfield_wrap(&g_sim.starfield, view_w, win_h,
+                               g_sim.player.body.x, g_sim.player.body.y,
+                               star_rnd);
         }
 
-        nearest =
-            nov_world_nearest(&g_sim.world, g_sim.player.body.x, g_sim.player.body.y, &near_dist);
+        nearest = nov_world_nearest(&g_sim.world, g_sim.player.body.x,
+                                    g_sim.player.body.y, &near_dist);
         g_sim.land_tgt = NULL;
         land_near = NULL;
         if (mode == MODE_SPACE) {
             land_near = nov_world_approach_target(
-                &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, g_sim.player.body.vx,
-                g_sim.player.body.vy, 0.0f);
+                &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
+                g_sim.player.body.vx, g_sim.player.body.vy, 0.0f);
             if (g_player_acc.land_dwell >= NOV_LAND_DWELL_S) {
                 g_sim.land_tgt = nov_world_land_target(
-                    &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, g_sim.player.body.vx,
-                    g_sim.player.body.vy, 0.0f);
+                    &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
+                    g_sim.player.body.vx, g_sim.player.body.vy, 0.0f);
             }
         }
 
         if (mode == MODE_LANDED && g_sim.landed != NULL) {
             if (g_port.screen == LAND_OUTFIT && g_port.outfit_shop.count > 0) {
-                const nov_outf *o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
-                snprintf(title, sizeof(title),
-                         "OUTFIT %.60s [%d/%d] %.60s  %d cr  mass %d  owned %d | "
-                         "credits %d free %dt | Esc back",
-                         g_sim.landed->spob.name, g_port.outfit_shop.selected + 1,
-                         g_port.outfit_shop.count, o->name, (int)o->cost, (int)o->mass,
-                         nov_pilot_owned(&g_sim.pilot, o->id), g_sim.pilot.credits,
-                         g_sim.pilot.free_mass);
-            } else if (g_port.screen == LAND_SHIPYARD && g_port.ship_shop.count > 0) {
-                const nov_ship_class *c = &g_port.ship_shop.items[g_port.ship_shop.selected];
-                int net = (int)c->cost - nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
+                const nov_outf *o =
+                    &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+                snprintf(
+                    title, sizeof(title),
+                    "OUTFIT %.60s [%d/%d] %.60s  %d cr  mass %d  owned %d | "
+                    "credits %d free %dt | Esc back",
+                    g_sim.landed->spob.name, g_port.outfit_shop.selected + 1,
+                    g_port.outfit_shop.count, o->name, (int)o->cost,
+                    (int)o->mass, nov_pilot_owned(&g_sim.pilot, o->id),
+                    g_sim.pilot.credits, g_sim.pilot.free_mass);
+            } else if (g_port.screen == LAND_SHIPYARD &&
+                       g_port.ship_shop.count > 0) {
+                const nov_ship_class *c =
+                    &g_port.ship_shop.items[g_port.ship_shop.selected];
+                int net = (int)c->cost -
+                          nov_port_trade_in_full(&g_sim.player.cls,
+                                                 &g_sim.pilot, &store);
                 if (net < 0) {
                     net = 0;
                 }
                 snprintf(title, sizeof(title),
                          "SHIPYARD %.60s [%d/%d] %.60s  net %d cr (list %d) | "
                          "credits %d | Esc back",
-                         g_sim.landed->spob.name, g_port.ship_shop.selected + 1,
-                         g_port.ship_shop.count, c->name, net, (int)c->cost,
-                         g_sim.pilot.credits);
+                         g_sim.landed->spob.name,
+                         g_port.ship_shop.selected + 1, g_port.ship_shop.count,
+                         c->name, net, (int)c->cost, g_sim.pilot.credits);
             } else if (g_port.screen == LAND_MISSIONS) {
                 if (g_port.offer_count > 0) {
                     const nov_misn *m = &g_port.offers[g_port.offer_sel].def;
-                    snprintf(title, sizeof(title),
-                             "MISSIONS %.60s [%d/%d] %.60s  pay %d  active %d | "
-                             "Enter accept Esc",
-                             g_sim.landed->spob.name, g_port.offer_sel + 1,
-                             g_port.offer_count, m->name, (int)m->pay_val,
-                             g_sim.missions.active_count);
+                    snprintf(
+                        title, sizeof(title),
+                        "MISSIONS %.60s [%d/%d] %.60s  pay %d  active %d | "
+                        "Enter accept Esc",
+                        g_sim.landed->spob.name, g_port.offer_sel + 1,
+                        g_port.offer_count, m->name, (int)m->pay_val,
+                        g_sim.missions.active_count);
                 } else {
                     snprintf(title, sizeof(title),
                              "MISSIONS %.60s — no offers | Esc",
@@ -850,16 +883,19 @@ int main(int argc, char **argv)
                          "PORT %.60s — %s  tech %d | credits %d fuel %d | "
                          "↑↓ Enter | L leave",
                          g_sim.landed->spob.name,
-                         g_port.hub_n > 0 ? hub_name(g_port.hub_ids[g_port.hub_sel]) : "-",
-                         (int)g_sim.landed->spob.tech_level, g_sim.pilot.credits,
-                         g_sim.vitals.fuel);
+                         g_port.hub_n > 0
+                             ? hub_name(g_port.hub_ids[g_port.hub_sel])
+                             : "-",
+                         (int)g_sim.landed->spob.tech_level,
+                         g_sim.pilot.credits, g_sim.vitals.fuel);
             }
         } else if (mode == MODE_MENU) {
             snprintf(title, sizeof(title),
                      "EV Nova — Main Menu  ↑↓ Enter  N/O/Q/E/P/A");
         } else if (mode == MODE_MAP && galaxy.selected >= 0) {
             const nov_galaxy_sys *gs = &galaxy.sys[galaxy.selected];
-            int linked = nov_galaxy_linked(&galaxy, g_sim.world.syst.id, gs->id);
+            int linked =
+                nov_galaxy_linked(&galaxy, g_sim.world.syst.id, gs->id);
             snprintf(title, sizeof(title),
                      "GALAXY from %.60s → %s (#%d)%s  fuel %d  "
                      "Tab %s  ↑↓  J jump  Esc",
@@ -870,17 +906,19 @@ int main(int argc, char **argv)
             snprintf(title, sizeof(title),
                      "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
                      "↑↓ select  J/Enter jump  Esc cancel",
-                     g_sim.world.syst.name, g_sim.hyper.selected + 1, g_sim.hyper.count,
-                     g_sim.hyper.name[g_sim.hyper.selected], (int)g_sim.hyper.id[g_sim.hyper.selected],
+                     g_sim.world.syst.name, g_sim.hyper.selected + 1,
+                     g_sim.hyper.count, g_sim.hyper.name[g_sim.hyper.selected],
+                     (int)g_sim.hyper.id[g_sim.hyper.selected],
                      g_sim.vitals.fuel, g_sim.vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
                      "%.60s — %.60s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  "
                      "misn %d | %.60s%s  [H g_sim.hyper]",
-                     g_sim.world.syst.name, g_sim.player.cls.name, g_sim.cal.day + 1,
-                     (double)g_sim.vitals.shields, (double)g_sim.vitals.max_shields,
-                     (double)g_sim.vitals.armor, g_sim.vitals.fuel, g_sim.pilot.credits,
-                     g_sim.missions.active_count,
+                     g_sim.world.syst.name, g_sim.player.cls.name,
+                     g_sim.cal.day + 1, (double)g_sim.vitals.shields,
+                     (double)g_sim.vitals.max_shields,
+                     (double)g_sim.vitals.armor, g_sim.vitals.fuel,
+                     g_sim.pilot.credits, g_sim.missions.active_count,
                      nearest ? nearest->spob.name : "-",
                      g_sim.land_tgt ? " [L]" : "");
         }
@@ -919,7 +957,8 @@ done:
     nov_draw_texcache_clear();
     {
         int bi, fr;
-        for (bi = 0; bi < (int)(sizeof(g_menu_art.btn_sp) / sizeof(g_menu_art.btn_sp[0]));
+        for (bi = 0; bi < (int)(sizeof(g_menu_art.btn_sp) /
+                                sizeof(g_menu_art.btn_sp[0]));
              bi++) {
             for (fr = 0; fr < 2; fr++) {
                 if (g_menu_art.btn_tex[bi][fr] != NULL) {

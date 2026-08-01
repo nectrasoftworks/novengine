@@ -183,10 +183,11 @@ int game_ship_load(game_ship *gs, const nov_store *store, nov_i16 ship_id)
     /* Position set by caller after world load. */
     nov_body_init(&gs->body, 0.0f, 0.0f, 0.0f);
 
-    printf("Ship %d \"%s\": spd=%d turn=%d  sprite %dx%d×%d  weap=%d  glow=%s\n",
-           (int)ship_id, cls.name, (int)cls.speed, (int)cls.turn, sp.width,
-           sp.height, sp.frame_count, cls.weapon_count,
-           gs->has_glow ? "yes" : "no");
+    printf(
+        "Ship %d \"%s\": spd=%d turn=%d  sprite %dx%d×%d  weap=%d  glow=%s\n",
+        (int)ship_id, cls.name, (int)cls.speed, (int)cls.turn, sp.width,
+        sp.height, sp.frame_count, cls.weapon_count,
+        gs->has_glow ? "yes" : "no");
     return NOV_OK;
 }
 
@@ -221,7 +222,8 @@ int game_ship_next(game_ship *gs, const nov_store *store, int dir)
 void place_at_first_stellar(game_ship *gs, const nov_world *world)
 {
     if (world->stellar_count > 0) {
-        /* Just outside the body so the player must drift in a little to land. */
+        /* Just outside the body so the player must drift in a little to land.
+         */
         gs->body.x = world->stellars[0].wx + world->stellars[0].radius * 0.85f;
         gs->body.y = world->stellars[0].wy;
     } else {
@@ -440,8 +442,9 @@ void enter_landed(const nov_stellar *st,
      */
     {
         int dominated = nov_pilot_spob_dominated(pilot, st->spob.id);
-        int can_recharge = vitals->fuel < vitals->max_fuel &&
-                           (dominated || (pilot != NULL && pilot->credits > 0));
+        int can_recharge =
+            vitals->fuel < vitals->max_fuel &&
+            (dominated || (pilot != NULL && pilot->credits > 0));
         land_build_hub(&st->spob, can_recharge, hub_ids, hub_n);
     }
     /* Caller binds nov_port_ui slots after enter_landed when pui available. */
@@ -534,7 +537,8 @@ void enter_landed(const nov_stellar *st,
     }
 
     printf("Landed on %s (tech %d)%s%s%s\n", st->spob.name,
-           (int)st->spob.tech_level, nov_spob_has_bar(&st->spob) ? " [bar]" : "",
+           (int)st->spob.tech_level,
+           nov_spob_has_bar(&st->spob) ? " [bar]" : "",
            nov_spob_has_outfit(&st->spob) ? " [outfit]" : "",
            nov_spob_has_shipyard(&st->spob) ? " [shipyard]" : "");
     if (nov_desc_load(&d, store, st->spob.id) == NOV_OK) {
@@ -761,7 +765,8 @@ void activate_hub_service(int svc,
         nov_desc d;
         *land_screen = LAND_BAR;
         printf("Bar on %s.\n", (*landed)->spob.name);
-        if (nov_desc_load(&d, store, nov_spob_bar_desc_id((*landed)->spob.id)) ==
+        if (nov_desc_load(&d, store,
+                          nov_spob_bar_desc_id((*landed)->spob.id)) ==
             NOV_OK) {
             print_desc_preview("  ", d.text);
         }
@@ -786,8 +791,8 @@ void activate_hub_service(int svc,
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
-                NOV_MISN_OFFER_MAX - *misn_offer_count, store, (*landed)->spob.id,
-                NOV_MISN_LOC_BAR,
+                NOV_MISN_OFFER_MAX - *misn_offer_count, store,
+                (*landed)->spob.id, NOV_MISN_LOC_BAR,
                 (unsigned)world->syst.id * 1000u +
                     (unsigned)(*landed)->spob.id,
                 &pilot->bits, pilot);
@@ -860,8 +865,8 @@ int do_hyper_jump(game_ship *player,
     nov_traffic_free(traffic);
     nov_traffic_init(traffic);
     place_after_hyper(player, world, from_gx, from_gy);
-    refresh_nebula_tex(ren, nebulae, &world->syst, active_nebu, nebu_tex, nebu_w,
-                       nebu_h);
+    refresh_nebula_tex(ren, nebulae, &world->syst, active_nebu, nebu_tex,
+                       nebu_w, nebu_h);
 
     /* Legal standing is per system: adopt the destination's record. */
     printf("Jumped %d → %d \"%s\"  fuel now %d/%d\n", (int)from_id,
@@ -914,7 +919,8 @@ void respawn_escorts(nov_escort_fleet *fleet,
                             int strict_play)
 {
     int n;
-    if (fleet == NULL || traffic == NULL || store == NULL || fleet->count <= 0) {
+    if (fleet == NULL || traffic == NULL || store == NULL ||
+        fleet->count <= 0) {
         return;
     }
     n = nov_escort_spawn_in_space(fleet, traffic, store, px, py);

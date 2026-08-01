@@ -97,8 +97,8 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, 0);
             snprintf(g_sim.pilot.name, sizeof(g_sim.pilot.name), "%s",
                      newp_name[0] != '\0' ? newp_name : "Captain");
-            snprintf(g_sim.pilot.ship_name, sizeof(g_sim.pilot.ship_name), "%s",
-                     newp_ship[0] != '\0' ? newp_ship : "Starbird");
+            snprintf(g_sim.pilot.ship_name, sizeof(g_sim.pilot.ship_name),
+                     "%s", newp_ship[0] != '\0' ? newp_ship : "Starbird");
             g_sim.pilot.gender = newp_gender != 0;
             g_sim.pilot.strict = newp_strict != 0;
             nov_misn_log_init(&g_sim.missions);
@@ -124,14 +124,15 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                        (int)ship_override);
             }
             apply_char_start(&start_char, &store, &g_sim.pilot, &g_sim.player,
-                             &g_sim.world, &g_sim.hyper, &g_sim.cal, &g_sim.legal, &legal_map,
-                             &govts);
+                             &g_sim.world, &g_sim.hyper, &g_sim.cal,
+                             &g_sim.legal, &legal_map, &govts);
             nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
-            (void)nov_port_rebuild_ship(&g_sim.player.cls, &store, g_sim.player.id,
-                                        &g_sim.pilot);
+            (void)nov_port_rebuild_ship(&g_sim.player.cls, &store,
+                                        g_sim.player.id, &g_sim.pilot);
             nov_combat_free(&g_sim.combat);
             nov_combat_init(&g_sim.combat);
-            (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+            (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                       &g_sim.player.cls);
             nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
             /* PE phase 0: the OnStart bit string runs last. */
             if (start_char.on_start[0] != '\0') {
@@ -153,9 +154,9 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                 base = strrchr(path, '/');
                 snprintf(pilot_file, sizeof(pilot_file), "%.79s",
                          base != NULL ? base + 1 : path);
-                build_save_blob(&blob, &g_sim.pilot, &g_sim.player, &g_sim.vitals,
-                                &g_sim.cal, g_sim.world.syst.id, &g_sim.escorts,
-                                &g_sim.legal, &g_sim.missions);
+                build_save_blob(&blob, &g_sim.pilot, &g_sim.player,
+                                &g_sim.vitals, &g_sim.cal, g_sim.world.syst.id,
+                                &g_sim.escorts, &g_sim.legal, &g_sim.missions);
                 if (nov_save_write(path, &blob) == NOV_OK) {
                     printf("Pilot file created: %s\n", path);
                 } else {
@@ -249,14 +250,18 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             snprintf(path, sizeof(path), "%s/Pilots/%s", root,
                      open_names[open_sel]);
             if (nov_save_read(path, &blob) == NOV_OK) {
-                apply_save_blob(&blob, &g_sim.pilot, &g_sim.player, &g_sim.vitals,
-                                &g_sim.combat, &g_sim.missions, &g_sim.escorts, &g_sim.cal,
-                                &g_sim.world, &store, &g_sim.hyper);
+                apply_save_blob(&blob, &g_sim.pilot, &g_sim.player,
+                                &g_sim.vitals, &g_sim.combat, &g_sim.missions,
+                                &g_sim.escorts, &g_sim.cal, &g_sim.world,
+                                &store, &g_sim.hyper);
                 nov_legal_init(&g_sim.legal, &legal_map, &govts);
                 nov_save_unpack_legal(&blob, &g_sim.legal);
-                g_sim.pilot.legal = nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
-                /* Carry the g_sim.pilot's record into the pool it will fly in. */
-                nov_traffic_set_player_record(&g_sim.traffic, g_sim.pilot.combat_rating,
+                g_sim.pilot.legal =
+                    nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                /* Carry the g_sim.pilot's record into the pool it will fly in.
+                 */
+                nov_traffic_set_player_record(&g_sim.traffic,
+                                              g_sim.pilot.combat_rating,
                                               g_sim.pilot.rating_points);
                 menu_pilot_loaded = 1;
                 menu_sel = NOV_MENU_RESUME;
@@ -339,11 +344,11 @@ void menu_frame(int win_w, int win_h)
         SDL_Rect dst;
         float sc = 1.0f;
         if (g_menu_art.splash.w > win_w || g_menu_art.splash.h > win_h) {
-            float sx = (float)win_w /
-                       (float)(g_menu_art.splash.w > 0 ? g_menu_art.splash.w : 1);
-            float sy = (float)win_h /
-                       (float)(g_menu_art.splash.h > 0 ? g_menu_art.splash.h : 1);
-            sc = sx < sy ? sx : sy;
+        float sx = (float)win_w /
+                   (float)(g_menu_art.splash.w > 0 ? g_menu_art.splash.w : 1);
+        float sy = (float)win_h /
+                   (float)(g_menu_art.splash.h > 0 ? g_menu_art.splash.h : 1);
+        sc = sx < sy ? sx : sy;
         }
         dst.w = (int)((float)g_menu_art.splash.w * sc + 0.5f);
         dst.h = (int)((float)g_menu_art.splash.h * sc + 0.5f);
@@ -372,7 +377,8 @@ void menu_frame(int win_w, int win_h)
      * scales to cover). Art and every cölr position share it.
      */
     nov_menu_xform_cover(win_w, win_h, &menu_xf);
-    if (g_menu_art.title.tex != NULL && g_menu_art.title.w > 0 && g_menu_art.title.h > 0) {
+    if (g_menu_art.title.tex != NULL && g_menu_art.title.w > 0 &&
+        g_menu_art.title.h > 0) {
         SDL_Rect dst;
         dst.x = (int)(menu_xf.ox + 0.5f);
         dst.y = (int)(menu_xf.oy + 0.5f);
@@ -383,8 +389,9 @@ void menu_frame(int win_w, int win_h)
     /* Logo spïn 606: random-flicker frame (MainScreenDrawAnims). */
     if (g_menu_art.logo.n > 0) {
         int lf = nov_menu_anim_logo_frame(&menu_anim);
-        SDL_Texture *ltx =
-            (lf >= 0 && lf < g_menu_art.logo.n) ? g_menu_art.logo.tex[lf] : NULL;
+        SDL_Texture *ltx = (lf >= 0 && lf < g_menu_art.logo.n)
+                               ? g_menu_art.logo.tex[lf]
+                               : NULL;
         if (ltx != NULL) {
             SDL_Rect dst;
             nov_menu_xform_apply(&menu_xf,
@@ -445,10 +452,11 @@ void menu_frame(int win_w, int win_h)
                                     0.5f);
         }
     } else {
-        nov_menu_layout_buttons6(
-            win_w, win_h, NULL,
-            g_menu_art.btn_loaded ? (const int (*)[2])g_menu_art.btn_sizes : NULL,
-            menu_btns);
+        nov_menu_layout_buttons6(win_w, win_h, NULL,
+                                 g_menu_art.btn_loaded
+                                     ? (const int(*)[2])g_menu_art.btn_sizes
+                                     : NULL,
+                                 menu_btns);
     }
     /*
      * PE buttons (spïn 600–605): frame 0 always; frame 1 only while
@@ -677,8 +685,9 @@ nov_font_draw(ren, px, py, (s), 1);                              \
         dialog_origin(&menu_dlg, win_w, win_h, &ox, &oy);
         hov = nov_dialog_hit(&menu_dlg, mx0 - ox, my0 - oy);
         draw_dialog(ren, &menu_dlg, win_w, win_h, hov,
-                    menu_overlay == MENU_OVL_OPEN_PILOT ? (const char (*)[64])open_names
-                                      : NULL,
+                    menu_overlay == MENU_OVL_OPEN_PILOT
+                        ? (const char(*)[64])open_names
+                        : NULL,
                     menu_overlay == MENU_OVL_OPEN_PILOT ? open_count : 0);
     } else if (g_menu_art.title.tex == NULL) {
         /* Text-fallback menu only — PE draws no hint bar. */
@@ -707,23 +716,26 @@ void map_frame(int win_w, int win_h,
         tname = nearest->spob.name;
     }
     draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
-                     g_sim.world.syst.id, &map, &g_sim.world.syst, &pui, &g_sim.legal,
-                     map_dominated_syst, &govts, &g_sim.missions);
+                     g_sim.world.syst.id, &map, &g_sim.world.syst, &pui,
+                     &g_sim.legal, map_dominated_syst, &govts,
+                     &g_sim.missions);
     if (map_find_open) {
         draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
     }
-    nov_status_draw(ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
-                    &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
-                    g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
-                    map_syst_name(&galaxy,
-                                  nov_map_dest_syst(
-                                      &map, g_sim.world.syst.hyperlinks)),
-                    hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world, &g_sim.pilot, &store));
+    nov_status_draw(
+        ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
+        &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
+        g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
+        map_syst_name(&galaxy,
+                      nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks)),
+        hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
+                         &g_sim.pilot, &store));
     present_frame(ren, win_w, win_h, &running);
     
 }
 
-/* Space / g_sim.landed frame: g_sim.world render, overlays and the status bar. */
+/* Space / g_sim.landed frame: g_sim.world render, overlays and the status bar.
+ */
 void world_frame(int win_w, int win_h, int frame,
                  const nov_stellar *nearest,
                  const nov_stellar *land_near)
@@ -758,14 +770,14 @@ void world_frame(int win_w, int win_h, int frame,
      * the PICT's transparent wells — so skip the g_sim.world entirely here.
      */
     if (mode == MODE_LANDED && g_sim.landed != NULL) {
-        nov_draw_landed_overlay(ren, view_w, win_h, g_sim.landed, g_port.tex,
-                            g_port.screen, g_port.hub_sel, g_port.hub_n, g_port.hub_ids,
-                            &g_port.outfit_shop, &g_port.ship_shop, g_port.offers,
-                            g_port.offer_count, g_port.offer_sel, &g_sim.missions,
-                            &store, &pui, &g_sim.pilot, g_port.trade_sel,
-                            g_sim.pilot.credits, g_sim.pilot.free_mass, &g_sim.world.syst,
-                            &galaxy, &g_sim.escorts, g_sim.player.cls.name,
-                            g_sim.player.cls.name);
+        nov_draw_landed_overlay(
+            ren, view_w, win_h, g_sim.landed, g_port.tex, g_port.screen,
+            g_port.hub_sel, g_port.hub_n, g_port.hub_ids, &g_port.outfit_shop,
+            &g_port.ship_shop, g_port.offers, g_port.offer_count,
+            g_port.offer_sel, &g_sim.missions, &store, &pui, &g_sim.pilot,
+            g_port.trade_sel, g_sim.pilot.credits, g_sim.pilot.free_mass,
+            &g_sim.world.syst, &galaxy, &g_sim.escorts, g_sim.player.cls.name,
+            g_sim.player.cls.name);
     } else {
         /*
          * No in-flight nebula bitmap: the Bible says nëbu images are
@@ -815,8 +827,8 @@ void world_frame(int win_w, int win_h, int frame,
                 SDL_RenderCopy(ren, at, NULL, &ad);
             }
         }
-        draw_stellars(ren, &g_sim.world, g_disp.cam_x, g_disp.cam_y, view_w, win_h,
-                      land_near ? land_near : nearest, g_sim.land_tgt,
+        draw_stellars(ren, &g_sim.world, g_disp.cam_x, g_disp.cam_y, view_w,
+                      win_h, land_near ? land_near : nearest, g_sim.land_tgt,
                       g_disp.stellar);
 
         if (mode == MODE_SPACE || mode == MODE_HYPER) {
@@ -827,8 +839,8 @@ void world_frame(int win_w, int win_h, int frame,
                 draw_shots(ren, &g_sim.combat, g_disp.cam_x, g_disp.cam_y);
                 for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
                     if (g_sim.traffic.npcs[ni].alive) {
-                        draw_shots(ren, &g_sim.traffic.npcs[ni].combat, g_disp.cam_x,
-                                   g_disp.cam_y);
+                        draw_shots(ren, &g_sim.traffic.npcs[ni].combat,
+                                   g_disp.cam_x, g_disp.cam_y);
                     }
                 }
                 /* Stellar weapons shoot from their own pools. */
@@ -860,15 +872,17 @@ void world_frame(int win_w, int win_h, int frame,
         }
 
         if (mode == MODE_HYPER) {
-            draw_hyper_map(ren, view_w, win_h, &g_sim.world.syst, &g_sim.hyper);
+            draw_hyper_map(ren, view_w, win_h, &g_sim.world.syst,
+                           &g_sim.hyper);
         }
     }
 
-    nov_status_draw(ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
-                    &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
-                    g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
-                    map_syst_name(&galaxy,
-                                  nov_map_dest_syst(
-                                      &map, g_sim.world.syst.hyperlinks)),
-                    hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world, &g_sim.pilot, &store));
+    nov_status_draw(
+        ren, &sbar, win_w, win_h, &g_sim.world, &g_sim.traffic, &g_sim.vitals,
+        &g_sim.combat, &g_sim.pilot, g_sim.player.cls.name, tname, tland,
+        g_sim.player.body.x, g_sim.player.body.y, map.nav_mode,
+        map_syst_name(&galaxy,
+                      nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks)),
+        hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
+                         &g_sim.pilot, &store));
 }

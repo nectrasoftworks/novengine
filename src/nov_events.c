@@ -81,8 +81,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                   &nebulae, &g_sim.active_nebu, ren,
                                   &nebu_tex, &nebu_w, &nebu_h,
                                   gdst) == NOV_OK) {
-                    after_hyper_calendar(&g_sim.missions, &g_sim.cal, &g_sim.pilot,
-                                         &store, g_sim.world.syst.id);
+                    after_hyper_calendar(&g_sim.missions, &g_sim.cal,
+                                         &g_sim.pilot, &store,
+                                         g_sim.world.syst.id);
                     g_sim.pilot.legal =
                         nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
                     respawn_system_traffic(&g_sim.traffic, &store,
@@ -271,7 +272,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 activate_hub_service(act, &g_sim, &g_port, &store, &mode,
                                      &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                     &g_port.hub_sel);
             }
         } else if (g_port.screen == LAND_OUTFIT &&
                    pui.outfit.loaded && g_port.outfit_shop.count > 0) {
@@ -279,12 +281,13 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             if (hit == NOV_OUT_DONE) {
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_OUT_UP) {
-                g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + g_port.outfit_shop.count - 1) %
-                    g_port.outfit_shop.count;
+                g_port.outfit_shop.selected = (g_port.outfit_shop.selected +
+                                               g_port.outfit_shop.count - 1) %
+                                              g_port.outfit_shop.count;
             } else if (hit == NOV_OUT_DN) {
                 g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + 1) % g_port.outfit_shop.count;
+                    (g_port.outfit_shop.selected + 1) %
+                    g_port.outfit_shop.count;
             } else if (hit == NOV_OUT_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -544,9 +547,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     g_port.offer_sel >= 0 &&
                     g_port.offer_sel < g_port.offer_count) {
                     nov_misn_world mw;
-                    nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
-                                        g_sim.landed ? g_sim.landed->spob.id : 0,
-                                        &g_sim.cal);
+                    nov_misn_world_init(
+                        &mw, &store, g_sim.world.syst.id,
+                        g_sim.landed ? g_sim.landed->spob.id : 0, &g_sim.cal);
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
@@ -894,7 +897,8 @@ static void menu_keydown(SDL_Event ev)
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
                                    g_sim.player.body.x, g_sim.player.body.y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
-                            g_sim.player.body.x, g_sim.player.body.y, g_sim.pilot.strict);
+                            g_sim.player.body.x, g_sim.player.body.y,
+                            g_sim.pilot.strict);
             respawn_mission_specials(&g_sim.missions, &g_sim.traffic, &store,
                                      g_sim.world.syst.id, g_sim.player.body.x,
                                      g_sim.player.body.y);
@@ -945,7 +949,8 @@ static int landed_hub_hotkey(SDL_Event ev)
                 activate_hub_service(want, &g_sim, &g_port, &store, &mode,
                                      &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                     &g_port.hub_sel);
                 break;
             }
         }
@@ -996,9 +1001,9 @@ static void game_keydown(SDL_Event ev)
                     g_port.offer_sel >= 0 &&
                     g_port.offer_sel < g_port.offer_count) {
                     nov_misn_world mw;
-                    nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
-                                        g_sim.landed ? g_sim.landed->spob.id : 0,
-                                        &g_sim.cal);
+                    nov_misn_world_init(
+                        &mw, &store, g_sim.world.syst.id,
+                        g_sim.landed ? g_sim.landed->spob.id : 0, &g_sim.cal);
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
@@ -1097,8 +1102,9 @@ static void game_keydown(SDL_Event ev)
 
             snprintf(lp, sizeof(lp), "%s/pilotlog.txt", root);
             if (nov_pilotlog_write(lp, &g_sim.pilot, &g_sim.vitals,
-                                   &g_sim.player.cls, &g_sim.world.syst, &g_sim.cal,
-                                   &g_sim.missions, &store) == NOV_OK) {
+                                   &g_sim.player.cls, &g_sim.world.syst,
+                                   &g_sim.cal, &g_sim.missions,
+                                   &store) == NOV_OK) {
                 printf("Pilot log written: %s\n", lp);
             } else {
                 printf("Pilot log FAILED: %s\n", lp);
@@ -1161,18 +1167,20 @@ static void game_keydown(SDL_Event ev)
         }
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
             g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) % g_sim.hyper.count;
+                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
+                g_sim.hyper.count;
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                g_port.hub_sel = (g_port.hub_sel + g_port.hub_n - 1) % g_port.hub_n;
+                g_port.hub_sel =
+                    (g_port.hub_sel + g_port.hub_n - 1) % g_port.hub_n;
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
-                g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + g_port.outfit_shop.count - 1) %
-                    g_port.outfit_shop.count;
+                g_port.outfit_shop.selected = (g_port.outfit_shop.selected +
+                                               g_port.outfit_shop.count - 1) %
+                                              g_port.outfit_shop.count;
                 {
                     const nov_outf *o =
                         &g_port.outfit_shop.items[g_port.outfit_shop.selected];
@@ -1191,7 +1199,8 @@ static void game_keydown(SDL_Event ev)
                     const nov_ship_class *c =
                         &g_port.ship_shop.items[g_port.ship_shop.selected];
                     int net = (int)c->cost -
-                              nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
+                              nov_port_trade_in_full(&g_sim.player.cls,
+                                                     &g_sim.pilot, &store);
                     if (net < 0) {
                         net = 0;
                     }
@@ -1227,7 +1236,8 @@ static void game_keydown(SDL_Event ev)
             break;
         }
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected = (g_sim.hyper.selected + 1) % g_sim.hyper.count;
+            g_sim.hyper.selected =
+                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
@@ -1237,7 +1247,8 @@ static void game_keydown(SDL_Event ev)
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
                 g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + 1) % g_port.outfit_shop.count;
+                    (g_port.outfit_shop.selected + 1) %
+                    g_port.outfit_shop.count;
                 {
                     const nov_outf *o =
                         &g_port.outfit_shop.items[g_port.outfit_shop.selected];
@@ -1255,7 +1266,8 @@ static void game_keydown(SDL_Event ev)
                     const nov_ship_class *c =
                         &g_port.ship_shop.items[g_port.ship_shop.selected];
                     int net = (int)c->cost -
-                              nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
+                              nov_port_trade_in_full(&g_sim.player.cls,
+                                                     &g_sim.pilot, &store);
                     if (net < 0) {
                         net = 0;
                     }
@@ -1289,15 +1301,18 @@ static void game_keydown(SDL_Event ev)
                 printf("Map: %s not linked from here (Tab for all "
                        "view only).\n",
                        galaxy.sys[galaxy.selected].name);
-            } else if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player, &g_sim.vitals,
-                                         &g_sim.world, &g_sim.pilot, &store, dest) == NOV_OK) {
+            } else if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
+                                        &g_sim.vitals, &g_sim.world,
+                                        &g_sim.pilot, &store,
+                                        dest) == NOV_OK) {
                 /* The departure plays out over the next few seconds. */
                 mode = MODE_SPACE;
             }
         } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
             nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player, &g_sim.vitals,
-                                         &g_sim.world, &g_sim.pilot, &store, dest) == NOV_OK) {
+            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
+                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
+                                 &store, dest) == NOV_OK) {
                 /* The departure plays out over the next few seconds. */
                 mode = MODE_SPACE;
             }
@@ -1316,8 +1331,9 @@ static void game_keydown(SDL_Event ev)
                 printf("No hyperspace destination set — open the "
                        "map (M) and pick one.\n");
             } else if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                        &g_sim.vitals, &g_sim.world, &g_sim.pilot,
-                                        &store, dest) == NOV_OK) {
+                                        &g_sim.vitals, &g_sim.world,
+                                        &g_sim.pilot, &store,
+                                        dest) == NOV_OK) {
                 g_tick.multi_jump_left = g_sim.pilot.multi_jump;
             }
         }
@@ -1339,7 +1355,8 @@ static void game_keydown(SDL_Event ev)
                 g_sim.player.body.vx, g_sim.player.body.vy, 0.0f);
             g_sim.land_tgt = nov_world_land_update(
                 &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
-                g_sim.player.body.vx, g_sim.player.body.vy, 0.0f, &g_player_acc.land_dwell);
+                g_sim.player.body.vx, g_sim.player.body.vy, 0.0f,
+                &g_player_acc.land_dwell);
             /* Require dwell already satisfied (updated each frame). */
             if (g_sim.land_tgt == NULL) {
                 g_sim.land_tgt = nov_world_land_target(
@@ -1349,7 +1366,8 @@ static void game_keydown(SDL_Event ev)
                     g_player_acc.land_dwell < NOV_LAND_DWELL_S) {
                     printf("Land: hold approach over %s "
                            "(%.2fs / %.2fs).\n",
-                           g_sim.land_tgt->spob.name, (double)g_player_acc.land_dwell,
+                           g_sim.land_tgt->spob.name,
+                           (double)g_player_acc.land_dwell,
                            (double)NOV_LAND_DWELL_S);
                     g_sim.land_tgt = NULL;
                 }
@@ -1421,24 +1439,28 @@ static void game_keydown(SDL_Event ev)
                                      (Uint32)g_sim.hyper.count);
                     nov_i16 dest = g_sim.hyper.id[pick];
                     printf("Wormhole → %s\n", g_sim.hyper.name[pick]);
-                    if (do_hyper_jump(
-                            &g_sim.player, &g_sim.world, &g_sim.combat, &g_sim.traffic,
-                            &g_sim.vitals, &store, &nebulae, &g_sim.active_nebu,
-                            ren, &nebu_tex, &nebu_w, &nebu_h,
-                            dest) == NOV_OK) {
-                        after_hyper_calendar(&g_sim.missions, &g_sim.cal, &g_sim.pilot, &store, g_sim.world.syst.id);
-                /* Legal standing is per system (PE DAT_00733bc8). */
-                g_sim.pilot.legal = nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
-                        respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
-                                               g_sim.player.body.x, g_sim.player.body.y);
+                    if (do_hyper_jump(&g_sim.player, &g_sim.world,
+                                      &g_sim.combat, &g_sim.traffic,
+                                      &g_sim.vitals, &store, &nebulae,
+                                      &g_sim.active_nebu, ren, &nebu_tex,
+                                      &nebu_w, &nebu_h, dest) == NOV_OK) {
+                        after_hyper_calendar(&g_sim.missions, &g_sim.cal,
+                                             &g_sim.pilot, &store,
+                                             g_sim.world.syst.id);
+                        /* Legal standing is per system (PE DAT_00733bc8). */
+                        g_sim.pilot.legal =
+                            nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                        respawn_system_traffic(
+                            &g_sim.traffic, &store, g_sim.world.syst.id,
+                            g_sim.player.body.x, g_sim.player.body.y);
                         respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
                                         g_sim.player.body.x,
-                                        g_sim.player.body.y, g_sim.pilot.strict);
-                        respawn_mission_specials(&g_sim.missions, &g_sim.traffic,
-                                                 &store,
-                                                 g_sim.world.syst.id,
-                                                 g_sim.player.body.x,
-                                                 g_sim.player.body.y);
+                                        g_sim.player.body.y,
+                                        g_sim.pilot.strict);
+                        respawn_mission_specials(
+                            &g_sim.missions, &g_sim.traffic, &store,
+                            g_sim.world.syst.id, g_sim.player.body.x,
+                            g_sim.player.body.y);
                         nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
                         hyper_dests_build(&g_sim.hyper, &store,
                                           &g_sim.world.syst);
@@ -1505,7 +1527,8 @@ static void game_keydown(SDL_Event ev)
                                             g_sim.land_tgt->spob.id);
                 enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
                                  g_sim.escorts.count, &ambient_timer);
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                     &g_port.hub_sel);
             } else if (near == NULL) {
                 printf("Land: no stellar nearby.\n");
             } else if (nov_spob_is_transit(&near->spob)) {
@@ -1578,8 +1601,9 @@ static void game_keydown(SDL_Event ev)
                 refund = nov_port_sell_refund(unit);
                 g_sim.pilot.credits += refund;
                 {
-                    nov_i16 sm = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
-                                                     : g_sim.player.cls.free_mass;
+                    nov_i16 sm = g_sim.player.cls.mass > 0
+                                     ? g_sim.player.cls.mass
+                                     : g_sim.player.cls.free_mass;
                     g_sim.pilot.free_mass += nov_outf_mass_tons(o, sm);
                 }
                 if (o->on_sell[0] != '\0') {
@@ -1591,9 +1615,8 @@ static void game_keydown(SDL_Event ev)
         } else if (mode == MODE_LANDED && g_port.screen == LAND_TRADE &&
                    g_sim.landed != NULL) {
             /* PE trade sell: 1 ton of selected commodity. */
-            int price =
-                nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
-                                          g_sim.pilot.legal, 0);
+            int price = nov_trade_unit_price_mult(
+                &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal, 0);
             if (price <= 0) {
                 printf("Trade: not sold here: %s\n",
                        nov_trade_name(g_port.trade_sel));
@@ -1605,7 +1628,8 @@ static void game_keydown(SDL_Event ev)
                 g_sim.pilot.credits += price;
                 printf("Sold 1t %s for %d cr  hold %d  $%d\n",
                        nov_trade_name(g_port.trade_sel), price,
-                       g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+                       g_sim.pilot.cargo[g_port.trade_sel],
+                       g_sim.pilot.credits);
             }
         }
         break;
@@ -1638,10 +1662,9 @@ static void game_keydown(SDL_Event ev)
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
-            nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
-                            &mw);
-            printf("Job declined.\n");
-            g_port.pending_misn_id = -1;
+nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
+printf("Job declined.\n");
+g_port.pending_misn_id = -1;
         }
         break;
     case SDLK_y:
@@ -1653,8 +1676,8 @@ mw.legal_map = &legal_map;
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
-            if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
-                                &mw) >= 0) {
+if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
+                    &mw) >= 0) {
                 printf("Mission %d accepted.\n",
                        (int)g_port.pending_misn_id);
                 /* Bible Flags 0x0008: costs 100 fuel. */
@@ -1667,10 +1690,10 @@ mw.legal_map = &legal_map;
                     printf("The job consumed 100 units of "
                            "fuel.\n");
                 }
-            } else {
+} else {
                 printf("Cannot accept: no room for the "
                        "cargo.\n");
-            }
+}
             g_port.pending_misn_id = -1;
             break;
         }
@@ -1684,7 +1707,8 @@ mw.legal_map = &legal_map;
              * friendly and would never be found by it.
              */
             int ti = nov_traffic_nearest_ship_at(
-                &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, -1, NULL);
+                &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, -1,
+                NULL);
             memset(&hin, 0, sizeof(hin));
             hin.self_cloaked = 0;
             hin.self_disabled = !g_sim.vitals.alive;
@@ -2096,8 +2120,9 @@ mw.legal_map = &legal_map;
                  * dialog 00480030. Its option 3 is the
                  * demand for tribute.
                  */
-                const nov_stellar *cws = nov_world_nearest(
-                    &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, NULL);
+                const nov_stellar *cws =
+                    nov_world_nearest(&g_sim.world, g_sim.player.body.x,
+                                      g_sim.player.body.y, NULL);
                 nov_stellar *ws =
                     cws != NULL
                         ? &g_sim.world.stellars[cws - g_sim.world.stellars]
@@ -2135,8 +2160,9 @@ mw.legal_map = &legal_map;
         }
         if (mode == MODE_SPACE && ev.key.keysym.sym == SDLK_b) {
             /* PE FUN_00482940 boarding; disable thr Bible 33%/10%. */
-            int bi = nov_traffic_find_boardable(
-                &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, 200.0f);
+            int bi =
+                nov_traffic_find_boardable(&g_sim.traffic, g_sim.player.body.x,
+                                           g_sim.player.body.y, 200.0f);
             if (bi < 0) {
                 printf("Board: no disabled ship in range "
                        "(armor below 33%%/10%%, crew>0).\n");
@@ -2144,8 +2170,8 @@ mw.legal_map = &legal_map;
                 nov_npc *bn = &g_sim.traffic.npcs[bi];
                 int loot = 0;
                 int outcome;
-                int pcrew = g_sim.player.cls.crew > 0 ? (int)g_sim.player.cls.crew
-                                                : 5;
+                int pcrew =
+                    g_sim.player.cls.crew > 0 ? (int)g_sim.player.cls.crew : 5;
                 int pstr = g_sim.player.cls.strength > 0
                                ? (int)g_sim.player.cls.strength
                                : 100;
@@ -2195,8 +2221,9 @@ mw.legal_map = &legal_map;
         } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&
             ev.key.keysym.sym == SDLK_RETURN) {
             nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player, &g_sim.vitals,
-                                         &g_sim.world, &g_sim.pilot, &store, dest) == NOV_OK) {
+            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
+                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
+                                 &store, dest) == NOV_OK) {
                 /* The departure plays out over the next few seconds. */
                 mode = MODE_SPACE;
             }
@@ -2204,9 +2231,9 @@ mw.legal_map = &legal_map;
             if (g_port.screen == LAND_TRADE &&
                 (ev.key.keysym.sym == SDLK_b ||
                  ev.key.keysym.sym == SDLK_RETURN)) {
-                int price =
-                    nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
-                                          g_sim.pilot.legal, 0);
+                int price = nov_trade_unit_price_mult(&g_sim.landed->spob,
+                                                      g_port.trade_sel,
+                                                      g_sim.pilot.legal, 0);
                 if (price <= 0) {
                     printf("Trade: not available: %s\n",
                            nov_trade_name(g_port.trade_sel));
@@ -2221,20 +2248,24 @@ mw.legal_map = &legal_map;
                     g_sim.pilot.cargo[g_port.trade_sel]++;
                     printf("Bought 1t %s for %d cr  hold %d  $%d\n",
                            nov_trade_name(g_port.trade_sel), price,
-                           g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+                           g_sim.pilot.cargo[g_port.trade_sel],
+                           g_sim.pilot.credits);
                 }
             } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim, &g_port, &store, &mode,
+                activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim,
+                                     &g_port, &store, &mode,
                                      &pui.offer_return);
                 /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                     &g_port.hub_sel);
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
                 const nov_outf *o =
                     &g_port.outfit_shop.items[g_port.outfit_shop.selected];
                 int owned = nov_pilot_owned(&g_sim.pilot, o->id);
-                nov_i16 smass = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
-                                                    : g_sim.player.cls.free_mass;
+                nov_i16 smass = g_sim.player.cls.mass > 0
+                                    ? g_sim.player.cls.mass
+                                    : g_sim.player.cls.free_mass;
                 int mass = nov_outf_mass_tons(o, smass);
                 nov_i32 price = nov_outf_price(o, smass);
                 {
@@ -2332,13 +2363,14 @@ mw.legal_map = &legal_map;
                         nov_combat_init(&g_sim.combat);
                         (void)nov_combat_load_ship(&g_sim.combat, &store,
                                                    &g_sim.player.cls);
-                        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-                        g_sim.vitals.shields =
-                            sh > g_sim.vitals.max_shields ? g_sim.vitals.max_shields
+                        nov_player_vitals_init(&g_sim.vitals,
+                                               &g_sim.player.cls);
+                        g_sim.vitals.shields = sh > g_sim.vitals.max_shields
+                                                   ? g_sim.vitals.max_shields
                                                    : sh;
-                        g_sim.vitals.armor =
-                            ar > g_sim.vitals.max_armor ? g_sim.vitals.max_armor
-                                                  : ar;
+                        g_sim.vitals.armor = ar > g_sim.vitals.max_armor
+                                                 ? g_sim.vitals.max_armor
+                                                 : ar;
                         g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel
                                           ? g_sim.vitals.max_fuel
                                           : fuel;
@@ -2348,7 +2380,8 @@ mw.legal_map = &legal_map;
                                o->name, (int)price, g_sim.pilot.free_mass,
                                (double)g_sim.vitals.max_shields,
                                (double)g_sim.vitals.max_armor,
-                               g_sim.vitals.max_fuel, (int)g_sim.player.cls.speed,
+                               g_sim.vitals.max_fuel,
+                               (int)g_sim.player.cls.speed,
                                g_sim.player.cls.weapon_count);
                     } else if (o->mod_type == NOV_MOD_WEAPON ||
                                o->mod_type == NOV_MOD_AMMO) {
@@ -2372,7 +2405,8 @@ mw.legal_map = &legal_map;
                        g_port.ship_shop.count > 0) {
                 const nov_ship_class *c =
                     &g_port.ship_shop.items[g_port.ship_shop.selected];
-                int trade = nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot, &store);
+                int trade = nov_port_trade_in_full(&g_sim.player.cls,
+                                                   &g_sim.pilot, &store);
                 int net = (int)c->cost - trade;
                 float px = g_sim.player.body.x;
                 float py = g_sim.player.body.y;
@@ -2405,7 +2439,8 @@ mw.legal_map = &legal_map;
                                                &g_sim.player.cls);
                     {
                         int deaths = g_sim.vitals.deaths;
-                        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+                        nov_player_vitals_init(&g_sim.vitals,
+                                               &g_sim.player.cls);
                         g_sim.vitals.deaths = deaths;
                         g_sim.vitals.fuel = g_sim.vitals.max_fuel;
                     }
@@ -2414,7 +2449,8 @@ mw.legal_map = &legal_map;
                         tex = NULL;
                     }
                     last_frame = -1;
-                    nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
+                    nov_pilot_seed_stock(&g_sim.pilot, &store,
+                                         &g_sim.player.cls);
                     {
                         int cap = (int)g_sim.player.cls.cargo;
                         if (cap < 0) {
@@ -2523,7 +2559,8 @@ mw.legal_map = &legal_map;
                     g_player_acc.land_dwell = 0.0f;
                     enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
                                  g_sim.escorts.count, &ambient_timer);
-                    nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n, &g_port.hub_sel);
+                    nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                         &g_port.hub_sel);
                 }
             }
         }
@@ -2535,7 +2572,8 @@ mw.legal_map = &legal_map;
              g_port.screen == LAND_HUB || g_port.screen == LAND_BAR)) {
             nov_misn_world mw;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
-                                g_sim.landed ? g_sim.landed->spob.id : 0, &g_sim.cal);
+                                g_sim.landed ? g_sim.landed->spob.id : 0,
+                                &g_sim.cal);
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
@@ -2548,9 +2586,9 @@ mw.legal_map = &legal_map;
         /* S8 g_sim.pilot save — NOVP v2 (docs/re/g_sim.pilot-save.md). */
         nov_save_blob blob;
         char path[512];
-        build_save_blob(&blob, &g_sim.pilot, &g_sim.player, &g_sim.vitals, &g_sim.cal,
-                        g_sim.world.syst.id, &g_sim.escorts, &g_sim.legal,
-                        &g_sim.missions);
+        build_save_blob(&blob, &g_sim.pilot, &g_sim.player, &g_sim.vitals,
+                        &g_sim.cal, g_sim.world.syst.id, &g_sim.escorts,
+                        &g_sim.legal, &g_sim.missions);
         ensure_pilots_dir(root);
         snprintf(path, sizeof(path), "%s/Pilots/%s",
                  root != NULL && root[0] != '\0' ? root
@@ -2603,8 +2641,9 @@ mw.legal_map = &legal_map;
         (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
         /* Match outfit-buy path: re-init g_sim.vitals from rebuilt hull. */
         nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-        g_sim.vitals.fuel = saved_fuel > g_sim.vitals.max_fuel ? g_sim.vitals.max_fuel
-                                                  : saved_fuel;
+        g_sim.vitals.fuel = saved_fuel > g_sim.vitals.max_fuel
+                                ? g_sim.vitals.max_fuel
+                                : saved_fuel;
         g_sim.vitals.deaths = deaths;
         if (blob.syst_id >= 128) {
             if (blob.syst_id != g_sim.world.syst.id) {
@@ -2620,21 +2659,25 @@ mw.legal_map = &legal_map;
                  * counters are read as lifetime totals by the rating, by
                  * bounty baselines and by how seriously hostiles take you.
                  */
-                nov_traffic_set_player_record(&g_sim.traffic, g_sim.pilot.combat_rating,
+                nov_traffic_set_player_record(&g_sim.traffic,
+                                              g_sim.pilot.combat_rating,
                                               g_sim.pilot.rating_points);
-                respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
-                                       g_sim.player.body.x, g_sim.player.body.y);
+                respawn_system_traffic(
+                    &g_sim.traffic, &store, g_sim.world.syst.id,
+                    g_sim.player.body.x, g_sim.player.body.y);
                 respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
-                                g_sim.player.body.x, g_sim.player.body.y, g_sim.pilot.strict);
+                                g_sim.player.body.x, g_sim.player.body.y,
+                                g_sim.pilot.strict);
                 /* Clear spawn flags so mid-mission specials reappear. */
-                respawn_mission_specials(&g_sim.missions, &g_sim.traffic, &store,
-                                         g_sim.world.syst.id, g_sim.player.body.x,
+                respawn_mission_specials(&g_sim.missions, &g_sim.traffic,
+                                         &store, g_sim.world.syst.id,
+                                         g_sim.player.body.x,
                                          g_sim.player.body.y);
             }
         }
         printf("Loaded g_sim.pilot from %s  $%d day %d ship %d misn %d\n",
-               path, g_sim.pilot.credits, g_sim.cal.day + 1, (int)g_sim.player.id,
-               g_sim.missions.active_count);
+               path, g_sim.pilot.credits, g_sim.cal.day + 1,
+               (int)g_sim.player.id, g_sim.missions.active_count);
         break;
     }
     case SDLK_r:
@@ -2657,7 +2700,8 @@ mw.legal_map = &legal_map;
     case SDLK_COMMA:
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
             g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) % g_sim.hyper.count;
+                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
+                g_sim.hyper.count;
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_SPACE && debug_keys) {
@@ -2674,15 +2718,18 @@ mw.legal_map = &legal_map;
             }
             last_frame = -1;
             (void)game_ship_next(&g_sim.player, &store, -1);
-            (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+            (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                       &g_sim.player.cls);
             nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-            nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, g_sim.pilot.credits);
+            nov_pilot_init(&g_sim.pilot, &g_sim.player.cls,
+                           g_sim.pilot.credits);
             nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
         }
         break;
     case SDLK_PERIOD:
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected = (g_sim.hyper.selected + 1) % g_sim.hyper.count;
+            g_sim.hyper.selected =
+                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
             printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_SPACE && debug_keys) {
@@ -2699,9 +2746,11 @@ mw.legal_map = &legal_map;
             }
             last_frame = -1;
             (void)game_ship_next(&g_sim.player, &store, +1);
-            (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+            (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                       &g_sim.player.cls);
             nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-            nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, g_sim.pilot.credits);
+            nov_pilot_init(&g_sim.pilot, &g_sim.player.cls,
+                           g_sim.pilot.credits);
             nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
         }
         break;

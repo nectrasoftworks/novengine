@@ -137,7 +137,8 @@ void update_player(player_frame *pf)
             if (held(keys, km, NOV_KEY_AFTERBURNER) &&
                 player->body.thrust > 0) {
                 int ab_rate = nov_pilot_afterburn_rate(pilot, store);
-                if (ab_rate > 0 && (float)vitals->fuel >= (float)ab_rate * dt) {
+                if (ab_rate > 0 &&
+                    (float)vitals->fuel >= (float)ab_rate * dt) {
                     (*afterburning) = 1;
                     (*ab_drain) += (float)ab_rate * dt;
                     while ((*ab_drain) >= 1.0f && vitals->fuel > 0) {
@@ -162,7 +163,8 @@ void update_player(player_frame *pf)
                 (player->cls.deionize > 0 ? (int)player->cls.deionize : 100) +
                 pilot->ion_dissipate;
             vitals->ion = nov_ion_decay(vitals->ion, vitals->deionize, dt);
-            /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top. */
+            /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top.
+             */
             nov_body_step_boost(&player->body, &player->cls, dt,
                                 NOV_PLAYER_SPEED_BONUS *
                                     ((*afterburning) ? NOV_AFTERBURN_SPEED_MULT
@@ -202,13 +204,11 @@ void update_player(player_frame *pf)
                     dest_head = nov_hyper_map_heading(
                         (float)world->syst.galaxy_x,
                         (float)world->syst.galaxy_y, gx, gy);
-                    hs = nov_hyper_step(hyper_state, &player->body, dt,
-                                        dest_head,
-                                        nov_hyper_jump_speed(player->cls.flags),
-                                        ms, ac, tr,
-                                        nov_hyper_has_fast_jump(
-                                            player->cls.flags2,
-                                            pilot->has_fastjump));
+                    hs = nov_hyper_step(
+                        hyper_state, &player->body, dt, dest_head,
+                        nov_hyper_jump_speed(player->cls.flags), ms, ac, tr,
+                        nov_hyper_has_fast_jump(player->cls.flags2,
+                                                pilot->has_fastjump));
                     if (hs == NOV_HYPER_ARRIVED) {
                         nov_hyper_cancel(hyper_state);
                         if (do_hyper_jump(player, world, combat, traffic,
@@ -349,8 +349,8 @@ void update_player(player_frame *pf)
                 if ((*fire_primary) && combat->primary >= 0) {
                     int pre = nov_combat_get_ammo(combat, combat->primary);
                     if (nov_combat_fire_aimed(
-                            combat, &player->cls, &player->shan, combat->primary,
-                            player->body.x, player->body.y,
+                            combat, &player->cls, &player->shan,
+                            combat->primary, player->body.x, player->body.y,
                             player->body.heading_deg, player->body.vx,
                             player->body.vy, NOV_TEAM_PLAYER, aim_bearing,
                             aim_have) > 0) {

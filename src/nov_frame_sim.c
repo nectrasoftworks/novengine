@@ -94,7 +94,8 @@ void space_tick(float dt, int win_w, int win_h)
      * available" so it picks GoStel instead of leaving the system.
      */
     assign_traffic_destinations(&g_sim.traffic, &g_sim.world, &govts);
-    /* PE: the g_sim.player has no govt; hostility is g_sim.legal-record based. */
+    /* PE: the g_sim.player has no govt; hostility is g_sim.legal-record based.
+     */
     nov_traffic_refresh_fof(&g_sim.traffic, &govts, &ranks, (nov_i16)-1,
                             g_sim.pilot.legal);
     {
@@ -277,9 +278,9 @@ void space_tick(float dt, int win_w, int win_h)
         nov_i16 nxt =
             nov_map_dest_syst(&map, g_sim.world.syst.hyperlinks);
 
-        if (nxt < 0 ||
-            begin_hyper_jump(&g_sim.hyper_state, &g_sim.player, &g_sim.vitals, &g_sim.world,
-                             &g_sim.pilot, &store, nxt) != NOV_OK) {
+        if (nxt < 0 || begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
+                                        &g_sim.vitals, &g_sim.world,
+                                        &g_sim.pilot, &store, nxt) != NOV_OK) {
             g_tick.multi_jump_left = 0;
         }
     }
@@ -389,8 +390,9 @@ void space_tick(float dt, int win_w, int win_h)
     /* Publish the g_sim.player's own jamming for incoming seekers. */
     nov_traffic_set_player_jam(&g_sim.traffic, g_sim.pilot.jam, jam_roll);
     {
-        int ti2 = nov_traffic_nearest_hostile_at(
-            &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, -1, NULL);
+        int ti2 =
+            nov_traffic_nearest_hostile_at(&g_sim.traffic, g_sim.player.body.x,
+                                           g_sim.player.body.y, -1, NULL);
 
         if (ti2 >= 0 && g_sim.traffic.npcs[ti2].alive) {
             const nov_npc *tn2 = &g_sim.traffic.npcs[ti2];
@@ -410,7 +412,8 @@ void space_tick(float dt, int win_w, int win_h)
      * tick as the bomb, and it lifts the hull just past the
      * disable threshold so the ship comes back under control.
      */
-    if (g_sim.pilot.has_repair_sys && !g_sim.vitals.alive && nov_rnd(20) == 0) {
+    if (g_sim.pilot.has_repair_sys && !g_sim.vitals.alive &&
+        nov_rnd(20) == 0) {
         float need = g_sim.vitals.max_armor *
                      nov_ship_disable_armor_frac(&g_sim.player.cls);
 
@@ -421,7 +424,8 @@ void space_tick(float dt, int win_w, int win_h)
         nov_log("Repair droids bring the ship back online.\n");
     }
     if (check_bombs(&g_sim.pilot, &store, &g_sim.traffic, &g_sim.vitals,
-                    g_sim.player.body.x, g_sim.player.body.y, &g_tick.bomb, dt)) {
+                    g_sim.player.body.x, g_sim.player.body.y, &g_tick.bomb,
+                    dt)) {
         (void)player_escape_pod(&g_sim.pilot, &store);
         place_at_first_stellar(&g_sim.player, &g_sim.world);
         nov_player_vitals_refill(&g_sim.vitals);
@@ -433,8 +437,8 @@ void space_tick(float dt, int win_w, int win_h)
      * No CE stellar sets it; a plug-in can.
      */
     (void)nov_world_gravity_step(
-        &g_sim.world, g_sim.player.body.x, g_sim.player.body.y, &g_sim.player.body.vx,
-        &g_sim.player.body.vy, dt,
+        &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
+        &g_sim.player.body.vx, &g_sim.player.body.vy, dt,
         nov_world_grav_exempt(g_sim.pilot.has_inertial_damp,
                               g_sim.pilot.has_grav_resist));
     {
@@ -604,7 +608,8 @@ void space_tick(float dt, int win_w, int win_h)
     {
         int di;
         int vw = nov_status_view_w(&sbar, win_w);
-        int level = nov_starfield_brightness(g_sim.world.syst.murk + g_sim.pilot.murk_mod);
+        int level = nov_starfield_brightness(g_sim.world.syst.murk +
+                                             g_sim.pilot.murk_mod);
 
         /*
          * The camera for this frame's placements. The draw pass
@@ -679,8 +684,8 @@ void space_tick(float dt, int win_w, int win_h)
                     fr += g_sim.roids.sprite[a->type].frame_count;
                 }
             }
-            nov_disp_place(&g_disp.roid[di], a->x, a->y, g_disp.cam_x, g_disp.cam_y,
-                           g_sim.roids.sprite[a->type].width,
+            nov_disp_place(&g_disp.roid[di], a->x, a->y, g_disp.cam_x,
+                           g_disp.cam_y, g_sim.roids.sprite[a->type].width,
                            g_sim.roids.sprite[a->type].height, fr);
         }
         nov_disp_cull(g_disp.roid, NOV_ROID_MAX, vw, win_h, 64);
@@ -690,7 +695,8 @@ void space_tick(float dt, int win_w, int win_h)
             int sx;
             int sy;
 
-            if (!g_sim.starfield.stars[di].active || !g_sim.starfield.has_sprite) {
+            if (!g_sim.starfield.stars[di].active ||
+                !g_sim.starfield.has_sprite) {
                 continue;
             }
             nov_starfield_screen_pos(&g_sim.starfield, di, vw, win_h,
@@ -709,16 +715,16 @@ void space_tick(float dt, int win_w, int win_h)
     nov_traffic_set_player_info(&g_sim.traffic, &govts,
                                 g_sim.player.cls.strength,
                                 base_ship_strength);
-    nov_traffic_step_v(&g_sim.traffic, dt, g_sim.world.width, g_sim.world.height,
-                       g_sim.player.body.x, g_sim.player.body.y,
-                       g_sim.player.body.heading_deg, g_sim.player.body.vx,
-                       g_sim.player.body.vy, &store);
+    nov_traffic_step_v(&g_sim.traffic, dt, g_sim.world.width,
+                       g_sim.world.height, g_sim.player.body.x,
+                       g_sim.player.body.y, g_sim.player.body.heading_deg,
+                       g_sim.player.body.vx, g_sim.player.body.vy, &store);
     nov_profile_end(3);
     /* Player scoops floating cargo it flies over. */
     {
         float pd = 0.0f;
-        int pi = nov_traffic_nearest_pickup(&g_sim.traffic, g_sim.player.body.x,
-                                            g_sim.player.body.y, &pd);
+        int pi = nov_traffic_nearest_pickup(
+            &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y, &pd);
         if (pi >= 0 && pd < 40.0f) {
             const nov_pickup *pk = &g_sim.traffic.pickups[pi];
             int free_hold = nov_pilot_cargo_free(&g_sim.pilot);
@@ -811,8 +817,8 @@ void space_tick(float dt, int win_w, int win_h)
         g_tick.fleet = 0.0f;
         if (flets.count > 0 && nov_rnd(3) == 0) {
             spawn_fleet(&g_sim.traffic, &store, &g_sim.world, &govts, &flets,
-                        &ranks, &g_sim.pilot.bits, g_sim.pilot.legal, g_sim.player.body.x,
-                        g_sim.player.body.y);
+                        &ranks, &g_sim.pilot.bits, g_sim.pilot.legal,
+                        g_sim.player.body.x, g_sim.player.body.y);
         }
     }
     /*
@@ -922,9 +928,10 @@ void space_tick(float dt, int win_w, int win_h)
                 nov_combat_step(&ws->combat, dt);
                 if (nov_traffic_apply_combat_hits_player(
                         &g_sim.traffic, &ws->combat, ws->spob.name, 0, 1, 0,
-                        &g_sim.vitals, g_sim.player.body.x, g_sim.player.body.y,
-                        &g_sim.player.body.vx, &g_sim.player.body.vy,
-                        (float)g_sim.player.cls.mass, knock_cap, &store)) {
+                        &g_sim.vitals, g_sim.player.body.x,
+                        g_sim.player.body.y, &g_sim.player.body.vx,
+                        &g_sim.player.body.vy, (float)g_sim.player.cls.mass,
+                        knock_cap, &store)) {
                     (void)player_escape_pod(&g_sim.pilot, &store);
                     place_at_first_stellar(&g_sim.player, &g_sim.world);
                     nov_player_vitals_refill(&g_sim.vitals);
@@ -934,9 +941,10 @@ void space_tick(float dt, int win_w, int win_h)
             }
         }
         if (nov_traffic_apply_hits_player(
-                &g_sim.traffic, &g_sim.vitals, g_sim.player.body.x, g_sim.player.body.y,
-                &g_sim.player.body.vx, &g_sim.player.body.vy,
-                (float)g_sim.player.cls.mass, knock_cap, &store)) {
+                &g_sim.traffic, &g_sim.vitals, g_sim.player.body.x,
+                g_sim.player.body.y, &g_sim.player.body.vx,
+                &g_sim.player.body.vy, (float)g_sim.player.cls.mass, knock_cap,
+                &store)) {
             /* Respawn near first stellar after a beat. */
             (void)player_escape_pod(&g_sim.pilot, &store);
             place_at_first_stellar(&g_sim.player, &g_sim.world);
@@ -951,32 +959,36 @@ void space_tick(float dt, int win_w, int win_h)
         /* 0 = no living wingman (also when none hired). */
         int escort_alive = 0;
         for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
-            if (g_sim.traffic.npcs[ei].alive && g_sim.traffic.npcs[ei].role == 1) {
+            if (g_sim.traffic.npcs[ei].alive &&
+                g_sim.traffic.npcs[ei].role == 1) {
                 escort_alive = 1;
                 break;
             }
         }
         {
             nov_misn_world mw;
-            /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new kill (MVP). */
+            /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new
+             * kill (MVP). */
             if (g_sim.traffic.kill_count > g_sim.pilot.combat_rating) {
                 int dk =
                     g_sim.traffic.kill_count - g_sim.pilot.combat_rating;
                 g_sim.pilot.combat_rating = g_sim.traffic.kill_count;
                 g_sim.pilot.legal += dk;
             }
-            /* Keep the lifetime strength sum with the g_sim.pilot, not the pool. */
+            /* Keep the lifetime strength sum with the g_sim.pilot, not the
+             * pool. */
             if (g_sim.traffic.rating_points > g_sim.pilot.rating_points) {
                 g_sim.pilot.rating_points = g_sim.traffic.rating_points;
             }
-            nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0, &g_sim.cal);
+            nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
+                                &g_sim.cal);
             mw.ranks = &ranks;
     mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
-            nov_misn_update_combat_goals(&g_sim.missions, g_sim.traffic.kill_count,
-                                         escort_alive, &g_sim.pilot, &mw);
-            nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic, &g_sim.pilot,
-                                          &mw);
+    nov_misn_update_combat_goals(&g_sim.missions, g_sim.traffic.kill_count,
+                                 escort_alive, &g_sim.pilot, &mw);
+    nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
+                                  &g_sim.pilot, &mw);
         }
     }
 }
