@@ -850,7 +850,8 @@ static void draw_port_outfit(SDL_Renderer *ren,
                              int view_h,
                              const nov_port_outfit_list *outfits,
                              const nov_store *store,
-                             const nov_bits *bits)
+                             const nov_bits *bits,
+                             const nov_pilot *pilot)
 {
     port_dlg *d;
     SDL_Rect list;
@@ -943,6 +944,59 @@ static void draw_port_outfit(SDL_Renderer *ren,
 
     port_dlg_draw_btn(ren, p, d, NOV_OUT_BUY, nov_strl_get(&p->btn_labels, NOV_BTN_BUY),
                       0);
+    /*
+     * The stats block (DITL item 9) — STR# 2002 [215] Item Price, [217]
+     * You Have, [216] Item Mass, [218] Available — and the status line
+     * (item 3), [219] when the hull will not take another.
+     */
+    {
+        const nov_outf *sel = &outfits->items[outfits->selected];
+        SDL_Rect st_r;
+        char lbl[48];
+        int sy;
+        int owned = pilot != NULL ? nov_pilot_owned(pilot, sel->id) : 0;
+        struct {
+            int idx;
+            int val;
+        } rows[4];
+        int k;
+
+        nov_port_dlg_item_rect(d, NOV_OUT_STATS, &st_r);
+        rows[0].idx = 215;
+        rows[0].val = (int)sel->cost;
+        rows[1].idx = 217;
+        rows[1].val = owned;
+        rows[2].idx = 216;
+        rows[2].val = (int)sel->mass;
+        rows[3].idx = 218;
+        rows[3].val = sel->max > 0 ? sel->max - owned : -1;
+        sy = st_r.y + 2;
+        for (k = 0; k < 4; k++) {
+            if (nov_strl_get_one(store, 2002, rows[k].idx, lbl, sizeof(lbl)) !=
+                NOV_OK) {
+                continue;
+            }
+            if (rows[k].val < 0) {
+                snprintf(line, sizeof(line), "%s -", lbl);
+            } else {
+                snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
+            }
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            nov_font_draw_clip(ren, st_r.x + 4, sy, line, 1, st_r.x, st_r.y,
+                               st_r.w, st_r.h);
+            sy += NOV_FONT_CELL_H + 3;
+        }
+        if (sel->max > 0 && owned >= sel->max &&
+            nov_strl_get_one(store, 2002, 219, lbl, sizeof(lbl)) == NOV_OK) {
+            SDL_Rect stat_r;
+
+            nov_port_dlg_item_rect(d, NOV_OUT_STATUS, &stat_r);
+            SDL_SetRenderDrawColor(ren, 235, 170, 90, 255);
+            nov_font_draw_clip(ren, stat_r.x, stat_r.y + 4, lbl, 1, stat_r.x,
+                               stat_r.y, stat_r.w, stat_r.h);
+        }
+    }
+
     port_dlg_draw_btn(ren, p, d, NOV_OUT_DONE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
     port_dlg_draw_btn(ren, p, d, NOV_OUT_UP, "^", 0);
@@ -2339,7 +2393,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
         if (land_screen == LAND_OUTFIT && pui->outfit.loaded && outfits != NULL &&
             outfits->count > 0) {
             draw_port_outfit(ren, pui, win_w, win_h, outfits, store,
-                             pilot != NULL ? &pilot->bits : NULL);
+                             pilot != NULL ? &pilot->bits : NULL, pilot);
         } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
                    ships != NULL && ships->count > 0) {
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store,

@@ -150,7 +150,9 @@ enum {
     NOV_OUT_DONE = 7,
     NOV_OUT_PREVIEW = 8,
     NOV_OUT_UP = 10,
-    NOV_OUT_DN = 11
+    NOV_OUT_DN = 11,
+    NOV_OUT_STATUS = 3, /* "Can't have any more!" and friends */
+    NOV_OUT_STATS = 9   /* Item Price / You Have / Item Mass / Available */
 };
 
 enum {

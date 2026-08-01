@@ -254,13 +254,19 @@ and Request Assistance have their own PE paths (the assistance one is the
 fee/repair negotiation at `0047f9c0`), and the escort command menu is a
 different dialog again.
 
-### 11. Outfitter panel
+### 11. Outfitter panel — audited, partly done
 
-Four-column icon grid with an owned-count badge in each cell's top-right and
-a red border on the selection; description well; large item picture; Item
-Price / You Have / Item Mass / Available, and a status line ("Can't have any
-more!"). Scroll arrows as two red circles. Buy greys out when unavailable.
-Compare against ours before scoping — the panel exists.
+The panel, description well, item picture, scroll arrows and Buy all
+existed. Added: the **stats block** (DITL 1002 item 9) reading Item Price
+/ You Have / Item Mass / Available from STR# 2002 [215]–[218], and the
+**status line** (item 3), [219] "Can't have any more!" when the hull will
+not take another.
+
+**Still open:** the list is a single column of text rows where the PE has
+a **four-column icon grid** with an owned-count badge in each cell and a
+red border on the selection. That is the biggest single visual difference
+left in the port screens, and it needs the oütf item icons — which
+resource holds them has not been established yet.
 
 ### 12. Mission briefing modal — DONE
 
@@ -282,11 +288,17 @@ stretch-blit path exists yet. Also unverified visually — the generated
 "Ferry Passengers" missions the test save offers have no BriefText, so
 reaching one needs a storyline mission.
 
-### 13. Intro story sequence
+### 13. Intro story sequence — scoped, not built
 
-A composed page of backstory laid around three framed images over faint
-blueprint linework. Ends "…Captain.", so it is the last of a sequence.
-Nothing like it exists. Lowest priority: seen once per pilot.
+Confirmed absent: nothing in the tree draws an intro page, and the PE
+side has not been located either. Before building anything, the thing to
+find is which resource drives the sequence — the page is a composed
+layout (three framed images over blueprint linework, wrapped prose
+ending "…Captain."), so it is almost certainly a PICT per page plus a
+dësc, sequenced somewhere off the New Pilot path (`00489d70`).
+
+Deliberately left: it is seen once per pilot, and every other item on
+this list is seen every session.
 
 ### 14. Gambling video — a decision, not a task
 
