@@ -1164,19 +1164,43 @@ static void plunder_action(int item)
             return;
         }
         if ((int)(roll % 100u) < lt->capture_pct) {
+            /*
+             * PE FUN_00423fa0: capturing a ship puts you IN it. Your old
+             * hull becomes the escort — it is copied into a free ship
+             * slot at your position, heading and velocity, with its
+             * target and parent cleared — and the captured hull becomes
+             * yours. We had it the other way round, adding the prize to
+             * the roster and leaving the player where they were.
+             *
+             * When no slot is free the PE says so with STR# 2002 305,
+             * "You were unable to retain your old ship as an escort",
+             * and the capture still happens: you lose the old ship, not
+             * the new one.
+             */
             int cr = g_sim.pilot.credits;
+            nov_i16 prize = g_sim.traffic.npcs[bi].ship_id;
             int slot = nov_escort_hire(&g_sim.escorts, &store,
-                                       g_sim.traffic.npcs[bi].ship_id, 0, &cr);
+                                       g_sim.player.id, 0, &cr);
 
             if (slot >= 0) {
                 g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
                 g_sim.escorts.slots[slot].hire_cost = 0;
-                snprintf(msg, sizeof(msg), "Captured %s.",
-                         g_sim.escorts.slots[slot].name);
-                nov_message_post(msg);
             } else {
-                g_sim.pilot.credits += 1000;
-                nov_message_post("Captured, but your escort roster is full.");
+                nov_message_post("You were unable to retain your old ship "
+                                 "as an escort.");
+            }
+            snprintf(msg, sizeof(msg), "Captured %s.",
+                     g_sim.traffic.npcs[bi].name);
+            nov_message_post(msg);
+            g_sim.player.id = prize;
+            if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
+                                      &g_sim.pilot) == NOV_OK) {
+                nov_combat_free(&g_sim.combat);
+                nov_combat_init(&g_sim.combat);
+                (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                           &g_sim.player.cls);
+                nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+                sync_status_bar_intf();
             }
         } else {
             nov_message_post("Your boarding party was repelled.");

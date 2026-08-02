@@ -52,14 +52,13 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 22 functions that ARE work but
+ * Also absent, for a different reason: 21 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
  * nothing, and every one of these has been read. Building the thing
  * each one needs is what moves it out of this list.
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
- *   00423fa0  swap the player onto a captured hull
  *   0044c2e0  a branch target inside the flight key dispatcher
  *   0044d371  likewise; the decompiler times out on the enclosing function
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher

@@ -164,7 +164,6 @@ DEFERRED = {
     # --- Per-ship runtime: the record now exists (nov_shiprt), and
     # IsDisabled (004688e0), the follow state (004106b0) and
     # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
-    "00423fa0": "swap the player onto a captured hull",
     # --- Mission and calendar runtime. needs: the mïsn runtime record
     # (DAT_005914b4, stride 0x8e6) and its ship slots.
 
