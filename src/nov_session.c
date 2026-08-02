@@ -588,7 +588,7 @@ void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, &oopses, cal, pilot);
+        run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -843,7 +843,7 @@ void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, &oopses, cal, pilot);
+        run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
         {
             nov_u32 contrib[2];
 
@@ -886,7 +886,7 @@ void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
-                run_cron_day(&crons, &oopses, cal, pilot);
+                run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
             }
         }
         {

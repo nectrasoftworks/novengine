@@ -311,7 +311,7 @@ int main(void)
         w.stellar_count = 2;
         w.stellars[0].valid = 1;
         w.stellars[0].spob.strength = 100;
-        w.stellars[0].spob.dead_time = 5;
+        w.stellars[0].spob.dead_time = 3;
         w.stellars[0].armour = 100;
         w.stellars[1].valid = 1;
         w.stellars[1].spob.strength = 0; /* invincible */
@@ -333,18 +333,58 @@ int main(void)
         expect(nov_world_damage_stellar(&w, 99, 10) == 0,
                "an out-of-range stellar is safe");
 
-        /* Timed regeneration. */
-        expect(nov_world_regen_step(&w, 2.0f) == -1, "not yet regenerated");
-        expect(nov_world_regen_step(&w, 4.0f) == 0, "regenerates on time");
-        expect(!w.stellars[0].destroyed && w.stellars[0].armour == 100,
-               "and comes back at full strength");
+        /*
+         * Day-count regeneration (PE 00466cb0): DeadTime is DAYS, not
+         * seconds — one tick per calendar day, back on the day the
+         * counter runs out, with OnRegen applied on the way.
+         */
+        {
+            nov_bits bits;
+            int regen[4];
 
-        /* DeadTime -1 never regenerates on its own. */
-        w.stellars[0].spob.dead_time = -1;
-        (void)nov_world_damage_stellar(&w, 0, 500);
-        expect(w.stellars[0].destroyed, "destroyed again");
-        expect(nov_world_regen_step(&w, 10000.0f) == -1,
-               "DeadTime -1 never regenerates on its own");
+            nov_bits_clear_all(&bits);
+            snprintf(w.stellars[0].spob.on_regen,
+                     sizeof(w.stellars[0].spob.on_regen), "b321");
+            expect(w.stellars[0].regen_days == 3, "DeadTime 3 armed in days");
+            expect(nov_world_day_tick(&w, &bits, regen, 4) == 0 &&
+                       nov_world_day_tick(&w, &bits, regen, 4) == 0,
+                   "two days pass, still dead");
+            expect(nov_world_day_tick(&w, &bits, regen, 4) == 1 &&
+                       regen[0] == 0,
+                   "the third day brings it back");
+            expect(!w.stellars[0].destroyed && w.stellars[0].armour == 100,
+                   "and at full strength");
+            expect(nov_bits_test(&bits, 321) == 1, "OnRegen fired");
+
+            /* Living destructible stellars heal to full every day. */
+            w.stellars[0].armour = 25;
+            (void)nov_world_day_tick(&w, &bits, regen, 4);
+            expect(w.stellars[0].armour == 100,
+                   "a mauled stellar heals overnight");
+
+            /* DeadTime -1 never regenerates on its own. */
+            w.stellars[0].spob.dead_time = -1;
+            (void)nov_world_damage_stellar(&w, 0, 500);
+            expect(w.stellars[0].destroyed, "destroyed again");
+            {
+                int d;
+                int back = 0;
+
+                for (d = 0; d < 1000; d++) {
+                    back += nov_world_day_tick(&w, &bits, regen, 4);
+                }
+                expect(back == 0 && w.stellars[0].destroyed,
+                       "DeadTime -1 never regenerates on its own");
+            }
+
+            /* DeadTime 0 comes back at the very next day boundary. */
+            w.stellars[0].spob.dead_time = 0;
+            w.stellars[0].destroyed = 0;
+            w.stellars[0].armour = 100;
+            (void)nov_world_damage_stellar(&w, 0, 500);
+            expect(nov_world_day_tick(&w, &bits, regen, 4) == 1,
+                   "DeadTime 0 regenerates at the day boundary");
+        }
     }
 
     printf("\nplayloop fails: %d\n", fails);

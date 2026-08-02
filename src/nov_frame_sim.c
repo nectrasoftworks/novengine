@@ -545,18 +545,6 @@ void space_tick(float dt, int win_w, int win_h)
         }
     }
     {
-        int rg = nov_world_regen_step(&g_sim.world, dt);
-
-        if (rg >= 0) {
-            nov_log("%s has regenerated.\n",
-                   g_sim.world.stellars[rg].spob.name);
-            if (g_sim.world.stellars[rg].spob.on_regen[0] != '\0') {
-                (void)nov_bits_apply(
-                    &g_sim.pilot.bits, g_sim.world.stellars[rg].spob.on_regen);
-            }
-        }
-    }
-    {
         int ri;
 
         for (ri = 0; ri < NOV_MAX_SHOTS; ri++) {

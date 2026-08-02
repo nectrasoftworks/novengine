@@ -1,5 +1,6 @@
 #include "nov_world.h"
 
+#include "nov_bits.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
 
@@ -620,7 +621,7 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         /* PE seeds current armour from Strength (runtime +0x3c <- +0x40). */
         st->armour = spob.strength;
         st->destroyed = 0;
-        st->regen_left = 0.0f;
+        st->regen_days = -1;
         nov_dom_init(&st->dom, &spob);
         nov_combat_init(&st->combat);
         st->has_weapon =
@@ -639,7 +640,7 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
             st->destroyed = 1;
             st->armour = -1;
-            st->regen_left = (float)spob.dead_time;
+            st->regen_days = spob.dead_time;
         }
         n++;
     }
@@ -943,45 +944,62 @@ int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
     st->armour = 0;
     st->destroyed = 1;
     /*
-     * DeadTime: 0 regenerates at the end of the day, -1 never. We hold a
-     * seconds countdown; the day case is driven by the caller's calendar.
+     * Arm the DeadTime counter in DAYS (PE StellarTick 004381b5 copies
+     * +0x47a to +0x47c on death): 0 comes back at the next day boundary,
+     * a negative value never does — the day tick pins it.
      */
-    st->regen_left = (st->spob.dead_time > 0)
-                         ? (float)st->spob.dead_time
-                         : 0.0f;
+    st->regen_days = st->spob.dead_time;
     return 1;
 }
 
 /*
- * PE: FUN_00437e20 [StellarTick] — close, the DeadTime countdown; the PE
- * runs the end-of-day DeadTime 0 case from FUN_00466cb0 instead.
+ * PE: FUN_00466cb0 [DayTick] — match, its per-spöb armour arm: the
+ * daily heal for living stellars, the day-count DeadTime, the OnRegen
+ * string on the way back.
  */
-int nov_world_regen_step(nov_world *w, float dt)
+int nov_world_day_tick(nov_world *w,
+                       struct nov_bits *bits,
+                       int *regen_idx,
+                       int max_out)
 {
     int i;
+    int n = 0;
 
-    if (w == NULL || dt <= 0.0f) {
-        return -1;
+    if (w == NULL) {
+        return 0;
     }
     for (i = 0; i < w->stellar_count; i++) {
         nov_stellar *st = &w->stellars[i];
 
-        if (!st->valid || !st->destroyed) {
+        if (!st->valid) {
+            continue;
+        }
+        if (!st->destroyed) {
+            /* Living stellars heal to full every day (00466cb0). */
+            if (st->spob.strength > 0) {
+                st->armour = st->spob.strength;
+            }
+            st->regen_days = -1;
             continue;
         }
         if (st->spob.dead_time < 0) {
-            continue; /* never regenerates on its own */
+            st->regen_days = 1; /* pinned: never counts out */
+            continue;
         }
-        if (st->spob.dead_time == 0) {
-            continue; /* the caller regenerates these on the day tick */
+        st->regen_days--;
+        if (st->regen_days >= 1) {
+            continue;
         }
-        st->regen_left -= dt;
-        if (st->regen_left <= 0.0f) {
-            st->destroyed = 0;
-            st->armour = st->spob.strength;
-            st->regen_left = 0.0f;
-            return i;
+        st->regen_days = -1;
+        st->destroyed = 0;
+        st->armour = st->spob.strength;
+        if (bits != NULL && st->spob.on_regen[0] != '\0') {
+            (void)nov_bits_apply(bits, st->spob.on_regen);
         }
+        if (regen_idx != NULL && n < max_out) {
+            regen_idx[n] = i;
+        }
+        n++;
     }
-    return -1;
+    return n;
 }

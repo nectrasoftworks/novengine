@@ -493,6 +493,7 @@ static int cron_rnd100(void)
  */
 void run_cron_day(nov_cron_table *ct,
                   nov_oops_table *ot,
+                  nov_world *world,
                   const nov_calendar *cal,
                   nov_pilot *pilot)
 {
@@ -501,6 +502,20 @@ void run_cron_day(nov_cron_table *ct,
 
     if (cal == NULL || pilot == NULL) {
         return;
+    }
+    /*
+     * The stellars' armour arm of the same PE day tick: living ones heal,
+     * destroyed ones count DeadTime down in days and come back.
+     */
+    if (world != NULL) {
+        int regen[8];
+        int nr = nov_world_day_tick(world, &pilot->bits, regen, 8);
+        int i;
+
+        for (i = 0; i < nr; i++) {
+            nov_log("%s has regenerated.\n",
+                    world->stellars[regen[i]].spob.name);
+        }
     }
     if (ct != NULL && ct->count != 0) {
         nov_cron_contribute(ct, &lo, &hi);

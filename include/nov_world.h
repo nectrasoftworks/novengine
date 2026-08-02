@@ -81,7 +81,13 @@ typedef struct nov_stellar {
      */
     nov_i32    armour;
     int        destroyed;
-    float      regen_left; /* seconds; only meaningful while destroyed */
+    /*
+     * Days of DeadTime left while destroyed (PE spöb runtime +0x47c,
+     * armed from +0x47a when the stellar dies — StellarTick 004381b5).
+     * The DAY tick counts it down; -1 idle. A negative DeadTime pins it
+     * at 1 forever; 0 regenerates at the next day boundary.
+     */
+    nov_i16    regen_days;
     /* Domination: who holds it and what is left of its defence fleet. */
     nov_dom_state dom;
     /*
@@ -222,13 +228,21 @@ int nov_world_gravity_step(const nov_world *w,
 int nov_world_grav_exempt(int inertialess, int has_grav_resist);
 
 /*
- * Advance destroyed stellars toward regeneration. Returns the index of one
- * that regenerated this step (so the caller can run OnRegen), else -1.
- * Bible DeadTime: 0 regenerates at the end of every day, -1 never.
+ * One calendar day for the stellars, the PE's own arm of DayTick
+ * (00466cb0): every living destructible stellar heals to full armour;
+ * a destroyed one counts its DeadTime down in DAYS and regenerates when
+ * it runs out — armour restored, OnRegen applied to `bits`, its index
+ * written to `regen_idx` (up to `max_out`) for the caller to announce.
+ * DeadTime -1 stellars have the counter pinned at one and never come
+ * back on their own. Returns how many regenerated.
  *
- * PE: FUN_00437e20 [StellarTick] — close, the DeadTime countdown.
+ * PE: FUN_00466cb0 [DayTick] — match, its per-spöb loop's armour arm.
  */
-int nov_world_regen_step(nov_world *w, float dt);
+struct nov_bits;
+int nov_world_day_tick(nov_world *w,
+                       struct nov_bits *bits,
+                       int *regen_idx,
+                       int max_out);
 
 void nov_world_init(nov_world *w);
 void nov_world_clear(nov_world *w);
