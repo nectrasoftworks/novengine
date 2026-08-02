@@ -276,10 +276,10 @@ int nov_traffic_spill_boxes(int tons)
 /*
  * Retire an NPC the player just killed: crime, kill credit, boom, booty.
  *
- * PE: FUN_0044fff0 — subset, the player-kill arm of the ship-destroyed
- * handler: the crime charge, the kill credit and rating points, the boom
- * and the hold spill; the PE's same function also runs escape pods,
- * onDeath control bits and the news hooks.
+ * The PE splits this across two functions: FUN_004192d0's tail decides
+ * the ship is dead and charges the crime, and FUN_0044fff0 is the
+ * ship-destroyed handler proper — escape pods, onDeath control bits and
+ * the news hooks, none of which we run. This is the overlap of the two.
  * Both the ship a shot landed on and anything caught in its blast come
  * through here — splash victims used to be clamped to zero armor and then
  * left alive forever as indestructible hulks.
