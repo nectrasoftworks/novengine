@@ -495,8 +495,19 @@ static void player_contrib_mask(const nov_store *st,
                                 sim_state *sim,
                                 nov_u32 out[2])
 {
+    nov_u32 clo = 0;
+    nov_u32 chi = 0;
+
     nov_port_player_contribute(st, &sim->player.cls, &sim->pilot, &ranks,
                                out);
+    /*
+     * Active cröns contribute too — the third arm of GetPlayerContribute
+     * (0046cca0 walks the crön runtime at DAT_005914c0, not a mission
+     * table as an earlier note here guessed).
+     */
+    nov_cron_contribute(&crons, &clo, &chi);
+    out[0] |= clo;
+    out[1] |= chi;
 }
 
 /*

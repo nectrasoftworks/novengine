@@ -2,6 +2,7 @@
  * öops — planetary disasters (PE table DAT_0059149c, daily tick
  * FUN_00424f90, price override in the trade center 0048c730).
  */
+#include "nov_news.h"
 #include "nov_oops.h"
 #include "nov_rnd.h"
 #include "nov_save.h"
@@ -26,6 +27,14 @@ static void expect(int cond, const char *msg)
 
 /* Pinned RNG: returns whatever the test arms it with. */
 static int rnd_value;
+
+/* Fixture stellar-name resolver for the news line. */
+static const char *fixture_spob_name(void *user, nov_i16 spob_id)
+{
+    (void)user;
+    return spob_id == 200 ? "Testholm" : NULL;
+}
+
 static int rnd_fixed(int n)
 {
     (void)n;
@@ -235,6 +244,61 @@ int main(void)
             nov_store_free(&store);
         } else {
             printf("skip: CE data for öops load\n");
+        }
+    }
+
+    /*
+     * The news composer (PE 0047d600): a crön line outranks the öops
+     * story, the story needs a stellar and two days left, and a quiet
+     * day falls back to the STR# 8101 / 2002 [191] pair.
+     */
+    {
+        static nov_store store;
+
+        memset(&store, 0, sizeof(store));
+        if (nov_store_load_game_dir(&store, "EV Nova") == NOV_OK) {
+            nov_oops_table t;
+            nov_cron_table ct;
+            char head[128];
+            char text[512];
+
+            nov_oops_table_init(&t);
+            memset(&ct, 0, sizeof(ct));
+            expect(nov_news_header(head, sizeof(head), &store) == 0 &&
+                       head[0] != '\0',
+                   "the headline loads");
+            expect(nov_news_compose(text, sizeof(text), &store, &t, &ct,
+                                    NULL, 200, -1, NULL, NULL) == 0 &&
+                       text[0] != '\0',
+                   "a quiet day still prints something");
+
+            /* An active local disaster makes the story. */
+            t.loaded[0] = 1;
+            t.def[0].stellar = 200;
+            t.def[0].commodity = 0;
+            t.def[0].price_delta = 15;
+            snprintf(t.def[0].name, sizeof(t.def[0].name),
+                     "A minor drought");
+            t.st[0].active_spob = 200;
+            t.st[0].days_left = 5;
+            expect(nov_news_compose(text, sizeof(text), &store, &t, &ct,
+                                    NULL, 200, -1, fixture_spob_name,
+                                    NULL) == 0 &&
+                       strstr(text, "A minor drought") != NULL &&
+                       strstr(text, "Testholm") != NULL,
+                   "the disaster story names the disaster and the stellar");
+
+            /* One day left is yesterday's news. */
+            t.st[0].days_left = 1;
+            expect(nov_news_compose(text, sizeof(text), &store, &t, &ct,
+                                    NULL, 200, -1, fixture_spob_name,
+                                    NULL) == 0 &&
+                       strstr(text, "A minor drought") == NULL,
+                   "a disaster on its last day is not news");
+
+            nov_store_free(&store);
+        } else {
+            printf("skip: CE data for the news composer\n");
         }
     }
 

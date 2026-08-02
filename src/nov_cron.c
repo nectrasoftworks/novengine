@@ -1,5 +1,7 @@
 #include "nov_cron.h"
 
+#include "nov_govt.h"
+
 #include "nov_endian.h"
 
 #include <stdio.h>
@@ -371,7 +373,9 @@ void nov_cron_contribute(const nov_cron_table *t,
  * PE: FUN_0047d600 — subset, the STR# choice; the PE picks at random among
  * all matching crons and builds the rest of the news screen.
  */
-nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt)
+nov_i16 nov_cron_news_str(const nov_cron_table *t,
+                          nov_i16 govt,
+                          const struct nov_govt_table *govts)
 {
     int i;
     int k;
@@ -387,7 +391,10 @@ nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt)
             continue;
         }
         for (k = 0; k < 4; k++) {
-            if (c->news_govt[k] >= 128 && c->news_govt[k] == govt) {
+            if (c->news_govt[k] >= 128 &&
+                (c->news_govt[k] == govt ||
+                 (govts != NULL &&
+                  nov_govt_allied(govts, govt, c->news_govt[k])))) {
                 /*
                  * Local news wins outright, even when its STR# is unset —
                  * that is how a scenario silences one government while

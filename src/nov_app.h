@@ -472,6 +472,13 @@ typedef struct port_state {
      * below the snapshot does the 50% cut apply. Indexed by id − 128.
      */
     nov_i16               outfit_open_owned[0x200];
+    /*
+     * The bar's news dialog text (PE 0047d600), composed once when the
+     * dialog opens: a crön's line, an öops story, or the quiet-day
+     * fallback, under the STR# 8100 headline.
+     */
+    char                  news_head[128];
+    char                  news_text[512];
     nov_port_ship_list    ship_shop;
     /* The mission board, rebuilt by whichever screen was entered last. */
     nov_misn_offer        offers[NOV_MISN_OFFER_MAX];

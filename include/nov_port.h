@@ -435,10 +435,10 @@ typedef enum nov_port_buy_verdict {
 /*
  * The player's Contribute mask: hull ∪ owned outfits ∪ active ranks.
  *
- * PE: FUN_0046cca0 [GetPlayerContribute] — subset, the PE also ORs the
- * Contribute pair of every active mission's record (+0x40/+0x44 of the
- * 0x350-stride table at DAT_005914c0); the engine's mission runtime does
- * not carry Contribute fields yet.
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset: the PE also ORs the
+ * Contribute pair of every ACTIVE CRÖN (+0x40/+0x44 of the 0x350-stride
+ * crön runtime at DAT_005914c0); the app layer folds that in at its
+ * call sites via nov_cron_contribute.
  */
 void nov_port_player_contribute(const nov_store *store,
                                 const nov_ship_class *cls,

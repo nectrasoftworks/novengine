@@ -30,6 +30,7 @@ set(NOV_CORE_SOURCES
   src/nov_spob.c
   src/nov_cron.c
   src/nov_junk.c
+  src/nov_news.c
   src/nov_oops.c
   src/nov_dominate.c
   src/nov_flet.c

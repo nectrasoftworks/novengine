@@ -2361,7 +2361,12 @@ static void draw_port_escorts(SDL_Renderer *ren,
  * PE: FUN_0047d370 [HolovidDraw] — subset, DITL 1014 is empty in CE
  * data, so the Done strip here is synthesized.
  */
-static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h)
+static void draw_port_news(SDL_Renderer *ren,
+                           port_ui *p,
+                           int view_w,
+                           int view_h,
+                           const char *head,
+                           const char *text)
 {
     port_dlg *d;
     SDL_Rect done;
@@ -2371,6 +2376,20 @@ static void draw_port_news(SDL_Renderer *ren, port_ui *p, int view_w, int view_h
     }
     d = &p->news;
     port_dlg_draw_chrome(ren, d, view_w, view_h, 140);
+    /*
+     * The composed page (PE 0047d600): the STR# 8100 headline over the
+     * story the composer chose when the dialog opened.
+     */
+    if (head != NULL && head[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 235, 225, 200, 255);
+        nov_font_draw_clip(ren, d->ox + 18, d->oy + 16, head, 2, d->ox,
+                           d->oy, d->sw - 36, 24);
+    }
+    if (text != NULL && text[0] != '\0') {
+        SDL_SetRenderDrawColor(ren, 210, 218, 230, 255);
+        (void)nov_font_draw_wrapped(ren, d->ox + 18, d->oy + 48, d->sw - 36,
+                                    d->sh - 96, text, 1);
+    }
     /* DITL 1014 is empty in CE data — synthesize a Done strip at bottom. */
     done.x = d->ox + d->sw / 2 - 50;
     done.y = d->oy + d->sh - 36;
@@ -2649,7 +2668,9 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const struct nov_oops_table *oops,
                              const struct nov_junk_table *junk_tbl,
                              int junk_bought_row,
-                             int junk_sold_row)
+                             int junk_sold_row,
+                             const char *news_head,
+                             const char *news_text)
 {
     SDL_Rect panel;
     int i;
@@ -2710,7 +2731,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             if (land_screen == LAND_GAMBLE && pui->gamble.loaded) {
                 draw_port_gamble(ren, pui, win_w, win_h, credits);
             } else if (land_screen == LAND_NEWS && pui->news.loaded) {
-                draw_port_news(ren, pui, win_w, win_h);
+                draw_port_news(ren, pui, win_w, win_h, news_head, news_text);
             } else if (land_screen == LAND_PLAYER) {
                 draw_port_player(ren, pui, win_w, win_h, ship_type, ship_name, pilot, missions, st,
                                  syst);

@@ -405,7 +405,9 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const struct nov_oops_table *oops,
                              const struct nov_junk_table *junk_tbl,
                              int junk_bought_row,
-                             int junk_sold_row);
+                             int junk_sold_row,
+                             const char *news_head,
+                             const char *news_text);
 
 #ifdef __cplusplus
 }

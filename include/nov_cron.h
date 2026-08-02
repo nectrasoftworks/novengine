@@ -142,9 +142,16 @@ void nov_cron_contribute(const nov_cron_table *t,
  * if there is no corresponding news string to display (the STR# ID must
  * still be greater than zero to not be ignored)". Only active crons count.
  *
- * PE: FUN_0047d600 — subset, the STR# choice only.
+ * The PE matches a NewsGovt when the stellar's government is that govt
+ * OR ALLIED with it (0046bc90); pass `govts` for the allied arm, NULL
+ * for exact-match only.
+ *
+ * PE: FUN_0047d600 — match, the STR# choice.
  */
-nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt);
+struct nov_govt_table;
+nov_i16 nov_cron_news_str(const nov_cron_table *t,
+                          nov_i16 govt,
+                          const struct nov_govt_table *govts);
 
 #ifdef __cplusplus
 }

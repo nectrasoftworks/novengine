@@ -1094,7 +1094,7 @@ static int store_weap(const nov_store *store, nov_i16 id, nov_weap *w)
 
 /*
  * PE: FUN_0046cca0 [GetPlayerContribute] — subset, see nov_port.h: the
- * PE also ORs each active mission record's Contribute pair.
+ * active cröns' pairs join at the app call sites.
  */
 void nov_port_player_contribute(const nov_store *store,
                                 const nov_ship_class *cls,

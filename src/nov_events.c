@@ -12,6 +12,7 @@
 #include "nov_desc.h"
 #include "nov_desc_expand.h"
 #include "nov_dude.h"
+#include "nov_news.h"
 #include "nov_font.h"
 #include "nov_hail.h"
 #include "nov_intf.h"
@@ -26,6 +27,35 @@
 
 /* Defined below, next to the rest of the boarding logic. */
 static void plunder_action(int item);
+
+/*
+ * Resolve a spöb id to its name for the news line.
+ *
+ * PE: none — the PE indexes its resident spöb table (+0x48) directly.
+ */
+static const char *news_spob_name(void *user, nov_i16 spob_id)
+{
+    static nov_spob sp;
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    (void)user;
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return NULL;
+    }
+    ref = nov_store_find(&store, &t, spob_id);
+    if (ref == NULL) {
+        return NULL;
+    }
+    blob = nov_store_data(&store, ref, &len);
+    if (blob == NULL ||
+        nov_spob_parse(&sp, spob_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return NULL;
+    }
+    return sp.name;
+}
 static void trade_qty_ok(void);
 static void trade_qty_close(void);
 static void outfitter_checkout(void);
@@ -575,6 +605,17 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 if (pui.news.loaded) {
                     g_port.screen = LAND_NEWS;
+                    /* PE 0047d600 composes the page as the dialog opens. */
+                    (void)nov_news_header(g_port.news_head,
+                                          sizeof(g_port.news_head), &store);
+                    (void)nov_news_compose(
+                        g_port.news_text, sizeof(g_port.news_text), &store,
+                        &oopses, &crons, &govts,
+                        g_sim.landed != NULL ? g_sim.landed->spob.id
+                                             : (nov_i16)-1,
+                        g_sim.landed != NULL ? g_sim.landed->spob.government
+                                             : (nov_i16)-1,
+                        news_spob_name, NULL);
                     printf("Bar: holovid news.\n");
                 } else {
                     printf("Bar: no holovid available.\n");

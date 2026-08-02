@@ -193,15 +193,15 @@ int main(void)
         memset(&bits, 0, sizeof(bits));
         (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
         expect(t.st[0].phase == NOV_CRON_ACTIVE, "the news cron is active");
-        expect(nov_cron_news_str(&t, 150) == 9100, "its government sees local news");
-        expect(nov_cron_news_str(&t, 151) == -1,
+        expect(nov_cron_news_str(&t, 150, NULL) == 9100, "its government sees local news");
+        expect(nov_cron_news_str(&t, 151, NULL) == -1,
                "a local entry with no string silences that government");
-        expect(nov_cron_news_str(&t, 199) == 9000,
+        expect(nov_cron_news_str(&t, 199, NULL) == 9000,
                "everyone else gets the independent line");
 
         /* Nothing is reported while the cron is idle. */
         memset(&t.st[0], 0, sizeof(t.st[0]));
-        expect(nov_cron_news_str(&t, 150) == -1,
+        expect(nov_cron_news_str(&t, 150, NULL) == -1,
                "an inactive cron reports nothing");
     }
 
