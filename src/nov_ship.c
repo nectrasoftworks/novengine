@@ -84,6 +84,18 @@ int nov_ship_parse(nov_ship_class *out,
     if (size >= 0x3eu) {
         out->disp_weight = nov_read_be16s(data + 0x3c);
     }
+    /*
+     * PE loader (004c15dd): UpgradeTo ← disk +0x728, rebased below 128
+     * to -1; EscUpgrdCost ← +0x72a; EscSellValue ← +0x72e.
+     */
+    out->upgrade_to = -1;
+    if (size >= 0x732u) {
+        nov_i16 up = nov_read_be16s(data + 0x728);
+
+        out->upgrade_to = up >= 128 ? up : (nov_i16)-1;
+        out->upgrade_cost = (nov_i32)nov_read_be32(data + 0x72a);
+        out->sell_value = (nov_i32)nov_read_be32(data + 0x72e);
+    }
     /* PE loader: the +0x9ec flag word ← disk +0x726. */
     if (size >= 0x728u) {
         out->shop_flags = nov_read_be16(data + 0x726);
@@ -303,6 +315,20 @@ int nov_ship_inertialess(const nov_ship_class *cls,
         return 1;
     }
     return (is_player && has_inertial_damp) ? 1 : 0;
+}
+
+/*
+ * PE: FUN_004229d0 [SettleEscortOrders] — match; see nov_ship.h.
+ */
+nov_i32 nov_ship_escort_sell_value(const nov_ship_class *cls)
+{
+    if (cls == NULL) {
+        return 0;
+    }
+    if (cls->sell_value > 0) {
+        return cls->sell_value;
+    }
+    return cls->cost / 10; /* Bible: a tenth of the original cost */
 }
 
 /*

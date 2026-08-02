@@ -215,6 +215,74 @@ int main(void)
                "and a full roster is never asked either");
     }
 
+    /*
+     * The escort economy (Bible UpgradeTo / EscUpgrdCost / EscSellValue,
+     * PE 004229d0): an upgrade turns the escort into the better hull and
+     * charges the upgrade price, not the price of a new ship; a sale
+     * pays the sell value, which defaults to a tenth of the cost.
+     */
+    {
+        nov_ship_class ec;
+
+        memset(&ec, 0, sizeof(ec));
+        ec.cost = 50000;
+        ec.sell_value = 0;
+        expect(nov_ship_escort_sell_value(&ec) == 5000,
+               "an unset EscSellValue is a tenth of the hull cost");
+        ec.sell_value = 1234;
+        expect(nov_ship_escort_sell_value(&ec) == 1234,
+               "and an authored one is used as written");
+        ec.sell_value = -7;
+        expect(nov_ship_escort_sell_value(&ec) == 5000,
+               "a negative one falls back too");
+
+        /* The CE Shuttle upgrades to 188 for 5000, per the shipped data. */
+        {
+            static nov_store st;
+
+            memset(&st, 0, sizeof(st));
+            if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+                nov_ship_class sh;
+                nov_type ty;
+                const nov_res_ref *rf;
+
+                if (nov_type_parse("ship", &ty) == NOV_OK &&
+                    (rf = nov_store_find(&st, &ty, 128)) != NULL) {
+                    nov_u32 ln = 0;
+                    const nov_u8 *bl = nov_store_data(&st, rf, &ln);
+
+                    if (bl != NULL &&
+                        nov_ship_parse(&sh, 128, rf->name, bl,
+                                       (size_t)ln) == NOV_OK) {
+                        expect(sh.upgrade_to == 188 && sh.upgrade_cost == 5000,
+                               "the Shuttle's UpgradeTo and cost parse");
+                    }
+                }
+                {
+                    nov_escort_fleet ef;
+                    int purse = 100000;
+                    int sold = 0;
+                    int upg = 0;
+
+                    nov_escort_init(&ef);
+                    ef.slots[0].used = 1;
+                    ef.slots[0].ship_id = 128;
+                    ef.slots[0].upgrade = 1;
+                    ef.count = 1;
+                    (void)nov_escort_settle_orders(&ef, &st, 1, &purse,
+                                                   &sold, &upg);
+                    expect(upg == 1 && ef.slots[0].ship_id == 188,
+                           "the upgraded escort becomes the better hull");
+                    expect(purse == 100000 - 5000,
+                           "and costs EscUpgrdCost, not a new ship");
+                }
+                nov_store_free(&st);
+            } else {
+                printf("skip: CE data for the escort economy\n");
+            }
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_escort: ALL PASS\n");
         return 0;

@@ -293,7 +293,12 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
             continue;
         }
         if (io_credits != NULL) {
-            *io_credits += (int)cls.cost;
+            /*
+             * Bible EscSellValue, not the purchase price: a sold escort
+             * pays what its class is worth secondhand, defaulting to a
+             * tenth of the hull's cost.
+             */
+            *io_credits += (int)nov_ship_escort_sell_value(&cls);
         }
         memset(sl, 0, sizeof(*sl));
         if (f->count > 0) {
@@ -311,8 +316,26 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
         if (nov_escort_ship_class(&cls, store, sl->ship_id) != NOV_OK) {
             continue;
         }
+        /*
+         * The upgrade only happens when the class HAS one (Bible
+         * UpgradeTo; the PE's own dialog greys the order out otherwise),
+         * and it costs EscUpgrdCost — not the price of a new hull.
+         */
+        if (cls.upgrade_to < 128) {
+            sl->upgrade = 0;
+            continue;
+        }
         if (io_credits != NULL) {
-            *io_credits -= (int)cls.cost;
+            *io_credits -= (int)cls.upgrade_cost;
+        }
+        /* The escort becomes the better ship. */
+        sl->ship_id = cls.upgrade_to;
+        {
+            nov_ship_class up;
+
+            if (nov_escort_ship_class(&up, store, sl->ship_id) == NOV_OK) {
+                snprintf(sl->name, sizeof(sl->name), "%.63s", up.name);
+            }
         }
         sl->upgrade = 0;
         upgraded++;

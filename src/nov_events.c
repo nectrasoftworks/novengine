@@ -4301,7 +4301,49 @@ void app_on_keydown(SDL_Event ev)
         }
         if (slot >= 0 && ev.key.keysym.sym == SDLK_u) {
             nov_escort_slot *sl = &g_sim.escorts.slots[slot];
+            nov_ship_class ec;
+            nov_type ty;
+            const nov_res_ref *rf;
+            int can_upgrade = 0;
 
+            /*
+             * The PE's own dialog (004853a0 item 3) only offers the
+             * upgrade when the hull HAS an UpgradeTo — and it checks
+             * that class's Availability before enabling the button.
+             */
+            if (nov_type_parse("ship", &ty) == NOV_OK &&
+                (rf = nov_store_find(&store, &ty, sl->ship_id)) != NULL) {
+                nov_u32 ln = 0;
+                const nov_u8 *bl = nov_store_data(&store, rf, &ln);
+
+                if (bl != NULL &&
+                    nov_ship_parse(&ec, sl->ship_id, rf->name, bl,
+                                   (size_t)ln) == NOV_OK &&
+                    ec.upgrade_to >= 128) {
+                    nov_ship_class up;
+                    const nov_res_ref *uf =
+                        nov_store_find(&store, &ty, ec.upgrade_to);
+
+                    can_upgrade = 1;
+                    if (uf != NULL) {
+                        nov_u32 ul = 0;
+                        const nov_u8 *ub = nov_store_data(&store, uf, &ul);
+
+                        if (ub != NULL &&
+                            nov_ship_parse(&up, ec.upgrade_to, uf->name, ub,
+                                           (size_t)ul) == NOV_OK &&
+                            up.availability[0] != '\0' &&
+                            !nov_bits_eval(&g_sim.pilot.bits,
+                                           up.availability)) {
+                            can_upgrade = 0;
+                        }
+                    }
+                }
+            }
+            if (!can_upgrade) {
+                printf("%s cannot be upgraded.\n", sl->name);
+                return;
+            }
             sl->upgrade = !sl->upgrade;
             sl->sell_off = 0;
             printf("%s: %s\n", sl->name,

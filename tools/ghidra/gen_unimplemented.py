@@ -166,7 +166,6 @@ NOT_PORTED = {
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
     # --- Missing gameplay behaviour, by visible surface.
-    "004853a0": "offer/response dialog on DLOG 1022 (control-bit validated)",
     "0048b280": "main-screen dialog over prefs and the calendar (PICT 139)",
     # --- AI: the movement layer. The order layer is nov_ai_decide and the
     # handler variants are folded into its dispatch (see nov_ai.h); what

@@ -115,6 +115,18 @@ typedef struct nov_ship_class {
      */
     nov_u16 shop_flags;
     /*
+     * The escort economy (Bible UpgradeTo / EscUpgrdCost / EscSellValue,
+     * disk +0x728 / +0x72a / +0x72e → PE type record +0xa22 / +0x64 /
+     * +0x68). UpgradeTo is the hull an escort of this class becomes at a
+     * shipyard — the PE rebases it to an index and stores −1 when it is
+     * under 128, which is the Bible's "0 or −1 means it can't be
+     * upgraded". EscSellValue at or below zero means a tenth of the
+     * hull's cost (Bible), which is what every stock hull uses.
+     */
+    nov_i16 upgrade_to;      /* ship id, or -1 */
+    nov_i32 upgrade_cost;
+    nov_i32 sell_value;      /* <= 0 → cost / 10 */
+    /*
      * The hull's Contribute and Require u32 halves (disk +0x64/+0x68 and
      * +0x380/+0x384 → PE type record +0xa30/+0xa34 and +0xa38/+0xa3c,
      * loader 004bd3c0 @004c1e01). Contribute ORs into the player's mask
@@ -168,6 +180,15 @@ typedef struct nov_ship_class {
 int nov_ship_inertialess(const nov_ship_class *cls,
                          int is_player,
                          int has_inertial_damp);
+
+/*
+ * What an escort of this class sells for: EscSellValue, or a tenth of
+ * the hull's cost when the field is unset.
+ *
+ * PE: FUN_004229d0 [SettleEscortOrders] — match, its EscSellValue read
+ * and the Bible's stated default.
+ */
+nov_i32 nov_ship_escort_sell_value(const nov_ship_class *cls);
 
 /* Armor fraction at which ship is disabled (boardable). */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls);
