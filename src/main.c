@@ -571,9 +571,44 @@ int main(int argc, char **argv)
         }
     }
     snprintf(pilot_file, sizeof(pilot_file), "%s", NOV_MENU_SAVE_SLOT);
+    menu_pilot_loaded = 0;
+    /*
+     * The last pilot opens itself (PE 004ca120): the menu comes up with
+     * Resume already available rather than making the player find their
+     * own save. A .plt import needs the CE reader, so only our own
+     * NOVP saves auto-open; the rest is what Open is for.
+     */
     {
+        char last[64];
+
+        if (newest_pilot_file(root, last, sizeof(last)) &&
+            strstr(last, ".npil") != NULL) {
+            char path[600];
+            nov_save_blob blob;
+
+            snprintf(path, sizeof(path), "%s/Pilots/%s", root, last);
+            if (nov_save_read(path, &blob) == NOV_OK) {
+                apply_save_blob(&blob, &g_sim, &store);
+                nov_legal_init(&g_sim.legal, &legal_map, &govts);
+                nov_save_unpack_legal(&blob, &g_sim.legal);
+                g_sim.pilot.legal =
+                    nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                nov_traffic_set_player_record(&g_sim.traffic,
+                                              g_sim.pilot.combat_rating,
+                                              g_sim.pilot.rating_points);
+                menu_pilot_loaded = 1;
+                menu_sel = NOV_MENU_RESUME;
+                snprintf(pilot_file, sizeof(pilot_file), "%s", last);
+                printf("  Opened last pilot %s — %s, $%d.\n", last,
+                       g_sim.pilot.name[0] ? g_sim.pilot.name : "(unnamed)",
+                       g_sim.pilot.credits);
+            }
+        }
+    }
+    if (!menu_pilot_loaded) {
         char boot_names[16][64];
         int boot_saves = scan_pilot_files(root, boot_names, 16);
+
         if (boot_saves > 0) {
             menu_sel = NOV_MENU_OPEN; /* highlight Open when saves exist */
             printf("  %d g_sim.pilot file(s) in Pilots/ — Open available.\n",
@@ -583,7 +618,6 @@ int main(int argc, char **argv)
             printf("  No save yet — choose New Pilot.\n");
         }
     }
-    menu_pilot_loaded = 0;
     menu_confirm_new = 0;
     menu_overlay = MENU_OVL_NONE;
     /* Traffic spawns when leaving menu into space (not at boot). */

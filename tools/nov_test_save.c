@@ -3,6 +3,10 @@
 #include "nov_trade.h"
 #include "nov_save.h"
 
+#include "nov_rules.h"
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <utime.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -329,6 +333,51 @@ int main(void)
                    r6.escorts.slots[1].sell_off == 0,
                "the upgrade order follows its escort through repacking");
         remove("nov-test-v6.sav");
+    }
+
+    /*
+     * The startup auto-open picks the pilot you played last (PE
+     * 004ca120 remembers the name; we date the directory).
+     */
+    {
+        char droot[512];
+        char pdir[600];
+        char got[64];
+        nov_save_blob b1;
+
+        snprintf(droot, sizeof(droot), "%s",
+                 scratch != NULL && scratch[0] != '\0' ? scratch : ".");
+        snprintf(pdir, sizeof(pdir), "%s/Pilots", droot);
+        (void)mkdir(pdir, 0777);
+        expect(newest_pilot_file(droot, got, sizeof(got)) == 0 ||
+                   got[0] != '\0',
+               "an empty Pilots/ reports nothing to open");
+
+        memset(&b1, 0, sizeof(b1));
+        b1.credits = 111;
+        {
+            char p1[700];
+            char p2[700];
+
+            snprintf(p1, sizeof(p1), "%s/older.npil", pdir);
+            snprintf(p2, sizeof(p2), "%s/newer.npil", pdir);
+            expect(nov_save_write(p1, &b1) == NOV_OK, "write the older pilot");
+            /* Age the first file so the second is unambiguously newer. */
+            {
+                struct utimbuf tb;
+
+                tb.actime = 1000000;
+                tb.modtime = 1000000;
+                (void)utime(p1, &tb);
+            }
+            b1.credits = 222;
+            expect(nov_save_write(p2, &b1) == NOV_OK, "write the newer pilot");
+            expect(newest_pilot_file(droot, got, sizeof(got)) == 1 &&
+                       strcmp(got, "newer.npil") == 0,
+                   "the newest pilot is the one that opens");
+            remove(p1);
+            remove(p2);
+        }
     }
 
     if (fails == 0) {

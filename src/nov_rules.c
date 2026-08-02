@@ -17,6 +17,7 @@
 #include "nov_sound.h"
 #include "nov_strl.h"
 
+#include <time.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -57,6 +58,49 @@ int scan_pilot_files(const char *root,
     }
     closedir(dir);
     return n;
+}
+
+/*
+ * The pilot file the player last used: the most recently modified one
+ * in Pilots/. Returns 0 when there is none.
+ *
+ * PE: FUN_004ca120 [AutoOpenLastPilot] — close, the PE remembers the
+ * name in its preferences (a Str255 at DAT_00863f32 + the 0x82 prefs
+ * record) rather than dating the directory; the effect — the last
+ * pilot you played is the one open at startup — is the same, and it
+ * survives the prefs file being lost.
+ */
+int newest_pilot_file(const char *root, char *out, size_t out_sz)
+{
+    char names[32][64];
+    int n = scan_pilot_files(root, names, 32);
+    int best = -1;
+    time_t best_t = 0;
+    int i;
+
+    if (out == NULL || out_sz == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    for (i = 0; i < n; i++) {
+        char path[600];
+        struct stat st;
+
+        snprintf(path, sizeof(path), "%s/Pilots/%s",
+                 root != NULL ? root : ".", names[i]);
+        if (stat(path, &st) != 0) {
+            continue;
+        }
+        if (best < 0 || st.st_mtime > best_t) {
+            best = i;
+            best_t = st.st_mtime;
+        }
+    }
+    if (best < 0) {
+        return 0;
+    }
+    snprintf(out, out_sz, "%.63s", names[best]);
+    return 1;
 }
 
 /*

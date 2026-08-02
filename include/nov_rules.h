@@ -30,6 +30,14 @@ extern "C" {
 
 /* Pilot files under <root>/Pilots. */
 int scan_pilot_files(const char *root, char names[][64], int max_names);
+
+/*
+ * The most recently modified pilot file in Pilots/, or 0 when there is
+ * none — what the engine opens at startup.
+ *
+ * PE: FUN_004ca120 [AutoOpenLastPilot] — close; see nov_rules.c.
+ */
+int newest_pilot_file(const char *root, char *out, size_t out_sz);
 void ensure_pilots_dir(const char *root);
 void pilot_file_path_new(char *out, size_t out_sz, const char *root,
                          const char *fname);
