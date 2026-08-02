@@ -28,6 +28,26 @@
 extern "C" {
 #endif
 
+/*
+ * Dump the hold overboard (the K key; alt includes mission cargo, which
+ * aborts those missions). The five floats describe the ship the pods
+ * fall from. Returns the tons jettisoned and, through
+ * `out_missions_lost`, how many missions it cost.
+ *
+ * PE: FUN_0041f330 [JettisonCargo] — close; see nov_rules.c.
+ */
+int jettison_cargo(nov_pilot *pilot,
+                   nov_traffic *traffic,
+                   nov_misn_log *missions,
+                   const nov_misn_world *world,
+                   float px,
+                   float py,
+                   float pvx,
+                   float pvy,
+                   float pheading,
+                   int include_mission,
+                   int *out_missions_lost);
+
 /* Pilot files under <root>/Pilots. */
 int scan_pilot_files(const char *root, char names[][64], int max_names);
 

@@ -869,6 +869,8 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
             t->pickups[i].alive = 1;
             t->pickups[i].x = x;
             t->pickups[i].y = y;
+            t->pickups[i].vx = 0.0f;
+            t->pickups[i].vy = 0.0f;
             t->pickups[i].tons = tons;
             t->pickups[i].life = life > 0.0f ? life : 60.0f;
             t->pickups[i].from_asteroid = 0;
@@ -877,6 +879,34 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
         }
     }
     return -1;
+}
+
+/*
+ * PE: FUN_0041f800 [SpawnCargoPod] — match; see nov_traffic.h.
+ */
+int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
+                               float vy, float heading_deg, int tons)
+{
+    int slot = nov_traffic_spawn_pickup(t, x, y, tons, 0.0f);
+    float away;
+    float push;
+
+    if (slot < 0) {
+        return -1;
+    }
+    /* Life is rnd(90) + 180 frames at 30 Hz: six to nine seconds. */
+    t->pickups[slot].life = (float)(nov_rnd(90) + 180) / 30.0f;
+    /*
+     * The push goes off the ship's tail, scattered — the PE rolls
+     * rnd(30) degrees around heading+180 and a speed from rnd(15).
+     */
+    away = heading_deg + 180.0f + (float)(nov_rnd(30) - 15);
+    push = (float)(nov_rnd(15) + 30) / 30.0f;
+    t->pickups[slot].vx =
+        vx + push * (float)cos((double)away * 3.14159265358979323846 / 180.0);
+    t->pickups[slot].vy =
+        vy + push * (float)sin((double)away * 3.14159265358979323846 / 180.0);
+    return slot;
 }
 
 /*

@@ -5,6 +5,8 @@
  */
 #include "nov_rules.h"
 
+#include "nov_trade.h"
+
 #include "nov_bits.h"
 #include "nov_board.h"
 #include "nov_desc.h"
@@ -58,6 +60,108 @@ int scan_pilot_files(const char *root,
     }
     closedir(dir);
     return n;
+}
+
+/*
+ * Dump the hold overboard. Every standard commodity and jünk stack goes;
+ * with `include_mission` the mission cargo goes too, and each mission it
+ * belonged to is aborted. The tonnage leaves as pods — one per five
+ * tons, at least one and at most twelve — dropped from the player and
+ * from every escort carrying for you, each inheriting that ship's
+ * position and velocity.
+ *
+ * Returns the tons dumped.
+ *
+ * PE: FUN_0041f330 [JettisonCargo] — close: the pod count
+ * (clamp(tons/5, 1, 12)), the per-ship drop through 0041f800, the
+ * mission-cargo arm and the hold clear are all matched. The PE scales
+ * an escort's share by its hold against the player's; the engine's
+ * escorts do not carry mission cargo yet, so every ship drops the same
+ * count.
+ */
+int jettison_cargo(nov_pilot *pilot,
+                   nov_traffic *traffic,
+                   nov_misn_log *missions,
+                   const nov_misn_world *world,
+                   float px,
+                   float py,
+                   float pvx,
+                   float pvy,
+                   float pheading,
+                   int include_mission,
+                   int *out_missions_lost)
+{
+    int tons = 0;
+    int pods;
+    int i;
+    int lost = 0;
+
+    if (out_missions_lost != NULL) {
+        *out_missions_lost = 0;
+    }
+    if (pilot == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_CARGO_TYPES; i++) {
+        if (pilot->cargo[i] > 0) {
+            tons += pilot->cargo[i];
+            pilot->cargo[i] = 0;
+        }
+    }
+    for (i = 0; i < NOV_JUNK_MAX; i++) {
+        if (pilot->junk[i] > 0) {
+            tons += pilot->junk[i];
+            pilot->junk[i] = 0;
+        }
+    }
+    if (include_mission && missions != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_misn_active *a = &missions->active[i];
+
+            if (!a->used || a->cargo_qty <= 0 || !a->cargo_picked ||
+                a->cargo_dropped) {
+                continue;
+            }
+            tons += a->cargo_qty;
+            /*
+             * The PE clears the carried flag and then fails the mission
+             * (00440bf0) — you cannot deliver what you threw away.
+             */
+            a->cargo_picked = 0;
+            (void)nov_misn_abort(missions, i, pilot, world);
+            lost++;
+        }
+    }
+    if (out_missions_lost != NULL) {
+        *out_missions_lost = lost;
+    }
+    if (tons <= 0) {
+        return 0;
+    }
+    /* One pod per five tons, at least one, never more than twelve. */
+    pods = (tons + 2) / 5;
+    if (pods < 1) {
+        pods = 1;
+    }
+    if (pods > 12) {
+        pods = 12;
+    }
+    if (traffic != NULL) {
+        int per = tons / pods;
+        int rem = tons - per * pods;
+        int k;
+
+        if (per < 1) {
+            per = 1;
+        }
+        for (k = 0; k < pods; k++) {
+            int load = per + (k < rem ? 1 : 0);
+
+            (void)nov_traffic_spawn_pickup_v(traffic, px, py, pvx, pvy,
+                                             pheading, load);
+        }
+    }
+    return tons;
 }
 
 /*

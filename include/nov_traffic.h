@@ -206,6 +206,13 @@ typedef struct nov_pickup {
     int   alive;
     float x;
     float y;
+    /*
+     * A pod keeps the velocity of the ship that dropped it plus a push
+     * roughly opposite its facing (PE +0xc/+0x10, set by 0041f800), so
+     * jettisoned cargo trails behind you instead of hanging still.
+     */
+    float vx;
+    float vy;
     float life;  /* seconds remaining (PE +0x14) */
     int   tons;  /* cargo carried */
     /*
@@ -336,8 +343,21 @@ int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
                           float life, int commodity);
 
 /*
- * TODO(RE): the PE write side of the pickup table (DAT_005914a8) has not
- * been located; only the Scoop state's reads are known.
+ * Drop one cargo pod. `vx`/`vy` are the dropping ship's velocity; the
+ * spawner adds the PE's own random push.
+ *
+ * PE: FUN_0041f800 [SpawnCargoPod] — match: it takes the first slot
+ * whose life has run out, copies the ship's position and velocity,
+ * lives rnd(90)+180 frames, and pushes the pod off the ship's heading.
+ */
+int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
+                               float vy, float heading_deg, int tons);
+
+/*
+ * The still-life form: a pod with no drift, for callers that have no
+ * ship behind them (an asteroid box).
+ *
+ * PE: FUN_0041f800 [SpawnCargoPod] — subset, no velocity.
  */
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
                              float life);

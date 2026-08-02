@@ -1098,11 +1098,14 @@ void nov_traffic_step_v(nov_traffic *t,
         nov_combat_step(&n->combat, dt);
     }
 
-    /* PE ages the pickup table's lifetime field each frame. */
+    /* PE ages the pickup table's lifetime field each frame, and the pod
+     * coasts on the velocity it was dropped with (0041f800). */
     for (i = 0; i < NOV_MAX_PICKUPS; i++) {
         if (!t->pickups[i].alive) {
             continue;
         }
+        t->pickups[i].x += t->pickups[i].vx * dt * 30.0f;
+        t->pickups[i].y += t->pickups[i].vy * dt * 30.0f;
         t->pickups[i].life -= dt;
         if (t->pickups[i].life <= 0.0f) {
             t->pickups[i].alive = 0;

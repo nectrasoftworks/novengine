@@ -26,10 +26,12 @@ Fields seen so far, all found while reversing something else:
 | Offset | Meaning | Seen at |
 |--------|---------|---------|
 | `+0x0a` | state; `5` means "this escort/ship is disabled-for-capture" | `FUN_004687b0` |
-| `+0x12` | a ship index, `-1` when unset | `FUN_0041f330` |
-| `+0x14` | crew or strength count | `FUN_0041f330` |
-| `+0x32`, `+0x33` | two flags the jettison path clears | `FUN_0041f330` |
-| `+0x55` | flags; bit `0x400` suppresses a message | `FUN_0041f330` |
+| `+0x12` | **mission cargo type**, `-1` when the mission carries none | `FUN_0041f330` |
+| `+0x14` | **mission cargo quantity** in tons | `FUN_0041f330` |
+| `+0x32` | the cargo is aboard | `FUN_0041f330` |
+| `+0x33` | the slot is live | `FUN_0041f330` |
+| `+0x55` | flags; bit `0x400` suppresses the "cargo lost" message, `0x10` makes the load re-arm on reload | `FUN_0041f330`, `FUN_004ca120` |
+| `+0x67`, `+0x69` | a counter the pilot load clears and re-arms to rnd(70)+70 | `FUN_004ca120` |
 | `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) | `FUN_0045f530` |
 | `+0xad` | **mission ship subtitle** (same convention) | `FUN_0045f530` |
 

@@ -44,14 +44,15 @@ static const int k_defaults[NOV_KEY_COUNT] = {
     'n',          /* target clear (alt); plain n clears the destination */
     '\\',         /* cycle hyperspace destination */
     'a',          /* turn toward the target */
-    'w'           /* next secondary weapon (PE slot 14, DAT_005914e6) */
+    'w',          /* next secondary weapon (PE slot 14, DAT_005914e6) */
+    'k'           /* jettison cargo (PE slot 26, DAT_00591504) */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
     "thrust", "reverse", "left",   "right",   "fire",   "second",
     "burner", "land",    "hyper",  "jump",    "map",    "hail",
     "board",  "tgtnext", "tgtnear", "tgtclear", "destcycle", "turnto",
-    "secondnext"
+    "secondnext", "jettison"
 };
 
 /*
@@ -62,14 +63,14 @@ static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
     "Up",    "Down", "Left", "Right", "Space", "LCtrl",
     "Z",     "L",    "H",    "J",     "M",     "Y",
     "B",     "`",    "R",    "N",     "\\",    "A",
-    "W"
+    "W",     "K"
 };
 
 /*
  * PE: FUN_004b4400 — subset. That function writes the factory bindings
- * into the PE's 54 live key globals; this installs the 18 of the PE's 34
- * rebindable actions the engine currently routes (19 with W, the next
- * secondary weapon at PE slot 14), translated from set-1
+ * into the PE's 54 live key globals; this installs the 20 of the PE's 34
+ * rebindable actions the engine currently routes (W at slot 14 and K,
+ * jettison, at slot 26 among them), translated from set-1
  * scancodes to SDL keycodes (docs/re/keys.md).
  */
 void nov_keys_defaults(nov_keymap *m)

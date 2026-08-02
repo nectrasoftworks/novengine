@@ -2,6 +2,8 @@
  * Commodity price levels and the PE spread multipliers
  * (FUN_00469d30 level bits, FUN_0048c730 preamble). Drives shipped nov_trade.
  */
+#include "nov_rules.h"
+#include "nov_traffic.h"
 #include "nov_trade.h"
 
 #include <stdio.h>
@@ -177,6 +179,73 @@ int main(void)
                    "commodity has a name");
         }
         expect(nov_trade_name(-1)[0] == '?', "bad index is rejected");
+    }
+
+    /*
+     * Jettison (PE 0041f330): the hold empties, the tonnage leaves as
+     * pods — one per five tons, at least one and never more than twelve
+     * — and mission cargo only goes when asked for.
+     */
+    {
+        nov_pilot jp;
+        nov_ship_class jhull;
+        static nov_traffic tr;
+        int tons;
+        int lost = 0;
+        int pods;
+        int i;
+
+        memset(&jhull, 0, sizeof(jhull));
+        jhull.cargo = 100;
+        nov_pilot_init(&jp, &jhull, 0);
+        jp.cargo_cap = 100;
+        memset(&tr, 0, sizeof(tr));
+
+        expect(jettison_cargo(&jp, &tr, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f,
+                              0.0f, 0, &lost) == 0,
+               "an empty hold dumps nothing");
+
+        jp.cargo[0] = 7;
+        jp.junk[3] = 3;
+        tons = jettison_cargo(&jp, &tr, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f,
+                              0.0f, 0, &lost);
+        expect(tons == 10, "commodities and jünk both go overboard");
+        expect(jp.cargo[0] == 0 && jp.junk[3] == 0, "and the hold is empty");
+        pods = 0;
+        for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+            if (tr.pickups[i].alive) {
+                pods++;
+            }
+        }
+        expect(pods == 2, "ten tons leave as two pods");
+
+        /* The clamp at both ends. */
+        memset(&tr, 0, sizeof(tr));
+        jp.cargo[0] = 1;
+        expect(jettison_cargo(&jp, &tr, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f,
+                              0.0f, 0, &lost) == 1,
+               "a single ton still dumps");
+        pods = 0;
+        for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+            if (tr.pickups[i].alive) {
+                pods++;
+            }
+        }
+        expect(pods == 1, "and makes exactly one pod");
+
+        memset(&tr, 0, sizeof(tr));
+        jp.cargo_cap = 500;
+        jp.cargo[1] = 400;
+        expect(jettison_cargo(&jp, &tr, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f,
+                              0.0f, 0, &lost) == 400,
+               "a big hold dumps all of it");
+        pods = 0;
+        for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+            if (tr.pickups[i].alive) {
+                pods++;
+            }
+        }
+        expect(pods == 12, "but never more than twelve pods");
     }
 
     printf("\nnov_test_trade: %s\n", fails ? "FAIL" : "ALL PASS");

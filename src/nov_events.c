@@ -2976,6 +2976,43 @@ nov_map_borders_restart(&map);
             }
         }
         break;
+    case SDLK_k:
+        /*
+         * Jettison (PE key slot 26, 00451907): dump the hold overboard.
+         * The PE reads Alt at the same site to decide whether mission
+         * cargo goes with it — and that aborts those missions.
+         */
+        if (mode == MODE_SPACE) {
+            nov_misn_world mw;
+            int lost = 0;
+            int tons;
+            int with_misn = (ev.key.keysym.mod & KMOD_ALT) != 0;
+
+            nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
+                                g_sim.landed ? g_sim.landed->spob.id : 0,
+                                &g_sim.cal);
+            mw.ranks = &ranks;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            tons = jettison_cargo(&g_sim.pilot, &g_sim.traffic,
+                                  &g_sim.missions, &mw, g_sim.player.body.x,
+                                  g_sim.player.body.y, g_sim.player.body.vx,
+                                  g_sim.player.body.vy,
+                                  g_sim.player.body.heading_deg, with_misn,
+                                  &lost);
+            if (tons <= 0) {
+                nov_message_post("There is nothing in your hold to dump.");
+            } else {
+                char line[160];
+
+                snprintf(line, sizeof(line),
+                         lost > 0 ? "Jettisoned %d tons — %d mission%s lost."
+                                  : "Jettisoned %d tons.",
+                         tons, lost, lost == 1 ? "" : "s");
+                nov_message_post(line);
+            }
+        }
+        break;
     case SDLK_d:
         /*
          * PE 0047e470 epilogue: dismissing an escort clears

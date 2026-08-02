@@ -68,6 +68,12 @@ typedef enum nov_key_action {
      * other flight key.
      */
     NOV_KEY_SECOND_NEXT,
+    /*
+     * PE: K — jettison cargo (slot 26, DAT_00591504, read at 00451907
+     * through the flight gate). Alt held dumps mission cargo too, which
+     * aborts those missions.
+     */
+    NOV_KEY_JETTISON,
     NOV_KEY_COUNT
 } nov_key_action;
 
