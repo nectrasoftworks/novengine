@@ -28,6 +28,7 @@
 static void plunder_action(int item);
 static void trade_qty_ok(void);
 static void trade_qty_close(void);
+static void outfitter_checkout(void);
 
 /*
  * Left mouse-down, routed by mode: the star map's chrome and canvas, the
@@ -329,6 +330,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                    pui.outfit.loaded && g_port.outfit_shop.count > 0) {
             int hit = nov_port_dlg_hit(&pui.outfit, mx, my);
             if (hit == NOV_OUT_DONE) {
+                outfitter_checkout();
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_OUT_UP) {
                 g_port.outfit_shop.selected = (g_port.outfit_shop.selected +
@@ -1217,6 +1219,167 @@ static void trade_apply(int selling, int qty)
 }
 
 /*
+ * Rebuild the player's hull, combat block and vitals from the inventory
+ * after a refit, keeping the current charge levels.
+ *
+ * PE: FUN_00463260 [RebuildPlayerStats] — close, the engine's rebuild
+ * path shared by buy and sell.
+ */
+static void player_refit_rebuild(void)
+{
+    float sh = g_sim.vitals.shields;
+    float ar = g_sim.vitals.armor;
+    int fuel = g_sim.vitals.fuel;
+    int deaths = g_sim.vitals.deaths;
+
+    if (nov_port_rebuild_ship(&g_sim.player.cls, &store, g_sim.player.id,
+                              &g_sim.pilot) != NOV_OK) {
+        return;
+    }
+    nov_combat_free(&g_sim.combat);
+    nov_combat_init(&g_sim.combat);
+    (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+    nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+    g_sim.vitals.shields =
+        sh > g_sim.vitals.max_shields ? g_sim.vitals.max_shields : sh;
+    g_sim.vitals.armor =
+        ar > g_sim.vitals.max_armor ? g_sim.vitals.max_armor : ar;
+    g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel ? g_sim.vitals.max_fuel
+                                                     : fuel;
+    g_sim.vitals.deaths = deaths;
+}
+
+/*
+ * Sell `qty` of the selected outfit, unit by unit like the PE: the
+ * dependents guards run before every unit, an item still at or above
+ * the door snapshot refunds the FULL shelf price (a same-visit undo)
+ * and only below it takes the 50% cut (DAT_00575940), OnSell runs per
+ * unit, and the refit rebuild settles the hull afterwards.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-4 sell loop;
+ * the PE rebuilds inside the loop, we settle once after it.
+ */
+static void outfit_apply_sell(int qty)
+{
+    const nov_outf *o;
+    int sold = 0;
+    int i;
+
+    if (g_port.outfit_shop.count < 1) {
+        return;
+    }
+    o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+    for (i = 0; i < qty; i++) {
+        nov_i16 dep = -1;
+        nov_port_sell_verdict v = nov_port_outfit_can_sell(
+            &store, &g_sim.player.cls, &g_sim.pilot, o, 1, &dep);
+        int owned;
+        int slot;
+        int refund;
+
+        if (v != NOV_SELL_OK) {
+            switch (v) {
+            case NOV_SELL_PERMANENT:
+                printf("Sell: %s cannot be sold.\n", o->name);
+                break;
+            case NOV_SELL_NOT_OWNED:
+                printf("Sell: not owned: %s\n", o->name);
+                break;
+            case NOV_SELL_NO_ROOM:
+                /* STR# 2002 [207]: no room to take the expansion out. */
+                printf("Sell: not enough free space to remove %s.\n",
+                       o->name);
+                break;
+            case NOV_SELL_RAISED_IN_USE:
+                printf("Sell: sell the extra items it allows first "
+                       "(outfit %d).\n", (int)dep);
+                break;
+            case NOV_SELL_AMMO_LOADED:
+                if (dep >= 0) {
+                    printf("Sell: unload its ammunition first "
+                           "(outfit %d).\n", (int)dep);
+                } else {
+                    printf("Sell: its bay is not empty.\n");
+                }
+                break;
+            default:
+                break;
+            }
+            break;
+        }
+        owned = nov_pilot_owned(&g_sim.pilot, o->id);
+        slot = (int)o->id - 128;
+        /*
+         * The refund: full shelf price while still above the door
+         * snapshot, half below it. The price is the ADJUSTED one the
+         * shelf shows today, not what was once paid.
+         */
+        if (slot >= 0 && slot < 0x200 &&
+            owned > (int)g_port.outfit_open_owned[slot]) {
+            refund = (int)o->cost;
+        } else {
+            refund = (int)((float)o->cost * 0.5f); /* DAT_00575940 */
+        }
+        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1, NULL);
+        g_sim.pilot.credits += refund;
+        if (o->on_sell[0] != '\0') {
+            (void)nov_bits_apply(&g_sim.pilot.bits, o->on_sell);
+        }
+        sold++;
+        printf("Sold %s for %d cr. Credits %d.\n", o->name, refund,
+               g_sim.pilot.credits);
+    }
+    if (sold > 0) {
+        player_refit_rebuild();
+    }
+}
+
+/*
+ * Leaving the outfitter: every owned oütf with Flags 0x0010 — permits
+ * and other intangibles — is taken away, and the hull resettled.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — match, its close path's
+ * flag-0x10 sweep (the fuel/shield/armor clamp is the rebuild here).
+ */
+static void outfitter_checkout(void)
+{
+    int i;
+    int swept = 0;
+
+    for (i = 0; i < g_sim.pilot.inv_count; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf o;
+
+        if (g_sim.pilot.inv[i].count <= 0 ||
+            nov_type_parse("outf", &t) != NOV_OK) {
+            continue;
+        }
+        ref = nov_store_find(&store, &t, g_sim.pilot.inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(&store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&o, g_sim.pilot.inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((o.flags & 0x0010) != 0) {
+            (void)nov_pilot_remove_outf(&g_sim.pilot, o.id,
+                                        g_sim.pilot.inv[i].count, NULL);
+            swept++;
+            i--;
+        }
+    }
+    if (swept > 0) {
+        player_refit_rebuild();
+    }
+}
+
+/*
  * PE: none — SDL modal teardown; the PE's dialog loop just returns.
  */
 static void trade_qty_close(void)
@@ -1243,7 +1406,11 @@ static void trade_qty_ok(void)
         return;
     }
     trade_qty_close();
-    trade_apply(trade_qty_mode, n);
+    if (trade_qty_mode == 2) {
+        outfit_apply_sell(n);
+    } else {
+        trade_apply(trade_qty_mode, n);
+    }
 }
 
 /*
@@ -1703,6 +1870,10 @@ static void game_keydown(SDL_Event ev)
                        g_port.screen == LAND_ESCORTS) {
                 g_port.screen = LAND_BAR;
             } else if (g_port.screen != LAND_HUB) {
+                if (g_port.screen == LAND_OUTFIT) {
+                    /* PE 0048ea70 close path: the flag-0x10 sweep. */
+                    outfitter_checkout();
+                }
                 g_port.screen = LAND_HUB;
                 printf("Port hub.\n");
             } else {
@@ -2360,40 +2531,43 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_v:
-        /* Sell one of selected outfit (50% refund, PE DAT_00575940). */
+        /*
+         * Sell the selected outfit (PE 0048ea70 item 4): guards, the
+         * same-visit full refund, OnSell and the refit rebuild live in
+         * outfit_apply_sell; the modifier opens the amount prompt.
+         */
         if (mode == MODE_LANDED && g_port.screen == LAND_OUTFIT &&
             g_port.outfit_shop.count > 0) {
-            const nov_outf *o =
-                &g_port.outfit_shop.items[g_port.outfit_shop.selected];
-            nov_i32 unit = 0;
-            int removed;
+            if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                const nov_outf *o =
+                    &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+                int max = nov_pilot_owned(&g_sim.pilot, o->id);
 
-            /* Bible oütf Flags 0x0008: "this item can't be sold". */
-            if ((o->flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
-                printf("Sell: %s cannot be sold.\n", o->name);
-                break;
-            }
-            removed = nov_pilot_remove_outf(&g_sim.pilot, o->id, 1, &unit);
-            if (removed <= 0) {
-                printf("Sell: not owned: %s\n", o->name);
+                if (max > 32000) {
+                    max = 32000;
+                }
+                if (max > 1) {
+                    char caption[96];
+
+                    if (nov_strl_get_one(&store, 2002, 372, caption,
+                                         sizeof(caption)) != NOV_OK) {
+                        snprintf(caption, sizeof(caption),
+                                 "How many do you want to sell?");
+                    }
+                    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d",
+                             max);
+                    build_trade_qty_dialog(&trade_qty_dlg, caption,
+                                           trade_qty_text,
+                                           sizeof(trade_qty_text));
+                    trade_qty_mode = 2;
+                    trade_qty_max = max;
+                    trade_qty_open = 1;
+                    SDL_StartTextInput();
+                } else {
+                    outfit_apply_sell(1);
+                }
             } else {
-                int refund;
-                if (unit <= 0) {
-                    unit = o->cost;
-                }
-                refund = nov_port_sell_refund(unit);
-                g_sim.pilot.credits += refund;
-                {
-                    nov_i16 sm = g_sim.player.cls.mass > 0
-                                     ? g_sim.player.cls.mass
-                                     : g_sim.player.cls.free_mass;
-                    g_sim.pilot.free_mass += nov_outf_mass_tons(o, sm);
-                }
-                if (o->on_sell[0] != '\0') {
-                    (void)nov_bits_apply(&g_sim.pilot.bits, o->on_sell);
-                }
-                printf("Sold %s for %d cr (50%%). Credits %d.\n",
-                       o->name, refund, g_sim.pilot.credits);
+                outfit_apply_sell(1);
             }
         } else if (mode == MODE_LANDED && g_port.screen == LAND_TRADE &&
                    g_sim.landed != NULL) {

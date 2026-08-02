@@ -230,13 +230,19 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
     if (item == NULL) {
         return 0;
     }
-    mass = item->mass > 0 ? (int)item->mass : 0;
+    mass = (int)item->mass;
+    /*
+     * A zero or NEGATIVE mass comes back verbatim — a Mass Expansion's
+     * negative tons are real, and the sell guard reads the sign. The
+     * proportional flag only ever scales positive masses (Bible: "only
+     * works for positive-mass items"), truncating like every float in
+     * this dialog and never below the base.
+     */
     if (mass <= 0) {
-        return 0;
+        return mass;
     }
     if ((item->flags & NOV_OUTF_FLAG_MASS_X_SHIP) != 0 && ship_mass_field > 0) {
-        /* PE rounds mass * ship_field * 0.01, never below the base mass. */
-        scaled = (int)((float)mass * (float)ship_mass_field * 0.01f + 0.5f);
+        scaled = (int)((float)(mass * (int)ship_mass_field) * 0.01f);
         if (scaled > mass) {
             mass = scaled;
         }

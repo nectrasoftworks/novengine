@@ -1383,6 +1383,155 @@ nov_port_buy_verdict nov_port_outfit_can_buy(const nov_store *store,
 }
 
 /*
+ * PE: FUN_0048ea70 [OutfitShopDialog] — match, its per-unit sell
+ * guards; see nov_port.h.
+ */
+nov_port_sell_verdict nov_port_outfit_can_sell(const nov_store *store,
+                                               const nov_ship_class *cls,
+                                               const nov_pilot *pilot,
+                                               const nov_outf *item,
+                                               int qty,
+                                               nov_i16 *dep_out)
+{
+    int owned;
+    int after;
+    int mass;
+    int k;
+    nov_i16 weap_id;
+
+    if (dep_out != NULL) {
+        *dep_out = -1;
+    }
+    if (item == NULL || pilot == NULL || qty < 1) {
+        return NOV_SELL_NOT_OWNED;
+    }
+    owned = nov_pilot_owned(pilot, item->id);
+    if (owned < qty) {
+        return NOV_SELL_NOT_OWNED;
+    }
+    if ((item->flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
+        return NOV_SELL_PERMANENT;
+    }
+    after = owned - qty;
+
+    /*
+     * A negative-mass item (a Mass Expansion) granted space the sale
+     * takes back — the space must still be free (0048ea70's
+     * FUN_00463470 check before each unit).
+     */
+    mass = nov_outf_mass_tons(item, cls != NULL ? cls->mass : 0);
+    if (mass < 0 && pilot->free_mass + mass * qty < 0) {
+        return NOV_SELL_NO_ROOM;
+    }
+
+    /*
+     * A ModType-27 raiser cannot come out while the raised item would
+     * exceed the cap the remaining raisers grant.
+     */
+    for (k = 0; k < 4; k++) {
+        nov_i16 t = k == 0 ? item->mod_type : item->mod_type2[k - 1];
+        nov_i16 v = k == 0 ? item->mod_val : item->mod_val2[k - 1];
+
+        if (t == NOV_MOD_RAISE_MAX && v >= 128 && v < 0x280) {
+            nov_type ty;
+            const nov_res_ref *ref;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_outf target;
+            int excess;
+
+            if (store == NULL || nov_type_parse("outf", &ty) != NOV_OK) {
+                continue;
+            }
+            ref = nov_store_find(store, &ty, v);
+            if (ref == NULL) {
+                continue;
+            }
+            blob = nov_store_data(store, ref, &len);
+            if (blob == NULL ||
+                nov_outf_parse(&target, v, ref->name, blob, (size_t)len) !=
+                    NOV_OK) {
+                continue;
+            }
+            excess = nov_pilot_owned(pilot, v) - after * (int)target.max;
+            if (excess > 0) {
+                if (dep_out != NULL) {
+                    *dep_out = v;
+                }
+                return NOV_SELL_RAISED_IN_USE;
+            }
+        }
+    }
+
+    /*
+     * A launcher with MaxAmmo set cannot come out while the ammo aboard
+     * no longer fits the remaining launchers. The PE counts a bay's
+     * launched fighters too (FUN_004687b0 scan); none fly here yet.
+     */
+    weap_id = -1;
+    if (item->mod_type == NOV_MOD_WEAPON) {
+        weap_id = item->mod_val;
+    } else {
+        for (k = 0; k < 3; k++) {
+            if (item->mod_type2[k] == NOV_MOD_WEAPON) {
+                weap_id = item->mod_val2[k];
+                break;
+            }
+        }
+    }
+    if (weap_id >= 128 && store != NULL) {
+        nov_weap w;
+
+        if (store_weap(store, weap_id, &w) && w.max_ammo > 0) {
+            int ammo = 0;
+            nov_i16 ammo_outf = -1;
+            nov_i16 src = w.ammo_type;
+            int excess;
+
+            /*
+             * The rounds aboard: the launcher's own count for a bay or
+             * a self-feeding weapon, else the source weapon's.
+             */
+            if (src >= 0 && src < 256 && w.guidance != 99) {
+                nov_weap srcw;
+
+                if (store_weap(store, (nov_i16)(src + 128), &srcw)) {
+                    ammo = nov_pilot_ammo_for_weapon(pilot, store, &srcw);
+                }
+            } else {
+                ammo = nov_pilot_ammo_for_weapon(pilot, store, &w);
+            }
+            if (ammo < 0) {
+                ammo = 0;
+            }
+            excess = ammo - after * (int)w.max_ammo;
+            if (excess > 0) {
+                int i;
+
+                /* Name the ammo outfit for the message, if one exists. */
+                for (i = 0; i < pilot->inv_count; i++) {
+                    nov_outf o;
+                    nov_i16 av;
+
+                    if (inv_outf(pilot, store, i, &o) &&
+                        nov_outf_find_mod(&o, NOV_MOD_AMMO, &av) &&
+                        (av == weap_id ||
+                         (src >= 0 && av == (nov_i16)(src + 128)))) {
+                        ammo_outf = o.id;
+                        break;
+                    }
+                }
+                if (dep_out != NULL) {
+                    *dep_out = ammo_outf;
+                }
+                return NOV_SELL_AMMO_LOADED;
+            }
+        }
+    }
+    return NOV_SELL_OK;
+}
+
+/*
  * Rounds held for a weapon that draws from an ammo outfit. -1 when the
  * weapon needs none.
  *

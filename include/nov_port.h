@@ -476,6 +476,40 @@ nov_port_buy_verdict nov_port_outfit_can_buy(const nov_store *store,
                                              int cleaned_record_here);
 
 /*
+ * Why the outfitter refuses a sale, in the order the PE's sell handler
+ * (0048ea70 item 4) tests them per unit sold.
+ */
+typedef enum nov_port_sell_verdict {
+    NOV_SELL_OK = 0,
+    NOV_SELL_NOT_OWNED,
+    NOV_SELL_PERMANENT,     /* oütf Flags 0x0008 */
+    NOV_SELL_NO_ROOM,       /* negative-mass item: free space would go < 0 */
+    NOV_SELL_RAISED_IN_USE, /* a raise-max target would overflow its cap */
+    NOV_SELL_AMMO_LOADED    /* the launcher's ammo would overflow its cap */
+} nov_port_sell_verdict;
+
+/*
+ * May the player sell `qty` of this outfit? `dep_out` (nullable) gets
+ * the id of the blocking dependent — the raised outfit or the loaded
+ * ammo type — or −1 when the block has no outfit face (a bay's
+ * launched fighters).
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — match, its per-unit sell
+ * guards: a negative-mass item needs its granted space still free;
+ * a ModType-27 raiser cannot come out while the raised item would
+ * exceed (owned_raisers − qty) × Max; a weapon whose MaxAmmo is set
+ * cannot come out while the remaining launchers cannot hold the ammo
+ * aboard (bays count the player's launched fighters — engine subset,
+ * none fly yet).
+ */
+nov_port_sell_verdict nov_port_outfit_can_sell(const nov_store *store,
+                                               const nov_ship_class *cls,
+                                               const nov_pilot *pilot,
+                                               const nov_outf *item,
+                                               int qty,
+                                               nov_i16 *dep_out);
+
+/*
  * Spend rounds from the pilot's ammo stack for weapon w (PE decrements
  * the owned ammo outfit as shots fire). Returns rounds actually spent.
  *

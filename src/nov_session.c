@@ -879,6 +879,20 @@ void activate_hub_service(int svc,
             /* PE 0048eb2d: the per-visit map/record flags reset at open. */
             port->outfit_bought_map = 0;
             port->outfit_cleaned_record = 0;
+            /* And the owned-count snapshot the full-refund rule reads. */
+            {
+                int oi;
+
+                memset(port->outfit_open_owned, 0,
+                       sizeof(port->outfit_open_owned));
+                for (oi = 0; oi < pilot->inv_count; oi++) {
+                    int slot = (int)pilot->inv[oi].id - 128;
+
+                    if (slot >= 0 && slot < 0x200) {
+                        port->outfit_open_owned[slot] = pilot->inv[oi].count;
+                    }
+                }
+            }
             printf("Outfitter: %d items  free mass %d  credits %d\n",
                    outfit_shop->count, pilot->free_mass, pilot->credits);
             printf("  ↑↓ browse  Enter/B buy  Esc back  (clickable later)\n");

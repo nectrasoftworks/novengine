@@ -465,6 +465,13 @@ typedef struct port_state {
      */
     int                   outfit_bought_map;
     int                   outfit_cleaned_record;
+    /*
+     * Owned counts when the outfitter opened (PE 0048ea70's stack
+     * snapshot): an item sold back down to this count refunds at FULL
+     * price — buying and selling within one visit is a free undo; only
+     * below the snapshot does the 50% cut apply. Indexed by id − 128.
+     */
+    nov_i16               outfit_open_owned[0x200];
     nov_port_ship_list    ship_shop;
     /* The mission board, rebuilt by whichever screen was entered last. */
     nov_misn_offer        offers[NOV_MISN_OFFER_MAX];

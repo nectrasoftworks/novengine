@@ -599,6 +599,58 @@ int main(void)
     }
 
     /*
+     * The sell guards (PE 0048ea70 item 4), store-free arms: ownership,
+     * the can't-sell flag, and the negative-mass room check.
+     */
+    {
+        nov_ship_class hull;
+        nov_pilot pl;
+        nov_outf it;
+        nov_i16 dep = 99;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.free_mass = 20;
+        nov_pilot_init(&pl, &hull, 1000);
+        pl.free_mass = 5;
+
+        memset(&it, 0, sizeof(it));
+        it.id = 450;
+        it.mass = 10;
+        it.mod_type2[0] = it.mod_type2[1] = it.mod_type2[2] = -1;
+
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 1, &dep) ==
+                   NOV_SELL_NOT_OWNED,
+               "cannot sell what is not owned");
+        (void)nov_pilot_add_outf(&pl, it.id, 2, 0);
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 3, NULL) ==
+                   NOV_SELL_NOT_OWNED,
+               "nor more than is owned");
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 2, NULL) ==
+                   NOV_SELL_OK,
+               "an ordinary stack sells");
+        it.flags = NOV_OUTF_FLAG_CANT_SELL;
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 1, NULL) ==
+                   NOV_SELL_PERMANENT,
+               "Flags 0x0008 refuses the sale");
+        it.flags = 0;
+        /*
+         * A Mass Expansion (negative mass) granted 10 tons; with only 5
+         * still free, taking one out would leave the hull overweight.
+         */
+        it.mass = -10;
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 1, NULL) ==
+                   NOV_SELL_NO_ROOM,
+               "a used mass expansion cannot come out");
+        pl.free_mass = 25;
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 2, NULL) ==
+                   NOV_SELL_OK,
+               "with the space free again it can");
+        expect(nov_port_outfit_can_sell(NULL, &hull, &pl, &it, 3, NULL) ==
+                   NOV_SELL_NOT_OWNED,
+               "the guard still counts the stack");
+    }
+
+    /*
      * Cloak ModVal nibbles. Two PE functions read two different nibbles
      * of the same field, so a value with distinct nibbles is the only
      * way to tell them apart: 0x321 gives 2 and 3 respectively.
