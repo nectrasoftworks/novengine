@@ -29,6 +29,7 @@ static void plunder_action(int item);
 static void trade_qty_ok(void);
 static void trade_qty_close(void);
 static void outfitter_checkout(void);
+static void outfit_apply_buy(int qty);
 
 /*
  * Left mouse-down, routed by mode: the star map's chrome and canvas, the
@@ -1335,6 +1336,227 @@ static void outfit_apply_sell(int qty)
 }
 
 /*
+ * Buy `qty` of the selected outfit, unit by unit like the PE: the whole
+ * predicate (00491950) runs again before every unit, the purchase-apply
+ * rules (00427770) run per unit, and a failed refit refunds.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-7 buy loop; the
+ * PE re-prices per unit with AdjustPrice, the shelf price here is
+ * already adjusted for the visit.
+ */
+static void outfit_apply_buy(int qty)
+{
+    int u;
+
+    for (u = 0; u < qty; u++) {
+        const nov_outf *o;
+        nov_i16 smass;
+        nov_i32 price;
+        nov_port_buy_verdict verdict;
+
+        if (g_port.outfit_shop.count < 1) {
+            return;
+        }
+        o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+        smass = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
+                                          : g_sim.player.cls.free_mass;
+        price = nov_outf_price(o, smass);
+        verdict = nov_port_outfit_can_buy(
+            &store, &g_sim.landed->spob, &g_sim.player.cls, &g_sim.pilot,
+            &g_sim.pilot.bits, &govts, &ranks, o, price,
+            g_port.outfit_bought_map, g_port.outfit_cleaned_record);
+        if (verdict != NOV_BUY_OK) {
+            return; /* the PE's loop stops quietly mid-batch */
+        }
+        {
+                    nov_desc d;
+                    float sh = g_sim.vitals.shields;
+                    float ar = g_sim.vitals.armor;
+                    int fuel = g_sim.vitals.fuel;
+                    int deaths = g_sim.vitals.deaths;
+                    /*
+                     * PE 00427770 [ApplyOutfitPurchase]: maps, paint jobs
+                     * and record cleaners are CONSUMED — their effect
+                     * fires now and the item never enters the inventory.
+                     * Everything else is inventoried. The chain mirrors
+                     * the PE's: a map or paint job suppresses the
+                     * record-clean and the count; the record-clean
+                     * suppresses the count.
+                     */
+                    nov_i16 map_val = 0;
+                    nov_i16 clean_val = 0;
+                    int is_map = nov_outf_find_mod(o, NOV_MOD_MAP, &map_val);
+                    int is_paint =
+                        nov_outf_find_mod(o, NOV_MOD_PAINT, NULL);
+                    int is_clean = nov_outf_find_mod(o, NOV_MOD_CLEAN_RECORD,
+                                                     &clean_val);
+                    int inventoried = !is_map && !is_paint && !is_clean;
+
+                    g_sim.pilot.credits -= (int)price;
+                    if (is_map) {
+                        if (map_val > 0) {
+                            int n = nov_galaxy_reveal(&galaxy,
+                                                      g_sim.world.syst.id,
+                                                      (int)map_val);
+                            printf("Chart updated: %d system%s revealed.\n",
+                                   n, n == 1 ? "" : "s");
+                        } else if (map_val == -1) {
+                            /* PE: every visible system (FUN_00468af0). */
+                            int gi;
+                            for (gi = 0; gi < galaxy.count; gi++) {
+                                galaxy.sys[gi].visited = 1;
+                            }
+                            printf("Chart updated: whole galaxy.\n");
+                        } else if (map_val < -999) {
+                            /*
+                             * PE: systems whose government lists class
+                             * -(ModVal+1000) (00427770's govt-class walk).
+                             */
+                            nov_i16 want =
+                                (nov_i16)(-((int)map_val + 1000));
+                            int gi;
+                            int n = 0;
+                            for (gi = 0; gi < galaxy.count; gi++) {
+                                const nov_govt *gv = nov_govt_get(
+                                    &govts, galaxy.sys[gi].govt);
+                                int ci;
+                                if (gv == NULL) {
+                                    continue;
+                                }
+                                for (ci = 0; ci < 4; ci++) {
+                                    if (gv->class_id[ci] == want) {
+                                        if (!galaxy.sys[gi].visited) {
+                                            galaxy.sys[gi].visited = 1;
+                                            n++;
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                            printf("Chart updated: %d system%s revealed.\n",
+                                   n, n == 1 ? "" : "s");
+                        }
+                        g_port.outfit_bought_map = 1;
+                    } else if (!is_paint && is_clean) {
+                        /*
+                         * Bible ModType 21 "clean legal record": ModVal is
+                         * the government to clear with, or -1 for all. It
+                         * fires once, on purchase, rather than standing.
+                         */
+                        int sy;
+                        int cleared = 0;
+
+                        for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
+                             sy++) {
+                            nov_i16 sg = legal_map.syst[sy].govt;
+
+                            if (sg < -1) {
+                                continue;
+                            }
+                            if (clean_val >= 0 && sg != clean_val) {
+                                continue;
+                            }
+                            if (nov_legal_get(&g_sim.legal,
+                                              (nov_i16)sy) < 0) {
+                                nov_legal_set(&g_sim.legal,
+                                              (nov_i16)sy, 0);
+                                cleared++;
+                            }
+                        }
+                        g_sim.pilot.legal =
+                            nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                        printf("Record cleared in %d system%s.\n",
+                               cleared, cleared == 1 ? "" : "s");
+                        g_port.outfit_cleaned_record = 1;
+                    }
+                    if (inventoried) {
+                        (void)nov_pilot_add_outf(&g_sim.pilot, o->id, 1,
+                                                 price);
+                    } else if (is_paint) {
+                        /*
+                         * PE 00427770 also reads a paint job's 15-bit RGB
+                         * into the player tint globals (DAT_00733b4a..4e);
+                         * the engine has no player tint yet, so the coat
+                         * of paint is bought and burned. DEFERRED with the
+                         * shot at the sprite tint path.
+                         */
+                        printf("A fresh coat of paint.\n");
+                    }
+                    /* PE FUN_0048ea70: run OnPurchase set expression. */
+                    if (o->on_purchase[0] != '\0') {
+                        nov_bits_ctx bctx;
+                        int gi;
+                        nov_bits_ctx_init(&bctx);
+                        (void)nov_bits_apply_ctx(&g_sim.pilot.bits,
+                                                 o->on_purchase,
+                                                 &bctx);
+                        for (gi = 0; gi < bctx.n_grant_outf; gi++) {
+                            (void)nov_pilot_add_outf(
+                                &g_sim.pilot, (nov_i16)bctx.grant_outf[gi],
+                                1, 0);
+                        }
+                        for (gi = 0; gi < bctx.n_delete_outf; gi++) {
+                            (void)nov_pilot_remove_outf(
+                                &g_sim.pilot, (nov_i16)bctx.delete_outf[gi],
+                                1, NULL);
+                        }
+                    }
+                    /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
+                    if (nov_port_rebuild_ship(&g_sim.player.cls, &store,
+                                              g_sim.player.id, &g_sim.pilot) ==
+                        NOV_OK) {
+                        nov_combat_free(&g_sim.combat);
+                        nov_combat_init(&g_sim.combat);
+                        (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                                   &g_sim.player.cls);
+                        nov_player_vitals_init(&g_sim.vitals,
+                                               &g_sim.player.cls);
+                        g_sim.vitals.shields = sh > g_sim.vitals.max_shields
+                                                   ? g_sim.vitals.max_shields
+                                                   : sh;
+                        g_sim.vitals.armor = ar > g_sim.vitals.max_armor
+                                                 ? g_sim.vitals.max_armor
+                                                 : ar;
+                        g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel
+                                          ? g_sim.vitals.max_fuel
+                                          : fuel;
+                        g_sim.vitals.deaths = deaths;
+                        printf("Installed %s  (−%d cr, free %d t)  "
+                               "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
+                               o->name, (int)price, g_sim.pilot.free_mass,
+                               (double)g_sim.vitals.max_shields,
+                               (double)g_sim.vitals.max_armor,
+                               g_sim.vitals.max_fuel,
+                               (int)g_sim.player.cls.speed,
+                               g_sim.player.cls.weapon_count);
+                    } else if (inventoried) {
+                        /*
+                         * The rebuild is what installs every ModType we
+                         * act on, so a failure here means the purchase
+                         * did nothing. Refund and take the item back
+                         * rather than charging for a modification that
+                         * was not applied — the PE never reaches this
+                         * because its ship table is resident and cannot
+                         * fail to rebuild. A consumed item (map, paint,
+                         * record cleaner) has already had its effect and
+                         * touched no inventory, so it takes no refund.
+                         */
+                        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1,
+                                                    NULL);
+                        g_sim.pilot.credits += (int)price;
+                        printf("Could not install %s — nothing was "
+                               "charged.\n", o->name);
+                    }
+                    if (nov_desc_load(&d, &store,
+                                      nov_outf_desc_id(o->id)) ==
+                        NOV_OK) {
+                        print_desc_preview("  ", d.text);
+                    }
+        }
+    }
+}
+
+/*
  * Leaving the outfitter: every owned oütf with Flags 0x0010 — permits
  * and other intangibles — is taken away, and the hull resettled.
  *
@@ -1408,6 +1630,8 @@ static void trade_qty_ok(void)
     trade_qty_close();
     if (trade_qty_mode == 2) {
         outfit_apply_sell(n);
+    } else if (trade_qty_mode == 3) {
+        outfit_apply_buy(n);
     } else {
         trade_apply(trade_qty_mode, n);
     }
@@ -3365,190 +3589,58 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         printf("Buy: %s is not available here.\n", o->name);
                         break;
                     }
-                } else {
-                    nov_desc d;
-                    float sh = g_sim.vitals.shields;
-                    float ar = g_sim.vitals.armor;
-                    int fuel = g_sim.vitals.fuel;
-                    int deaths = g_sim.vitals.deaths;
+                } else if ((ev.key.keysym.mod &
+                            (KMOD_SHIFT | KMOD_ALT)) != 0) {
                     /*
-                     * PE 00427770 [ApplyOutfitPurchase]: maps, paint jobs
-                     * and record cleaners are CONSUMED — their effect
-                     * fires now and the item never enters the inventory.
-                     * Everything else is inventoried. The chain mirrors
-                     * the PE's: a map or paint job suppresses the
-                     * record-clean and the count; the record-clean
-                     * suppresses the count.
+                     * PE item 7 with the modifier: the amount prompt,
+                     * prefilled with what cash, Max and the count
+                     * ceiling allow.
                      */
-                    nov_i16 map_val = 0;
-                    nov_i16 clean_val = 0;
-                    int is_map = nov_outf_find_mod(o, NOV_MOD_MAP, &map_val);
-                    int is_paint =
-                        nov_outf_find_mod(o, NOV_MOD_PAINT, NULL);
-                    int is_clean = nov_outf_find_mod(o, NOV_MOD_CLEAN_RECORD,
-                                                     &clean_val);
-                    int inventoried = !is_map && !is_paint && !is_clean;
+                    int owned = nov_pilot_owned(&g_sim.pilot, o->id);
+                    int max = price < 1 ? 32000
+                                        : g_sim.pilot.credits / (int)price;
+                    int lim = 0;
 
-                    g_sim.pilot.credits -= (int)price;
-                    if (is_map) {
-                        if (map_val > 0) {
-                            int n = nov_galaxy_reveal(&galaxy,
-                                                      g_sim.world.syst.id,
-                                                      (int)map_val);
-                            printf("Chart updated: %d system%s revealed.\n",
-                                   n, n == 1 ? "" : "s");
-                        } else if (map_val == -1) {
-                            /* PE: every visible system (FUN_00468af0). */
-                            int gi;
-                            for (gi = 0; gi < galaxy.count; gi++) {
-                                galaxy.sys[gi].visited = 1;
-                            }
-                            printf("Chart updated: whole galaxy.\n");
-                        } else if (map_val < -999) {
-                            /*
-                             * PE: systems whose government lists class
-                             * -(ModVal+1000) (00427770's govt-class walk).
-                             */
-                            nov_i16 want =
-                                (nov_i16)(-((int)map_val + 1000));
-                            int gi;
-                            int n = 0;
-                            for (gi = 0; gi < galaxy.count; gi++) {
-                                const nov_govt *gv = nov_govt_get(
-                                    &govts, galaxy.sys[gi].govt);
-                                int ci;
-                                if (gv == NULL) {
-                                    continue;
-                                }
-                                for (ci = 0; ci < 4; ci++) {
-                                    if (gv->class_id[ci] == want) {
-                                        if (!galaxy.sys[gi].visited) {
-                                            galaxy.sys[gi].visited = 1;
-                                            n++;
-                                        }
-                                        break;
-                                    }
-                                }
-                            }
-                            printf("Chart updated: %d system%s revealed.\n",
-                                   n, n == 1 ? "" : "s");
+                    if (max > 32000) {
+                        max = 32000;
+                    }
+                    if (o->max > 0 && owned < (int)o->max &&
+                        (int)o->max - owned < max) {
+                        max = (int)o->max - owned;
+                    }
+                    if (max > 1) {
+                        (void)nov_port_outfit_at_max(&store,
+                                                     &g_sim.player.cls,
+                                                     &g_sim.pilot, o, &lim);
+                        if (lim < max) {
+                            max = lim;
                         }
-                        g_port.outfit_bought_map = 1;
-                    } else if (!is_paint && is_clean) {
-                        /*
-                         * Bible ModType 21 "clean legal record": ModVal is
-                         * the government to clear with, or -1 for all. It
-                         * fires once, on purchase, rather than standing.
-                         */
-                        int sy;
-                        int cleared = 0;
+                        if (lim - owned < max) {
+                            max = lim - owned;
+                        }
+                    }
+                    if (max > 1) {
+                        char caption[96];
 
-                        for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
-                             sy++) {
-                            nov_i16 sg = legal_map.syst[sy].govt;
-
-                            if (sg < -1) {
-                                continue;
-                            }
-                            if (clean_val >= 0 && sg != clean_val) {
-                                continue;
-                            }
-                            if (nov_legal_get(&g_sim.legal,
-                                              (nov_i16)sy) < 0) {
-                                nov_legal_set(&g_sim.legal,
-                                              (nov_i16)sy, 0);
-                                cleared++;
-                            }
+                        if (nov_strl_get_one(&store, 2002, 371, caption,
+                                             sizeof(caption)) != NOV_OK) {
+                            snprintf(caption, sizeof(caption),
+                                     "How many do you want to buy?");
                         }
-                        g_sim.pilot.legal =
-                            nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
-                        printf("Record cleared in %d system%s.\n",
-                               cleared, cleared == 1 ? "" : "s");
-                        g_port.outfit_cleaned_record = 1;
+                        snprintf(trade_qty_text, sizeof(trade_qty_text),
+                                 "%d", max);
+                        build_trade_qty_dialog(&trade_qty_dlg, caption,
+                                               trade_qty_text,
+                                               sizeof(trade_qty_text));
+                        trade_qty_mode = 3;
+                        trade_qty_max = max;
+                        trade_qty_open = 1;
+                        SDL_StartTextInput();
+                    } else {
+                        outfit_apply_buy(1);
                     }
-                    if (inventoried) {
-                        (void)nov_pilot_add_outf(&g_sim.pilot, o->id, 1,
-                                                 price);
-                    } else if (is_paint) {
-                        /*
-                         * PE 00427770 also reads a paint job's 15-bit RGB
-                         * into the player tint globals (DAT_00733b4a..4e);
-                         * the engine has no player tint yet, so the coat
-                         * of paint is bought and burned. DEFERRED with the
-                         * shot at the sprite tint path.
-                         */
-                        printf("A fresh coat of paint.\n");
-                    }
-                    /* PE FUN_0048ea70: run OnPurchase set expression. */
-                    if (o->on_purchase[0] != '\0') {
-                        nov_bits_ctx bctx;
-                        int gi;
-                        nov_bits_ctx_init(&bctx);
-                        (void)nov_bits_apply_ctx(&g_sim.pilot.bits,
-                                                 o->on_purchase,
-                                                 &bctx);
-                        for (gi = 0; gi < bctx.n_grant_outf; gi++) {
-                            (void)nov_pilot_add_outf(
-                                &g_sim.pilot, (nov_i16)bctx.grant_outf[gi],
-                                1, 0);
-                        }
-                        for (gi = 0; gi < bctx.n_delete_outf; gi++) {
-                            (void)nov_pilot_remove_outf(
-                                &g_sim.pilot, (nov_i16)bctx.delete_outf[gi],
-                                1, NULL);
-                        }
-                    }
-                    /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
-                    if (nov_port_rebuild_ship(&g_sim.player.cls, &store,
-                                              g_sim.player.id, &g_sim.pilot) ==
-                        NOV_OK) {
-                        nov_combat_free(&g_sim.combat);
-                        nov_combat_init(&g_sim.combat);
-                        (void)nov_combat_load_ship(&g_sim.combat, &store,
-                                                   &g_sim.player.cls);
-                        nov_player_vitals_init(&g_sim.vitals,
-                                               &g_sim.player.cls);
-                        g_sim.vitals.shields = sh > g_sim.vitals.max_shields
-                                                   ? g_sim.vitals.max_shields
-                                                   : sh;
-                        g_sim.vitals.armor = ar > g_sim.vitals.max_armor
-                                                 ? g_sim.vitals.max_armor
-                                                 : ar;
-                        g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel
-                                          ? g_sim.vitals.max_fuel
-                                          : fuel;
-                        g_sim.vitals.deaths = deaths;
-                        printf("Installed %s  (−%d cr, free %d t)  "
-                               "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
-                               o->name, (int)price, g_sim.pilot.free_mass,
-                               (double)g_sim.vitals.max_shields,
-                               (double)g_sim.vitals.max_armor,
-                               g_sim.vitals.max_fuel,
-                               (int)g_sim.player.cls.speed,
-                               g_sim.player.cls.weapon_count);
-                    } else if (inventoried) {
-                        /*
-                         * The rebuild is what installs every ModType we
-                         * act on, so a failure here means the purchase
-                         * did nothing. Refund and take the item back
-                         * rather than charging for a modification that
-                         * was not applied — the PE never reaches this
-                         * because its ship table is resident and cannot
-                         * fail to rebuild. A consumed item (map, paint,
-                         * record cleaner) has already had its effect and
-                         * touched no inventory, so it takes no refund.
-                         */
-                        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1,
-                                                    NULL);
-                        g_sim.pilot.credits += (int)price;
-                        printf("Could not install %s — nothing was "
-                               "charged.\n", o->name);
-                    }
-                    if (nov_desc_load(&d, &store,
-                                      nov_outf_desc_id(o->id)) ==
-                        NOV_OK) {
-                        print_desc_preview("  ", d.text);
-                    }
+                } else {
+                    outfit_apply_buy(1);
                 }
             } else if (g_port.screen == LAND_SHIPYARD &&
                        g_port.ship_shop.count > 0) {
