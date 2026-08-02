@@ -2948,15 +2948,21 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                g_sim.vitals.max_fuel,
                                (int)g_sim.player.cls.speed,
                                g_sim.player.cls.weapon_count);
-                    } else if (o->mod_type == NOV_MOD_WEAPON ||
-                               o->mod_type == NOV_MOD_AMMO) {
-                        printf("Bought %s −%d cr\n", o->name,
-                               (int)o->cost);
                     } else {
-                        printf("Bought %s (mod %d not applied yet) "
-                               "−%d cr\n",
-                               o->name, (int)o->mod_type,
-                               (int)o->cost);
+                        /*
+                         * The rebuild is what installs every ModType we
+                         * act on, so a failure here means the purchase
+                         * did nothing. Refund and take the item back
+                         * rather than charging for a modification that
+                         * was not applied — the PE never reaches this
+                         * because its ship table is resident and cannot
+                         * fail to rebuild.
+                         */
+                        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1,
+                                                    NULL);
+                        g_sim.pilot.credits += (int)price;
+                        printf("Could not install %s — nothing was "
+                               "charged.\n", o->name);
                     }
                     if (nov_desc_load(&d, &store,
                                       nov_outf_desc_id(o->id)) ==

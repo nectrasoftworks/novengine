@@ -73,6 +73,76 @@
 - Generators must reject duplicate or contradictory classifications.
 - Review generated diffs alongside their source changes.
 
+## Compatibility evidence
+
+- Use this evidence order: observed executable behavior, disassembly or decompilation, shipped resource data, then inference.
+- Do not treat names produced by a decompiler as authoritative.
+- Record unresolved contradictions instead of selecting the most convenient interpretation.
+- Preserve odd original behavior when verified unless it creates a safety or portability problem; document intentional deviations.
+- Never claim exact compatibility from a single happy-path observation.
+
+## Clean-room boundaries
+
+- Do not copy original source code or incorporate leaked or proprietary source material.
+- Do not commit copyrighted game data, executable fragments, screenshots, resource forks, or derived assets unless their redistribution is clearly authorized.
+- Tests must use synthetic fixtures containing only the minimum structure needed.
+- Keep provenance clear for constants, layouts, algorithms, and assets derived through observation or reverse engineering.
+
+## Binary and resource parsing
+
+- Treat every resource and save file as untrusted input.
+- Check lengths before every offset read, multiplication, allocation, or record traversal.
+- Use the endian helpers consistently; never cast resource bytes directly to C structures.
+- Preserve fixed-width PE semantics explicitly, including signedness, overflow, saturation, and rounding.
+- Add malformed, truncated, oversized-count, and wrong-endian tests for every parser.
+- Do not assume host structure layout, alignment, integer width, or byte order.
+
+## Determinism and reproducibility
+
+- Make random behavior injectable or seedable in tests.
+- Record whether a result is frame-based, day-based, resource-driven, or random.
+- Avoid replacing stateful PE behavior with hashes or constants unless marked as an approximation.
+- When matching numerical behavior, test boundary values and rounding, not only representative inputs.
+- Keep simulations independent of wall-clock timing where possible.
+
+## Fidelity and architecture
+
+- Match observable behavior, not the original program's internal architecture.
+- Do not recreate PE globals or memory layouts unless the layout itself affects observable behavior or file compatibility.
+- Keep resource parsing, gameplay state, simulation, rendering, and UI interaction separated.
+- When splitting one PE function across modules, annotate the division so `subset` implementations can be evaluated collectively.
+- Track feature completeness separately from PE-address coverage; an annotated address is not proof of a playable feature.
+
+## Integration requirements
+
+For each ported behavior, trace the complete path:
+
+1. Resource or input loading.
+2. Runtime state creation.
+3. Production event or caller.
+4. State mutation.
+5. Rendering or player feedback.
+6. Save/load behavior, if persistent.
+7. Cleanup and reset behavior.
+8. Self-contained integration test.
+
+A helper without this path is scaffolding, not a completed port.
+
+## Fidelity regression testing
+
+- Prefer small behavioral traces or state snapshots over tests coupled to internal implementation.
+- Add golden tests only when their inputs are synthetic and the expected output is reviewable.
+- For frame-dependent behavior, compare state after fixed tick counts.
+- When fixing a mismatch, add the smallest regression test that demonstrates the observed original behavior.
+- Keep known deviations in a machine-checkable inventory with status, evidence, and owning subsystem.
+
+## Text and identifiers
+
+- Preserve the project's resource-type spellings and encodings, including names such as `shïp`, `oütf`, and `spöb`.
+- Keep resource IDs and PE addresses visually distinct from array indexes and engine-native IDs.
+- Avoid locale-dependent parsing, case conversion, or formatting.
+- Be explicit when converting Pascal strings, MacRoman text, UTF-8, and fixed-size C buffers.
+
 ## Completion criteria
 
 A feature is complete only when:
