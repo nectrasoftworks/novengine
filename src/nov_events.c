@@ -1869,13 +1869,22 @@ static void game_keydown(SDL_Event ev)
                 }
             } else if (transit != NULL &&
                        nov_spob_is_wormhole(&transit->spob)) {
-                /* Wormhole: jump to a random hyperlink. */
-                hyper_dests_build(&g_sim.hyper, &store, &g_sim.world.syst);
-                if (g_sim.hyper.count > 0) {
-                    int pick = (int)(SDL_GetTicks() %
-                                     (Uint32)g_sim.hyper.count);
-                    nov_i16 dest = g_sim.hyper.id[pick];
-                    printf("Wormhole → %s\n", g_sim.hyper.name[pick]);
+                /*
+                 * Wormhole travel — PE FUN_00456ca0. A wormhole with its
+                 * own HyperLink entries goes to a random one of THOSE;
+                 * one without goes to a random other wormhole anywhere
+                 * in the galaxy. It never reads the current system's
+                 * hyperlinks, which is what this branch used to do.
+                 */
+                nov_i16 dest = nov_galaxy_wormhole_dest(
+                    &galaxy, &store, &transit->spob, g_sim.world.syst.id,
+                    flet_rnd);
+                if (dest < 0) {
+                    /* The PE's "wormhole is not connected" dialog. */
+                    printf("This wormhole doesn't seem to lead "
+                           "anywhere.\n");
+                } else {
+                    printf("Wormhole → system %d\n", (int)dest);
                     if (do_hyper_jump(&g_sim.player, &g_sim.world,
                                       &g_sim.combat, &g_sim.traffic,
                                       &g_sim.vitals, &store, &nebulae,
@@ -1908,9 +1917,6 @@ static void game_keydown(SDL_Event ev)
                         }
                         last_frame = -1;
                     }
-                } else {
-                    printf("Wormhole: no exit links from %s.\n",
-                           g_sim.world.syst.name);
                 }
             } else if (g_sim.land_tgt != NULL &&
                        !land_status_ok(&g_sim.land_tgt->spob, &g_sim.missions,

@@ -1,6 +1,7 @@
 #ifndef NOV_GALAXY_H
 #define NOV_GALAXY_H
 
+#include "nov_spob.h"
 #include "nov_store.h"
 #include "nov_syst.h"
 #include "nov_types.h"
@@ -76,6 +77,31 @@ int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id);
 
 /* 1 if dest is a hyperlink of from (by id). */
 int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id);
+
+/*
+ * Where a wormhole leads. Two regimes, chosen by whether the wormhole
+ * has its own HyperLink entries:
+ *
+ *   - with links: a random one of them, and the destination is that
+ *     stellar's system. CE uses this to build one-way and restricted
+ *     wormhole webs.
+ *   - without: a random OTHER wormhole anywhere in the galaxy — any
+ *     spöb with Flags2 0x2000 that is not this one and not in the
+ *     current system. The classic "you could end up anywhere".
+ *
+ * Both picks are rejection-sampled in the PE (roll, test, reroll); with
+ * `rnd` supplied the same shape runs here. Returns the destination
+ * system id, or -1 when the wormhole connects to nothing — the PE shows
+ * its "not connected" dialog on that.
+ *
+ * PE: FUN_00456ca0 — match; the classifier FUN_0046ebb0 is the link
+ * count.
+ */
+nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
+                                 const nov_store *store,
+                                 const nov_spob *gate,
+                                 nov_i16 cur_syst,
+                                 int (*rnd)(int));
 
 /* Select next/prev system: if only_linked, cycle among from_id's links. */
 void nov_galaxy_select_delta(nov_galaxy *g,

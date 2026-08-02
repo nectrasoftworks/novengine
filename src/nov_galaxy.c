@@ -431,3 +431,96 @@ void nov_galaxy_select_delta(nov_galaxy *g,
         }
     }
 }
+
+/*
+ * PE: FUN_00456ca0 — match.
+ *
+ * The rejection loops are kept, with a bounded fallback so a broken rnd
+ * cannot hang: the PE counts candidates first, so its unbounded rolls
+ * always terminate, and so do these.
+ */
+nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
+                                 const nov_store *store,
+                                 const nov_spob *gate,
+                                 nov_i16 cur_syst,
+                                 int (*rnd)(int))
+{
+    int links = 0;
+    int k;
+    int tries;
+
+    if (g == NULL || store == NULL || gate == NULL || rnd == NULL) {
+        return -1;
+    }
+    for (k = 0; k < 8; k++) {
+        if (gate->hyper_links[k] >= 128) {
+            links++;
+        }
+    }
+
+    if (links > 0) {
+        /* A linked wormhole goes to a random one of ITS links. */
+        for (tries = 0; tries < 1000; tries++) {
+            nov_i16 sp = gate->hyper_links[rnd(8)];
+            nov_i16 sy;
+
+            if (sp < 128) {
+                continue;
+            }
+            sy = (sp < 0x800) ? g->spob_syst[sp] : (nov_i16)-1;
+            if (sy >= 0) {
+                return sy;
+            }
+        }
+        for (k = 0; k < 8; k++) {
+            nov_i16 sp = gate->hyper_links[k];
+
+            if (sp >= 128 && sp < 0x800 && g->spob_syst[sp] >= 0) {
+                return g->spob_syst[sp];
+            }
+        }
+        return -1;
+    }
+
+    /* Unlinked: any other wormhole in the galaxy, outside this system. */
+    {
+        nov_type t;
+        nov_i16 cand[0x100];
+        int nc = 0;
+        size_t i;
+
+        if (nov_type_parse("spob", &t) != NOV_OK) {
+            return -1;
+        }
+        for (i = 0; i < store->ref_count && nc < 0x100; i++) {
+            const nov_res_ref *r = &store->refs[i];
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_spob sp;
+            nov_i16 sy;
+
+            if (!nov_type_eq(&r->type, &t) || r->id == gate->id) {
+                continue;
+            }
+            blob = nov_store_data(store, r, &len);
+            if (blob == NULL ||
+                nov_spob_parse(&sp, r->id, r->name, blob, (size_t)len) !=
+                    NOV_OK) {
+                continue;
+            }
+            if ((sp.flags2 & NOV_SPOB2_WORMHOLE) == 0u) {
+                continue;
+            }
+            sy = (r->id >= 0 && r->id < 0x800) ? g->spob_syst[r->id]
+                                               : (nov_i16)-1;
+            if (sy < 0 || sy == cur_syst) {
+                continue;
+            }
+            cand[nc++] = sy;
+        }
+        if (nc < 1) {
+            return -1; /* the PE's "wormhole is not connected" case */
+        }
+        return cand[rnd(nc)];
+    }
+}
