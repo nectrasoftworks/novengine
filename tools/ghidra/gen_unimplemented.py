@@ -141,28 +141,14 @@ NOT_PORTED = {
     # SpriteWorld present + Resource Manager, identified late.
     "00439d40": "PostAnimate: blits the sprite world's two layer buffers with dirty rects; SDL present replaces it",
     "004ce480": "GetResInfo: a handle's id, type and name out of the Resource Manager",
-    # Modal dialog shells. Each is a Toolbox CreateDialog + ModalDialog
-    # loop around content that is either ported or trivially thin; our
-    # nov_dialog / nov_dlgui layer stands where the whole shell did, so
-    # the loop itself is not work. The ids are in decomp/DIALOG_IDS.md.
+    # Modal dialog SHELLS whose content is ported and whose loop
+    # nov_dialog replaces. Anything with missing gameplay behaviour
+    # lives in DEFERRED instead — the validator below enforces the split.
     "00482280": "money dialog (DLOG 1008, PICT 8514); its line is nov_hail_pay_line",
     "004976b0": "one-button alert (DLOG 3000); nov_dlgui's confirm dialog",
-    "0049e8e0": "quantity prompt (DLOG 1003); the trade How Many field",
-    "00497eb0": "yes/no shell (DLOG 1018, PICT 8516) for may-the-player-fly-this-hull",
-    "004853a0": "offer/response dialog (DLOG 1022, PICT 8513); runs a control-bit validate",
-    "0048b280": "main-screen dialog (PICT 139) over prefs and the calendar",
-    "0047d180": "Holovid (DLOG 1014); govt NewsPic with the 9000 fallback",
-    "004982a0": "player-info panel painter (PICT 8527); its honors list is nov_rank_honors_text",
-    "0049c050": "PlayerInfoBuildText; the honors list is nov_rank_honors_text",
     "00486790": "main-screen layout",
     "0048b250": "MainScreenLoadSounds: snd 600-610",
-    "004ca120": "auto-open the last pilot file; nov_save owns our container",
-    "00491950": "can-this-outfit-be-bought-here; our shop gates it at the same points",
     "00498dc0": "registration check clearing the shipyard buy flag; we model registration as nov_bits_ctx.paid",
-    # The political-border raster: a coarse-to-fine fill the star map
-    # draws under everything. nov_mapui paints borders directly.
-    "004a9d10": "BordersRestart: kicks off the border raster",
-    "004a9d50": "its coarse-to-fine refine driver",
     # Nothing to port.
     "00467e60": "a bare RET in this CE build — the hook was compiled out",
     "00469c90": "clears one byte, DAT_007354ab; our frame has no such flag",
@@ -179,6 +165,18 @@ NOT_PORTED = {
 #
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
+    # --- Missing gameplay behaviour, by visible surface.
+    "00491950": "outfit availability: SpecialTech list, count-vs-max cap, ModType 2/3/16/21 gates",
+    "00497eb0": "hull-permission prompt at capture: may the player fly this hull",
+    "0049c050": "player-info text construction beyond the honors list (which is ported)",
+    "004982a0": "player-info panel painter: tabs and financial rows (PICT 8527)",
+    "0049e8e0": "trade quantity prompt behaviour (DLOG 1003): clamp to cash and hold",
+    "0047d180": "Holovid news presentation: govt NewsPic with the 9000 fallback",
+    "004a9d10": "map political borders: restart pass",
+    "004a9d50": "map political borders: coarse-to-fine refinement",
+    "004ca120": "auto-open the last pilot file at startup",
+    "004853a0": "offer/response dialog on DLOG 1022 (control-bit validated)",
+    "0048b280": "main-screen dialog over prefs and the calendar (PICT 139)",
     # --- AI: the movement layer. The order layer is nov_ai_decide and the
     # handler variants are folded into its dispatch (see nov_ai.h); what
     # remains here is steering and fleet behaviour with no seam to land on.
@@ -200,7 +198,37 @@ DEFERRED = {
 }
 
 
+def validate_manifest():
+    """
+    The classification tables are the load-bearing claim of this file, and
+    a Python dict literal will SILENTLY drop a duplicated key — the second
+    entry wins and the first vanishes without a diagnostic. So the check
+    reads this file's own source text, not the parsed dicts: every address
+    must appear exactly once across NOT_PORTED and DEFERRED, and never in
+    both. Fails loudly; runs on every invocation.
+    """
+    src = read(os.path.abspath(__file__))
+    tables = {}
+    for name in ("NOT_PORTED", "DEFERRED"):
+        i = src.index(name + " = {")
+        j = src.index("\n}", i)
+        tables[name] = re.findall(r'"([0-9a-f]{8})":', src[i:j])
+    bad = []
+    for name, keys in tables.items():
+        for k in sorted(set(keys)):
+            if keys.count(k) > 1:
+                bad.append("%s appears %d times in %s" % (k, keys.count(k), name))
+    overlap = set(tables["NOT_PORTED"]) & set(tables["DEFERRED"])
+    for k in sorted(overlap):
+        bad.append("%s is in both NOT_PORTED and DEFERRED" % k)
+    if bad:
+        for line in bad:
+            print("MANIFEST ERROR: " + line, file=sys.stderr)
+        sys.exit(2)
+
+
 def main():
+    validate_manifest()
     cited, cens, ctx = cited_in_code(), census(), doc_context()
     gaps = sorted(a for a in ctx
                   if a in cens and a not in cited and a not in NOT_PORTED
