@@ -460,6 +460,19 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     /* v5 tail: per-stellar visited and dominated bitmaps. */
     (void)fwrite(s->visited, 1, sizeof(s->visited), f);
     (void)fwrite(s->dominated, 1, sizeof(s->dominated), f);
+    /*
+     * v6 tail: escort standing orders, one byte per used slot in the
+     * same roster order the slots were written above — bit 0 sell,
+     * bit 1 upgrade.
+     */
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        if (!s->escorts.slots[i].used) {
+            continue;
+        }
+        (void)fputc((s->escorts.slots[i].sell_off ? 1 : 0) |
+                        (s->escorts.slots[i].upgrade ? 2 : 0),
+                    f);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -649,6 +662,22 @@ int nov_save_read(const char *path, nov_save_blob *s)
                 sizeof(s->dominated)) {
             fclose(f);
             return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 6) {
+        for (i = 0; i < NOV_ESCORT_MAX; i++) {
+            int b;
+
+            if (!s->escorts.slots[i].used) {
+                continue;
+            }
+            b = fgetc(f);
+            if (b == EOF) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->escorts.slots[i].sell_off = (b & 1) ? 1 : 0;
+            s->escorts.slots[i].upgrade = (b & 2) ? 1 : 0;
         }
     }
     fclose(f);

@@ -3380,6 +3380,46 @@ void app_on_keydown(SDL_Event ev)
         landed_hub_hotkey(ev)) {
         return;
     }
+    /*
+     * Escort standing orders (PE ship+0xbe / +0xbf, settled by
+     * FUN_004229d0 on the next shipyard landing): in the escort dialog,
+     * S marks the selected escort to be sold off and U to be upgraded.
+     * Setting one clears the other — a ship cannot be both sold and
+     * kept — and pressing the same key again withdraws the order.
+     */
+    if (mode == MODE_LANDED && g_port.screen == LAND_ESCORTS &&
+        g_sim.escorts.count > 0) {
+        int n = 0;
+        int slot = -1;
+        int i;
+
+        for (i = 0; i < NOV_ESCORT_MAX; i++) {
+            if (g_sim.escorts.slots[i].used && n++ == pui.escort_sel) {
+                slot = i;
+                break;
+            }
+        }
+        if (slot >= 0 && ev.key.keysym.sym == SDLK_s) {
+            nov_escort_slot *sl = &g_sim.escorts.slots[slot];
+
+            sl->sell_off = !sl->sell_off;
+            sl->upgrade = 0;
+            printf("%s: %s\n", sl->name,
+                   sl->sell_off ? "will be sold at the next shipyard"
+                                : "sale order withdrawn");
+            return;
+        }
+        if (slot >= 0 && ev.key.keysym.sym == SDLK_u) {
+            nov_escort_slot *sl = &g_sim.escorts.slots[slot];
+
+            sl->upgrade = !sl->upgrade;
+            sl->sell_off = 0;
+            printf("%s: %s\n", sl->name,
+                   sl->upgrade ? "will be upgraded at the next shipyard"
+                               : "upgrade order withdrawn");
+            return;
+        }
+    }
     if (mode == MODE_MAP && map_find_open) {
         map_find_keydown(ev);
         return;

@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 5 };
+enum { NOV_SAVE_VERSION = 6 };
 
 /*
  * Active mission progress for multi-session play.
@@ -86,6 +86,12 @@ typedef struct nov_save_blob {
     unsigned char visited[(0x800 + 7) / 8];
     unsigned char dominated[(0x800 + 7) / 8];
     int         legal_count;
+    /*
+     * v6: escort standing orders (PE ship+0xbe sell / +0xbf upgrade,
+     * settled by FUN_004229d0 on the next shipyard landing). Written as
+     * one packed byte per escort slot in roster order, so an order set
+     * in orbit survives a save between setting and settling.
+     */
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */

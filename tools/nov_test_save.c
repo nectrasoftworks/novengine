@@ -294,6 +294,43 @@ int main(void)
                ".plt bad leading stellar rejected");
     }
 
+    /* v6: escort standing orders survive a save/load round trip. */
+    {
+        nov_save_blob w6;
+        nov_save_blob r6;
+
+        memset(&w6, 0, sizeof(w6));
+        nov_escort_init(&w6.escorts);
+        w6.escorts.slots[0].used = 1;
+        w6.escorts.slots[0].ship_id = 130;
+        w6.escorts.slots[0].sell_off = 1;
+        snprintf(w6.escorts.slots[0].name, sizeof(w6.escorts.slots[0].name),
+                 "Prize");
+        w6.escorts.slots[2].used = 1;
+        w6.escorts.slots[2].ship_id = 131;
+        w6.escorts.slots[2].upgrade = 1;
+        snprintf(w6.escorts.slots[2].name, sizeof(w6.escorts.slots[2].name),
+                 "Old Faithful");
+        w6.escorts.count = 2;
+
+        expect(nov_save_write("nov-test-v6.sav", &w6) == NOV_OK, "v6 writes");
+        memset(&r6, 0, sizeof(r6));
+        expect(nov_save_read("nov-test-v6.sav", &r6) == NOV_OK, "v6 reads");
+        expect(r6.escorts.slots[0].sell_off == 1 &&
+                   r6.escorts.slots[0].upgrade == 0,
+               "the sale order survives the round trip");
+        /*
+         * The reader repacks used slots contiguously, so the writer's
+         * slot 2 comes back as slot 1 — and its order must come with it,
+         * which is why the bytes are written in roster order rather
+         * than slot order.
+         */
+        expect(r6.escorts.slots[1].upgrade == 1 &&
+                   r6.escorts.slots[1].sell_off == 0,
+               "the upgrade order follows its escort through repacking");
+        remove("nov-test-v6.sav");
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;

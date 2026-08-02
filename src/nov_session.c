@@ -620,6 +620,45 @@ void enter_landed(const nov_stellar *st,
         }
     }
 
+    /*
+     * Escort standing orders settle here, gated on the stellar having a
+     * shipyard — PE FUN_004229d0, run from the landed path. The report
+     * uses CE's own words: STR# 2002 298/299 pick the number, 300 and
+     * 301 the verb.
+     */
+    if (pilot != NULL && nov_spob_has_shipyard(&st->spob)) {
+        int sold = 0;
+        int upgraded = 0;
+        int credits = pilot->credits;
+
+        if (nov_escort_settle_orders(&g_sim.escorts, store, 1, &credits,
+                                     &sold, &upgraded) > 0) {
+            int delta = credits - pilot->credits;
+            char was_were[32];
+            char verb[64];
+
+            pilot->credits = credits;
+            if (sold > 0) {
+                int gain = delta > 0 ? delta : 0;
+
+                (void)nov_strl_get_one(store, 2002,
+                                       sold == 1 ? 298 : 299, was_were,
+                                       sizeof(was_were));
+                (void)nov_strl_get_one(store, 2002, 300, verb, sizeof(verb));
+                printf("  %d %s %s %d credits.\n", sold, was_were, verb,
+                       gain);
+            }
+            if (upgraded > 0) {
+                (void)nov_strl_get_one(store, 2002,
+                                       upgraded == 1 ? 298 : 299, was_were,
+                                       sizeof(was_were));
+                (void)nov_strl_get_one(store, 2002, 301, verb, sizeof(verb));
+                printf("  %d %s %s %d credits.\n", upgraded, was_were, verb,
+                       delta < 0 ? -delta : 0);
+            }
+        }
+    }
+
     printf("Landed on %s (tech %d)%s%s%s\n", st->spob.name,
            (int)st->spob.tech_level,
            nov_spob_has_bar(&st->spob) ? " [bar]" : "",
