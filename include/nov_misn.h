@@ -105,6 +105,16 @@ typedef struct nov_misn {
      * corpus (nov-test-walkthrough).
      */
     char avail_bits[256];  /* test @0x5c  */
+    /*
+     * The two Contribute and two Require u32 halves (disk +0x64e/+0x652
+     * and +0x656/+0x65a → the parse table's +0x108 pair that MisnAvail
+     * 00441b40 hands to TestRequire 0046cd80). Eighteen CE missions —
+     * the Sigma bulk-delivery chains — carry Require bits; none
+     * contribute. An accepted mission's Contribute joins the player's
+     * mask (GetPlayerContribute 0046cca0).
+     */
+    nov_u32 contribute[2];
+    nov_u32 require[2];
     char on_accept[256];   /* set  @0x15b */
     char on_refuse[256];   /* set  @0x25a */
     char on_success[256];  /* set  @0x359 */
@@ -271,7 +281,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           int avail_loc,
                           unsigned seed,
                           const nov_bits *bits /* optional gate */,
-                          const nov_pilot *pilot /* optional legal/rating */);
+                          const nov_pilot *pilot /* optional legal/rating */,
+                          const nov_u32 *contrib /* optional Require gate */);
 
 /*
  * World context for every On* set-expression path (Accept/Success/Abort/Failure).

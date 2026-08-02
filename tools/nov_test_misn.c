@@ -692,7 +692,7 @@ int main(void)
 
                 n0 = nov_misn_build_offers(offers, 64, &store, 128,
                                            NOV_MISN_LOC_COMPUTER, 42u, &p0.bits,
-                                           &p0);
+                                           &p0, NULL);
                 for (i = 0; i < n0; i++) {
                     if (!nov_misn_avail_record_ok(offers[i].def.avail_record,
                                                   p0.legal, 0, 0) ||
@@ -710,7 +710,7 @@ int main(void)
 
                 n5 = nov_misn_build_offers(offers, 64, &store, 128,
                                            NOV_MISN_LOC_COMPUTER, 42u, &p5.bits,
-                                           &p5);
+                                           &p5, NULL);
                 for (i = 0; i < n5; i++) {
                     if (offers[i].def.avail_record > 0 &&
                         offers[i].def.avail_record <= 5) {
@@ -918,6 +918,25 @@ int main(void)
                    0,
                "an unflagged mission survives the jump");
         expect(alog.active[0].used, "and keeps its slot");
+    }
+
+    /*
+     * Bible mïsn Require (disk +0x656): the Sigma bulk-delivery chains
+     * gate on hull Contribute bits (PE MisnAvail 00441b40 → 0046cd80).
+     */
+    {
+        nov_u8 blob[0x7b2];
+        nov_misn m;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x65d] = 0x10; /* Require[1] = 0x10, the Sigma bit */
+        blob[0x655] = 0x08; /* Contribute[1] = 8 */
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0,
+               "misn Require fixture parses");
+        expect(m.require[0] == 0u && m.require[1] == 0x10u,
+               "Require halves parsed");
+        expect(m.contribute[0] == 0u && m.contribute[1] == 8u,
+               "Contribute halves parsed");
     }
 
     if (fails == 0) {

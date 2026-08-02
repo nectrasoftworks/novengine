@@ -363,6 +363,13 @@ int nov_misn_parse(nov_misn *out,
         size_t rem = size - 0x5cu;
         copy_c_string(out->avail_bits, sizeof(out->avail_bits), data + 0x5c,
                       rem < 255u ? rem : 255u);
+    /* Bible mïsn Contribute / Require (disk +0x64e / +0x656). */
+    if (size >= 0x65eu) {
+        out->contribute[0] = nov_read_be32(data + 0x64e);
+        out->contribute[1] = nov_read_be32(data + 0x652);
+        out->require[0] = nov_read_be32(data + 0x656);
+        out->require[1] = nov_read_be32(data + 0x65a);
+    }
     }
     if (size > 0x15bu) {
         size_t rem = size - 0x15bu;
@@ -517,7 +524,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           int avail_loc,
                           unsigned seed,
                           const nov_bits *bits,
-                          const nov_pilot *pilot)
+                          const nov_pilot *pilot,
+                          const nov_u32 *contrib)
 {
     nov_type t;
     int id;
@@ -567,6 +575,17 @@ int nov_misn_build_offers(nov_misn_offer *out,
         /* PE AvailBits test expression (Bible); empty → true. */
         if (bits != NULL && m.avail_bits[0] != '\0' &&
             !nov_bits_eval(bits, m.avail_bits)) {
+            continue;
+        }
+        /*
+         * Bible Require vs the player's Contribute mask — the Sigma
+         * bulk-delivery chains gate on hull bits (PE MisnAvail 00441b40
+         * hands the pair to TestRequire 0046cd80).
+         */
+        if (contrib != NULL &&
+            (m.require[0] != 0u || m.require[1] != 0u) &&
+            ((m.require[0] & contrib[0]) != m.require[0] ||
+             (m.require[1] & contrib[1]) != m.require[1])) {
             continue;
         }
         /* Bible AvailRecord / AvailRating (when pilot provided). */

@@ -483,6 +483,20 @@ void print_desc_preview(const char *label, const char *text)
 }
 
 /*
+ * The player's Contribute mask for the offer builders, from the same
+ * source the shops use.
+ *
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset, see nov_port.h.
+ */
+static void player_contrib_mask(const nov_store *st,
+                                sim_state *sim,
+                                nov_u32 out[2])
+{
+    nov_port_player_contribute(st, &sim->player.cls, &sim->pilot, &ranks,
+                               out);
+}
+
+/*
  * Touch down: build the hub, start the ambient sound, advance the date
  * and pay the day's salary/tribute/cröns, roll the spaceport's own
  * mission offers and settle any mission that lands here.
@@ -595,12 +609,15 @@ void enter_landed(const nov_stellar *st,
      * missions, separately from the bar and the mission computer.
      */
     if (misn_offers != NULL && misn_offer_count != NULL && pilot != NULL) {
+        nov_u32 contrib[2];
+
+        player_contrib_mask(store, sim, contrib);
         *misn_offer_loc = NOV_MISN_LOC_SPACEPORT;
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
             NOV_MISN_LOC_SPACEPORT,
             (unsigned)syst_id * 31u + (unsigned)st->spob.id + 7u,
-            &pilot->bits, pilot);
+            &pilot->bits, pilot, contrib);
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
             printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
@@ -743,13 +760,15 @@ void shop_offers_on_enter(int loc,
     int *sel = &port->offer_sel;
     int *offer_loc = &port->offer_loc;
     int *land_screen = &port->screen;
+    nov_u32 contrib[2];
+
     if (offers == NULL || count == NULL || pilot == NULL) {
         return;
     }
+    player_contrib_mask(store, sim, contrib);
     *offer_loc = loc;
     *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
-                                   st->spob.id, loc, seed, &pilot->bits,
-                                   pilot);
+                                   st->spob.id, loc, seed, &pilot->bits, pilot, contrib);
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -918,6 +937,9 @@ void activate_hub_service(int svc,
     }
     if (svc == HUB_BAR) {
         nov_desc d;
+        nov_u32 contrib[2];
+
+        player_contrib_mask(store, sim, contrib);
         *land_screen = LAND_BAR;
         printf("Bar on %s.\n", (*landed)->spob.name);
         if (nov_desc_load(&d, store,
@@ -930,19 +952,22 @@ void activate_hub_service(int svc,
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_BAR,
             (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
-            &pilot->bits, pilot);
+            &pilot->bits, pilot, contrib);
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
     }
     if (svc == HUB_MISSIONS) {
+        nov_u32 contrib[2];
+
+        player_contrib_mask(store, sim, contrib);
         *land_screen = LAND_MISSIONS;
         *misn_offer_loc = NOV_MISN_LOC_COMPUTER;
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_COMPUTER,
             (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
-            &pilot->bits, pilot);
+            &pilot->bits, pilot, contrib);
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
@@ -950,7 +975,7 @@ void activate_hub_service(int svc,
                 (*landed)->spob.id, NOV_MISN_LOC_BAR,
                 (unsigned)world->syst.id * 1000u +
                     (unsigned)(*landed)->spob.id,
-                &pilot->bits, pilot);
+                &pilot->bits, pilot, contrib);
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;
