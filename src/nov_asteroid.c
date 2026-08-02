@@ -239,7 +239,14 @@ static int live_count(const nov_asteroid_field *f)
 /*
  * Top the field up to the system's Asteroids count, one rock per call.
  *
- * PE: FUN_00421830 [AsteroidSpawn] — match.
+ * The PE splits this in two: FUN_004216b0 is the FILL — it reads the
+ * sÿst Asteroids count (syst+0x94) and calls the spawner that many
+ * times on system entry, with the "no asteroids here" flag set when the
+ * count is zero — and FUN_00421830 is the per-rock spawner it calls.
+ * Our one function called repeatedly is both halves.
+ *
+ * PE: FUN_00421830 [AsteroidSpawn] — match; FUN_004216b0 is the fill
+ * loop over this.
  */
 void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_x,

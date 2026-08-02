@@ -340,7 +340,9 @@ int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
 /*
  * PE: FUN_00432470 [RebuildSystemState] — subset, marking one system known;
  * the PE recomputes syst+0x1ec for every system and lights each visited
- * system's neighbours too.
+ * system's neighbours too. FUN_00467970 is its second entry point: the
+ * same rebuild prefixed by zeroing the whole 0x800-entry known array, so
+ * a load starts from nothing rather than layering onto stale state.
  */
 void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
 {

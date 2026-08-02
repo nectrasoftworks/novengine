@@ -50,7 +50,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 42 functions that ARE work but
+ * Also absent, for a different reason: 35 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -63,10 +63,8 @@
  *   0040d470  attack move, second entry point
  *   00413990  fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60
  *   00415e80  capture-intent guard: per-shot flag set at fire time
- *   00419210  the ship-and-shot update pass (calls HandleShip, HandleShot)
  *   0041af90  traffic and escort respawn on hyper arrival
  *   0041f330  per-ship bookkeeping keyed on a ship index at +0x12
- *   004216b0  per-system nebula and dust spawn
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   00423fa0  swap the player onto a captured hull
  *   00439d40  PostAnimate, game-loop slot 15
@@ -75,9 +73,6 @@
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher
  *   0044eed5  a branch target in the same dispatcher
  *   0044fff0  the ship-destroyed handler
- *   00456ca0  hypergate travel: picks the far end and moves the player
- *   00467970  RebuildSystemState: recompute every sÿst's known flag
- *   00469030  combat-rating readout for the info panel
  *   0047d180  Holovid / news dialog, DLOG 1014
  *   00482280  modal dialog on DLOG 1008
  *   004826a0  dialog teardown and port restore
@@ -94,8 +89,6 @@
  *   0049e8e0  modal dialog on DLOG 1003
  *   004a9d10  BordersRestart: kicks off the political-border raster
  *   004a9d50  the border raster's coarse-to-fine refine driver
- *   004c7400  prefs file loader
- *   004c7dd0  pilot file write
  *   004ca120  auto-open the last pilot file at startup
  *   004ce480  GetResInfo: a resource's id, type and name
  */

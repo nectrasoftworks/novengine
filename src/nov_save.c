@@ -469,7 +469,8 @@ int nov_save_write(const char *path, const nov_save_blob *s)
  * tails a file predates. Everything read is treated as untrusted: counts
  * are clamped to the arrays they index before the loop that fills them.
  *
- * PE: none — clean-room format, see nov_save_write. The PE's reader is
+ * PE: FUN_004c7dd0 [PilotFileWrite] — none of its format: clean-room
+ * container, see nov_save_write. The PE's reader is
  * FUN_004cb260 over the .plt record.
  */
 int nov_save_read(const char *path, nov_save_blob *s)

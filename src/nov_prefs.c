@@ -16,7 +16,8 @@
  * located. Xrefs to DAT_005914e2 that write rather than read would
  * settle it.
  *
- * PE: FUN_004b4400 — subset, for the key bindings only; the toggles and
+ * PE: FUN_004b4400 — subset, for the key bindings only (FUN_004c7400 is
+ * the loader that fills the same globals from the prefs file); the toggles and
  * the two levels have no located initialiser.
  */
 void nov_prefs_init(nov_prefs *p)

@@ -45,7 +45,10 @@
  * reinforcements, the display pass, traffic, churn and hits.
  * docs/re/frame-order.md maps every slot.
  *
- * PE: FUN_004186b0 [FrameSimUpdate] — match.
+ * PE: FUN_004186b0 [FrameSimUpdate] — match. FUN_00419210 is its
+ * ship-and-shot inner pass — HandleShip per live slot, HandleShot per
+ * live shot, with the display-frozen byte held for the sweep — and maps
+ * onto the traffic and combat steps this drives.
  */
 void space_tick(float dt, int win_w, int win_h)
 {

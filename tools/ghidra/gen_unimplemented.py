@@ -171,17 +171,13 @@ DEFERRED = {
     "0041af90": "traffic and escort respawn on hyper arrival",
     "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
     "00423fa0": "swap the player onto a captured hull",
-    "00419210": "the ship-and-shot update pass (calls HandleShip, HandleShot)",
     "00415e80": "capture-intent guard: per-shot flag set at fire time",
     "0044fff0": "the ship-destroyed handler",
     "00439d40": "PostAnimate, game-loop slot 15",
-    "004216b0": "per-system nebula and dust spawn",
     # --- Mission and calendar runtime. needs: the mïsn runtime record
     # (DAT_005914b4, stride 0x8e6) and its ship slots.
 
-    "00456ca0": "hypergate travel: picks the far end and moves the player",
 
-    "00467970": "RebuildSystemState: recompute every sÿst's known flag",
     # --- Addresses inside functions Ghidra will not decompile whole.
     "0044c2e0": "a branch target inside the flight key dispatcher",
     "0044d371": "likewise; the decompiler times out on the enclosing function",
@@ -199,7 +195,6 @@ DEFERRED = {
     "004982a0": "player-info panel draw",
     "0049c050": "PlayerInfoBuildText: the \"Your ranks and honors\" list",
     "0047d180": "Holovid / news dialog, DLOG 1014",
-    "00469030": "combat-rating readout for the info panel",
     "00486790": "main-screen layout",
     "0048b250": "MainScreenLoadSounds: snd 600-610",
     "004ca120": "auto-open the last pilot file at startup",
@@ -208,8 +203,6 @@ DEFERRED = {
     # --- Map raster and files.
     "004a9d10": "BordersRestart: kicks off the political-border raster",
     "004a9d50": "the border raster's coarse-to-fine refine driver",
-    "004c7400": "prefs file loader",
-    "004c7dd0": "pilot file write",
     "004ce480": "GetResInfo: a resource's id, type and name",
 }
 
