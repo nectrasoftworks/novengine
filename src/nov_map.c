@@ -4,6 +4,8 @@
 #include <math.h>
 #include <string.h>
 
+void nov_map_borders_restart(nov_map_state *m);
+
 /*
  * Fresh map state at the PE's opening zoom, nothing selected.
  *
@@ -20,6 +22,7 @@ void nov_map_init(nov_map_state *m)
     m->selected = -1;
     m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
+    nov_map_borders_restart(m);
 }
 
 /*
@@ -81,6 +84,45 @@ void nov_map_unproject(const nov_map_state *m,
 }
 
 /*
+ * PE: FUN_004a9d10 [BorderRasterRestart] — match.
+ */
+void nov_map_borders_restart(nov_map_state *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    m->border_step = 8; /* the PE's own coarsest step */
+    m->border_done = 0;
+}
+
+/*
+ * PE: FUN_004a9d50 [BorderRasterPass] — match, its step clamp; the
+ * halving between passes is the caller's in the PE too.
+ */
+int nov_map_borders_step(nov_map_state *m)
+{
+    int step;
+
+    if (m == NULL) {
+        return 1;
+    }
+    if (m->border_done) {
+        return 1;
+    }
+    step = m->border_step;
+    if (step < 1) {
+        step = 1; /* the PE clamps the step up before using it */
+    }
+    if (step <= 1) {
+        m->border_step = 1;
+        m->border_done = 1;
+        return 1;
+    }
+    m->border_step = step / 2;
+    return step;
+}
+
+/*
  * One notch in, DITL item 5.
  *
  * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match, the gate
@@ -92,6 +134,7 @@ int nov_map_zoom_in(nov_map_state *m)
         return 0;
     }
     m->scale *= NOV_MAP_ZOOM_IN_MUL;
+    nov_map_borders_restart(m);
     return 1;
 }
 
@@ -107,6 +150,7 @@ int nov_map_zoom_out(nov_map_state *m)
         return 0;
     }
     m->scale *= NOV_MAP_ZOOM_OUT_MUL;
+    nov_map_borders_restart(m);
     return 1;
 }
 

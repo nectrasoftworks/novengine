@@ -564,6 +564,15 @@ void draw_galaxy_full(SDL_Renderer *ren,
         /* Two parallel byte planes, exactly as PE keeps them. */
         static unsigned char slot_govt[512 * 512 * NOV_MAP_BORDER_SLOTS];
         static unsigned char slot_w[512 * 512 * NOV_MAP_BORDER_SLOTS];
+        /*
+         * The coarse-to-fine step (PE 004a9d50): 8 first so the map
+         * appears at once, then 4, 2, 1 on the frames that follow. Only
+         * every step-th cell is computed; the block-expansion below
+         * fills the rest, so the raster is blocky and sharpens. Once
+         * exact it stops recomputing until something moves.
+         */
+        int step = nov_map_borders_step((nov_map_state *)ms);
+        int keep = ms->border_done && step == 1;
 
         if (cells_w > 512) {
             cells_w = 512;
@@ -571,6 +580,7 @@ void draw_galaxy_full(SDL_Renderer *ren,
         if (cells_h > 512) {
             cells_h = 512;
         }
+        if (!keep) {
         memset(slot_w, 0,
                (size_t)cells_w * (size_t)cells_h * NOV_MAP_BORDER_SLOTS);
         memset(slot_govt, 0,
@@ -617,8 +627,11 @@ void draw_galaxy_full(SDL_Renderer *ren,
             if (rr1 >= cells_h) {
                 rr1 = cells_h - 1;
             }
-            for (ccy = rr0; ccy <= rr1; ccy++) {
-                for (ccx = c0; ccx <= c1; ccx++) {
+            /* Snap the span to the step grid: only sampled cells. */
+            rr0 -= rr0 % step;
+            c0 -= c0 % step;
+            for (ccy = rr0; ccy <= rr1; ccy += step) {
+                for (ccx = c0; ccx <= c1; ccx += step) {
                     int dx = canvas.x + ccx * NOV_MAP_BORDER_CELL - sx;
                     int dy = canvas.y + ccy * NOV_MAP_BORDER_CELL - sy;
                     int w = nov_map_border_weight(dx * dx + dy * dy, r2,
@@ -667,6 +680,41 @@ void draw_galaxy_full(SDL_Renderer *ren,
                     }
                 }
             }
+        }
+        /*
+         * Expand each sampled cell over its step x step block, clipped
+         * to the raster — the PE's own second pass (004a9d50), which is
+         * what makes the coarse frames read as large squares.
+         */
+        if (step > 1) {
+            int by;
+            int bx;
+
+            for (by = 0; by < cells_h; by += step) {
+                for (bx = 0; bx < cells_w; bx += step) {
+                    int src = (by * cells_w + bx) * NOV_MAP_BORDER_SLOTS;
+                    int oy;
+
+                    for (oy = 0; oy < step && by + oy < cells_h; oy++) {
+                        int ox;
+
+                        for (ox = 0; ox < step && bx + ox < cells_w; ox++) {
+                            int dst = ((by + oy) * cells_w + bx + ox) *
+                                      NOV_MAP_BORDER_SLOTS;
+                            int sl;
+
+                            if (dst == src) {
+                                continue;
+                            }
+                            for (sl = 0; sl < NOV_MAP_BORDER_SLOTS; sl++) {
+                                slot_w[dst + sl] = slot_w[src + sl];
+                                slot_govt[dst + sl] = slot_govt[src + sl];
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
         /* Paint each cell from its strongest slot, scaled by that weight. */
         for (j = 0; j < cells_w * cells_h; j++) {

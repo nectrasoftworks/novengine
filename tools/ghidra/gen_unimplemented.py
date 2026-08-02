@@ -166,8 +166,6 @@ NOT_PORTED = {
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
     # --- Missing gameplay behaviour, by visible surface.
-    "004a9d10": "map political borders: restart pass",
-    "004a9d50": "map political borders: coarse-to-fine refinement",
     "004ca120": "auto-open the last pilot file at startup",
     "004853a0": "offer/response dialog on DLOG 1022 (control-bit validated)",
     "0048b280": "main-screen dialog over prefs and the calendar (PICT 139)",

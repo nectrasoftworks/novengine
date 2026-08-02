@@ -258,6 +258,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             break;
         case NOV_MAP_ITEM_BORDERS:
             map.show_borders = !map.show_borders;
+            nov_map_borders_restart(&map);
             break;
         case NOV_MAP_ITEM_CLEAR_ROUTE:
             if (map.route_len > 0) {
@@ -2272,6 +2273,7 @@ static void game_keydown(SDL_Event ev)
             nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
             map.pan_x = g_sim.world.syst.galaxy_x;
             map.pan_y = g_sim.world.syst.galaxy_y;
+nov_map_borders_restart(&map);
             map.selected = g_sim.world.syst.id;
             printf("Star map: %d systems at %.0f%%. Tab cycles "
                    "the jump destination, +/- zoom, arrows pan, "
@@ -2397,6 +2399,7 @@ static void game_keydown(SDL_Event ev)
             nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
             map.pan_x = g_sim.world.syst.galaxy_x;
             map.pan_y = g_sim.world.syst.galaxy_y;
+nov_map_borders_restart(&map);
             map.selected = g_sim.world.syst.id;
             printf("Map: Tab cycles the jump destination, "
                    "+/- zoom (%.0f%%), Esc closes.\n",
@@ -2413,6 +2416,7 @@ static void game_keydown(SDL_Event ev)
 
             map.pan_x = (nov_i16)(map.pan_x +
                                   (canon == SDLK_RIGHT ? step : -step));
+nov_map_borders_restart(&map);
         }
         break;
     case SDLK_UP:
@@ -2421,6 +2425,7 @@ static void game_keydown(SDL_Event ev)
              * selection cursor. Step by a tenth of a screen. */
             map.pan_y = (nov_i16)(map.pan_y -
                                   (int)(40.0f * map.scale));
+nov_map_borders_restart(&map);
             break;
         }
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
@@ -2492,6 +2497,7 @@ static void game_keydown(SDL_Event ev)
              * selection cursor. Step by a tenth of a screen. */
             map.pan_y = (nov_i16)(map.pan_y +
                                   (int)(40.0f * map.scale));
+nov_map_borders_restart(&map);
             break;
         }
         if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
@@ -2725,6 +2731,7 @@ static void game_keydown(SDL_Event ev)
                     mode = MODE_MAP;
                     map.pan_x = g_sim.world.syst.galaxy_x;
                     map.pan_y = g_sim.world.syst.galaxy_y;
+nov_map_borders_restart(&map);
                     nov_map_gate_begin(&map, gd, gn);
                     printf(" - Please select a hypergate "
                            "destination - \n");

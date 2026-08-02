@@ -355,6 +355,36 @@ int main(void)
                "and no destination is left set");
     }
 
+    /*
+     * The border raster's coarse-to-fine schedule (PE 004a9d10 restart,
+     * 004a9d50 pass): 8, 4, 2, 1, then exact and idle until something
+     * moves the view.
+     */
+    {
+        nov_map_state bm;
+
+        nov_map_init(&bm);
+        expect(bm.border_step == 8 && !bm.border_done,
+               "a fresh map starts at the coarsest step");
+        expect(nov_map_borders_step(&bm) == 8, "first pass rasterizes at 8");
+        expect(nov_map_borders_step(&bm) == 4, "then 4");
+        expect(nov_map_borders_step(&bm) == 2, "then 2");
+        expect(nov_map_borders_step(&bm) == 1, "then exact");
+        expect(bm.border_done, "and marks itself done");
+        expect(nov_map_borders_step(&bm) == 1 && bm.border_done,
+               "a finished raster stays finished");
+
+        /* Zooming invalidates it, and the schedule starts over. */
+        bm.scale = 1.0f;
+        expect(nov_map_zoom_in(&bm), "zoom in accepted");
+        expect(!bm.border_done && bm.border_step == 8,
+               "a zoom restarts the refinement");
+        (void)nov_map_borders_step(&bm);
+        nov_map_borders_restart(&bm);
+        expect(bm.border_step == 8 && !bm.border_done,
+               "and so does an explicit restart");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }
