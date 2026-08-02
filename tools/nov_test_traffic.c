@@ -459,7 +459,12 @@ int main(void)
         nov_traffic_free(&dt2);
     }
 
-    /* Traffic never materialises next to the player (CE data). */
+    /*
+     * The fill scatters in the PE's box: FUN_0041ba80 rolls rnd(1500)-750
+     * per axis around the SYSTEM ORIGIN. There is no player-exclusion
+     * radius in the PE — arrivals land 1350 px out, which is what keeps
+     * ships from materialising on top of you.
+     */
     if (access("EV Nova/Nova Files", R_OK) == 0) {
         static nov_store st2;
         memset(&st2, 0, sizeof(st2));
@@ -478,13 +483,13 @@ int main(void)
                     }
                     dx2 = st.npcs[k].body.x - 12000.0f;
                     dy2 = st.npcs[k].body.y - 12000.0f;
-                    if (dx2 * dx2 + dy2 * dy2 <
-                        NOV_TRAFFIC_SPAWN_MIN * NOV_TRAFFIC_SPAWN_MIN) {
+                    if (dx2 < -750.0f || dx2 > 750.0f || dy2 < -750.0f ||
+                        dy2 > 750.0f) {
                         close_calls++;
                     }
                 }
                 expect(close_calls == 0,
-                       "no ship spawns inside the exclusion radius");
+                       "every ship spawns inside the PE's 750-px box");
             }
             nov_traffic_free(&st);
             nov_store_free(&st2);

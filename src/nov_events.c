@@ -99,10 +99,15 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                          g_sim.world.syst.id);
                     g_sim.pilot.legal =
                         nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                    /*
+                     * PE FUN_0041ba80 scatters the fill around the SYSTEM
+                     * ORIGIN, not the player — the ±750 box belongs to the
+                     * system.
+                     */
                     respawn_system_traffic(&g_sim.traffic, &store,
                                            g_sim.world.syst.id,
-                                           g_sim.player.body.x,
-                                           g_sim.player.body.y);
+                                           g_sim.world.origin_x,
+                                           g_sim.world.origin_y);
                     respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
                                     g_sim.player.body.x, g_sim.player.body.y,
                                     g_sim.pilot.strict);
@@ -957,7 +962,7 @@ static void menu_keydown(SDL_Event ev)
             g_port.board_npc = -1;
             g_port.comm_npc = -1;
             respawn_system_traffic(&g_sim.traffic, &store, g_sim.world.syst.id,
-                                   g_sim.player.body.x, g_sim.player.body.y);
+                                   g_sim.world.origin_x, g_sim.world.origin_y);
             respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
                             g_sim.player.body.x, g_sim.player.body.y,
                             g_sim.pilot.strict);
@@ -1884,7 +1889,7 @@ static void game_keydown(SDL_Event ev)
                             nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
                         respawn_system_traffic(
                             &g_sim.traffic, &store, g_sim.world.syst.id,
-                            g_sim.player.body.x, g_sim.player.body.y);
+                            g_sim.world.origin_x, g_sim.world.origin_y);
                         respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
                                         g_sim.player.body.x,
                                         g_sim.player.body.y,
@@ -3207,7 +3212,7 @@ mw.legal_map = &legal_map;
                                               g_sim.pilot.rating_points);
                 respawn_system_traffic(
                     &g_sim.traffic, &store, g_sim.world.syst.id,
-                    g_sim.player.body.x, g_sim.player.body.y);
+                    g_sim.world.origin_x, g_sim.world.origin_y);
                 respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
                                 g_sim.player.body.x, g_sim.player.body.y,
                                 g_sim.pilot.strict);

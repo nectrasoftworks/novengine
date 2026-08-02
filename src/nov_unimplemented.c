@@ -50,7 +50,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 43 functions that ARE work but
+ * Also absent, for a different reason: 42 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -65,7 +65,6 @@
  *   00415e80  capture-intent guard: per-shot flag set at fire time
  *   00419210  the ship-and-shot update pass (calls HandleShip, HandleShot)
  *   0041af90  traffic and escort respawn on hyper arrival
- *   0041ba80  system population: how many NPCs to spawn and of what
  *   0041f330  per-ship bookkeeping keyed on a ship index at +0x12
  *   004216b0  per-system nebula and dust spawn
  *   004229d0  shipyard-side escort repair sweep at a landed stellar

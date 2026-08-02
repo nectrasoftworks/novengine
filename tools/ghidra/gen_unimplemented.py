@@ -170,7 +170,6 @@ DEFERRED = {
     # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
     "0041af90": "traffic and escort respawn on hyper arrival",
     "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
-    "0041ba80": "system population: how many NPCs to spawn and of what",
     "00423fa0": "swap the player onto a captured hull",
     "00419210": "the ship-and-shot update pass (calls HandleShip, HandleShot)",
     "00415e80": "capture-intent guard: per-shot flag set at fire time",

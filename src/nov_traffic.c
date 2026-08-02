@@ -1272,9 +1272,11 @@ int nov_traffic_nearest_hostile(const nov_traffic *t,
 }
 
 /*
- * PE: FUN_004259b0 — close, PE spawns a system's dëde groups into the
- * ship table, inheriting AiType, government and booty; the scatter
- * geometry, the AvgShips count and the fallback hull list are ours.
+ * PE: FUN_0041ba80 [SpawnSystemTraffic] — close: the same dude pick,
+ * class/govt/AiType inheritance and the ±750 spawn box around the
+ * system origin; the AvgShips count handling and the fallback hull
+ * list are ours, and the AiType-3 at-a-stellar start is not kept.
+ * FUN_004259b0 is a caller of this fill.
  */
 int nov_traffic_spawn_system(nov_traffic *t,
                              const nov_store *store,
@@ -1326,18 +1328,22 @@ int nov_traffic_spawn_system(nov_traffic *t,
     for (i = 0; i < count && spawned < count; i++) {
         nov_i16 ship_id = -1;
         /*
-         * Traffic belongs to the system, not to the player: scatter it well
-         * away from the camera (the original never materialises ships next to
-         * you) and let each one fly to its stellar. Deterministic per system
-         * and slot so a re-entry looks stable.
+         * The PE's initial fill (FUN_0041ba80) scatters each ship
+         * uniformly in a ±750 px box around the system origin —
+         * rnd(1500) − 750 per axis — with one exception: an AiType 3
+         * ship starts AT a stellar, offset by a random-heading polar
+         * step, because a trader belongs on approach rather than in
+         * deep space. We keep our deterministic hash in place of its
+         * live rolls so a re-entry looks stable, over the PE's box.
+         *
+         * PE: FUN_0041ba80 — close, the ±750 box; the AiType-3
+         * at-a-stellar start and the live randomness are not kept.
          */
         unsigned hash = (unsigned)syst_id * 2654435761u +
                         (unsigned)(i + 1) * 40503u;
+        float x = cx + (float)((int)(hash % 1500u) - 750);
+        float y = cy + (float)((int)((hash >> 11) % 1500u) - 750);
         float ang = (float)(hash % 3600u) * (float)(M_PI / 1800.0);
-        float dist = NOV_TRAFFIC_SPAWN_MIN +
-                     (float)((hash >> 8) % 3400u);
-        float x = cx + cosf(ang) * dist;
-        float y = cy + sinf(ang) * dist;
         /* Face roughly inward so arrivals look like they are flying in. */
         float h = ang * (float)(180.0 / M_PI) + 180.0f;
 
