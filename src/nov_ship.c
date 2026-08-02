@@ -80,6 +80,14 @@ int nov_ship_parse(nov_ship_class *out,
      * flag carries the expandability.
      */
     out->cargo_expandable = out->cargo >= 0;
+    /* PE loader: shipyard DispWeight mem +0xa0e ← disk +0x3c. */
+    if (size >= 0x3eu) {
+        out->disp_weight = nov_read_be16s(data + 0x3c);
+    }
+    /* PE loader: the +0x9ec flag word ← disk +0x726. */
+    if (size >= 0x728u) {
+        out->shop_flags = nov_read_be16(data + 0x726);
+    }
     /* PE loader: Contribute mem +0xa30/+0xa34 ← disk +0x64/+0x68. */
     if (size >= 0x6cu) {
         out->contribute[0] = nov_read_be32(data + 0x64);

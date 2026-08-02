@@ -515,6 +515,8 @@ void run_cron_day(nov_cron_table *ct,
     if (ot != NULL) {
         nov_oops_day(ot, &pilot->bits, NULL, NULL);
     }
+    /* The shops' stock rolls turn over with the calendar (00466cb0). */
+    nov_port_day_rolls();
 }
 
 /*

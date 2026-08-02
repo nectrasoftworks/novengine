@@ -165,6 +165,15 @@ enum {
 #define NOV_OUTF_FLAG_SELL_ANYWHERE 0x0800 /* sellable regardless of tech */
 #define NOV_OUTF_FLAG_PRICE_X_SHIP 0x0200 /* cost *= ship mass field */
 #define NOV_OUTF_FLAG_MASS_X_SHIP  0x0400 /* mass *= ship*0.01 */
+/*
+ * Shelf-visibility gates the PE's list builder (0046a220) honors:
+ * 0x0100 the Require bits hide the row; 0x1000 hide later rows with
+ * this DispWeight; 0x4000 the Availability expression hides the row
+ * (without it a false test still shows the item — just unbuyable).
+ */
+#define NOV_OUTF_FLAG_REQUIRE_HIDES 0x0100
+#define NOV_OUTF_FLAG_DISP_DEDUP    0x1000
+#define NOV_OUTF_FLAG_AVAIL_HIDES   0x4000
 
 int nov_outf_parse(nov_outf *out,
                    nov_i16 id,

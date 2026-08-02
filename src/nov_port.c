@@ -3,6 +3,7 @@
 #include "nov_bits.h"
 
 #include "nov_rmap.h"
+#include "nov_rnd.h"
 
 #include <string.h>
 
@@ -123,17 +124,93 @@ int nov_pilot_effective_max(const nov_pilot *p,
     return mult > 0 ? base_max * mult : base_max;
 }
 
-static int g_port_day;
+/*
+ * The shops' daily stock rolls. The PE keeps them ON the type records —
+ * oütf +0x1e, shïp +0xa2c (buy) and +0xa2a (hire) — rerolled to
+ * rnd(100)+1 on every day boundary by the tail of the day tick
+ * (FUN_00466cb0), and an item is in stock while its BuyRandom is at
+ * least the roll. Zeroed tables mean "not rolled yet", which stocks
+ * everything with a positive BuyRandom, exactly as the PE's freshly
+ * cleared tables do until the first day passes.
+ */
+static nov_i16 g_outf_roll[0x200];
+static nov_i16 g_ship_buy_roll[0x300];
+static nov_i16 g_ship_hire_roll[0x300];
 
 /*
- * The game day the shops roll BuyRandom against.
- *
- * PE: none — PE has no such setter; its stock lives in per-item runtime
- * counters instead (see nov_port_buy_available).
+ * PE: FUN_00466cb0 [DayTick] — match, its two reroll loops.
  */
-void nov_port_set_day(int day)
+void nov_port_day_rolls(void)
 {
-    g_port_day = day;
+    int i;
+
+    for (i = 0; i < 0x300; i++) {
+        g_ship_hire_roll[i] = (nov_i16)(nov_rnd(100) + 1);
+        g_ship_buy_roll[i] = (nov_i16)(nov_rnd(100) + 1);
+    }
+    for (i = 0; i < 0x200; i++) {
+        g_outf_roll[i] = (nov_i16)(nov_rnd(100) + 1);
+    }
+}
+
+/*
+ * PE: none — test/new-game plumbing; the PE's tables start zeroed.
+ */
+void nov_port_reset_rolls(void)
+{
+    memset(g_outf_roll, 0, sizeof(g_outf_roll));
+    memset(g_ship_buy_roll, 0, sizeof(g_ship_buy_roll));
+    memset(g_ship_hire_roll, 0, sizeof(g_ship_hire_roll));
+}
+
+/*
+ * Is this outfit on today's shelf? Owning one zeroes its roll — the PE
+ * writes the zero back so an owned item stays listed for selling back.
+ *
+ * PE: FUN_0046a220 [BuildOutfitShopList] — match, its BuyRandom arm.
+ */
+int nov_port_outf_in_stock(nov_i16 outf_id, int buy_random, int owned)
+{
+    int slot = (int)outf_id - 128;
+
+    if (slot < 0 || slot >= 0x200) {
+        return 0;
+    }
+    if (owned > 0) {
+        g_outf_roll[slot] = 0;
+        return 1;
+    }
+    return buy_random >= 1 && buy_random >= (int)g_outf_roll[slot];
+}
+
+/*
+ * PE: FUN_00469e90 [BuildShipyardList] — match, its buy-mode gate
+ * (BuyRandom +0xa28 vs the daily roll +0xa2c; zero never sells).
+ */
+int nov_port_ship_in_stock(nov_i16 ship_id, int buy_random)
+{
+    int slot = (int)ship_id - 128;
+
+    if (slot < 0 || slot >= 0x300) {
+        return 0;
+    }
+    return buy_random >= 1 && buy_random >= (int)g_ship_buy_roll[slot];
+}
+
+/*
+ * PE: FUN_00469e90 [BuildShipyardList] — close, its hire-mode gate
+ * (HireRandom +0xa26 vs the daily roll +0xa2a); the PE scales the roll
+ * by a byte of the PLAYER's class (+0xab8, identity unread) that zeroes
+ * it — and a zero roll hires everything — which is not carried.
+ */
+int nov_port_ship_for_hire(nov_i16 ship_id, int hire_random)
+{
+    int slot = (int)ship_id - 128;
+
+    if (slot < 0 || slot >= 0x300) {
+        return 0;
+    }
+    return hire_random >= 1 && hire_random >= (int)g_ship_hire_roll[slot];
 }
 
 /*
@@ -173,8 +250,7 @@ nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob)
         if (!nov_spob_offers_tech(spob, c.tech_level)) {
             continue;
         }
-        if (!nov_port_buy_available((int)c.hire_random, g_port_day, spob->id,
-                                    c.id)) {
+        if (!nov_port_ship_for_hire(c.id, (int)c.hire_random)) {
             continue;
         }
         /* Of those recruiting today, the bar shows the priciest hull. */
@@ -184,35 +260,6 @@ nov_i16 nov_port_pick_hireable(const nov_store *store, const nov_spob *spob)
         }
     }
     return best;
-}
-
-/*
- * Bible BuyRandom, shared by shïp and oütf. Rolled as a hash of day,
- * stellar and item rather than a live draw, so walking out of the shop
- * and back in does not reshuffle the shelf.
- *
- * TODO(RE): PE does not roll this when it builds the list. Both
- * FUN_0046a220 and FUN_00469e90 gate stock on a pair of runtime counters
- * (oütf +0x1c against +0x1e, shïp +0xa28 against +0xa2c); find where the
- * day advance seeds them and this hash can go.
- */
-int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
-                           nov_i16 item_id)
-{
-    unsigned h;
-
-    if (buy_random >= 100) {
-        return 1;
-    }
-    if (buy_random <= 0) {
-        return 0;
-    }
-    /* Stable for the day / stellar / item triple. */
-    h = (unsigned)day * 2654435761u;
-    h ^= (unsigned)(int)spob_id * 40503u;
-    h ^= (unsigned)(int)item_id * 2246822519u;
-    h ^= h >> 13;
-    return (int)(h % 100u) < buy_random;
 }
 
 /*
@@ -580,14 +627,16 @@ static int outf_disp_cmp(const void *a, const void *b)
 }
 
 /*
- * Build the outfitter's shelf for a stellar: tech, BuyRandom,
- * Availability, and the two rules that surface an owned item so it can
- * be sold back (oütf Flags 0x0800, spöb Flags2 0x0400).
+ * Build the outfitter's shelf for a stellar, in the PE's own order:
+ * the spöb buys-any arm, the tech ladder, the flag-gated Availability
+ * and Require tests, the daily stock roll, the sell-anywhere override,
+ * then the DispWeight dedup and the descending sort.
  *
- * PE: FUN_0046a220 [BuildOutfitShopList] — close, PE leaves pricing to
- * the dialog (0048ea70 calls AdjustPrice per row) and drops later items
- * that share a DispWeight when oütf Flags 0x1000 is set; we price here
- * and do not dedupe.
+ * PE: FUN_0046a220 [BuildOutfitShopList] — match, with pricing folded
+ * in here (the PE's dialog calls AdjustPrice per row instead). Items
+ * with TechLevel −1 (or 0x7fff) never shelve — they are grant-only —
+ * and a zero Cost does NOT hide a row: the Vell-os story shops sell
+ * free organs at SpecialTech 999.
  */
 int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                const nov_store *store,
@@ -595,10 +644,13 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                int stats_only,
                                const nov_bits *bits,
                                float price_mult,
-                               const nov_pilot *owned)
+                               const nov_pilot *owned,
+                               const nov_u32 *contrib)
 {
     nov_type t;
     int id;
+    int i;
+    int j;
 
     if (list == NULL || store == NULL || spob == NULL) {
         return NOV_ERR_ARG;
@@ -611,6 +663,8 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
         const nov_u8 *blob;
         nov_u32 len = 0;
         nov_outf item;
+        int n_owned;
+        int visible = 0;
 
         if (ref == NULL) {
             continue;
@@ -621,36 +675,52 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
                 NOV_OK) {
             continue;
         }
-        if (item.cost <= 0) {
-            continue;
-        }
-        /* Bible BuyRandom: not every item is on the shelf every day. */
-        if (!nov_port_buy_available(item.buy_random, g_port_day, spob->id,
-                                    item.id)) {
-            continue;
-        }
-        if (!nov_spob_offers_tech(spob, item.tech_level)) {
-            /*
-             * Two Bible rules put an out-of-tech item on the counter
-             * anyway, so the player can sell it back: oütf Flags 0x0800
-             * ("can be sold anywhere, regardless of tech level"), and
-             * spöb Flags2 0x0400 ("the outfit shop can buy any
-             * nonpermanent outfits the player owns"). Both only apply to
-             * something already owned — neither puts new stock on sale.
-             */
-            int sellable_here =
-                (item.flags & NOV_OUTF_FLAG_SELL_ANYWHERE) != 0 ||
-                ((spob->flags2 & NOV_SPOB2_BUYS_ANY) != 0u &&
-                 (item.flags & NOV_OUTF_FLAG_CANT_SELL) == 0);
+        n_owned = owned != NULL ? nov_pilot_owned(owned, (nov_i16)id) : 0;
 
-            if (!sellable_here || owned == NULL ||
-                nov_pilot_owned(owned, (nov_i16)id) < 1) {
-                continue;
-            }
+        /*
+         * spöb Flags2 0x0400 ("the outfit shop can buy any nonpermanent
+         * outfits the player owns"): an owned, sellable item shows.
+         */
+        if ((spob->flags2 & NOV_SPOB2_BUYS_ANY) != 0u && n_owned > 0 &&
+            (item.flags & NOV_OUTF_FLAG_CANT_SELL) == 0) {
+            visible = 1;
         }
-        /* Bible Availability: blank true; false → cannot purchase (omit). */
-        if (bits != NULL && item.availability[0] != '\0' &&
-            !nov_bits_eval(bits, item.availability)) {
+        /*
+         * The tech ladder. A TechLevel of −1 (or the 0x7fff filler)
+         * never shelves — those items are granted, not sold.
+         */
+        if (item.tech_level >= 0 && item.tech_level < 0x7fff &&
+            nov_spob_offers_tech(spob, item.tech_level)) {
+            visible = 1;
+        }
+        /*
+         * oütf Flags 0x4000: the Availability expression decides shelf
+         * visibility (without it a false test only blocks the purchase).
+         * Owned items skip the test — they must stay sellable.
+         */
+        if (visible && (item.flags & NOV_OUTF_FLAG_AVAIL_HIDES) != 0 &&
+            n_owned < 1) {
+            visible = bits != NULL && item.availability[0] != '\0'
+                          ? nov_bits_eval(bits, item.availability)
+                          : 1;
+        }
+        /* oütf Flags 0x0100: the Require bits gate the shelf too. */
+        if (visible && (item.flags & NOV_OUTF_FLAG_REQUIRE_HIDES) != 0 &&
+            n_owned < 1) {
+            visible = contrib == NULL ||
+                      ((item.require[0] & contrib[0]) == item.require[0] &&
+                       (item.require[1] & contrib[1]) == item.require[1]);
+        }
+        /* The daily stock roll; owning one pins the item on the shelf. */
+        if (visible &&
+            !nov_port_outf_in_stock((nov_i16)id, item.buy_random, n_owned)) {
+            visible = 0;
+        }
+        /* oütf Flags 0x0800: owned sell-anywhere items always show. */
+        if ((item.flags & NOV_OUTF_FLAG_SELL_ANYWHERE) != 0 && n_owned > 0) {
+            visible = 1;
+        }
+        if (!visible) {
             continue;
         }
         (void)stats_only;
@@ -664,10 +734,26 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
         list->items[list->count++] = item;
     }
 
+    /*
+     * oütf Flags 0x1000: an item with it hides every LATER item sharing
+     * its DispWeight — the PE runs this before the sort, in id order.
+     */
+    for (i = 0; i < list->count; i++) {
+        if ((list->items[i].flags & NOV_OUTF_FLAG_DISP_DEDUP) == 0) {
+            continue;
+        }
+        for (j = i + 1; j < list->count; j++) {
+            if (list->items[j].disp_weight == list->items[i].disp_weight) {
+                memmove(&list->items[j], &list->items[j + 1],
+                        (size_t)(list->count - j - 1) * sizeof(list->items[0]));
+                list->count--;
+                j--;
+            }
+        }
+    }
+
     /* Sort by display weight descending. */
     if (list->count > 1) {
-        int i;
-        int j;
         for (i = 0; i < list->count - 1; i++) {
             for (j = i + 1; j < list->count; j++) {
                 if (outf_disp_cmp(&list->items[i], &list->items[j]) > 0) {
@@ -683,20 +769,25 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
 }
 
 /*
- * Build the shipyard catalog: tech, BuyRandom and Availability.
+ * Build the shipyard catalog in the PE's order: the tech ladder, the
+ * daily stock roll, then the Require and Availability tests each gated
+ * by its shïp +0x9ec flag, the DispWeight dedup and the descending
+ * sort.
  *
- * PE: FUN_00469e90 [BuildShipyardList] — close, PE prices in the dialog
- * and drops later hulls sharing a DispWeight (shïp Flags 0x4000); we
- * price here and do not.
+ * PE: FUN_00469e90 [BuildShipyardList] — match (buy mode), with pricing
+ * folded in here. A zero Cost hull still lists, as in the PE.
  */
 int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
                          const nov_bits *bits,
-                         float price_mult)
+                         float price_mult,
+                         const nov_u32 *contrib)
 {
     nov_type t;
     int id;
+    int i;
+    int j;
 
     if (list == NULL || store == NULL || spob == NULL) {
         return NOV_ERR_ARG;
@@ -704,7 +795,8 @@ int nov_port_build_ships(nov_port_ship_list *list,
     memset(list, 0, sizeof(*list));
     (void)nov_type_parse("ship", &t);
 
-    for (id = 128; id < 400 && list->count < NOV_PORT_MAX_SHIPS; id++) {
+    for (id = 128; id < 128 + 0x300 && list->count < NOV_PORT_MAX_SHIPS;
+         id++) {
         const nov_res_ref *ref = nov_store_find(store, &t, (nov_i16)id);
         const nov_u8 *blob;
         nov_u32 len = 0;
@@ -719,23 +811,23 @@ int nov_port_build_ships(nov_port_ship_list *list,
                 NOV_OK) {
             continue;
         }
-        if (cls.cost <= 0) {
+        /* The tech ladder; a negative TechLevel never lists. */
+        if (cls.tech_level < 0 || !nov_spob_offers_tech(spob, cls.tech_level)) {
             continue;
         }
-        if (!nov_spob_offers_tech(spob, cls.tech_level)) {
+        /* The daily stock roll; BuyRandom 0 never sells. */
+        if (!nov_port_ship_in_stock(cls.id, (int)cls.buy_random)) {
             continue;
         }
-        /*
-         * Bible shïp BuyRandom: "the percent chance that a ship of this
-         * type will be available for purchase on a given day. A BuyRandom
-         * of 0 means this ship will never be made available."
-         */
-        if (!nov_port_buy_available((int)cls.buy_random, g_port_day,
-                                    spob->id, cls.id)) {
+        /* shïp +0x9ec 0x200: the hull's Require bits gate the catalog. */
+        if ((cls.shop_flags & 0x200u) != 0u && contrib != NULL &&
+            ((cls.require[0] & contrib[0]) != cls.require[0] ||
+             (cls.require[1] & contrib[1]) != cls.require[1])) {
             continue;
         }
-        /* Bible Availability: blank true; false → omit from buy list. */
-        if (bits != NULL && cls.availability[0] != '\0' &&
+        /* shïp +0x9ec 0x100: the Availability expression gates it. */
+        if ((cls.shop_flags & 0x100u) != 0u && bits != NULL &&
+            cls.availability[0] != '\0' &&
             !nov_bits_eval(bits, cls.availability)) {
             continue;
         }
@@ -743,6 +835,38 @@ int nov_port_build_ships(nov_port_ship_list *list,
         cls.cost = nov_rank_adjust_price(cls.cost, price_mult,
                                          cls.tech_level, spob->tech_level);
         list->items[list->count++] = cls;
+    }
+
+    /* shïp +0x9ec 0x4000: hide later hulls sharing the DispWeight. */
+    for (i = 0; i < list->count; i++) {
+        if ((list->items[i].shop_flags & 0x4000u) == 0u) {
+            continue;
+        }
+        for (j = i + 1; j < list->count; j++) {
+            if (list->items[j].disp_weight == list->items[i].disp_weight) {
+                memmove(&list->items[j], &list->items[j + 1],
+                        (size_t)(list->count - j - 1) * sizeof(list->items[0]));
+                list->count--;
+                j--;
+            }
+        }
+    }
+
+    /* Sort by DispWeight descending, ids ascending within a weight. */
+    if (list->count > 1) {
+        for (i = 0; i < list->count - 1; i++) {
+            for (j = i + 1; j < list->count; j++) {
+                int wi = (int)list->items[i].disp_weight;
+                int wj = (int)list->items[j].disp_weight;
+
+                if (wj > wi || (wj == wi &&
+                                list->items[j].id < list->items[i].id)) {
+                    nov_ship_class tmp = list->items[i];
+                    list->items[i] = list->items[j];
+                    list->items[j] = tmp;
+                }
+            }
+        }
     }
     list->selected = 0;
     return list->count > 0 ? NOV_OK : NOV_ERR_NOTFOUND;

@@ -130,13 +130,13 @@ int main(void)
            (int)cls.tech_level);
 
     nov_bits_clear_all(&bits);
-    rc = nov_port_build_ships(&list, &store, &spob, &bits, 1.0f);
+    rc = nov_port_build_ships(&list, &store, &spob, &bits, 1.0f, NULL);
     expect("build without b78", rc == NOV_OK || rc == NOV_ERR_NOTFOUND);
     expect("141 omitted without bits", !list_has(&list, 141));
 
     nov_bits_set(&bits, 78);
     /* P30 in Availability is registration (nov_bits_eval default paid=1). */
-    rc = nov_port_build_ships(&list, &store, &spob, &bits, 1.0f);
+    rc = nov_port_build_ships(&list, &store, &spob, &bits, 1.0f, NULL);
     expect("build with b78", rc == NOV_OK);
     expect("141 present with b78", list_has(&list, 141));
 
@@ -153,7 +153,7 @@ int main(void)
                 expect("shuttle blank avail", sh.availability[0] == '\0');
                 spob.tech_level = sh.tech_level;
                 nov_bits_clear_all(&bits);
-                (void)nov_port_build_ships(&list, &store, &spob, &bits, 1.0f);
+                (void)nov_port_build_ships(&list, &store, &spob, &bits, 1.0f, NULL);
                 expect("shuttle listed", list_has(&list, 128));
             }
         }

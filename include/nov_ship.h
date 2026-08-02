@@ -103,6 +103,18 @@ typedef struct nov_ship_class {
     nov_i16 buy_random;
     nov_i16 hire_random;
     /*
+     * Shipyard display weight (disk +0x3c → PE +0xa0e): the catalog
+     * sorts on it descending, exactly like the outfitter's DispWeight.
+     */
+    nov_i16 disp_weight;
+    /*
+     * The extended flag word (disk +0x726 → PE +0x9ec) the shipyard
+     * builder 00469e90 gates on: 0x100 Availability applies, 0x200
+     * Require applies, 0x4000 later same-DispWeight hulls dedup. Its
+     * low bits carry the fighter-bay marks (0x1/0x2) the AI reads.
+     */
+    nov_u16 shop_flags;
+    /*
      * The hull's Contribute and Require u32 halves (disk +0x64/+0x68 and
      * +0x380/+0x384 → PE type record +0xa30/+0xa34 and +0xa38/+0xa3c,
      * loader 004bd3c0 @004c1e01). Contribute ORs into the player's mask

@@ -551,7 +551,6 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     int slot;
 
                     if (g_sim.landed != NULL) {
-                        nov_port_set_day(g_sim.cal.day);
                         hull = nov_port_pick_hireable(
                             &store, &g_sim.landed->spob);
                     }

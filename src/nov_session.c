@@ -844,13 +844,17 @@ void activate_hub_service(int svc,
         }
         (void)pay_daily_tribute(store, pilot);
         run_cron_day(&crons, &oopses, cal, pilot);
-        nov_port_set_day(cal->day);
-        if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
-                                   &pilot->bits,
-                                   nov_rank_price_mult(
-                                       &ranks, &govts,
-                                       (*landed)->spob.government),
-                                   pilot) ==
+        {
+            nov_u32 contrib[2];
+
+            nov_port_player_contribute(store, &sim->player.cls, pilot, &ranks,
+                                       contrib);
+            if (nov_port_build_outfits_for(outfit_shop, store,
+                                           &(*landed)->spob, 0, &pilot->bits,
+                                           nov_rank_price_mult(
+                                               &ranks, &govts,
+                                               (*landed)->spob.government),
+                                           pilot, contrib) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
             /* PE 0048eb2d: the per-visit map/record flags reset at open. */
@@ -859,8 +863,9 @@ void activate_hub_service(int svc,
             printf("Outfitter: %d items  free mass %d  credits %d\n",
                    outfit_shop->count, pilot->free_mass, pilot->credits);
             printf("  ↑↓ browse  Enter/B buy  Esc back  (clickable later)\n");
-        } else {
-            printf("Outfitter: nothing in stock.\n");
+            } else {
+                printf("Outfitter: nothing in stock.\n");
+            }
         }
         shop_offers_on_enter(NOV_MISN_LOC_OUTFIT, *land_screen,
                              (unsigned)world->syst.id * 41u +
@@ -884,12 +889,19 @@ void activate_hub_service(int svc,
                 run_cron_day(&crons, &oopses, cal, pilot);
             }
         }
-        nov_port_set_day(cal->day);
-        if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
-                                 &pilot->bits,
-                                 nov_rank_price_mult(
-                                     &ranks, &govts,
-                                     (*landed)->spob.government)) == NOV_OK) {
+        {
+            nov_u32 contrib[2];
+
+            nov_port_player_contribute(store, &sim->player.cls, pilot, &ranks,
+                                       contrib);
+            (void)nov_port_build_ships(ship_shop, store, &(*landed)->spob,
+                                       &pilot->bits,
+                                       nov_rank_price_mult(
+                                           &ranks, &govts,
+                                           (*landed)->spob.government),
+                                       contrib);
+        }
+        if (ship_shop->count > 0) {
             *land_screen = LAND_SHIPYARD;
             printf("Shipyard: %d hulls  credits %d  trade-in %d\n",
                    ship_shop->count, pilot->credits,

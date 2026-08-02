@@ -173,6 +173,19 @@ int nov_pilot_cargo_used(const nov_pilot *p);
 int nov_pilot_cargo_free(const nov_pilot *p);
 
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
+
+/*
+ * The daily shop stock. The PE rerolls rnd(100)+1 per oütf and per shïp
+ * (buy and hire separately) at every day boundary (00466cb0) and stocks
+ * an item while its BuyRandom is at least the roll — so stock is
+ * galaxy-uniform for the day, not per-stellar. Owning an outfit zeroes
+ * its roll: an owned item never leaves the shelf.
+ */
+void nov_port_day_rolls(void);
+void nov_port_reset_rolls(void);
+int nov_port_outf_in_stock(nov_i16 outf_id, int buy_random, int owned);
+int nov_port_ship_in_stock(nov_i16 ship_id, int buy_random);
+int nov_port_ship_for_hire(nov_i16 ship_id, int hire_random);
 /*
  * Bible BuyRandom, shared by shïp and oütf: the percent chance an item is
  * on sale on a given day. The roll has to be stable for that day at that
@@ -190,13 +203,6 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
 int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
                            nov_i16 item_id);
 
-/*
- * The game day the shops should roll BuyRandom against. Set once when the
- * calendar advances; the builders read it so their signatures stay put.
- *
- * PE: none — PE has no such setter.
- */
-void nov_port_set_day(int day);
 
 /*
  * A hull available to hire as an escort at this stellar today. Bible
@@ -333,7 +339,8 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                int stats_only,
                                const nov_bits *bits,
                                float price_mult,
-                               const nov_pilot *owned);
+                               const nov_pilot *owned,
+                               const nov_u32 *contrib);
 
 /*
  * Build shipyard catalog (tech + optional Availability bits).
@@ -346,7 +353,8 @@ int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
                          const nov_bits *bits,
-                         float price_mult);
+                         float price_mult,
+                         const nov_u32 *contrib);
 
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);
