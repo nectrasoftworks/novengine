@@ -85,7 +85,7 @@ static void reset_sim(unsigned seed)
     memset(&map, 0, sizeof(map));
     g_dominated_syst = -1;
 
-    (void)nov_world_load_system(&g_sim.world, &store, 130);
+    (void)nov_world_load_system(&g_sim.world, &store, 130, &g_sim.pilot);
     nov_calendar_init(&g_sim.cal);
     nov_combat_init(&g_sim.combat);
     nov_traffic_init(&g_sim.traffic);
@@ -276,7 +276,7 @@ int main(void)
             SDL_Quit();
             goto done;
         }
-        (void)nov_world_load_system(&g_sim.world, &store, 130);
+        (void)nov_world_load_system(&g_sim.world, &store, 130, &g_sim.pilot);
         /*
          * The rule tables the tick consults. Without them the fleet and
          * reinforcement paths short-circuit before they ever draw, which

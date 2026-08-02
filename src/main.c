@@ -233,7 +233,7 @@ int main(int argc, char **argv)
                g_sim.starfield.sprite.height,
                g_sim.starfield.sprite.frame_count);
     }
-    if (nov_world_load_system(&g_sim.world, &store, syst_id) != NOV_OK) {
+    if (nov_world_load_system(&g_sim.world, &store, syst_id, &g_sim.pilot) != NOV_OK) {
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
         nov_galaxy_free(&galaxy);
     nov_starfield_free(&g_sim.starfield);

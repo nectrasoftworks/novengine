@@ -614,6 +614,7 @@ void activate_hub_service(int svc,
  */
 int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat,
                   nov_traffic *traffic, nov_player_vitals *vitals,
+                  const nov_pilot *pilot,
                   const nov_store *store, const nov_nebu_set *nebulae,
                   const nov_nebu **active_nebu, SDL_Renderer *ren,
                   SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h,

@@ -30,7 +30,40 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
     }
     p->cargo_cap = cap;
     p->gender = 1; /* PE default male ({G} first string) */
+    {
+        int i;
+
+        for (i = 0; i < 0x800; i++) {
+            p->def_left[i] = -1; /* authored DefCount governs */
+        }
+    }
     nov_bits_clear_all(&p->bits);
+}
+
+/*
+ * PE: none — accessors over the pilot's persistent +0x466 column.
+ */
+nov_i16 nov_pilot_def_left(const nov_pilot *p, nov_i16 spob_id)
+{
+    int slot = (int)spob_id - 128;
+
+    if (p == NULL || slot < 0 || slot >= 0x800) {
+        return -1;
+    }
+    return p->def_left[slot];
+}
+
+/*
+ * PE: none — the matching setter.
+ */
+void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left)
+{
+    int slot = (int)spob_id - 128;
+
+    if (p == NULL || slot < 0 || slot >= 0x800) {
+        return;
+    }
+    p->def_left[slot] = left;
 }
 
 /*

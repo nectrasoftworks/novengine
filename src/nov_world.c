@@ -1,6 +1,7 @@
 #include "nov_world.h"
 
 #include "nov_bits.h"
+#include "nov_port.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
 
@@ -554,7 +555,10 @@ static int in_aabb(float x, float y, const nov_stellar *st, float half)
  * PE: none — the PE has every sÿst and spöb resident from FUN_004bd3c0 and
  * only moves an index; nothing there corresponds to loading a system.
  */
-int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
+int nov_world_load_system(nov_world *w,
+                          const nov_store *store,
+                          nov_i16 syst_id,
+                          const struct nov_pilot *pilot)
 {
     nov_type t_syst;
     nov_type t_spob;
@@ -623,6 +627,17 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         st->destroyed = 0;
         st->regen_days = -1;
         nov_dom_init(&st->dom, &spob);
+        /*
+         * The surviving defense count is persistent (PE spöb +0x466):
+         * a fleet thinned on an earlier visit stays thinned.
+         */
+        if (pilot != NULL && spob.id >= 128 && spob.id < 128 + 0x800) {
+            nov_i16 left = nov_pilot_def_left(pilot, spob.id);
+
+            if (left >= 0) {
+                st->dom.fleet_left = left;
+            }
+        }
         nov_combat_init(&st->combat);
         st->has_weapon =
             spob.weapon >= 128 &&

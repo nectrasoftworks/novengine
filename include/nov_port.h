@@ -54,6 +54,15 @@ typedef struct nov_pilot {
      * them (FUN_0046a5d0's second loop).
      */
     nov_i16     junk[NOV_JUNK_MAX];
+    /*
+     * Per-spöb defense-fleet survivors (PE spöb runtime +0x466, persisted
+     * in the pilot file): −1 means untouched — the authored DefCount
+     * governs — and a demand's wave launches write the thinned count
+     * here so it survives leaving the system. While the stellar is
+     * dominated the day tick regrows it at 1/450 per day (00466cb0).
+     * Indexed by spöb id − 128.
+     */
+    nov_i16     def_left[0x800];
     int         cargo_cap; /* abs(ship.cargo) holds */
     /* Control bits (S5; PE pilot bit table MVP). */
     nov_bits    bits; /* control bits S5 */
@@ -130,9 +139,10 @@ typedef struct nov_pilot {
     int         dominated_any; /* 1 if player has dominated ≥1 stellar */
     nov_i16     dominated_spob; /* last dominated spob id, or 0 */
     /*
-     * Per-stellar visited flags (PE spob+0x46; pilot file +0xdece).
-     * Landing fees are charged only on the first visit
-     * (TryLandOrDock 00457580).
+     * Per-stellar visited flags (pilot file +0xdece). Landing fees are
+     * charged only on the first visit (TryLandOrDock 00457580). The
+     * runtime spöb byte +0x46 is the DOMINATED flag, not this — the
+     * trade spread and the defense regrowth both read it as such.
      */
     unsigned char visited[(0x800 + 7) / 8];
     /*
@@ -167,6 +177,13 @@ void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on);
 /* Any stellar at all (Bible MisnAvail AvailRecord -32001). */
 int nov_pilot_dominates_any(const nov_pilot *p);
 void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id);
+
+/*
+ * The persistent defense-fleet record by spöb id: survivors left, or −1
+ * when the authored DefCount still governs (PE spöb +0x466).
+ */
+nov_i16 nov_pilot_def_left(const nov_pilot *p, nov_i16 spob_id);
+void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left);
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */
 int nov_pilot_cargo_used(const nov_pilot *p);

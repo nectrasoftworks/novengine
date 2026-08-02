@@ -239,6 +239,7 @@ int nov_world_grav_exempt(int inertialess, int has_grav_resist);
  * PE: FUN_00466cb0 [DayTick] — match, its per-spöb loop's armour arm.
  */
 struct nov_bits;
+struct nov_pilot;
 int nov_world_day_tick(nov_world *w,
                        struct nov_bits *bits,
                        int *regen_idx,
@@ -254,7 +255,16 @@ void nov_world_clear(nov_world *w);
  * PE: none — the PE has every sÿst and spöb resident and only moves an
  * index.
  */
-int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id);
+/*
+ * `pilot` (nullable) restores each stellar's surviving defense count
+ * from the persistent record — the PE's resident spöb table keeps its
+ * +0x466 across systems; a rebuilt world must not resurrect a thinned
+ * fleet.
+ */
+int nov_world_load_system(nov_world *w,
+                          const nov_store *store,
+                          nov_i16 syst_id,
+                          const struct nov_pilot *pilot);
 
 /* Advance multi-frame stellar animations (wormholes, etc.). */
 void nov_world_step(nov_world *w, float dt);

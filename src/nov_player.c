@@ -270,7 +270,7 @@ void update_player(player_frame *pf)
                     if (hs == NOV_HYPER_ARRIVED) {
                         nov_hyper_cancel(hyper_state);
                         if (do_hyper_jump(player, world, combat, traffic,
-                                          vitals, store, nebulae,
+                                          vitals, pilot, store, nebulae,
                                           active_nebu, ren, nebu_tex,
                                           nebu_w, nebu_h, dst) == NOV_OK) {
                             after_hyper_calendar(missions, cal, pilot,
@@ -329,7 +329,7 @@ void update_player(player_frame *pf)
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(cron_tbl, oops_tbl, world, cal, pilot);
+                                    run_cron_day(cron_tbl, oops_tbl, world, store, cal, pilot);
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");

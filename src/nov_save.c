@@ -395,6 +395,49 @@ void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
 }
 
 /*
+ * PE: none — NOVP tail plumbing; the PE persists its resident spöb
+ * table's +0x466 column inside the .plt record.
+ */
+void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->def_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800 && blob->def_count < 64; i++) {
+        if (pilot->def_left[i] >= 0) {
+            blob->def_slot[blob->def_count] = (nov_i16)i;
+            blob->def_ships[blob->def_count] = pilot->def_left[i];
+            blob->def_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_defense).
+ */
+void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800; i++) {
+        pilot->def_left[i] = -1;
+    }
+    for (i = 0; i < blob->def_count && i < 64; i++) {
+        int slot = blob->def_slot[i];
+
+        if (slot >= 0 && slot < 0x800 && blob->def_ships[i] >= 0) {
+            pilot->def_left[slot] = blob->def_ships[i];
+        }
+    }
+}
+
+/*
  * PE: none — NOVP tail plumbing; the PE keeps the same column in the
  * .plt record (jünk holdings, FUN_004cb260's +0x22 reads).
  */
@@ -575,6 +618,12 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     for (i = 0; i < s->junk_count && i < 32; i++) {
         wr_u16(f, (unsigned)s->junk_slot[i]);
         wr_u16(f, (unsigned)s->junk_tons[i]);
+    }
+    /* v9 tail: thinned defense fleets. */
+    wr_u16(f, (unsigned)s->def_count);
+    for (i = 0; i < s->def_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->def_slot[i]);
+        wr_u16(f, (unsigned)s->def_ships[i]);
     }
     fclose(f);
     return NOV_OK;
@@ -823,6 +872,26 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->junk_slot[i] = (nov_i16)slot;
             s->junk_tons[i] = (nov_i16)tons;
+        }
+    }
+    if (ver >= 9) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 64u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->def_count = (int)n;
+        for (i = 0; i < s->def_count; i++) {
+            unsigned slot = 0;
+            unsigned ships = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &ships)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->def_slot[i] = (nov_i16)slot;
+            s->def_ships[i] = (nov_i16)ships;
         }
     }
     fclose(f);

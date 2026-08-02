@@ -115,7 +115,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 mode = MODE_SPACE;
                 if (gdst >= 0 &&
                     do_hyper_jump(&g_sim.player, &g_sim.world, &g_sim.combat,
-                                  &g_sim.traffic, &g_sim.vitals, &store,
+                                  &g_sim.traffic, &g_sim.vitals, &g_sim.pilot,
+                                  &store,
                                   &nebulae, &g_sim.active_nebu, ren,
                                   &nebu_tex, &nebu_w, &nebu_h,
                                   gdst) == NOV_OK) {
@@ -2602,7 +2603,8 @@ static void game_keydown(SDL_Event ev)
                     printf("Wormhole → system %d\n", (int)dest);
                     if (do_hyper_jump(&g_sim.player, &g_sim.world,
                                       &g_sim.combat, &g_sim.traffic,
-                                      &g_sim.vitals, &store, &nebulae,
+                                      &g_sim.vitals, &g_sim.pilot, &store,
+                                      &nebulae,
                                       &g_sim.active_nebu, ren, &nebu_tex,
                                       &nebu_w, &nebu_h, dest) == NOV_OK) {
                         after_hyper_calendar(&g_sim.missions, &g_sim.cal,
@@ -3916,7 +3918,8 @@ mw.legal_map = &legal_map;
         if (blob.syst_id >= 128) {
             if (blob.syst_id != g_sim.world.syst.id) {
                 (void)nov_world_load_system(&g_sim.world, &store,
-                                            blob.syst_id);
+                                            blob.syst_id,
+                                            &g_sim.pilot);
                 place_at_first_stellar(&g_sim.player, &g_sim.world);
             }
             if (mode == MODE_SPACE) {

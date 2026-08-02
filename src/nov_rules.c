@@ -494,6 +494,7 @@ static int cron_rnd100(void)
 void run_cron_day(nov_cron_table *ct,
                   nov_oops_table *ot,
                   nov_world *world,
+                  const nov_store *store,
                   const nov_calendar *cal,
                   nov_pilot *pilot)
 {
@@ -532,6 +533,53 @@ void run_cron_day(nov_cron_table *ct,
     }
     /* The shops' stock rolls turn over with the calendar (00466cb0). */
     nov_port_day_rolls();
+    /*
+     * Dominated stellars regrow their thinned defense fleets at 1/450
+     * per day (00466cb0's +0x466 arm, gated on the dominated byte
+     * +0x46), up to the authored fleet. The PE compares against
+     * DefCount % 1000 for wave-encoded counts — an oddity that can
+     * exceed the decoded fleet; the decoded total caps it here.
+     */
+    if (store != NULL) {
+        nov_type ty;
+        int i;
+
+        if (nov_type_parse("spob", &ty) == NOV_OK) {
+            for (i = 0; i < 0x800; i++) {
+                nov_i16 id = (nov_i16)(128 + i);
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_spob sp;
+                nov_i16 total;
+
+                if (pilot->def_left[i] < 0 ||
+                    !nov_pilot_spob_dominated(pilot, id)) {
+                    continue;
+                }
+                if (nov_rnd(450) != 0) {
+                    continue;
+                }
+                ref = nov_store_find(store, &ty, id);
+                if (ref == NULL) {
+                    continue;
+                }
+                blob = nov_store_data(store, ref, &len);
+                if (blob == NULL ||
+                    nov_spob_parse(&sp, id, ref->name, blob, (size_t)len) !=
+                        NOV_OK) {
+                    continue;
+                }
+                total = nov_spob_def_fleet(&sp);
+                if (pilot->def_left[i] < total) {
+                    pilot->def_left[i]++;
+                    if (pilot->def_left[i] >= total) {
+                        pilot->def_left[i] = -1; /* fully regrown */
+                    }
+                }
+            }
+        }
+    }
 }
 
 /*
@@ -625,6 +673,11 @@ void demand_tribute(nov_stellar *ws,
                           NOV_CRIME_KILL);
 
     r = nov_dom_demand(&ws->dom, sp, pil->combat_rating, wave_out, &launch);
+    /*
+     * The thinned (or, on release, restored) fleet count is persistent —
+     * PE spöb +0x466 lives on the resident table and in the pilot file.
+     */
+    nov_pilot_set_def_left(pil, sp->id, ws->dom.fleet_left);
 
     switch (r) {
     case NOV_DOM_NONE:

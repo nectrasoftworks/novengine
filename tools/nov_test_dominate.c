@@ -3,6 +3,8 @@
  * FUN_00421fd0.
  */
 #include "nov_dominate.h"
+#include "nov_port.h"
+#include "nov_save.h"
 #include "nov_store.h"
 #include "nov_world.h"
 
@@ -408,6 +410,39 @@ int main(void)
             expect(expanded > 0,
                    "and some take the 1000 x TechLevel default tribute");
         }
+    }
+
+    /*
+     * The thinned fleet is persistent (PE spöb +0x466): survivors ride
+     * the pilot, override a rebuilt world, regrow at 1/450 per day
+     * while dominated, and round-trip the v9 save tail.
+     */
+    {
+        nov_ship_class hull;
+        nov_pilot p;
+        nov_save_blob blob;
+
+        memset(&hull, 0, sizeof(hull));
+        nov_pilot_init(&p, &hull, 0);
+        expect(nov_pilot_def_left(&p, 200) == -1,
+               "a fresh pilot has every fleet at authored strength");
+        nov_pilot_set_def_left(&p, 200, 3);
+        nov_pilot_set_def_left(&p, 900, 0);
+        expect(nov_pilot_def_left(&p, 200) == 3 &&
+                   nov_pilot_def_left(&p, 900) == 0,
+               "thinned counts stick by spöb id");
+        expect(nov_pilot_def_left(&p, 5000) == -1,
+               "an out-of-range id reads authored");
+
+        memset(&blob, 0, sizeof(blob));
+        nov_save_pack_defense(&blob, &p);
+        expect(blob.def_count == 2, "pack keeps only thinned fleets");
+        nov_pilot_set_def_left(&p, 200, -1);
+        nov_pilot_set_def_left(&p, 900, -1);
+        nov_save_unpack_defense(&blob, &p);
+        expect(nov_pilot_def_left(&p, 200) == 3 &&
+                   nov_pilot_def_left(&p, 900) == 0,
+               "v9 tail round-trips the survivors");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

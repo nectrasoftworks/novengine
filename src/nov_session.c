@@ -74,6 +74,7 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_missions(blob, missions);
     nov_save_pack_oops(blob, &oopses);
     nov_save_pack_junk(blob, pilot);
+    nov_save_pack_defense(blob, pilot);
 }
 
 /*
@@ -342,7 +343,8 @@ void apply_char_start(const nov_char *c,
     }
 
     syst_idx = nov_char_pick_system(c, char_rnd4);
-    if (nov_world_load_system(world, store, (nov_i16)(128 + syst_idx)) ==
+    if (nov_world_load_system(world, store, (nov_i16)(128 + syst_idx),
+                              pilot) ==
         NOV_OK) {
         hyper_dests_build(hyper, store, &world->syst);
     }
@@ -602,7 +604,7 @@ void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
+        run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -862,7 +864,7 @@ void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
+        run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot);
         {
             nov_u32 contrib[2];
 
@@ -919,7 +921,7 @@ void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
-                run_cron_day(&crons, &oopses, &sim->world, cal, pilot);
+                run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot);
             }
         }
         {
@@ -1032,6 +1034,7 @@ int do_hyper_jump(game_ship *player,
                   nov_combat *combat,
                   nov_traffic *traffic,
                   nov_player_vitals *vitals,
+                  const nov_pilot *pilot,
                   const nov_store *store,
                   const nov_nebu_set *nebulae,
                   const nov_nebu **active_nebu,
@@ -1059,7 +1062,7 @@ int do_hyper_jump(game_ship *player,
     from_gy = world->syst.galaxy_y;
     from_id = world->syst.id;
 
-    if (nov_world_load_system(world, store, dest_id) != NOV_OK) {
+    if (nov_world_load_system(world, store, dest_id, pilot) != NOV_OK) {
         printf("Hyper: failed to load system %d.\n", (int)dest_id);
         return NOV_ERR_NOTFOUND;
     }
@@ -1359,6 +1362,7 @@ void apply_save_blob(const nov_save_blob *blob,
     nov_save_unpack_missions(blob, missions, store);
     nov_save_unpack_oops(blob, &oopses);
     nov_save_unpack_junk(blob, pilot);
+    nov_save_unpack_defense(blob, pilot);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }
@@ -1371,7 +1375,7 @@ void apply_save_blob(const nov_save_blob *blob,
                                                  : saved_fuel;
     vitals->deaths = deaths;
     if (blob->syst_id >= 128 && blob->syst_id != world->syst.id) {
-        (void)nov_world_load_system(world, store, blob->syst_id);
+        (void)nov_world_load_system(world, store, blob->syst_id, pilot);
         place_at_first_stellar(player, world);
         hyper_dests_build(hyper, store, &world->syst);
     }

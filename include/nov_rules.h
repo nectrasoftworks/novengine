@@ -88,6 +88,7 @@ void spawn_fleet(nov_traffic *tr,
 void run_cron_day(nov_cron_table *ct,
                   nov_oops_table *ot,
                   nov_world *world,
+                  const nov_store *store,
                   const nov_calendar *cal,
                   nov_pilot *pilot);
 
