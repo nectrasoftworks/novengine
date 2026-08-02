@@ -4,6 +4,8 @@
 #include "nov_spob.h"
 #include "nov_types.h"
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -66,6 +68,28 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
  * amount dialog instead of lifting the cap in place.
  */
 int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held);
+
+/*
+ * One round of the amount prompt's accept loop (DLOG 1003). The field
+ * opens prefilled with `max`. On OK, the entry either passes — return
+ * the quantity, >= 0 — or is refused with a beep: return -1 and write
+ * what the PE refills the field with before selecting it again:
+ *
+ *   mixed entry     → its digits only ("1a2" → "12")
+ *   empty entry     → left empty
+ *   negative number → "0" (only reachable via overflow)
+ *   over the cap    → the cap
+ *
+ * An over-cap or negative ask is NOT accepted at the clamp — the PE
+ * re-prompts with the clamp in the field and the player confirms it.
+ *
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — match, the loop's arithmetic
+ * and refill rules; the dialog chrome around it is the caller's.
+ */
+int nov_trade_prompt_filter(const char *text,
+                            int max,
+                            char *refill,
+                            size_t refill_sz);
 
 /* 1 if spob has commodity exchange (flags1 & 0x2) and any cargo level. */
 int nov_spob_has_trade(const nov_spob *s);

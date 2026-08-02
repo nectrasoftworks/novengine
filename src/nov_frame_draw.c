@@ -958,6 +958,10 @@ void world_frame(int win_w, int win_h, int frame,
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,
                                    g_port.brief_title, g_port.brief_text);
         }
+        /* The trade amount prompt (PE DLOG 1003) is modal over it all. */
+        if (trade_qty_open) {
+            draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
+        }
     } else {
         /*
          * No in-flight nebula bitmap: the Bible says nëbu images are

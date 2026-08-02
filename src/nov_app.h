@@ -522,6 +522,10 @@ void build_keys_dialog(nov_dialog *d, const nov_keymap *keys,
 void build_prefs_dialog(nov_dialog *d, nov_prefs *p, const nov_ditl *ditl,
                         int ditl_ok, const nov_store *store);
 void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz);
+void build_trade_qty_dialog(nov_dialog *d,
+                            const char *caption,
+                            char *text,
+                            size_t text_sz);
 void build_new_pilot_dialog(nov_dialog *d, char *name, size_t name_sz,
                             char *ship, size_t ship_sz, char *file,
                             size_t file_sz, int *gender, int *strict);

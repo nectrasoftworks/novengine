@@ -2,6 +2,8 @@
 
 #include "nov_spob.h"
 
+#include <stdio.h>
+
 static const int k_base[NOV_CARGO_TYPES] = {75, 350, 750, 900, 200, 550};
 
 static const char *k_names[NOV_CARGO_TYPES] = {
@@ -228,6 +230,67 @@ int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held)
         n = 32000; /* PE clamp before the amount dialog */
     }
     return n;
+}
+
+/*
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — match; see nov_trade.h.
+ */
+int nov_trade_prompt_filter(const char *text,
+                            int max,
+                            char *refill,
+                            size_t refill_sz)
+{
+    size_t i;
+    size_t n = 0;
+    int clean = 1;
+    long v;
+
+    if (refill != NULL && refill_sz > 0) {
+        refill[0] = '\0';
+    }
+    if (text == NULL || text[0] == '\0') {
+        /* PE: beep and clear the field (its refill is the empty string). */
+        return -1;
+    }
+    /*
+     * The digit strip: any character outside '0'..'9' marks the entry
+     * dirty; the digits it did contain become the refill.
+     */
+    v = 0;
+    for (i = 0; text[i] != '\0'; i++) {
+        if (text[i] < '0' || text[i] > '9') {
+            clean = 0;
+            continue;
+        }
+        if (refill != NULL && n + 1 < refill_sz) {
+            refill[n++] = text[i];
+        }
+        /* Saturate rather than wrap; the PE's overflow lands in the
+         * negative branch below either way. */
+        if (v <= 320000L) {
+            v = v * 10 + (text[i] - '0');
+        }
+    }
+    if (refill != NULL && n < refill_sz) {
+        refill[n] = '\0';
+    }
+    if (!clean) {
+        return -1;
+    }
+    if (v < 0) {
+        if (refill != NULL && refill_sz > 1) {
+            refill[0] = '0';
+            refill[1] = '\0';
+        }
+        return -1;
+    }
+    if (v > (long)max) {
+        if (refill != NULL) {
+            snprintf(refill, refill_sz, "%d", max > 0 ? max : 0);
+        }
+        return -1;
+    }
+    return (int)v;
 }
 
 /*

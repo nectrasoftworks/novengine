@@ -26,6 +26,8 @@
 
 /* Defined below, next to the rest of the boarding logic. */
 static void plunder_action(int item);
+static void trade_qty_ok(void);
+static void trade_qty_close(void);
 
 /*
  * Left mouse-down, routed by mode: the star map's chrome and canvas, the
@@ -38,6 +40,27 @@ static void plunder_action(int item);
  */
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 {
+    /* The trade amount prompt is modal over the trade center. */
+    if (mode == MODE_LANDED && trade_qty_open) {
+        int ox;
+        int oy;
+        int hit;
+
+        dialog_origin(&trade_qty_dlg, win_w, win_h, &ox, &oy);
+        hit = nov_dialog_hit(&trade_qty_dlg, ev.button.x - ox,
+                             ev.button.y - oy);
+        if (hit >= 0) {
+            int act = nov_dialog_click(&trade_qty_dlg, hit,
+                                       ev.button.x - ox, ev.button.y - oy,
+                                       DLG_LIST_ROW_H);
+            if (act == NOV_DLG_ACT_OK) {
+                trade_qty_ok();
+            } else if (act == NOV_DLG_ACT_CANCEL) {
+                trade_qty_close();
+            }
+        }
+        return;
+    }
     /*
      * Star map: buttons first, then a click on the canvas
      * selects the nearest system within the PE's 20x20 hit box.
@@ -620,6 +643,8 @@ void app_on_text_input(SDL_Event ev)
         nov_dialog_text_input(&menu_dlg, ev.text.text);
     } else if (mode == MODE_MAP && map_find_open) {
         nov_dialog_text_input(&map_find_dlg, ev.text.text);
+    } else if (mode == MODE_LANDED && trade_qty_open) {
+        nov_dialog_text_input(&trade_qty_dlg, ev.text.text);
     }
 }
 
@@ -1030,6 +1055,160 @@ static int landed_hub_hotkey(SDL_Event ev)
         }
     }
     return 0;
+}
+/*
+ * Apply an accepted trade-center amount: the whole quantity moves at the
+ * unit price, atomically — the PE adjusts the hold and the purse from
+ * the same accepted number.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its items 0xd / 0xe
+ * apply step for the six standard commodities; the jünk rows (slots 6-7
+ * of DAT_005979a4) are not carried yet.
+ */
+static void trade_apply(int selling, int qty)
+{
+    int price;
+
+    if (qty <= 0 || g_sim.landed == NULL) {
+        return;
+    }
+    price = nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
+                                      g_sim.pilot.legal, 0);
+    if (price <= 0) {
+        return;
+    }
+    if (selling) {
+        if (qty > g_sim.pilot.cargo[g_port.trade_sel]) {
+            qty = g_sim.pilot.cargo[g_port.trade_sel];
+        }
+        g_sim.pilot.cargo[g_port.trade_sel] -= qty;
+        g_sim.pilot.credits += price * qty;
+        printf("Sold %dt %s for %d cr  hold %d  $%d\n", qty,
+               nov_trade_name(g_port.trade_sel), price * qty,
+               g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+    } else {
+        int freeh = nov_pilot_cargo_free(&g_sim.pilot);
+
+        if (qty > freeh) {
+            qty = freeh;
+        }
+        if (qty <= 0 || price * qty > g_sim.pilot.credits) {
+            return;
+        }
+        g_sim.pilot.cargo[g_port.trade_sel] += qty;
+        g_sim.pilot.credits -= price * qty;
+        printf("Bought %dt %s for %d cr  hold %d  $%d\n", qty,
+               nov_trade_name(g_port.trade_sel), price * qty,
+               g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+    }
+}
+
+/*
+ * PE: none — SDL modal teardown; the PE's dialog loop just returns.
+ */
+static void trade_qty_close(void)
+{
+    trade_qty_open = 0;
+    SDL_StopTextInput();
+}
+
+/*
+ * The prompt's OK: one round of the accept loop. A refused entry is
+ * refilled in place and the dialog stays up, exactly the PE's re-ask.
+ *
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — match via
+ * nov_trade_prompt_filter.
+ */
+static void trade_qty_ok(void)
+{
+    char refill[16];
+    int n = nov_trade_prompt_filter(trade_qty_text, trade_qty_max, refill,
+                                    sizeof(refill));
+
+    if (n < 0) {
+        snprintf(trade_qty_text, sizeof(trade_qty_text), "%s", refill);
+        return;
+    }
+    trade_qty_close();
+    trade_apply(trade_qty_mode, n);
+}
+
+/*
+ * Open the amount prompt over the trade center, prefilled with the cap:
+ * buying, min(affordable, free hold, 32000); selling, min(held, 32000).
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its option-click arms of
+ * items 0xd / 0xe (Mac optionKey 0x800; ours is Shift or Alt).
+ */
+static void trade_qty_start(int selling)
+{
+    int price;
+    int max;
+    char caption[96];
+
+    if (g_sim.landed == NULL) {
+        return;
+    }
+    price = nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
+                                      g_sim.pilot.legal, 0);
+    if (price <= 0) {
+        printf("Trade: not available: %s\n",
+               nov_trade_name(g_port.trade_sel));
+        return;
+    }
+    if (selling) {
+        max = g_sim.pilot.cargo[g_port.trade_sel];
+        if (max <= 0) {
+            printf("Trade: none of %s in hold\n",
+                   nov_trade_name(g_port.trade_sel));
+            return;
+        }
+    } else {
+        int freeh = nov_pilot_cargo_free(&g_sim.pilot);
+        int afford = g_sim.pilot.credits / price;
+
+        if (freeh < 1) {
+            printf("Trade: hold full (%d/%d)\n",
+                   nov_pilot_cargo_used(&g_sim.pilot), g_sim.pilot.cargo_cap);
+            return;
+        }
+        max = afford < freeh ? afford : freeh;
+    }
+    if (max > 32000) {
+        max = 32000; /* PE clamp before the dialog */
+    }
+    if (max < 0) {
+        max = 0;
+    }
+    /* PE caption: STR# 2002 [371] buying, [372] selling. */
+    if (nov_strl_get_one(&store, 2002, selling ? 372 : 371, caption,
+                         sizeof(caption)) != NOV_OK) {
+        snprintf(caption, sizeof(caption), "How many do you want to %s?",
+                 selling ? "sell" : "buy");
+    }
+    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d", max);
+    build_trade_qty_dialog(&trade_qty_dlg, caption, trade_qty_text,
+                           sizeof(trade_qty_text));
+    trade_qty_mode = selling;
+    trade_qty_max = max;
+    trade_qty_open = 1;
+    SDL_StartTextInput();
+}
+
+/*
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — subset, its OK / Cancel item
+ * dispatch as key events; the OK arm is trade_qty_ok above.
+ */
+static void trade_qty_keydown(SDL_Event ev)
+{
+    if (ev.key.keysym.sym == SDLK_RETURN ||
+        ev.key.keysym.sym == SDLK_KP_ENTER) {
+        trade_qty_ok();
+    } else if (ev.key.keysym.sym == SDLK_ESCAPE) {
+        trade_qty_close();
+    } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
+        nov_dialog_backspace(&trade_qty_dlg);
+    }
 }
 
 /*
@@ -2101,22 +2280,29 @@ static void game_keydown(SDL_Event ev)
             }
         } else if (mode == MODE_LANDED && g_port.screen == LAND_TRADE &&
                    g_sim.landed != NULL) {
-            /* PE trade sell: 1 ton of selected commodity. */
-            int price = nov_trade_unit_price_mult(
-                &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal, 0);
-            if (price <= 0) {
-                printf("Trade: not sold here: %s\n",
-                       nov_trade_name(g_port.trade_sel));
-            } else if (g_sim.pilot.cargo[g_port.trade_sel] <= 0) {
-                printf("Trade: none of %s in hold\n",
-                       nov_trade_name(g_port.trade_sel));
+            /*
+             * PE 0048c730 item 0xe: a plain Sell moves ten units (or the
+             * whole hold when smaller); the modifier opens the amount
+             * prompt.
+             */
+            if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                trade_qty_start(1);
             } else {
-                g_sim.pilot.cargo[g_port.trade_sel]--;
-                g_sim.pilot.credits += price;
-                printf("Sold 1t %s for %d cr  hold %d  $%d\n",
-                       nov_trade_name(g_port.trade_sel), price,
-                       g_sim.pilot.cargo[g_port.trade_sel],
-                       g_sim.pilot.credits);
+                int price = nov_trade_unit_price_mult(&g_sim.landed->spob,
+                                                      g_port.trade_sel,
+                                                      g_sim.pilot.legal, 0);
+                if (price <= 0) {
+                    printf("Trade: not sold here: %s\n",
+                           nov_trade_name(g_port.trade_sel));
+                } else if (g_sim.pilot.cargo[g_port.trade_sel] <= 0) {
+                    printf("Trade: none of %s in hold\n",
+                           nov_trade_name(g_port.trade_sel));
+                } else {
+                    trade_apply(1, nov_trade_click_qty(
+                                       g_sim.pilot.cargo[g_port.trade_sel],
+                                       g_sim.pilot.cargo[g_port.trade_sel],
+                                       0));
+                }
             }
         }
         break;
@@ -2796,25 +2982,33 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             if (g_port.screen == LAND_TRADE &&
                 (ev.key.keysym.sym == SDLK_b ||
                  ev.key.keysym.sym == SDLK_RETURN)) {
-                int price = nov_trade_unit_price_mult(&g_sim.landed->spob,
-                                                      g_port.trade_sel,
-                                                      g_sim.pilot.legal, 0);
-                if (price <= 0) {
-                    printf("Trade: not available: %s\n",
-                           nov_trade_name(g_port.trade_sel));
-                } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
-                    printf("Trade: hold full (%d/%d)\n",
-                           nov_pilot_cargo_used(&g_sim.pilot),
-                           g_sim.pilot.cargo_cap);
-                } else if (g_sim.pilot.credits < price) {
-                    printf("Trade: need %d cr\n", price);
+                /*
+                 * PE 0048c730 item 0xd: a plain Buy moves ten units
+                 * (fewer if cash or the hold limit it); with the
+                 * modifier down (Mac optionKey; ours Shift/Alt) it
+                 * opens the amount prompt instead.
+                 */
+                if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                    trade_qty_start(0);
                 } else {
-                    g_sim.pilot.credits -= price;
-                    g_sim.pilot.cargo[g_port.trade_sel]++;
-                    printf("Bought 1t %s for %d cr  hold %d  $%d\n",
-                           nov_trade_name(g_port.trade_sel), price,
-                           g_sim.pilot.cargo[g_port.trade_sel],
-                           g_sim.pilot.credits);
+                    int price = nov_trade_unit_price_mult(
+                        &g_sim.landed->spob, g_port.trade_sel,
+                        g_sim.pilot.legal, 0);
+                    if (price <= 0) {
+                        printf("Trade: not available: %s\n",
+                               nov_trade_name(g_port.trade_sel));
+                    } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
+                        printf("Trade: hold full (%d/%d)\n",
+                               nov_pilot_cargo_used(&g_sim.pilot),
+                               g_sim.pilot.cargo_cap);
+                    } else if (g_sim.pilot.credits < price) {
+                        printf("Trade: need %d cr\n", price);
+                    } else {
+                        trade_apply(0, nov_trade_click_qty(
+                                           g_sim.pilot.credits / price,
+                                           nov_pilot_cargo_free(&g_sim.pilot),
+                                           0));
+                    }
                 }
             } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
                 activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim,
@@ -3543,6 +3737,10 @@ void app_on_keydown(SDL_Event ev)
     }
     if (mode == MODE_MAP && map_find_open) {
         map_find_keydown(ev);
+        return;
+    }
+    if (mode == MODE_LANDED && trade_qty_open) {
+        trade_qty_keydown(ev);
         return;
     }
     game_keydown(ev);

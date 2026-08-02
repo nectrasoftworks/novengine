@@ -257,6 +257,27 @@ void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz)
 }
 
 /*
+ * The trade amount prompt: caption, an edit field the caller prefills
+ * with the cap, OK and Cancel.
+ *
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — subset, the DLOG 1003 shell;
+ * the accept loop it runs is nov_trade_prompt_filter, and the caption is
+ * the caller's (PE reads STR# 2002 [371]/[372] by buy/sell mode).
+ */
+void build_trade_qty_dialog(nov_dialog *d,
+                            const char *caption,
+                            char *text,
+                            size_t text_sz)
+{
+    nov_dialog_init(d, "Amount", 300, 120);
+    (void)nov_dialog_add_label(d, 16, 16, caption);
+    (void)nov_dialog_add_edit(d, 24, 44, 120, 18, "Amount", text, text_sz);
+    (void)nov_dialog_add_button(d, 60, 80, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+    (void)nov_dialog_add_button(d, 150, 80, 70, 20, "OK", NOV_DLG_ACT_OK);
+}
+
+/*
  * New Pilot: name, ship name, gender, strict play, pilot-file name.
  *
  * PE: FUN_0048a7e0 [New Pilot dialog] — close, the PE collects the first

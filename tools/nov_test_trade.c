@@ -107,6 +107,50 @@ int main(void)
     expect(nov_trade_click_qty(99999, 99999, 1) == 32000,
            "PE clamps the amount at 32000");
 
+    /*
+     * The amount prompt's accept loop (PE 0049e8e0): refused entries
+     * are refilled and asked again, never silently clamped.
+     */
+    {
+        char refill[16];
+
+        expect(nov_trade_prompt_filter("25", 100, refill, sizeof(refill)) ==
+                   25,
+               "clean entry within the cap accepted");
+        expect(nov_trade_prompt_filter("0", 100, refill, sizeof(refill)) == 0,
+               "zero is a valid answer");
+        expect(nov_trade_prompt_filter("100", 100, refill, sizeof(refill)) ==
+                   100,
+               "the cap itself accepted");
+        expect(nov_trade_prompt_filter("101", 100, refill, sizeof(refill)) ==
+                       -1 &&
+                   strcmp(refill, "100") == 0,
+               "over the cap: refused, refilled with the cap");
+        expect(nov_trade_prompt_filter("1a2", 100, refill, sizeof(refill)) ==
+                       -1 &&
+                   strcmp(refill, "12") == 0,
+               "mixed entry: refused, refilled with its digits");
+        expect(nov_trade_prompt_filter("abc", 100, refill, sizeof(refill)) ==
+                       -1 &&
+                   refill[0] == '\0',
+               "all-letters entry: refused, field cleared");
+        expect(nov_trade_prompt_filter("", 100, refill, sizeof(refill)) ==
+                       -1 &&
+                   refill[0] == '\0',
+               "empty entry: refused, field stays empty");
+        expect(nov_trade_prompt_filter(NULL, 100, refill, sizeof(refill)) ==
+                   -1,
+               "NULL text refused");
+        expect(nov_trade_prompt_filter("999999999999", 100, refill,
+                                       sizeof(refill)) == -1 &&
+                   strcmp(refill, "100") == 0,
+               "an absurd number refills with the cap, not garbage");
+        expect(nov_trade_prompt_filter("-5", 100, refill, sizeof(refill)) ==
+                       -1 &&
+                   strcmp(refill, "5") == 0,
+               "a minus sign is a non-digit: digits-only refill");
+    }
+
     /* Names / abbreviations exist for every commodity. */
     {
         int t;
