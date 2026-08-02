@@ -448,10 +448,14 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
         } else if (g_port.screen == LAND_GAMBLE && pui.gamble.loaded) {
             int hit = nov_port_dlg_hit(&pui.gamble, mx, my);
             if (hit == NOV_GMB_DONE) {
+                int last = pui.gmb.last;
+
                 g_port.screen = LAND_BAR;
                 memset(&pui.gmb, 0, sizeof(pui.gmb));
                 pui.gmb.pick = -1;
                 pui.gmb.house = -1;
+                pui.gmb.pending_face = -1;
+                pui.gmb.last = last; /* the PE's static survives */
             } else if (hit == NOV_GMB_HELP) {
                 snprintf(pui.gmb.msg, sizeof(pui.gmb.msg),
                          "Pick a face. Stake is min(credits,1000). "
@@ -459,8 +463,39 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 pui.gmb.phase = 1;
             } else if (hit >= NOV_GMB_PICK0 &&
                        hit <= NOV_GMB_PICK0 + 3) {
-                nov_bar_gamble_play(&pui, &g_sim.pilot, hit - NOV_GMB_PICK0);
-                printf("Gamble: %s\n", pui.gmb.msg);
+                /*
+                 * PE 0047dc50: a plain pick wagers min(credits, 1000);
+                 * with the modifier held the amount prompt opens at up
+                 * to min(credits, 10000).
+                 */
+                if ((SDL_GetModState() & (KMOD_SHIFT | KMOD_ALT)) != 0 &&
+                    g_sim.pilot.credits > 1) {
+                    int max = g_sim.pilot.credits;
+
+                    if (max > 10000) {
+                        max = 10000;
+                    }
+                    pui.gmb.pending_face = hit - NOV_GMB_PICK0;
+                    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d",
+                             max);
+                    build_trade_qty_dialog(&trade_qty_dlg,
+                                           "How much do you want to wager?",
+                                           trade_qty_text,
+                                           sizeof(trade_qty_text));
+                    trade_qty_mode = 4;
+                    trade_qty_max = max;
+                    trade_qty_open = 1;
+                    SDL_StartTextInput();
+                } else {
+                    int bet = g_sim.pilot.credits;
+
+                    if (bet > 1000) {
+                        bet = 1000;
+                    }
+                    nov_bar_gamble_play(&pui, &g_sim.pilot,
+                                        hit - NOV_GMB_PICK0, bet);
+                    printf("Gamble: %s\n", pui.gmb.msg);
+                }
             }
         } else if (g_port.screen == LAND_NEWS) {
             /* Empty DITL — any click dismisses (PE item 1). */
@@ -524,9 +559,13 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 if (g_sim.pilot.credits < 1) {
                     printf("Bar: no cash to gamble.\n");
                 } else if (pui.gamble.loaded) {
+                    int last = pui.gmb.last;
+
                     memset(&pui.gmb, 0, sizeof(pui.gmb));
                     pui.gmb.pick = -1;
                     pui.gmb.house = -1;
+                    pui.gmb.pending_face = -1;
+                    pui.gmb.last = last;
                     g_port.screen = LAND_GAMBLE;
                     printf("Bar: gambling table.\n");
                 } else {
@@ -1633,6 +1672,12 @@ static void trade_qty_ok(void)
         outfit_apply_sell(n);
     } else if (trade_qty_mode == 3) {
         outfit_apply_buy(n);
+    } else if (trade_qty_mode == 4) {
+        if (pui.gmb.pending_face >= 0) {
+            nov_bar_gamble_play(&pui, &g_sim.pilot, pui.gmb.pending_face, n);
+            pui.gmb.pending_face = -1;
+            printf("Gamble: %s\n", pui.gmb.msg);
+        }
     } else {
         trade_apply(trade_qty_mode, n);
     }

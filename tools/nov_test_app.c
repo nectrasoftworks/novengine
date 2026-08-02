@@ -19,6 +19,14 @@
 
 static int fails;
 
+static int gamble_rolls[8];
+static int gamble_n;
+static int gamble_rnd(int n)
+{
+    (void)n;
+    return gamble_rolls[gamble_n < 8 ? gamble_n++ : 7];
+}
+
 static void expect(int cond, const char *msg)
 {
     if (!cond) {
@@ -403,6 +411,53 @@ int main(void)
 
         nov_log_set_level(NOV_LOG_NORMAL);
         SDL_Quit();
+    }
+
+    /*
+     * The gambling table (PE 0047dc50): draws come from the game RNG,
+     * a repeat of the previous card rerolls, and the reroll can never
+     * land on the player's pick — the house edge in the shipped game.
+     */
+    {
+        nov_pilot gp;
+        nov_ship_class ghull;
+
+        memset(&ghull, 0, sizeof(ghull));
+        nov_pilot_init(&gp, &ghull, 5000);
+        memset(&pui.gmb, 0, sizeof(pui.gmb));
+        pui.gmb.last = -1;
+
+        nov_rnd_set(gamble_rnd);
+        /* Scripted draws: first roll 2 stands (last was -1). */
+        gamble_rolls[0] = 2;
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 2, 1000);
+        expect(gp.credits == 5000 - 1000 + 4000,
+               "a matched pick pays the wager back four times");
+        expect(pui.gmb.last == 2, "the card is remembered");
+
+        /*
+         * Next round: the first roll repeats the last card (2), so it
+         * rerolls; the reroll draws the pick (0) — refused — then 1.
+         */
+        gamble_rolls[0] = 2;
+        gamble_rolls[1] = 2; /* == last again: inner loop rerolls */
+        gamble_rolls[2] = 0; /* != last, but == pick: outer loop rerolls */
+        gamble_rolls[3] = 2; /* == last: inner rerolls once more */
+        gamble_rolls[4] = 1; /* stands */
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 0, 1000);
+        expect(pui.gmb.house == 1 && gp.credits == 8000 - 1000,
+               "a rerolled card can never match the pick");
+        expect(pui.gmb.last == 1, "and it becomes the new memory");
+
+        /* The wager clamps to the purse. */
+        gp.credits = 300;
+        gamble_rolls[0] = 3;
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 0, 1000);
+        expect(pui.gmb.bet == 300, "the wager clamps to the purse");
+        nov_rnd_set(NULL);
     }
 
 done:

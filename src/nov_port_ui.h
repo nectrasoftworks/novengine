@@ -232,6 +232,15 @@ typedef struct nov_bar_gamble {
     int  pick;
     int  house;
     int  phase;
+    /*
+     * The previous draw (PE DAT_007d17a8): the next card is rerolled
+     * whenever it repeats — and the reroll can never land on the
+     * player's pick, the house's own edge. Persists across visits to
+     * the table, exactly as the PE's static does.
+     */
+    int  last;
+    /* The face awaiting the wager prompt, -1 idle. */
+    int  pending_face;
     char msg[160];
 } nov_bar_gamble;
 
@@ -363,7 +372,7 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const char *label,
                              int selected);
 
-void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
+void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face, int bet);
 
 struct nov_oops_table;
 struct nov_junk_table;

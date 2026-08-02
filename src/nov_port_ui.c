@@ -10,6 +10,7 @@
 #include "nov_oops.h"
 #include "nov_trade.h"
 #include "nov_rle.h"
+#include "nov_rnd.h"
 #include "nov_spob.h"
 
 #include <stdio.h>
@@ -2163,20 +2164,26 @@ static void draw_port_bar(SDL_Renderer *ren,
 }
 
 /*
- * Play one round at the bar's table.
+ * Play one round at the bar's table: the wager comes off up front, the
+ * house draws one of four cards, and a match pays the wager back four
+ * times over. The draw is rerolled whenever it repeats the previous
+ * card — and that reroll skips the player's pick too, which is the
+ * house's edge in the shipped game.
  *
- * PE: FUN_0047dc50 [GambleDialog] — close, PE deals cards from PICT
- * 8530+ and stakes a fixed 1000 or 5000; the four-face pick and its 4x
- * payout here are ours.
+ * PE: FUN_0047dc50 [GambleDialog] — match, its bet/draw/payout loop;
+ * the card art (PICT 8530+) and STR# 2002 [370] phrasing are drawn in
+ * our own chrome.
  */
-void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face)
+void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face, int bet)
 {
-    int bet;
     int house;
     if (p == NULL || pilot == NULL || face < 0 || face > 3) {
         return;
     }
-    if (pilot->credits < 1) {
+    if (bet > pilot->credits) {
+        bet = pilot->credits;
+    }
+    if (bet < 1) {
         snprintf(p->gmb.msg, sizeof(p->gmb.msg),
                  "You are broke — the dealer waves you off.");
         p->gmb.phase = 1;
@@ -2184,12 +2191,16 @@ void nov_bar_gamble_play(port_ui *p, nov_pilot *pilot, int face)
         p->gmb.house = -1;
         return;
     }
-    bet = pilot->credits;
-    if (bet > 1000) {
-        bet = 1000;
-    }
     pilot->credits -= bet;
-    house = (int)(SDL_GetTicks() + (unsigned)face * 17u) % 4;
+    house = nov_rnd(4);
+    if (house == p->gmb.last) {
+        do {
+            do {
+                house = nov_rnd(4);
+            } while (house == p->gmb.last);
+        } while (house == face);
+    }
+    p->gmb.last = house;
     p->gmb.bet = bet;
     p->gmb.pick = face;
     p->gmb.house = house;
