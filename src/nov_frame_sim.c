@@ -361,8 +361,42 @@ void space_tick(float dt, int win_w, int win_h)
      * hostile that is losing calls in the system's flët, unless
      * the g_sim.player's ModType 44 inhibitor silences it.
      */
+    /*
+     * A called fleet arrives after ReinfTime frames, not instantly:
+     * count the transit down and spawn when it lands.
+     */
     if (g_tick.reinforce_cooldown > 0.0f) {
         g_tick.reinforce_cooldown -= dt;
+        if (g_tick.reinforce_cooldown <= 0.0f &&
+            g_sim.world.syst.reinforce_fleet >= 128) {
+            const nov_flet *rf =
+                (g_sim.world.syst.reinforce_fleet - 128 >= 0 &&
+                 g_sim.world.syst.reinforce_fleet - 128 < NOV_FLET_MAX &&
+                 flets.loaded[g_sim.world.syst.reinforce_fleet - 128])
+                    ? &flets.f[g_sim.world.syst.reinforce_fleet - 128]
+                    : NULL;
+
+            if (rf != NULL) {
+                nov_i16 ships[32];
+                int rn2 = nov_flet_roster(
+                    rf, ships, (int)(sizeof(ships) / sizeof(ships[0])),
+                    flet_rnd);
+                int k;
+
+                for (k = 0; k < rn2; k++) {
+                    int slot = nov_traffic_spawn_special(
+                        &g_sim.traffic, &store, ships[k],
+                        g_sim.player.body.x + (float)(nov_rnd(800) - 400),
+                        g_sim.player.body.y + (float)(nov_rnd(800) - 400),
+                        (float)nov_rnd(360), NOV_FOF_HOSTILE, 0);
+
+                    if (slot < 0) {
+                        break;
+                    }
+                    g_sim.traffic.npcs[slot].gov = rf->govt;
+                }
+            }
+        }
     }
     if (g_sim.world.syst.reinforce_fleet >= 128) {
         int ri2;
@@ -388,7 +422,21 @@ void space_tick(float dt, int win_w, int win_h)
             rq.fleet_gov = rf != NULL ? rf->govt : (nov_i16)-1;
             rq.odds = rn->odds;
             rq.odds_threshold = 0.0f;
-            rq.cooldown_left = g_tick.reinforce_cooldown;
+            /*
+             * The regeneration gate is the persistent per-system DAY
+             * counter (sÿst +0xc4, Bible ReinfIntrval) — not a frame
+             * timer. A transit already under way also blocks a re-call.
+             */
+            {
+                int si = (int)g_sim.world.syst.id - 128;
+
+                rq.cooldown_left =
+                    (si >= 0 && si < 0x800 &&
+                     g_sim.pilot.reinf_days[si] > 0) ||
+                            g_tick.reinforce_cooldown > 0.0f
+                        ? 1.0f
+                        : 0.0f;
+            }
             rq.already_blocked = g_tick.reinforce_blocked;
             rq.inhibit_class = g_sim.pilot.reinf_inhibit;
 
@@ -399,36 +447,28 @@ void space_tick(float dt, int win_w, int win_h)
                 continue;
             }
             if (rf != NULL) {
-                nov_i16 ships[32];
-                int rn2 = nov_flet_roster(
-                    rf, ships,
-                    (int)(sizeof(ships) / sizeof(ships[0])),
-                    flet_rnd);
-                int k;
-                int up = 0;
+                /*
+                 * The call goes out: the fleet arrives after ReinfTime
+                 * frames (Bible: 30 = one second), and the system's
+                 * ReinfIntrval in days must pass before another call.
+                 */
+                g_tick.reinforce_cooldown =
+                    (float)g_sim.world.syst.reinforce_time / NOV_TICK_HZ;
+                if (g_tick.reinforce_cooldown <= 0.0f) {
+                    g_tick.reinforce_cooldown = 0.01f;
+                }
+                {
+                    int si = (int)g_sim.world.syst.id - 128;
 
-                for (k = 0; k < rn2; k++) {
-                    int slot = nov_traffic_spawn_special(
-                        &g_sim.traffic, &store, ships[k],
-                        g_sim.player.body.x + (float)(nov_rnd(800) - 400),
-                        g_sim.player.body.y + (float)(nov_rnd(800) - 400),
-                        (float)nov_rnd(360), NOV_FOF_HOSTILE, 0);
-
-                    if (slot < 0) {
-                        break;
+                    if (si >= 0 && si < 0x800) {
+                        g_sim.pilot.reinf_days[si] =
+                            g_sim.world.syst.reinforce_interval;
                     }
-                    g_sim.traffic.npcs[slot].gov = rf->govt;
-                    up++;
                 }
-                if (up > 0) {
-                    nov_log("Sensors detect a %s reinforcement fleet "
-                           "approaching.\n",
-                           rf->name);
-                }
+                nov_log("Sensors detect a %s reinforcement fleet "
+                       "approaching.\n",
+                       rf->name);
             }
-            /* PE resets the cooldown from the system's interval. */
-            g_tick.reinforce_cooldown =
-                (float)g_sim.world.syst.reinforce_interval / NOV_TICK_HZ;
             break;
         }
     }

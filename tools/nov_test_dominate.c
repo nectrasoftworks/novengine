@@ -6,6 +6,7 @@
 #include "nov_port.h"
 #include "nov_save.h"
 #include "nov_store.h"
+#include "nov_syst.h"
 #include "nov_world.h"
 
 #include <stdio.h>
@@ -443,6 +444,44 @@ int main(void)
         expect(nov_pilot_def_left(&p, 200) == 3 &&
                    nov_pilot_def_left(&p, 900) == 0,
                "v9 tail round-trips the survivors");
+    }
+
+    /*
+     * Reinforcement timing: disk +0x198 is ReinfTime (frames to
+     * arrival), +0x19a ReinfIntrval (days to regenerate) — the CE data
+     * uses 300..900 and 1..9 respectively, which settles the order.
+     * The day countdown persists on the pilot and rides the v10 tail.
+     */
+    {
+        nov_u8 blob[0x19c];
+        nov_syst sy;
+        nov_ship_class hull;
+        nov_pilot p;
+        nov_save_blob sv;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x196] = 0x00;
+        blob[0x197] = 0xc8; /* ReinfFleet 200 */
+        blob[0x198] = 0x01;
+        blob[0x199] = 0xc2; /* ReinfTime 450 frames */
+        blob[0x19b] = 0x03; /* ReinfIntrval 3 days */
+        expect(nov_syst_parse(&sy, 128, "fixture", blob, sizeof(blob)) == 0,
+               "syst reinforcement fixture parses");
+        expect(sy.reinforce_fleet == 200 && sy.reinforce_time == 450 &&
+                   sy.reinforce_interval == 3,
+               "ReinfTime and ReinfIntrval split correctly");
+
+        memset(&hull, 0, sizeof(hull));
+        nov_pilot_init(&p, &hull, 0);
+        p.reinf_days[128 - 128] = 3;
+        p.reinf_days[700] = 1;
+        memset(&sv, 0, sizeof(sv));
+        nov_save_pack_reinf(&sv, &p);
+        expect(sv.reinf_count == 2, "pack keeps only counting systems");
+        memset(p.reinf_days, 0, sizeof(p.reinf_days));
+        nov_save_unpack_reinf(&sv, &p);
+        expect(p.reinf_days[0] == 3 && p.reinf_days[700] == 1,
+               "v10 tail round-trips the countdowns");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

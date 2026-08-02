@@ -75,6 +75,7 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_oops(blob, &oopses);
     nov_save_pack_junk(blob, pilot);
     nov_save_pack_defense(blob, pilot);
+    nov_save_pack_reinf(blob, pilot);
 }
 
 /*
@@ -1363,6 +1364,7 @@ void apply_save_blob(const nov_save_blob *blob,
     nov_save_unpack_oops(blob, &oopses);
     nov_save_unpack_junk(blob, pilot);
     nov_save_unpack_defense(blob, pilot);
+    nov_save_unpack_reinf(blob, pilot);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }

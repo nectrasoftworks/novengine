@@ -534,6 +534,19 @@ void run_cron_day(nov_cron_table *ct,
     /* The shops' stock rolls turn over with the calendar (00466cb0). */
     nov_port_day_rolls();
     /*
+     * Reinforcement fleets regenerate: every positive per-system day
+     * counter loses one (00466cb0's sÿst +0xc4 loop).
+     */
+    {
+        int i;
+
+        for (i = 0; i < 0x800; i++) {
+            if (pilot->reinf_days[i] > 0) {
+                pilot->reinf_days[i]--;
+            }
+        }
+    }
+    /*
      * Dominated stellars regrow their thinned defense fleets at 1/450
      * per day (00466cb0's +0x466 arm, gated on the dominated byte
      * +0x46), up to the authored fleet. The PE compares against

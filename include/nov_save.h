@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 9 };
+enum { NOV_SAVE_VERSION = 10 };
 
 /*
  * Active mission progress for multi-session play.
@@ -116,6 +116,13 @@ typedef struct nov_save_blob {
     nov_i16     def_slot[64];
     nov_i16     def_ships[64];
     int         def_count;
+    /*
+     * v10: reinforcement regeneration countdowns, sparse — sÿst slot
+     * (id − 128) and days left (Bible ReinfIntrval; PE sÿst +0xc4).
+     */
+    nov_i16     reinf_slot[64];
+    nov_i16     reinf_left[64];
+    int         reinf_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
@@ -133,6 +140,10 @@ void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot);
 /* Copy the thinned defense fleets into / out of the blob (v9 tail). */
 void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot);
 void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot);
+
+/* Copy the reinforcement countdowns into / out of the blob (v10 tail). */
+void nov_save_pack_reinf(nov_save_blob *blob, const nov_pilot *pilot);
+void nov_save_unpack_reinf(const nov_save_blob *blob, nov_pilot *pilot);
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
 
 int nov_save_write(const char *path, const nov_save_blob *s);

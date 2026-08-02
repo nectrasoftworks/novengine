@@ -695,7 +695,7 @@ typedef struct nov_reinforce_req {
     nov_i16 fleet_gov;      /* that fleet's government, or -1 */
     float   odds;           /* the caller's CalcAIOdds score */
     float   odds_threshold; /* the fleet government's tolerance */
-    float   cooldown_left;  /* seconds until another call is possible */
+    float   cooldown_left;  /* nonzero while a call is barred (day gate) */
     int     already_blocked;/* a previous call was inhibited here */
     int     inhibit_class;  /* the player's ModType 44, or the unset marker */
 } nov_reinforce_req;

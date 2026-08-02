@@ -63,6 +63,14 @@ typedef struct nov_pilot {
      * Indexed by spöb id − 128.
      */
     nov_i16     def_left[0x800];
+    /*
+     * Per-system reinforcement regeneration countdown in DAYS (PE sÿst
+     * runtime +0xc4, decremented by the day tick 00466cb0). A call sets
+     * it to the system's ReinfIntrval; the fleet cannot be called again
+     * until it reaches zero. Persists across visits. Indexed by sÿst
+     * id − 128; zero = available.
+     */
+    nov_i16     reinf_days[0x800];
     int         cargo_cap; /* abs(ship.cargo) holds */
     /* Control bits (S5; PE pilot bit table MVP). */
     nov_bits    bits; /* control bits S5 */

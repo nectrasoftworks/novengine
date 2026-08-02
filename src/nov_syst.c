@@ -64,13 +64,23 @@ int nov_syst_parse(nov_syst *out,
         out->interference = nov_read_be16s(data + 108);
     }
     out->reinforce_fleet = -1;
+    out->reinforce_time = 0;
     out->reinforce_interval = 0;
-    if (size >= 0x19au) {
+    if (size >= 0x19cu) {
         nov_i16 f = nov_read_be16s(data + 0x196);
 
         /* PE rebases; we keep the raw id and only honour "below 0x80". */
         out->reinforce_fleet = (f < 128) ? (nov_i16)-1 : f;
-        out->reinforce_interval = nov_read_be16s(data + 0x198);
+        /*
+         * ReinfTime at +0x198 (frames to arrival), ReinfIntrval at
+         * +0x19a (days to regenerate) — the CE data settles which is
+         * which: 300..900 in the first, 1..9 in the second.
+         */
+        out->reinforce_time = nov_read_be16s(data + 0x198);
+        if (out->reinforce_time < 0) {
+            out->reinforce_time = 0;
+        }
+        out->reinforce_interval = nov_read_be16s(data + 0x19a);
         if (out->reinforce_interval < 0) {
             out->reinforce_interval = 0;
         }
