@@ -65,8 +65,13 @@ int main(void)
     expect(nov_trade_mult(-500, 1) == NOV_TRADE_MULT_WIDE,
            "wide-spread flag outranks the record");
 
-    /* Prices follow the level and multiplier. */
+    /*
+     * Prices follow the level and multiplier, and every quotient is
+     * TRUNCATED as the PE's float-to-int casts are: 93.75 sells as 93,
+     * never 94.
+     */
     memset(&s, 0, sizeof(s));
+    s.government = 130; /* governed stellar: the record matters here */
     s.flags1 = 0x10000000u; /* food LOW → base / mult */
     expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 60,
            "food low at 1.25 → 60");
@@ -75,15 +80,27 @@ int main(void)
     expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 1) == 50,
            "wide spread sells food low at 50 (better deal)");
     s.flags1 = 0x40000000u; /* food HIGH → base * mult */
-    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 94,
-           "food high at 1.25 → 94");
-    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 0) == 83,
-           "criminal sells food high for less");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 93,
+           "food high at 1.25 truncates 93.75 to 93");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 0) == 82,
+           "criminal sells food high at 82 (82.5 truncated)");
     s.flags1 = 0x20000000u; /* MEDIUM → base exactly */
     expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, 0, 0) == 75,
            "medium level ignores the multiplier");
     expect(nov_trade_unit_price_mult(&s, NOV_CARGO_FOOD, -5, 1) == 75,
            "medium level ignores record and flag too");
+    s.flags1 = 0x00001000u; /* metal LOW: 200/1.1 = 181.81… */
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_METAL, -5, 0) == 181,
+           "criminal metal low truncates to 181");
+    /*
+     * On an independent stellar (spöb govt −1) the PE never reads the
+     * record — the full 1.25 spread stands however criminal you are.
+     */
+    s.government = -1;
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_METAL, -5, 0) == 160,
+           "independent stellar ignores the criminal record");
+    expect(nov_trade_unit_price_mult(&s, NOV_CARGO_METAL, -5, 1) == 133,
+           "domination still widens it (200/1.5 → 133)");
 
     /* PE floor of 5 credits. */
     {

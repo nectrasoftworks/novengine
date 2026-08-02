@@ -95,6 +95,7 @@ void update_player(player_frame *pf)
      */
     const nov_rank_table *rank_tbl = pf->ranks;
     nov_cron_table *cron_tbl = pf->crons;
+    nov_oops_table *oops_tbl = pf->oopses;
     nov_map_state *map = pf->map;
     int *multi_jump_left = pf->multi_jump_left;
     float *reinforce_cooldown = pf->reinforce_cooldown;
@@ -328,7 +329,7 @@ void update_player(player_frame *pf)
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(cron_tbl, cal, pilot);
+                                    run_cron_day(cron_tbl, oops_tbl, cal, pilot);
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");

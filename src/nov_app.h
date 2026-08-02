@@ -13,6 +13,7 @@
 #include "nov_char.h"
 #include "nov_combat.h"
 #include "nov_cron.h"
+#include "nov_oops.h"
 #include "nov_dialog.h"
 #include "nov_display.h"
 #include "nov_escort.h"
@@ -139,6 +140,8 @@ typedef struct player_frame {
     const nov_rank_table *ranks;
     /* Timed events on a day boundary; firing records into the table. */
     nov_cron_table       *crons;
+    /* Planetary disasters, rolled on the same boundary. */
+    nov_oops_table       *oopses;
     nov_map_state        *map;
     /* Jumps still owed by a plotted course, and reinforcement state. */
     int                *multi_jump_left;
@@ -540,6 +543,7 @@ void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h,
 /* --- shared rule tables (defined in main.c) --- */
 extern nov_rank_table ranks;
 extern nov_cron_table crons;
+extern nov_oops_table oopses;
 extern nov_flet_table flets;
 extern nov_govt_table govts;
 extern nov_legal_map legal_map;

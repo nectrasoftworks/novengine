@@ -6,6 +6,7 @@
 #include "nov_pict.h"
 #include "nov_rmap.h"
 #include "nov_strl.h"
+#include "nov_oops.h"
 #include "nov_trade.h"
 #include "nov_rle.h"
 #include "nov_spob.h"
@@ -1781,7 +1782,8 @@ static void draw_port_trade(SDL_Renderer *ren,
                             int view_h,
                             const nov_spob *spob,
                             const nov_pilot *pilot,
-                            int trade_sel)
+                            int trade_sel,
+                            const nov_oops_table *oops)
 {
     port_dlg *d;
     int t;
@@ -1798,8 +1800,13 @@ static void draw_port_trade(SDL_Renderer *ren,
         SDL_Rect row;
         int lvl = nov_trade_level(spob, t);
         /* PE gives criminals a thinner spread (FUN_0048c730). */
-        int price = nov_trade_unit_price_mult(spob, t, pilot->legal, 0);
+        int price = nov_trade_unit_price_mult(
+            spob, t, pilot->legal, nov_pilot_spob_dominated(pilot, spob->id));
+        /* A running disaster prices the row at base + delta (öops). */
+        const nov_oops *dis = nov_oops_active_at(oops, spob->id, t);
         int item1 = NOV_TRD_ROW0 + t;
+
+        price = nov_oops_price_override(oops, spob->id, t, price);
         nov_port_dlg_item_rect(d, item1, &row);
         if (row.w < 4) {
             continue;
@@ -1812,10 +1819,21 @@ static void draw_port_trade(SDL_Renderer *ren,
             snprintf(line, sizeof(line), "%s  —", nov_trade_abbrev(t));
             SDL_SetRenderDrawColor(ren, 100, 100, 110, 255);
         } else {
-            snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%c]",
-                     nov_trade_abbrev(t), price, pilot->cargo[t],
-                     lvl == 1 ? 'L' : (lvl == 4 ? 'H' : 'M'));
-            SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
+            /*
+             * The PE shows the öops resource's name in place of the
+             * level while the disaster runs ("A minor drought").
+             */
+            if (dis != NULL) {
+                snprintf(line, sizeof(line), "%s  %d cr  hold %d  %s",
+                         nov_trade_abbrev(t), price, pilot->cargo[t],
+                         dis->name);
+                SDL_SetRenderDrawColor(ren, 240, 210, 150, 255);
+            } else {
+                snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%c]",
+                         nov_trade_abbrev(t), price, pilot->cargo[t],
+                         lvl == 1 ? 'L' : (lvl == 4 ? 'H' : 'M'));
+                SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
+            }
         }
         nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
                            row.w - 4, row.h);
@@ -2574,7 +2592,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_galaxy *galaxy,
                              const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
-                             const char *ship_name)
+                             const char *ship_name,
+                             const struct nov_oops_table *oops)
 {
     SDL_Rect panel;
     int i;
@@ -2646,7 +2665,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             }
         } else if (land_screen == LAND_TRADE && pui->trade.loaded &&
                    pilot != NULL) {
-            draw_port_trade(ren, pui, win_w, win_h, &st->spob, pilot, trade_sel);
+            draw_port_trade(ren, pui, win_w, win_h, &st->spob, pilot,
+                            trade_sel, oops);
         } else if (land_screen == LAND_OFFER && misn_offers != NULL &&
                    misn_offer_count > 0 && misn_offer_sel >= 0 &&
                    misn_offer_sel < misn_offer_count) {

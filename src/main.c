@@ -205,6 +205,10 @@ int main(int argc, char **argv)
         printf("  cröns: %d timed events\n", nc);
     }
     {
+        int no = nov_oops_table_load(&oopses, &store);
+        printf("  öops: %d disasters\n", no);
+    }
+    {
         int nf = nov_flet_load(&flets, &store);
         printf("  flëts: %d fleets\n", nf);
     }

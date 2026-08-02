@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 6 };
+enum { NOV_SAVE_VERSION = 7 };
 
 /*
  * Active mission progress for multi-session play.
@@ -92,10 +92,24 @@ typedef struct nov_save_blob {
      * one packed byte per escort slot in roster order, so an order set
      * in orbit survives a save between setting and settling.
      */
+    /*
+     * v7: active öops disasters — the record slot (öops id - 128), the
+     * stricken spöb and the days left. Live market state a reload used
+     * to throw away: a disaster price vanished at F9.
+     */
+    nov_i16     oops_slot[16];
+    nov_i16     oops_spob[16];
+    nov_i16     oops_days[16];
+    int         oops_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
 void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l);
+
+/* Copy the running öops disasters into / out of the blob (v7 tail). */
+struct nov_oops_table;
+void nov_save_pack_oops(nov_save_blob *blob, const struct nov_oops_table *t);
+void nov_save_unpack_oops(const nov_save_blob *blob, struct nov_oops_table *t);
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
 
 int nov_save_write(const char *path, const nov_save_blob *s);

@@ -158,10 +158,14 @@ float nov_trade_mult(int legal_record, int wide_spread)
 
 /*
  * Unit price at this stellar: base ÷ spread, base, or base × spread,
- * with a five-credit floor.
+ * with a five-credit floor. The float quotient is TRUNCATED — the PE's
+ * float-to-int casts are x87 truncation, so 200 ÷ 1.1 is 181, not 182.
+ * The criminal narrowing only exists on governed stellars: the PE reads
+ * the record gated on the stellar's govt (spöb+0xa != -1), so an
+ * independent port keeps the full 1.25 spread whatever your record.
  *
- * PE: FUN_0048c730 [TradeCenterDialog] — subset, the crön and
- * mission-cargo price adjustments PE applies on top are not ported.
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its price-table build;
+ * the crön price adjustments PE applies on top are not ported.
  */
 int nov_trade_unit_price_mult(const nov_spob *spob,
                              int cargo_type,
@@ -179,6 +183,9 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
         return 0;
     }
     base = nov_trade_base_price(cargo_type);
+    if (spob != NULL && spob->government == -1) {
+        legal_record = 0;
+    }
     mult = nov_trade_mult(legal_record, wide_spread);
     if (lvl == 1) {
         p = (float)base / mult;
@@ -187,7 +194,7 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
     } else {
         p = (float)base;
     }
-    ip = (int)(p + 0.5f);
+    ip = (int)p; /* PE truncation, not rounding */
     if (ip < 5) {
         ip = 5; /* PE floor */
     }

@@ -111,6 +111,7 @@ nov_rank_table ranks;
  * once per game day, alongside rank salary and tribute.
  */
 nov_cron_table crons;
+nov_oops_table oopses;
 
 /*
  * flët — whole fleets that drop into a system together. A flagship plus

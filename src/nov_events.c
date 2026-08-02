@@ -1072,8 +1072,11 @@ static void trade_apply(int selling, int qty)
     if (qty <= 0 || g_sim.landed == NULL) {
         return;
     }
-    price = nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
-                                      g_sim.pilot.legal, 0);
+    price = nov_trade_unit_price_mult(
+        &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
+        nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+    price = nov_oops_price_override(&oopses, g_sim.landed->spob.id,
+                                    g_port.trade_sel, price);
     if (price <= 0) {
         return;
     }
@@ -1149,8 +1152,11 @@ static void trade_qty_start(int selling)
     if (g_sim.landed == NULL) {
         return;
     }
-    price = nov_trade_unit_price_mult(&g_sim.landed->spob, g_port.trade_sel,
-                                      g_sim.pilot.legal, 0);
+    price = nov_trade_unit_price_mult(
+        &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
+        nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+    price = nov_oops_price_override(&oopses, g_sim.landed->spob.id,
+                                    g_port.trade_sel, price);
     if (price <= 0) {
         printf("Trade: not available: %s\n",
                nov_trade_name(g_port.trade_sel));
@@ -2288,9 +2294,12 @@ static void game_keydown(SDL_Event ev)
             if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
                 trade_qty_start(1);
             } else {
-                int price = nov_trade_unit_price_mult(&g_sim.landed->spob,
-                                                      g_port.trade_sel,
-                                                      g_sim.pilot.legal, 0);
+                int price = nov_trade_unit_price_mult(
+                    &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
+                    nov_pilot_spob_dominated(&g_sim.pilot,
+                                             g_sim.landed->spob.id));
+                price = nov_oops_price_override(
+                    &oopses, g_sim.landed->spob.id, g_port.trade_sel, price);
                 if (price <= 0) {
                     printf("Trade: not sold here: %s\n",
                            nov_trade_name(g_port.trade_sel));
@@ -2993,7 +3002,12 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 } else {
                     int price = nov_trade_unit_price_mult(
                         &g_sim.landed->spob, g_port.trade_sel,
-                        g_sim.pilot.legal, 0);
+                        g_sim.pilot.legal,
+                        nov_pilot_spob_dominated(&g_sim.pilot,
+                                                 g_sim.landed->spob.id));
+                    price = nov_oops_price_override(&oopses,
+                                                    g_sim.landed->spob.id,
+                                                    g_port.trade_sel, price);
                     if (price <= 0) {
                         printf("Trade: not available: %s\n",
                                nov_trade_name(g_port.trade_sel));

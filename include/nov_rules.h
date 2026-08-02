@@ -15,6 +15,7 @@
 #include "nov_govt.h"
 #include "nov_legal.h"
 #include "nov_misn.h"
+#include "nov_oops.h"
 #include "nov_port.h"
 #include "nov_rank.h"
 #include "nov_spob.h"
@@ -85,6 +86,7 @@ void spawn_fleet(nov_traffic *tr,
 
 /* Bible crön: run a day's timed events. Mutates the table — firing records. */
 void run_cron_day(nov_cron_table *ct,
+                  nov_oops_table *ot,
                   const nov_calendar *cal,
                   nov_pilot *pilot);
 

@@ -362,6 +362,7 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
 
 void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
 
+struct nov_oops_table;
 void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
@@ -387,7 +388,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_galaxy *galaxy,
                              const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
-                             const char *ship_name);
+                             const char *ship_name,
+                             const struct nov_oops_table *oops);
 
 #ifdef __cplusplus
 }

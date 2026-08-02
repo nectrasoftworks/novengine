@@ -99,6 +99,7 @@ void space_tick(float dt, int win_w, int win_h)
         .active_nebu = &g_sim.active_nebu,
         .ranks = &ranks,
         .crons = &crons,
+        .oopses = &oopses,
         .map = &map,
         .multi_jump_left = &g_tick.multi_jump_left,
         .reinforce_cooldown = &g_tick.reinforce_cooldown,

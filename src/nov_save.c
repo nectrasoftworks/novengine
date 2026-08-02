@@ -1,4 +1,5 @@
 #include "nov_save.h"
+#include "nov_oops.h"
 
 #include "nov_legal.h"
 
@@ -394,6 +395,54 @@ void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
 }
 
 /*
+ * PE: none — NOVP tail plumbing; the PE persists the same state inside
+ * the .plt record's öops region (read back by FUN_004cb260).
+ */
+void nov_save_pack_oops(nov_save_blob *blob, const struct nov_oops_table *t)
+{
+    int i;
+
+    blob->oops_count = 0;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_OOPS_MAX && blob->oops_count < 16; i++) {
+        if (t->loaded[i] && t->st[i].days_left > 0 &&
+            t->st[i].active_spob >= 128) {
+            blob->oops_slot[blob->oops_count] = (nov_i16)i;
+            blob->oops_spob[blob->oops_count] = t->st[i].active_spob;
+            blob->oops_days[blob->oops_count] = t->st[i].days_left;
+            blob->oops_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_oops).
+ */
+void nov_save_unpack_oops(const nov_save_blob *blob,
+                          struct nov_oops_table *t)
+{
+    int i;
+
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_OOPS_MAX; i++) {
+        t->st[i].active_spob = -1;
+        t->st[i].days_left = -1;
+    }
+    for (i = 0; i < blob->oops_count && i < 16; i++) {
+        int slot = blob->oops_slot[i];
+
+        if (slot >= 0 && slot < NOV_OOPS_MAX && t->loaded[slot]) {
+            t->st[slot].active_spob = blob->oops_spob[i];
+            t->st[slot].days_left = blob->oops_days[i];
+        }
+    }
+}
+
+/*
  * Write a NOVP pilot file. Each version appended a tail rather than
  * changing what came before, so old files still load (nov_save_read).
  *
@@ -472,6 +521,13 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         (void)fputc((s->escorts.slots[i].sell_off ? 1 : 0) |
                         (s->escorts.slots[i].upgrade ? 2 : 0),
                     f);
+    }
+    /* v7 tail: active öops disasters. */
+    wr_u16(f, (unsigned)s->oops_count);
+    for (i = 0; i < s->oops_count && i < 16; i++) {
+        wr_u16(f, (unsigned)s->oops_slot[i]);
+        wr_u16(f, (unsigned)s->oops_spob[i]);
+        wr_u16(f, (unsigned)s->oops_days[i]);
     }
     fclose(f);
     return NOV_OK;
@@ -678,6 +734,28 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->escorts.slots[i].sell_off = (b & 1) ? 1 : 0;
             s->escorts.slots[i].upgrade = (b & 2) ? 1 : 0;
+        }
+    }
+    if (ver >= 7) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 16u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->oops_count = (int)n;
+        for (i = 0; i < s->oops_count; i++) {
+            unsigned slot = 0;
+            unsigned spb = 0;
+            unsigned days = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &spb) || !rd_u16(f, &days)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->oops_slot[i] = (nov_i16)slot;
+            s->oops_spob[i] = (nov_i16)spb;
+            s->oops_days[i] = (nov_i16)days;
         }
     }
     fclose(f);

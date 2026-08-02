@@ -491,18 +491,30 @@ static int cron_rnd100(void)
  * PE: FUN_00439500 [CronDayTick] — subset, the day driver; the PE gathers
  * Contribute from the player's ship, ranks and outfits too (FUN_0046cca0).
  */
-void run_cron_day(nov_cron_table *ct, const nov_calendar *cal,
+void run_cron_day(nov_cron_table *ct,
+                  nov_oops_table *ot,
+                  const nov_calendar *cal,
                   nov_pilot *pilot)
 {
     nov_u32 lo = 0;
     nov_u32 hi = 0;
 
-    if (ct == NULL || cal == NULL || pilot == NULL || ct->count == 0) {
+    if (cal == NULL || pilot == NULL) {
         return;
     }
-    nov_cron_contribute(ct, &lo, &hi);
-    (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
-                            &pilot->bits, lo, hi, cron_rnd100);
+    if (ct != NULL && ct->count != 0) {
+        nov_cron_contribute(ct, &lo, &hi);
+        (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
+                                &pilot->bits, lo, hi, cron_rnd100);
+    }
+    /*
+     * The öops roll runs on the same day boundary (PE FUN_00466cb0
+     * calls FUN_00424f90 beside the crön tick). No Stellar -1 picker:
+     * no stock record uses it, and one stays idle without one.
+     */
+    if (ot != NULL) {
+        nov_oops_day(ot, &pilot->bits, NULL, NULL);
+    }
 }
 
 /*

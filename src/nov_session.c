@@ -72,6 +72,7 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_pilot_meta(blob, pilot);
     nov_save_pack_legal(blob, lg);
     nov_save_pack_missions(blob, missions);
+    nov_save_pack_oops(blob, &oopses);
 }
 
 /*
@@ -586,7 +587,7 @@ void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, cal, pilot);
+        run_cron_day(&crons, &oopses, cal, pilot);
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
@@ -841,7 +842,7 @@ void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, cal, pilot);
+        run_cron_day(&crons, &oopses, cal, pilot);
         nov_port_set_day(cal->day);
         if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
                                    &pilot->bits,
@@ -879,7 +880,7 @@ void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
-                run_cron_day(&crons, cal, pilot);
+                run_cron_day(&crons, &oopses, cal, pilot);
             }
         }
         nov_port_set_day(cal->day);
@@ -1296,6 +1297,7 @@ void apply_save_blob(const nov_save_blob *blob,
     deaths = vitals->deaths;
     nov_save_unpack_pilot_meta(blob, pilot);
     nov_save_unpack_missions(blob, missions, store);
+    nov_save_unpack_oops(blob, &oopses);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }
