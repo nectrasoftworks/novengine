@@ -954,7 +954,11 @@ void world_frame(int win_w, int win_h, int frame,
             &g_sim.world.syst, &galaxy, &g_sim.escorts, g_sim.player.cls.name,
             g_sim.player.cls.name, &oopses, &junks,
             g_port.junk_bought_row, g_port.junk_sold_row,
-            g_port.news_head, g_port.news_text);
+            g_port.news_head, g_port.news_text,
+            nov_govt_news_pict(&govts,
+                               g_sim.landed != NULL
+                                   ? g_sim.landed->spob.government
+                                   : (nov_i16)-1));
         /* The post-accept briefing sits over whatever screen is up. */
         if (g_port.screen == LAND_BRIEF) {
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,

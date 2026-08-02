@@ -170,7 +170,6 @@ DEFERRED = {
     "0049c050": "player-info text construction beyond the honors list (which is ported)",
     "004982a0": "player-info panel painter: tabs and financial rows (PICT 8527)",
     "0049e8e0": "trade quantity prompt behaviour (DLOG 1003): clamp to cash and hold",
-    "0047d180": "Holovid news presentation: govt NewsPic with the 9000 fallback",
     "004a9d10": "map political borders: restart pass",
     "004a9d50": "map political borders: coarse-to-fine refinement",
     "004ca120": "auto-open the last pilot file at startup",

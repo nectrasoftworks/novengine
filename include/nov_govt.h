@@ -65,8 +65,16 @@ typedef struct nov_govt {
      * < 1 → 100. nov_govt_speed_mult() gives the resolved factor.
      */
     nov_i16 skill_mult;
-    nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified —
-                             +0x34 also begins the name string; suspect) */
+    /*
+     * Bible NewsPic: "ID of a PICT resource to use as the background of
+     * the news window … values less than 128 are ignored and the
+     * standard independent/generic news background (ID 9000) is
+     * substituted instead." Disk +0xae → PE govt runtime +0x44, which
+     * Holovid (0047d180) reads and floors to 9000 itself. An earlier
+     * guess of disk +0x34 was inside the name string — the eight CE
+     * governments that set the field prove +0xae (9000..9008).
+     */
+    nov_i16 news_pic;
     /*
      * Bible Interface, disk +0xac (PE loader 004bd3c0 → govt runtime
      * +0x42, floored to -1 below 128): "ID of an ntf resource to use
@@ -145,6 +153,15 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id);
  * PE: Bible gövt Classes / Allies / Enemies — match.
  */
 int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+
+/*
+ * The news-window background PICT for a stellar owned by `govt`: the
+ * government's NewsPic, or the generic 9000 when it has none (or the
+ * stellar is independent).
+ *
+ * PE: FUN_0047d180 [Holovid] — match, its PICT choice and 9000 fallback.
+ */
+nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt);
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b);
 
 /* MaxOdds as a ratio (PE stores this at govt+0x60): 200 → 2.0. */

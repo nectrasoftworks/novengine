@@ -35,7 +35,7 @@ int main(void)
 
     /* Field order: MaxOdds at +0x16 is the anchor verified against CE data. */
     {
-        nov_u8 blob[0x40];
+        nov_u8 blob[0xc0]; /* the CE gövt record size */
         nov_govt g;
         memset(blob, 0, sizeof(blob));
         put16(blob, 0x00, 3);      /* VoiceType */
@@ -69,7 +69,7 @@ int main(void)
         put16(blob, 0x2e, -1);
         put16(blob, 0x30, 120);    /* SkillMult (PE 004bd3c0 → govt+0x64) */
         put16(blob, 0x32, 0x4100); /* ScanMask (loader: disk+0x32 → +0x24) */
-        put16(blob, 0x34, -32768); /* NewsPic */
+        put16(blob, 0xae, 9001); /* NewsPic (disk +0xae → PE govt +0x44) */
 
         expect(nov_govt_parse(&g, 200, "Testland", blob, sizeof(blob)) == NOV_OK,
                "parse synthetic govt");
@@ -89,7 +89,22 @@ int main(void)
         expect(nov_govt_speed_mult(&g) > 1.19f &&
                    nov_govt_speed_mult(&g) < 1.21f,
                "SkillMult 120 → speed ×1.2");
-        expect(g.news_pic == -32768, "NewsPic raw");
+        expect(g.news_pic == 9001, "NewsPic at disk +0xae");
+        {
+            static nov_govt_table nt;
+
+            nov_govt_table_init(&nt);
+            nt.g[150] = g;
+            nt.g[150].id = 150;
+            nt.g[150].loaded = 1;
+            expect(nov_govt_news_pict(&nt, 150) == 9001,
+                   "the news window uses the government's own PICT");
+            nt.g[150].news_pic = 12; /* below 128: ignored */
+            expect(nov_govt_news_pict(&nt, 150) == 9000,
+                   "a NewsPic under 128 falls back to the generic 9000");
+            expect(nov_govt_news_pict(&nt, -1) == 9000,
+                   "and an independent stellar always does");
+        }
         expect(nov_govt_max_odds_ratio(&g) > 1.99f &&
                    nov_govt_max_odds_ratio(&g) < 2.01f,
                "MaxOdds 200 → ratio 2.0");

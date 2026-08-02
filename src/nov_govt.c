@@ -94,8 +94,9 @@ int nov_govt_parse(nov_govt *out,
      * +0x34 runs to 0x36, past the 0x34 minimum this function accepts.
      * The color field at the same offset above is gated; this was not.
      */
-    if (size >= 0x36u) {
-        out->news_pic = nov_read_be16s(data + 0x34);
+    out->news_pic = -1;
+    if (size >= 0xb0u) {
+        out->news_pic = nov_read_be16s(data + 0xae);
     }
     /*
      * Bible Interface @ +0xac, the ïntf this government's ships give the
@@ -151,6 +152,20 @@ int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
         return NOV_ERR_NOTFOUND;
     }
     return nov_govt_parse(out, id, ref->name, blob, (size_t)len);
+}
+
+/*
+ * PE: FUN_0047d180 [Holovid] — match, its PICT choice: the owning
+ * government's NewsPic when it is a real resource id, else 9000.
+ */
+nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt)
+{
+    const nov_govt *g = nov_govt_get(t, govt);
+
+    if (g != NULL && g->news_pic >= 128) {
+        return g->news_pic;
+    }
+    return 9000;
 }
 
 /*

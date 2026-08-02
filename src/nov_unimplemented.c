@@ -57,7 +57,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 13 functions that ARE work but
+ * Also absent, for a different reason: 12 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -66,7 +66,6 @@
  *   0044c2e0  flight-key branch: hyper countdown vs DAT_00575538, the abort-the-jump arm
  *   0044d371  flight-key branch: a speed compare feeding GetMaxSpeed (FUN_004642e0)
  *   0044eed5  flight-key branch: two instructions dispatching into the 0044c2e0 pair
- *   0047d180  Holovid news presentation: govt NewsPic with the 9000 fallback
  *   004853a0  offer/response dialog on DLOG 1022 (control-bit validated)
  *   0048b280  main-screen dialog over prefs and the calendar (PICT 139)
  *   00497eb0  hull-permission prompt at capture: may the player fly this hull

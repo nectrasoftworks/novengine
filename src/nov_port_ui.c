@@ -2366,7 +2366,9 @@ static void draw_port_news(SDL_Renderer *ren,
                            int view_w,
                            int view_h,
                            const char *head,
-                           const char *text)
+                           const char *text,
+                           const nov_store *store,
+                           nov_i16 news_pict)
 {
     port_dlg *d;
     SDL_Rect done;
@@ -2376,6 +2378,20 @@ static void draw_port_news(SDL_Renderer *ren,
     }
     d = &p->news;
     port_dlg_draw_chrome(ren, d, view_w, view_h, 140);
+    /*
+     * Holovid: the owning government's NewsPic behind the story (PE
+     * 0047d180 loads it, 0047d370 blits it under the two text fields).
+     */
+    if (store != NULL && news_pict >= 128) {
+        SDL_Rect back;
+
+        back.x = d->ox;
+        back.y = d->oy;
+        back.w = d->sw;
+        back.h = d->sh;
+        port_preview_ensure(p, ren, store, news_pict);
+        port_preview_draw(ren, p, &back);
+    }
     /*
      * The composed page (PE 0047d600): the STR# 8100 headline over the
      * story the composer chose when the dialog opened.
@@ -2670,7 +2686,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int junk_bought_row,
                              int junk_sold_row,
                              const char *news_head,
-                             const char *news_text)
+                             const char *news_text,
+                             nov_i16 news_pict)
 {
     SDL_Rect panel;
     int i;
@@ -2731,7 +2748,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             if (land_screen == LAND_GAMBLE && pui->gamble.loaded) {
                 draw_port_gamble(ren, pui, win_w, win_h, credits);
             } else if (land_screen == LAND_NEWS && pui->news.loaded) {
-                draw_port_news(ren, pui, win_w, win_h, news_head, news_text);
+                draw_port_news(ren, pui, win_w, win_h, news_head, news_text,
+                               store, news_pict);
             } else if (land_screen == LAND_PLAYER) {
                 draw_port_player(ren, pui, win_w, win_h, ship_type, ship_name, pilot, missions, st,
                                  syst);
