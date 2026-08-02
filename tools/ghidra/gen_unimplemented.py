@@ -166,7 +166,6 @@ NOT_PORTED = {
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
     # --- Missing gameplay behaviour, by visible surface.
-    "00491950": "outfit availability: SpecialTech list, count-vs-max cap, ModType 2/3/16/21 gates",
     "00497eb0": "hull-permission prompt at capture: may the player fly this hull",
     "0049c050": "player-info text construction beyond the honors list (which is ported)",
     "004982a0": "player-info panel painter: tabs and financial rows (PICT 8527)",

@@ -106,6 +106,10 @@ int nov_weap_parse(nov_weap *out,
             out->falloff = 16;
         }
     }
+    /* Bible MaxAmmo: disk +0x6c → PE weap +0x1e (loader 004bfe14). */
+    if (size >= 0x6eu) {
+        out->max_ammo = nov_read_be16s(data + 0x6c);
+    }
     if (size >= 0x72u) {
         out->li_density = nov_read_be16s(data + 0x6e);
         out->li_amplitude = nov_read_be16s(data + 0x70);

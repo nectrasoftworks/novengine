@@ -74,6 +74,14 @@ typedef struct nov_weap {
     nov_i16 li_density;
     nov_i16 li_amplitude;
     /*
+     * Bible MaxAmmo (disk +0x6c → PE weap record +0x1e, loader
+     * 004bfe14): "the maximum amount of ammo per each instance of this
+     * weapon" — the cap is MaxAmmo × installed launcher count
+     * (IsOutfitAtMax 004656a0). 0 or −1 means the oütf resource's Max
+     * field governs instead.
+     */
+    nov_i16 max_ammo;
+    /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
      * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,

@@ -16,9 +16,19 @@
  * 12  Flags
  * 14  Cost (i32)
  * …
- * 0x2e  Availability (test expr)   — CE scan
- * 0x12e OnPurchase (set expr)      — CE scan; PE runtime +0x169 region
- * 0x22e OnSell (set expr)
+ * 18  ModType2  20  ModVal2
+ * 22  ModType3  24  ModVal3
+ * 26  ModType4  28  ModVal4
+ * 0x1e/0x22  Contribute halves    0x26/0x2a  Require halves
+ * 0x2e  Availability (test expr) — 255-byte field, PE runtime +0x6a
+ * 0x12d OnPurchase (set expr)    — 255-byte field, PE runtime +0x169
+ * 0x22c OnSell (set expr)        — 255-byte field, PE runtime +0x268
+ * 0x3ec ItemClass  0x3ee ScanMask  0x3f0 BuyRandom  0x3f2 RequireGovt
+ *
+ * The string offsets are the PE loader's own (004bd3c0 @004bf5c2:
+ * strcpy(+0x6a, disk+0x2e), then +0x169 ← disk+0x12d, +0x268 ←
+ * disk+0x22c). An earlier guess of 0x12e/0x22e dropped the first
+ * character of every real CE set expression ("b450" read as "450").
  */
 
 /*
@@ -77,17 +87,36 @@ int nov_outf_parse(nov_outf *out,
     out->flags = nov_read_be16s(data + 12);
     out->cost = (nov_i32)nov_read_be32(data + 14);
 
+    out->mod_type2[0] = out->mod_type2[1] = out->mod_type2[2] = -1;
+    if (size >= 0x1eu) {
+        int k;
+        for (k = 0; k < 3; k++) {
+            out->mod_type2[k] = nov_read_be16s(data + 0x12 + (size_t)k * 4u);
+            out->mod_val2[k] = nov_read_be16s(data + 0x14 + (size_t)k * 4u);
+        }
+    }
+    if (size >= 0x2eu) {
+        out->contribute[0] = nov_read_be32(data + 0x1e);
+        out->contribute[1] = nov_read_be32(data + 0x22);
+        out->require[0] = nov_read_be32(data + 0x26);
+        out->require[1] = nov_read_be32(data + 0x2a);
+    }
+
     if (size > 0x2eu) {
         copy_cstr(out->availability, sizeof(out->availability), data + 0x2e,
                   size - 0x2eu < 255u ? size - 0x2eu : 255u);
     }
-    if (size > 0x12eu) {
-        copy_cstr(out->on_purchase, sizeof(out->on_purchase), data + 0x12e,
-                  size - 0x12eu < 255u ? size - 0x12eu : 255u);
+    if (size > 0x12du) {
+        copy_cstr(out->on_purchase, sizeof(out->on_purchase), data + 0x12d,
+                  size - 0x12du < 255u ? size - 0x12du : 255u);
     }
-    if (size > 0x22eu) {
-        copy_cstr(out->on_sell, sizeof(out->on_sell), data + 0x22e,
-                  size - 0x22eu < 255u ? size - 0x22eu : 255u);
+    if (size > 0x22cu) {
+        copy_cstr(out->on_sell, sizeof(out->on_sell), data + 0x22c,
+                  size - 0x22cu < 255u ? size - 0x22cu : 255u);
+    }
+    if (size >= 0x3f0u) {
+        out->item_class = nov_read_be16s(data + 0x3ec);
+        out->scan_mask = nov_read_be16(data + 0x3ee);
     }
 
     out->buy_random = 100;
@@ -102,12 +131,57 @@ int nov_outf_parse(nov_outf *out,
         }
         out->buy_random = br;
     }
+    /*
+     * RequireGovt, range-validated exactly as the PE loader does it
+     * (004bf577): anything outside the four govt encodings — stock data
+     * fills unused slots with 127 and 0 — becomes −1, "apply everywhere".
+     */
+    out->require_govt = -1;
+    if (size >= 0x3f4u) {
+        nov_i16 rg = nov_read_be16s(data + 0x3f2);
+
+        if ((rg >= 0x80 && rg < 0x180) || (rg >= 0x468 && rg < 0x568) ||
+            (rg >= 0x850 && rg < 0x950) || (rg >= 0xc38 && rg < 0xd38)) {
+            out->require_govt = rg;
+        }
+    }
     if (name != NULL) {
         snprintf(out->name, sizeof(out->name), "%s", name);
     } else {
         snprintf(out->name, sizeof(out->name), "outf %d", (int)id);
     }
     return NOV_OK;
+}
+
+/*
+ * First mod slot of the given ModType, primary first then slots 2-4,
+ * exactly the order the PE's four-slot scans walk (00491950, 004656a0).
+ * Returns 1 and the slot's ModVal, or 0.
+ *
+ * PE: none — accessor for the runtime slot array +0x04..+0x12.
+ */
+int nov_outf_find_mod(const nov_outf *item, nov_i16 mod_type, nov_i16 *val_out)
+{
+    int k;
+
+    if (item == NULL) {
+        return 0;
+    }
+    if (item->mod_type == mod_type) {
+        if (val_out != NULL) {
+            *val_out = item->mod_val;
+        }
+        return 1;
+    }
+    for (k = 0; k < 3; k++) {
+        if (item->mod_type2[k] == mod_type) {
+            if (val_out != NULL) {
+                *val_out = item->mod_val2[k];
+            }
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /*

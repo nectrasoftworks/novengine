@@ -73,6 +73,23 @@ int nov_ship_parse(nov_ship_class *out,
     if (size >= 0x64u) {
         out->flags2 = (nov_u16)nov_read_be16(data + 0x62);
     }
+    /*
+     * PE loader: a negative disk Cargo marks a fixed hold — stored
+     * positive with type byte +0xa40 cleared (004c19f9/004c4300). The
+     * struct keeps the signed value (callers take the magnitude); the
+     * flag carries the expandability.
+     */
+    out->cargo_expandable = out->cargo >= 0;
+    /* PE loader: Contribute mem +0xa30/+0xa34 ← disk +0x64/+0x68. */
+    if (size >= 0x6cu) {
+        out->contribute[0] = nov_read_be32(data + 0x64);
+        out->contribute[1] = nov_read_be32(data + 0x68);
+    }
+    /* PE loader: Require mem +0xa38/+0xa3c ← disk +0x380/+0x384. */
+    if (size >= 0x388u) {
+        out->require[0] = nov_read_be32(data + 0x380);
+        out->require[1] = nov_read_be32(data + 0x384);
+    }
     /* Default outfits: ids 1–4 @+0x4e, counts @+0x56; 5–8 @+0x370/+0x378. */
     {
         int i;

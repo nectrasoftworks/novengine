@@ -26,10 +26,44 @@ typedef struct nov_outf {
     nov_i16 buy_random;
     nov_i16 flags; /* disk Flags; PE runtime +0x16 uses same bit meanings */
     nov_i32 cost;
-    /* CE strings: Availability test @0x2e, OnPurchase set @0x12e, OnSell @0x22e */
+    /*
+     * ModType2-4 / ModVal2-4 (disk +0x12/+0x16/+0x1a and +0x14/+0x18/
+     * +0x1c → PE runtime +0x06..+0x0a / +0x0e..+0x12). The availability
+     * predicate 00491950 and the stats rebuild scan all four slots.
+     */
+    nov_i16 mod_type2[3];
+    nov_i16 mod_val2[3];
+    /*
+     * The two Contribute and two Require u32 halves (disk +0x1e/+0x22
+     * and +0x26/+0x2a → PE runtime +0x368/+0x36c and +0x370/+0x374).
+     * [0] is the disk-first half; the check is per-half:
+     * (require[i] & contribute[i]) == require[i] (PE FUN_0046cd80).
+     * In stock data half [1] bit 0 is the universal ship contribution
+     * and the licence bits live in half [0].
+     */
+    nov_u32 contribute[2];
+    nov_u32 require[2];
+    /*
+     * CE strings, each a 255-byte field: Availability test @0x2e,
+     * OnPurchase set @0x12d, OnSell @0x22c (PE runtime +0x6a/+0x169/
+     * +0x268, loader 004bd3c0 @004bf5c2..004bf628). Records 361/362
+     * carry expressions shifted one byte late on disk; the PE reads
+     * them as empty and so do we.
+     */
     char availability[256];
     char on_purchase[256];
     char on_sell[256];
+    nov_i16 item_class; /* disk +0x3ec → PE runtime +0x18 */
+    nov_u16 scan_mask;  /* disk +0x3ee → PE runtime +0x28 */
+    /*
+     * Bible RequireGovt (disk +0x3f2 → PE runtime +0x22): where the
+     * Require bits apply. −1 everywhere; 128–383 only on that govt's or
+     * an ally's stellars; 1128–1383 also independents; 2128–2383
+     * anywhere except that govt/allies; 3128–3383 anywhere except that
+     * govt/allies/independents. The loader forces any other value
+     * (stock data uses 127 and 0 as fillers) to −1; so does the parser.
+     */
+    nov_i16 require_govt;
 } nov_outf;
 
 /* Bible ModType values we apply in-engine. */
@@ -91,6 +125,12 @@ enum {
     NOV_MOD_CLOAK_SCAN = 30,      /* 0x1 radar, 0x2 on screen */
     NOV_MOD_MINING_SCOOP = 31,
     NOV_MOD_MULTI_JUMP = 32,      /* extra jumps per hyperspace entry */
+    /*
+     * Paint job: ModVal is a 15-bit RGB the PE unpacks into the player
+     * tint globals at purchase (00427770 → DAT_00733b4a/4c/4e). Like a
+     * map or a record cleaner it is consumed, never inventoried.
+     */
+    NOV_MOD_PAINT = 43,
     NOV_MOD_JAM1 = 33,            /* jamming types 1-4 */
     NOV_MOD_JAM2 = 34,
     NOV_MOD_JAM3 = 35,
@@ -134,6 +174,12 @@ int nov_outf_parse(nov_outf *out,
 
 /* Outfit description dësc id = 3000 + (outf_id - 128). */
 nov_i16 nov_outf_desc_id(nov_i16 outf_id);
+
+/*
+ * First mod slot (primary, then 2-4) of the given ModType; PE scan order.
+ * Returns 1 and writes the slot's ModVal, or returns 0.
+ */
+int nov_outf_find_mod(const nov_outf *item, nov_i16 mod_type, nov_i16 *val_out);
 
 /* PE FUN_0046e910: unit price with optional ship mass scale. */
 nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field);

@@ -851,6 +851,9 @@ void activate_hub_service(int svc,
                                    pilot) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
+            /* PE 0048eb2d: the per-visit map/record flags reset at open. */
+            port->outfit_bought_map = 0;
+            port->outfit_cleaned_record = 0;
             printf("Outfitter: %d items  free mass %d  credits %d\n",
                    outfit_shop->count, pilot->free_mass, pilot->credits);
             printf("  ↑↓ browse  Enter/B buy  Esc back  (clickable later)\n");

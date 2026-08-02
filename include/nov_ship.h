@@ -102,6 +102,25 @@ typedef struct nov_ship_class {
      */
     nov_i16 buy_random;
     nov_i16 hire_random;
+    /*
+     * The hull's Contribute and Require u32 halves (disk +0x64/+0x68 and
+     * +0x380/+0x384 → PE type record +0xa30/+0xa34 and +0xa38/+0xa3c,
+     * loader 004bd3c0 @004c1e01). Contribute ORs into the player's mask
+     * for oütf/mïsn Require checks (FUN_0046cca0); in stock data every
+     * buyable hull contributes bit 0 of half [1], which nearly every
+     * oütf requires. Require gates the shipyard the same way the oütf
+     * pair gates the outfitter.
+     */
+    nov_u32 contribute[2];
+    nov_u32 require[2];
+    /*
+     * Cargo hold expandability (PE type record byte +0xa40): a negative
+     * disk Cargo means a fixed hold — the loader stores the capacity
+     * positive and clears the flag (004c19f9/004c4300). The availability
+     * predicate 00491950 refuses cargo-reducing outfits (ModType 2,
+     * negative ModVal) on such hulls.
+     */
+    nov_u8  cargo_expandable;
 
     /* First 4 stock weapons live in the early binary block (EVNEW). */
     nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];

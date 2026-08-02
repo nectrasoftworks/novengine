@@ -7,6 +7,8 @@
 #include "nov_spob.h"
 #include "nov_bits.h"
 #include "nov_store.h"
+#include "nov_govt.h"
+#include "nov_rank.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -368,6 +370,94 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
 int nov_pilot_ammo_for_weapon(const nov_pilot *p,
                               const nov_store *store,
                               const struct nov_weap *w);
+
+/*
+ * Why the outfitter refuses a purchase, in the order the PE's buy
+ * predicate (FUN_00491950) tests them. NOV_BUY_OK means buyable.
+ */
+typedef enum nov_port_buy_verdict {
+    NOV_BUY_OK = 0,
+    NOV_BUY_BAD_ITEM,     /* no such outfit */
+    NOV_BUY_TECH,         /* stellar's TechLevel/SpecialTech don't offer it */
+    NOV_BUY_AT_MAX,       /* count ceiling (FUN_004656a0) */
+    NOV_BUY_NO_MASS,      /* OutfitMass over the free space */
+    NOV_BUY_BAY_FULL,     /* fighter-bay ammo at capacity */
+    NOV_BUY_FIXED_HOLD,   /* cargo-reducing mod on a non-expandable hull */
+    NOV_BUY_NO_HOLD,      /* cargo-reducing mod without that much free hold */
+    NOV_BUY_MAP_DONE,     /* a map was already bought this visit */
+    NOV_BUY_RECORD_DONE,  /* the record was already cleaned this visit */
+    NOV_BUY_REQUIRE,      /* Require bits unmet where RequireGovt applies */
+    NOV_BUY_AVAILABILITY, /* Availability control-bit test false */
+    NOV_BUY_NO_CREDITS
+} nov_port_buy_verdict;
+
+/*
+ * The player's Contribute mask: hull ∪ owned outfits ∪ active ranks.
+ *
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset, the PE also ORs the
+ * Contribute pair of every active mission's record (+0x40/+0x44 of the
+ * 0x350-stride table at DAT_005914c0); the engine's mission runtime does
+ * not carry Contribute fields yet.
+ */
+void nov_port_player_contribute(const nov_store *store,
+                                const nov_ship_class *cls,
+                                const nov_pilot *pilot,
+                                const nov_rank_table *ranks,
+                                nov_u32 out[2]);
+
+/*
+ * Is the player at this outfit's count ceiling? Returns 1 when one more
+ * cannot be carried; `limit_out` (nullable) receives the computed cap.
+ *
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — match: ammo capped at the
+ * launcher's MaxAmmo × installed launcher count; Max multiplied by the
+ * summed count of owned ModType-27 raisers; gun/turret-flagged items
+ * capped by hull mounts plus ModType 45/46 (each raiser type counted
+ * once, the PE's own quirk).
+ */
+int nov_port_outfit_at_max(const nov_store *store,
+                           const nov_ship_class *cls,
+                           const nov_pilot *pilot,
+                           const nov_outf *item,
+                           int *limit_out);
+
+/*
+ * Do this outfit's Require bits apply at this stellar? (Bible
+ * RequireGovt; the four govt-range encodings.)
+ *
+ * PE: FUN_00491950 [OutfitCanBuy] — match, its RequireGovt scoping,
+ * including the quirk that only the 1128 ("this govt, allies and
+ * independents") encoding exempts independent stellars.
+ */
+int nov_port_outfit_require_applies(const nov_outf *item,
+                                    const nov_spob *spob,
+                                    const nov_govt_table *govts);
+
+/*
+ * The whole buy predicate: may the player buy this outfit here, now?
+ * `price` is the adjusted price the shop is asking. `bought_map_here` /
+ * `cleaned_record_here` are the per-visit flags the purchase path sets
+ * (PE statics DAT_007d4c08/09, reset when the outfitter opens).
+ *
+ * PE: FUN_00491950 [OutfitCanBuy] — close. Deviations: the PE's final
+ * cash test prices the dialog's *selected* row (DAT_007d4b9e) rather
+ * than the row asked about — we price the row asked about; the PE gates
+ * the RequireGovt scoping on a global (DAT_007354a9, identity unread)
+ * that is set through normal play; and the fighter-bay capacity count
+ * adds the player's launched fighters, which the engine does not have
+ * yet (FUN_004694a0's deployed-count term).
+ */
+nov_port_buy_verdict nov_port_outfit_can_buy(const nov_store *store,
+                                             const nov_spob *spob,
+                                             const nov_ship_class *cls,
+                                             const nov_pilot *pilot,
+                                             const nov_bits *bits,
+                                             const nov_govt_table *govts,
+                                             const nov_rank_table *ranks,
+                                             const nov_outf *item,
+                                             nov_i32 price,
+                                             int bought_map_here,
+                                             int cleaned_record_here);
 
 /*
  * Spend rounds from the pilot's ammo stack for weapon w (PE decrements

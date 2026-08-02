@@ -445,6 +445,14 @@ typedef struct port_state {
     int                   hub_sel;
     int                   trade_sel;
     nov_port_outfit_list  outfit_shop;
+    /*
+     * Per-visit outfitter flags (PE statics DAT_007d4c08/09, cleared when
+     * the dialog opens at 0048eb2d): once a map is bought or the record
+     * cleaned, that category greys out for the rest of the visit
+     * (00491950 reads them; the purchase path 00427770 sets them).
+     */
+    int                   outfit_bought_map;
+    int                   outfit_cleaned_record;
     nov_port_ship_list    ship_shop;
     /* The mission board, rebuilt by whichever screen was entered last. */
     nov_misn_offer        offers[NOV_MISN_OFFER_MAX];

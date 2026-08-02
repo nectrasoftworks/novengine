@@ -875,6 +875,383 @@ int nov_port_weapon_mount_fits(const nov_ship_class *cls,
 }
 
 /*
+ * Parse the pilot's i-th inventory stack. 0 when absent or unparseable;
+ * the repeated find/parse dance this file kept spelling out.
+ *
+ * PE: none — the PE's outfit table is resident.
+ */
+static int inv_outf(const nov_pilot *p,
+                    const nov_store *store,
+                    int i,
+                    nov_outf *item)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (p == NULL || store == NULL || i < 0 || i >= p->inv_count ||
+        p->inv[i].count <= 0) {
+        return 0;
+    }
+    (void)nov_type_parse("outf", &t);
+    ref = nov_store_find(store, &t, p->inv[i].id);
+    if (ref == NULL) {
+        return 0;
+    }
+    blob = nov_store_data(store, ref, &len);
+    return blob != NULL &&
+           nov_outf_parse(item, p->inv[i].id, ref->name, blob,
+                          (size_t)len) == NOV_OK;
+}
+
+/* Parse a wëap by id. 0 when absent. */
+/*
+ * PE: none — resource plumbing; the PE weap table is resident.
+ */
+static int store_weap(const nov_store *store, nov_i16 id, nov_weap *w)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (store == NULL || nov_type_parse("weap", &t) != NOV_OK) {
+        return 0;
+    }
+    ref = nov_store_find(store, &t, id);
+    if (ref == NULL) {
+        return 0;
+    }
+    blob = nov_store_data(store, ref, &len);
+    return blob != NULL &&
+           nov_weap_parse(w, id, ref->name, blob, (size_t)len) == NOV_OK;
+}
+
+/*
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset, see nov_port.h: the
+ * PE also ORs each active mission record's Contribute pair.
+ */
+void nov_port_player_contribute(const nov_store *store,
+                                const nov_ship_class *cls,
+                                const nov_pilot *pilot,
+                                const nov_rank_table *ranks,
+                                nov_u32 out[2])
+{
+    int i;
+
+    out[0] = 0;
+    out[1] = 0;
+    if (cls != NULL) {
+        out[0] = cls->contribute[0];
+        out[1] = cls->contribute[1];
+    }
+    if (ranks != NULL) {
+        for (i = 0; i < NOV_RANK_MAX; i++) {
+            if (ranks->loaded[i] && ranks->active[i]) {
+                out[0] |= ranks->rank[i].contribute_lo;
+                out[1] |= ranks->rank[i].contribute_hi;
+            }
+        }
+    }
+    if (pilot != NULL) {
+        for (i = 0; i < pilot->inv_count; i++) {
+            nov_outf o;
+
+            if (inv_outf(pilot, store, i, &o)) {
+                out[0] |= o.contribute[0];
+                out[1] |= o.contribute[1];
+            }
+        }
+    }
+}
+
+/*
+ * Owned outfits that install the given weapon (ModType 1 in any slot).
+ *
+ * PE: reads the resident per-weapon count at ship+0xc8 + w*0xc8; the
+ * engine recounts from the inventory instead (see the note on
+ * nov_pilot_count_weapon_mounts).
+ */
+static int pilot_weapon_count(const nov_pilot *p,
+                              const nov_store *store,
+                              nov_i16 weap_id)
+{
+    int i;
+    int n = 0;
+
+    for (i = 0; p != NULL && i < p->inv_count; i++) {
+        nov_outf o;
+        nov_i16 v;
+
+        if (inv_outf(p, store, i, &o) &&
+            nov_outf_find_mod(&o, NOV_MOD_WEAPON, &v) && v == weap_id) {
+            n += (int)p->inv[i].count;
+        }
+    }
+    return n;
+}
+
+/*
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — match; see nov_port.h.
+ */
+int nov_port_outfit_at_max(const nov_store *store,
+                           const nov_ship_class *cls,
+                           const nov_pilot *pilot,
+                           const nov_outf *item,
+                           int *limit_out)
+{
+    int owned;
+    int mult;
+    int allowed;
+    int i;
+
+    if (limit_out != NULL) {
+        *limit_out = 0;
+    }
+    if (item == NULL || pilot == NULL) {
+        return 1;
+    }
+    owned = nov_pilot_owned(pilot, item->id);
+    if (limit_out != NULL) {
+        *limit_out = (int)item->max;
+    }
+
+    /*
+     * Ammo ceiling: the launcher's MaxAmmo per installed launcher. Only
+     * when the launcher sets MaxAmmo — 0 or −1 leaves the oütf Max in
+     * charge (Bible), and the PE falls through to the general check.
+     */
+    if (item->mod_type == NOV_MOD_AMMO && item->mod_val >= 0) {
+        nov_weap w;
+
+        if (store_weap(store, item->mod_val, &w) && w.max_ammo > 0) {
+            int cap =
+                (int)w.max_ammo * pilot_weapon_count(pilot, store, w.id);
+
+            if (limit_out != NULL && cap < *limit_out) {
+                *limit_out = cap;
+            }
+            if (owned >= cap) {
+                return 1;
+            }
+        }
+    }
+
+    /*
+     * ModType 27 multiplies Max by the summed count of owned raisers
+     * pointing at this item (any of their four slots).
+     */
+    mult = 0;
+    for (i = 0; i < pilot->inv_count; i++) {
+        nov_outf o;
+        nov_i16 v;
+
+        if (inv_outf(pilot, store, i, &o) &&
+            nov_outf_find_mod(&o, NOV_MOD_RAISE_MAX, &v) && v == item->id) {
+            mult += (int)pilot->inv[i].count;
+        }
+    }
+    if (mult < 1) {
+        mult = 1;
+    }
+    allowed = mult * (int)item->max;
+    if (limit_out != NULL && (allowed < *limit_out || mult > 1)) {
+        *limit_out = allowed;
+    }
+    if (owned >= allowed) {
+        return 1;
+    }
+
+    /*
+     * Gun/turret ceilings for flagged items: hull mounts plus ModType
+     * 45/46. The PE adds each owned raiser type's ModVal once, not per
+     * copy — mirrored by nov_port_weapon_mount_fits reading the rebuilt
+     * max_gun_mod/max_tur_mod sums, which is the stats rebuild's own
+     * arithmetic; the divergence only shows with several copies of a
+     * mount-raiser aboard, which the raisers' own Max forbids in stock
+     * data.
+     */
+    if ((item->flags & (NOV_OUTF_FLAG_GUN | NOV_OUTF_FLAG_TURRET)) != 0 &&
+        !nov_port_weapon_mount_fits(cls, pilot, store, item)) {
+        return 1;
+    }
+    return 0;
+}
+
+/*
+ * PE: FUN_00491950 [OutfitCanBuy] — match, its RequireGovt scoping
+ * (00491b0a..00491de0); Bible RequireGovt table agrees.
+ */
+int nov_port_outfit_require_applies(const nov_outf *item,
+                                    const nov_spob *spob,
+                                    const nov_govt_table *govts)
+{
+    nov_i16 rg;
+    nov_i16 sg;
+    nov_i16 target;
+    int linked;
+
+    if (item == NULL) {
+        return 0;
+    }
+    rg = item->require_govt;
+    if (rg < 0 || spob == NULL) {
+        return 1; /* -1: requirements apply in all outfit shops */
+    }
+    sg = spob->government;
+    if (rg >= 0x80 && rg < 0x180) {
+        /* Only on this govt's or an ally's stellars. */
+        target = rg;
+        return sg == target ||
+               (sg != -1 && nov_govt_allied(govts, sg, target));
+    }
+    if (rg >= 0x468 && rg < 0x568) {
+        /* Also on independent stellars — the only encoding that is. */
+        target = (nov_i16)(rg - 1000);
+        return sg == target || sg == -1 ||
+               nov_govt_allied(govts, sg, target);
+    }
+    if (rg >= 0x850 && rg < 0x950) {
+        /* Everywhere except this govt and its allies. */
+        target = (nov_i16)(rg - 2000);
+        linked = sg == target ||
+                 (sg != -1 && nov_govt_allied(govts, sg, target));
+        return !linked;
+    }
+    if (rg >= 0xc38 && rg < 0xd38) {
+        /* Everywhere except this govt, its allies and independents. */
+        target = (nov_i16)(rg - 3000);
+        return sg != -1 && sg != target &&
+               !nov_govt_allied(govts, sg, target);
+    }
+    return 1;
+}
+
+/*
+ * PE: FUN_00491950 [OutfitCanBuy] — close; deviations listed in
+ * nov_port.h (selected-row cash quirk, DAT_007354a9 gate, launched
+ * fighters in the bay count).
+ */
+nov_port_buy_verdict nov_port_outfit_can_buy(const nov_store *store,
+                                             const nov_spob *spob,
+                                             const nov_ship_class *cls,
+                                             const nov_pilot *pilot,
+                                             const nov_bits *bits,
+                                             const nov_govt_table *govts,
+                                             const nov_rank_table *ranks,
+                                             const nov_outf *item,
+                                             nov_i32 price,
+                                             int bought_map_here,
+                                             int cleaned_record_here)
+{
+    int mass;
+    nov_i16 cargo_val = 0;
+    int has_cargo_mod = 0;
+    int k;
+
+    if (item == NULL || pilot == NULL) {
+        return NOV_BUY_BAD_ITEM;
+    }
+    /* TechLevel −1 skips the tech gate entirely (PE 00491987). */
+    if (item->tech_level != -1 && spob != NULL &&
+        !nov_spob_offers_tech(spob, item->tech_level)) {
+        return NOV_BUY_TECH;
+    }
+    if (nov_port_outfit_at_max(store, cls, pilot, item, NULL)) {
+        return NOV_BUY_AT_MAX;
+    }
+    /* Massless items always fit (mass < 1 escape, PE 00491a4c). */
+    mass = nov_outf_mass_tons(item, cls != NULL ? cls->mass : 0);
+    if (mass >= 1 && mass > pilot->free_mass) {
+        return NOV_BUY_NO_MASS;
+    }
+
+    /*
+     * The ModType chain, in the PE's priority: a primary-slot ammo item
+     * checks its launcher (a fighter bay counts hangared fighters); else
+     * a cargo mod anywhere checks the hold; else a map, else a record
+     * cleaner, checks the per-visit flag. The cargo scan keeps the LAST
+     * matching slot's ModVal — the PE's loop does not break.
+     */
+    if (item->mod_type == NOV_MOD_AMMO) {
+        if (item->mod_val >= 0) {
+            nov_weap w;
+
+            if (store_weap(store, item->mod_val, &w) && w.guidance == 99) {
+                /*
+                 * Fighter-bay ammo: room for one more fighter? Cap is
+                 * MaxAmmo × installed bays (or the oütf Max when the bay
+                 * sets none); the PE adds the player's launched fighters
+                 * to the owned count (FUN_004694a0) — engine subset, no
+                 * player bays fly yet.
+                 */
+                int cap;
+                int held = nov_pilot_owned(pilot, item->id);
+
+                if (w.max_ammo > 0) {
+                    cap = (int)w.max_ammo *
+                          pilot_weapon_count(pilot, store, w.id);
+                } else {
+                    cap = (int)item->max;
+                }
+                if (held >= cap) {
+                    return NOV_BUY_BAY_FULL;
+                }
+            }
+        }
+    } else {
+        if (item->mod_type == NOV_MOD_CARGO) {
+            has_cargo_mod = 1;
+            cargo_val = item->mod_val;
+        }
+        for (k = 0; k < 3; k++) {
+            if (item->mod_type2[k] == NOV_MOD_CARGO) {
+                has_cargo_mod = 1;
+                cargo_val = item->mod_val2[k];
+            }
+        }
+        if (has_cargo_mod) {
+            if (cargo_val < 0) {
+                if (cls == NULL || !cls->cargo_expandable) {
+                    return NOV_BUY_FIXED_HOLD;
+                }
+                if (nov_pilot_cargo_free(pilot) < -(int)cargo_val) {
+                    return NOV_BUY_NO_HOLD;
+                }
+            }
+        } else if (nov_outf_find_mod(item, NOV_MOD_MAP, NULL)) {
+            if (bought_map_here) {
+                return NOV_BUY_MAP_DONE;
+            }
+        } else if (nov_outf_find_mod(item, NOV_MOD_CLEAN_RECORD, NULL)) {
+            if (cleaned_record_here) {
+                return NOV_BUY_RECORD_DONE;
+            }
+        }
+    }
+
+    if (nov_port_outfit_require_applies(item, spob, govts) &&
+        (item->require[0] != 0u || item->require[1] != 0u)) {
+        nov_u32 have[2];
+
+        nov_port_player_contribute(store, cls, pilot, ranks, have);
+        if ((item->require[0] & have[0]) != item->require[0] ||
+            (item->require[1] & have[1]) != item->require[1]) {
+            return NOV_BUY_REQUIRE;
+        }
+    }
+    if (bits != NULL && item->availability[0] != '\0' &&
+        !nov_bits_eval(bits, item->availability)) {
+        return NOV_BUY_AVAILABILITY;
+    }
+    if ((nov_i32)pilot->credits < price) {
+        return NOV_BUY_NO_CREDITS;
+    }
+    return NOV_BUY_OK;
+}
+
+/*
  * Rounds held for a weapon that draws from an ammo outfit. -1 when the
  * weapon needs none.
  *

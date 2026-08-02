@@ -972,7 +972,9 @@ static void draw_port_spaceport(SDL_Renderer *ren,
  *
  * PE: FUN_00490c70 [OutfitShopDraw] — subset, the draw proc FUN_0048ea70
  * hands to the dialog; PE's scroll state and its greyed Buy/Sell
- * buttons are not drawn here.
+ * buttons are not drawn here. The grey the PE computes per row is
+ * nov_port_outfit_can_buy (00491950); the buy action runs it, this
+ * panel does not yet.
  */
 static void draw_port_outfit(SDL_Renderer *ren,
                              port_ui *p,

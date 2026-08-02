@@ -70,6 +70,46 @@ int main(void)
     expect("Availability has b78", strstr(cls.availability, "b78") != NULL);
     printf("  availability=[%s]\n", cls.availability);
 
+    /*
+     * Contribute (disk +0x64/+0x68 → PE +0xa30/+0xa34): the Shuttle
+     * contributes bit 0 of half [1] — the universal bit nearly every
+     * stock oütf requires — and requires nothing.
+     */
+    {
+        nov_ship_class shuttle;
+        const nov_res_ref *shref = nov_store_find(&store, &t_ship, 128);
+
+        expect("CE Shuttle present", shref != NULL);
+        if (shref != NULL) {
+            const nov_u8 *sb = nov_store_data(&store, shref, &len);
+
+            expect("parse Shuttle",
+                   sb != NULL &&
+                       nov_ship_parse(&shuttle, 128, shref->name, sb,
+                                      (size_t)len) == NOV_OK);
+            expect("Shuttle Contribute halves",
+                   shuttle.contribute[0] == 0u && shuttle.contribute[1] == 1u);
+            expect("Shuttle Require empty",
+                   shuttle.require[0] == 0u && shuttle.require[1] == 0u);
+            expect("Shuttle hold is expandable",
+                   shuttle.cargo == 10 && shuttle.cargo_expandable == 1);
+        }
+    }
+    /* A negative disk Cargo reads back as a fixed hold. */
+    {
+        nov_u8 fix[0x388];
+        nov_ship_class fixed;
+
+        memset(fix, 0, sizeof(fix));
+        fix[0] = 0xff;
+        fix[1] = 0xf6; /* Cargo -10 */
+        expect("fixed-hold fixture parses",
+               nov_ship_parse(&fixed, 200, "fixture", fix, sizeof(fix)) ==
+                   NOV_OK);
+        expect("negative Cargo clears expandable",
+               fixed.cargo == -10 && fixed.cargo_expandable == 0);
+    }
+
     /* High-tech spob so tech_level 14 is offered. */
     memset(&spob, 0, sizeof(spob));
     (void)nov_type_parse("spob", &t_spob);

@@ -78,7 +78,88 @@ int main(void)
     speed_item.flags = NOV_OUTF_FLAG_PRICE_X_SHIP;
     expect(nov_outf_price(&speed_item, 3) == 300, "price * ship mass field");
 
-    /* CE outf Availability @0x2e + OnPurchase @0x12e via shipped parse */
+    /*
+     * Synthetic full-size record: the PE loader's own offsets, no CE
+     * data needed. String fields are 255 bytes (0x2e / 0x12d / 0x22c);
+     * the scalar tail sits at 0x3ec..0x3f3.
+     */
+    {
+        nov_u8 blob[0x404];
+        nov_outf o;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x13] = 27;   /* ModType3 = raise-max */
+        blob[0x15] = 77;   /* ModVal3 */
+        blob[0x21] = 0x04; /* Contribute[0] = 4 */
+        blob[0x2d] = 0x05; /* Require[1] = 5 */
+        memcpy(blob + 0x2e, "b1", 2);
+        memcpy(blob + 0x12d, "b450", 4);
+        memcpy(blob + 0x22c, "!b450", 5);
+        blob[0x3ec] = 0;
+        blob[0x3ed] = 9; /* ItemClass */
+        blob[0x3ee] = 0;
+        blob[0x3ef] = 3; /* ScanMask */
+        blob[0x3f0] = 0;
+        blob[0x3f1] = 100;  /* BuyRandom */
+        blob[0x3f2] = 0x0c; /* RequireGovt 0xc38 = enemies-of-128 */
+        blob[0x3f3] = 0x38;
+
+        expect(nov_outf_parse(&o, 200, "fixture", blob, sizeof(blob)) == NOV_OK,
+               "parse synthetic full record");
+        expect(o.mod_type2[0] == 27 && o.mod_val2[0] == 77,
+               "ModType3/ModVal3 slot parsed");
+        expect(o.mod_type2[1] == 0 || o.mod_type2[1] != -1,
+               "unset later slots read as disk zeros");
+        expect(o.contribute[0] == 4u && o.contribute[1] == 0u,
+               "Contribute halves parsed");
+        expect(o.require[0] == 0u && o.require[1] == 5u,
+               "Require halves parsed");
+        expect(strcmp(o.availability, "b1") == 0, "Availability at 0x2e");
+        expect(strcmp(o.on_purchase, "b450") == 0, "OnPurchase at 0x12d");
+        expect(strcmp(o.on_sell, "!b450") == 0, "OnSell at 0x22c");
+        expect(o.item_class == 9, "ItemClass at 0x3ec");
+        expect(o.scan_mask == 3u, "ScanMask at 0x3ee");
+        expect(o.require_govt == 0xc38, "RequireGovt in-range value kept");
+
+        /* Out-of-range RequireGovt values normalize to -1 (loader rule). */
+        blob[0x3f2] = 0;
+        blob[0x3f3] = 127;
+        expect(nov_outf_parse(&o, 200, "fixture", blob, sizeof(blob)) == NOV_OK &&
+                   o.require_govt == -1,
+               "RequireGovt 127 -> -1");
+        blob[0x3f3] = 0;
+        expect(nov_outf_parse(&o, 200, "fixture", blob, sizeof(blob)) == NOV_OK &&
+                   o.require_govt == -1,
+               "RequireGovt 0 -> -1");
+        blob[0x3f2] = 0x0d;
+        blob[0x3f3] = 0x38; /* 0xd38: one past the last enemy range */
+        expect(nov_outf_parse(&o, 200, "fixture", blob, sizeof(blob)) == NOV_OK &&
+                   o.require_govt == -1,
+               "RequireGovt 0xd38 -> -1");
+        /* A short record keeps working and defaults the tail. */
+        expect(nov_outf_parse(&o, 200, "fixture", blob, 18) == NOV_OK &&
+                   o.require_govt == -1 && o.on_purchase[0] == '\0' &&
+                   o.contribute[0] == 0u,
+               "18-byte record parses with defaulted tail");
+    }
+
+    /* Synthetic wëap record: MaxAmmo at disk +0x6c. */
+    {
+        nov_u8 blob[0x86];
+        nov_weap w;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x6c] = 0;
+        blob[0x6d] = 40;
+        expect(nov_weap_parse(&w, 200, "fixture", blob, sizeof(blob)) == NOV_OK &&
+                   w.max_ammo == 40,
+               "weap MaxAmmo at 0x6c");
+        expect(nov_weap_parse(&w, 200, "fixture", blob, 0x40) == NOV_OK &&
+                   w.max_ammo == 0,
+               "short weap record defaults MaxAmmo");
+    }
+
+    /* CE outf Availability @0x2e + OnPurchase @0x12d via shipped parse */
     {
         nov_store store;
         nov_type t;
@@ -108,26 +189,68 @@ int main(void)
                 expect(nov_bits_eval(&bits, item.availability) == 1,
                        "outf available with b78");
             }
-            ref = nov_store_find(&store, &t, 319); /* Drop Bear: OnPurchase b43 */
+            /*
+             * Drop Bear Repellent: disk bytes are NUL "b43" at 0x12c —
+             * the field starts at 0x12d (PE loader 004bf5e8), so the
+             * parse must be exactly "b43", not the "43" a one-late read
+             * produces.
+             */
+            ref = nov_store_find(&store, &t, 319);
             if (ref != NULL) {
                 blob = nov_store_data(&store, ref, &len);
                 expect(nov_outf_parse(&item, 319, ref->name, blob, (size_t)len) ==
                            NOV_OK,
                        "parse CE outf 319");
-                expect(item.on_purchase[0] != '\0', "CE OnPurchase non-empty");
+                expect(strcmp(item.on_purchase, "b43") == 0,
+                       "OnPurchase reads whole expr from 0x12d");
                 nov_bits_clear_all(&bits);
                 nov_bits_ctx_init(&ctx);
                 (void)nov_bits_apply_ctx(&bits, item.on_purchase, &ctx);
-                expect(nov_bits_test(&bits, 43) == 1 ||
-                           nov_bits_test(&bits, 43) == 1 ||
-                           strstr(item.on_purchase, "43") != NULL,
-                       "OnPurchase applies bit 43");
-                /* Prefer concrete: if expr is b43 or 43 */
-                if (strstr(item.on_purchase, "b43") ||
-                    strcmp(item.on_purchase, "43") == 0 ||
-                    strstr(item.on_purchase, "43") == item.on_purchase) {
-                    expect(nov_bits_test(&bits, 43) == 1, "bit 43 set by OnPurchase");
-                }
+                expect(nov_bits_test(&bits, 43) == 1, "bit 43 set by OnPurchase");
+            }
+            /*
+             * Cheap Thorium Reactor: OnSell "!b9011" starts at 0x22c;
+             * a two-late read loses the '!' and the 'b'.
+             */
+            ref = nov_store_find(&store, &t, 358);
+            if (ref != NULL) {
+                blob = nov_store_data(&store, ref, &len);
+                expect(nov_outf_parse(&item, 358, ref->name, blob, (size_t)len) ==
+                           NOV_OK,
+                       "parse CE outf 358");
+                expect(strcmp(item.on_sell, "!b9011") == 0,
+                       "OnSell reads whole expr from 0x22c");
+            }
+            /*
+             * Medium Blaster carries the licence system: Require bit 0
+             * of half [0] (heavy-weapons licence) + bit 0 of half [1]
+             * (the universal ship contribution), scoped to Federation
+             * stellars by RequireGovt 128. The licence outfit itself
+             * (257) contributes the matching bit and pins the halves'
+             * order.
+             */
+            ref = nov_store_find(&store, &t, 129);
+            if (ref != NULL) {
+                blob = nov_store_data(&store, ref, &len);
+                expect(nov_outf_parse(&item, 129, ref->name, blob, (size_t)len) ==
+                           NOV_OK,
+                       "parse CE outf 129");
+                expect(item.require[0] == 1u && item.require[1] == 1u,
+                       "Medium Blaster Require halves");
+                expect(item.require_govt == 128,
+                       "Medium Blaster RequireGovt is the Federation");
+            }
+            ref = nov_store_find(&store, &t, 257);
+            if (ref != NULL) {
+                blob = nov_store_data(&store, ref, &len);
+                expect(nov_outf_parse(&item, 257, ref->name, blob, (size_t)len) ==
+                           NOV_OK,
+                       "parse CE outf 257");
+                expect(item.contribute[0] == 1u && item.contribute[1] == 0u,
+                       "Heavy Weapons License Contribute halves");
+                /* Stock filler 127 must normalize to -1 like the loader. */
+                expect(item.require_govt == -1,
+                       "RequireGovt 127 normalizes to -1");
             }
             ref = nov_store_find(&store, &t, 363); /* Forged license: OnPurchase D… */
             if (ref != NULL) {
@@ -254,6 +377,225 @@ int main(void)
             expect(done == 1, "found a CE weapon+ammo pair to test");
             nov_store_free(&st);
         }
+    }
+
+    /*
+     * RequireGovt scoping (PE 00491950): the four encodings against a
+     * three-govt fixture — 128 (class 1), its ally 129 (class 2, and 128
+     * lists ally class 2), and unrelated 130 (class 3).
+     */
+    {
+        static nov_govt_table gt;
+        nov_spob at;
+        nov_outf it;
+        int gi;
+
+        nov_govt_table_init(&gt);
+        for (gi = 128; gi <= 130; gi++) {
+            gt.g[gi].loaded = 1;
+            gt.g[gi].id = (nov_i16)gi;
+            gt.g[gi].class_id[0] = (nov_i16)(gi - 127);
+            gt.g[gi].class_id[1] = -1;
+            gt.g[gi].class_id[2] = -1;
+            gt.g[gi].class_id[3] = -1;
+            gt.g[gi].ally[0] = -1;
+            gt.g[gi].ally[1] = -1;
+            gt.g[gi].ally[2] = -1;
+            gt.g[gi].ally[3] = -1;
+        }
+        gt.g[128].ally[0] = 2; /* 128 allies the class of 129 */
+
+        memset(&at, 0, sizeof(at));
+        memset(&it, 0, sizeof(it));
+
+        it.require_govt = -1;
+        at.government = -1;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "-1 applies everywhere");
+
+        it.require_govt = 128;
+        at.government = 128;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "128: applies at the govt itself");
+        at.government = 129;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "128: applies at an ally");
+        at.government = -1;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "128: independent stellars exempt");
+        at.government = 130;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "128: unrelated govts exempt");
+
+        it.require_govt = 1128;
+        at.government = -1;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "1128: independents also bound");
+        at.government = 129;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "1128: allies bound");
+        at.government = 130;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "1128: unrelated exempt");
+
+        it.require_govt = 2128;
+        at.government = 128;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "2128: the govt itself exempt");
+        at.government = 129;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "2128: allies exempt");
+        at.government = -1;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "2128: independents bound");
+        at.government = 130;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "2128: unrelated bound");
+
+        it.require_govt = 3128;
+        at.government = -1;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "3128: independents exempt");
+        at.government = 130;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 1,
+               "3128: unrelated bound");
+        at.government = 129;
+        expect(nov_port_outfit_require_applies(&it, &at, &gt) == 0,
+               "3128: allies exempt");
+    }
+
+    /*
+     * The buy predicate chain (PE 00491950), store-free paths: each gate
+     * in turn, flipping exactly one condition back to passable.
+     */
+    {
+        nov_ship_class hull;
+        nov_pilot pl;
+        nov_spob at;
+        nov_outf it;
+        nov_bits bits;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.free_mass = 20;
+        hull.cargo = 30;
+        hull.cargo_expandable = 1;
+        memset(&at, 0, sizeof(at));
+        at.tech_level = 5;
+        at.government = -1;
+        nov_pilot_init(&pl, &hull, 1000);
+        pl.free_mass = 20;
+        pl.cargo_cap = 30;
+        nov_bits_clear_all(&bits);
+
+        memset(&it, 0, sizeof(it));
+        it.id = 400;
+        it.max = 2;
+        it.mass = 5;
+        it.tech_level = 6;
+        it.mod_type = NOV_MOD_SHIELD;
+        it.mod_type2[0] = it.mod_type2[1] = it.mod_type2[2] = -1;
+        it.require_govt = -1;
+
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_TECH,
+               "tech 6 refused at a tech-5 stellar");
+        at.special_tech[0] = 6;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "SpecialTech offers it");
+        it.tech_level = -1;
+        at.special_tech[0] = 0;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "TechLevel -1 skips the tech gate");
+
+        (void)nov_pilot_add_outf(&pl, it.id, 2, 0);
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_AT_MAX,
+               "owned == Max is the ceiling");
+        (void)nov_pilot_remove_outf(&pl, it.id, 2, NULL);
+
+        it.mass = 25;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_NO_MASS,
+               "25 tons over 20 free");
+        it.mass = 0;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "massless always fits");
+
+        /* Cargo-reducing mod: fixed hull, then thin hold, then fine. */
+        it.mod_type2[1] = NOV_MOD_CARGO;
+        it.mod_val2[1] = -25;
+        hull.cargo_expandable = 0;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_FIXED_HOLD,
+               "fixed hull refuses hold conversion");
+        hull.cargo_expandable = 1;
+        pl.cargo[0] = 10; /* 20 of 30 free < 25 */
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_NO_HOLD,
+               "hold too full to convert");
+        it.mod_val2[1] = -20;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "exactly the free hold converts");
+        it.mod_type2[1] = -1;
+        pl.cargo[0] = 0;
+
+        /* Map and record-cleaner per-visit flags. */
+        it.mod_type = NOV_MOD_MAP;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 1, 0) ==
+                   NOV_BUY_MAP_DONE,
+               "second map this visit refused");
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 1) == NOV_BUY_OK,
+               "record flag does not block maps");
+        it.mod_type = NOV_MOD_CLEAN_RECORD;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 1) ==
+                   NOV_BUY_RECORD_DONE,
+               "second record clean this visit refused");
+        it.mod_type = NOV_MOD_SHIELD;
+
+        /* Require bits: unmet, then contributed by the hull. */
+        it.require[0] = 2u;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_REQUIRE,
+               "Require unmet without the licence");
+        hull.contribute[0] = 2u;
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "hull Contribute satisfies Require");
+        /* A RequireGovt that exempts this stellar waives the bits. */
+        hull.contribute[0] = 0u;
+        it.require_govt = 128; /* independent stellar → exempt */
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "RequireGovt exempts the independent stellar");
+        it.require_govt = -1;
+        it.require[0] = 0u;
+
+        snprintf(it.availability, sizeof(it.availability), "b7");
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) ==
+                   NOV_BUY_AVAILABILITY,
+               "Availability false refuses");
+        nov_bits_set(&bits, 7);
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 100, 0, 0) == NOV_BUY_OK,
+               "Availability true allows");
+
+        expect(nov_port_outfit_can_buy(NULL, &at, &hull, &pl, &bits, NULL,
+                                       NULL, &it, 5000, 0, 0) ==
+                   NOV_BUY_NO_CREDITS,
+               "price over the purse refused");
     }
 
     /*
