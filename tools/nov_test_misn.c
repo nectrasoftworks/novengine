@@ -856,6 +856,20 @@ int main(void)
         expect(dlog.active_count == 1, "the log holds exactly one copy");
     }
 
+    /* Combat-rating ladder (PE FUN_00469030 / STR# 138). */
+    {
+        expect(nov_pilot_rating_index(0) == 0, "zero points is No Ability");
+        expect(nov_pilot_rating_index(-5) == 0, "and so is anything below");
+        expect(nov_pilot_rating_index(1) == 1,
+               "one kill is already Little Ability");
+        expect(nov_pilot_rating_index(100) == 2, "100 points steps up");
+        expect(nov_pilot_rating_index(199) == 2, "199 does not");
+        expect(nov_pilot_rating_index(25599) == 9, "25599 is Deadly");
+        expect(nov_pilot_rating_index(25600) == 10, "25600 is Frightening");
+        expect(nov_pilot_rating_index(1000000) == 10,
+               "and the top is open");
+    }
+
     /* Auto-abort (PE FUN_00447d90). */
     {
         nov_misn_log alog;

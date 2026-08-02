@@ -9,6 +9,14 @@
 
 static int fails;
 
+/* Walks 0,1,2,... so the rejection loop visits every slot. */
+static int rnd_seq(int n)
+{
+    static int k;
+
+    return (n > 0) ? (k++ % n) : 0;
+}
+
 static void expect(int cond, const char *msg)
 {
     if (!cond) {
@@ -114,6 +122,54 @@ int main(void)
         expect(nov_shiprt_propagate_jump(&t, -1, 0u) == 0 &&
                    nov_shiprt_propagate_jump(&t, NOV_SHIPRT_MAX, 0u) == 0,
                "an out-of-range leader sends nobody");
+    }
+
+    /* Battle assistance (PE FUN_00410b00). */
+    {
+        nov_shiprt *h;
+
+        nov_shiprt_init(&t);
+        h = &t.ship[10];
+        h->alive = 1;
+        h->syst = 7;
+        h->target = 5;
+
+        /* Nobody attacking: the helper drops its own target. */
+        expect(nov_shiprt_assist(&t, 10, rnd_seq) == 0,
+               "with no attacker there is nobody to fight");
+        expect(h->target == NOV_SHIPRT_TARGET_NONE,
+               "and the helper clears its target");
+
+        /* One attacker among many ships. */
+        t.ship[3].alive = 1;
+        t.ship[3].syst = 7;
+        t.ship[3].target = NOV_SHIPRT_PLAYER;
+        t.ship[3].order = NOV_AIO_FIGHTSH;
+        t.ship[3].armor = 50.0f;
+        /* Distractors: wrong system, wrong order, disabled, exempt. */
+        t.ship[4] = t.ship[3];
+        t.ship[4].self = 4;
+        t.ship[4].syst = 9;
+        t.ship[5] = t.ship[3];
+        t.ship[5].self = 5;
+        t.ship[5].order = NOV_AIO_WAIT;
+        t.ship[6] = t.ship[3];
+        t.ship[6].self = 6;
+        t.ship[6].armor = 0.0f;
+        t.ship[7] = t.ship[3];
+        t.ship[7].self = 7;
+        t.ship[7].exempt = 1;
+
+        expect(nov_shiprt_assist(&t, 10, rnd_seq) == 1,
+               "an attacker in-system is found");
+        expect(h->target == 3, "and it is the real one, not a distractor");
+        expect(h->order == NOV_AIO_FIGHTSH, "the helper turns to fight");
+
+        /* DefRet counts as attacking too — a fleeing attacker is fair. */
+        t.ship[3].order = NOV_AIO_DEFRET;
+        h->target = NOV_SHIPRT_TARGET_NONE;
+        expect(nov_shiprt_assist(&t, 10, rnd_seq) == 1,
+               "a retreating attacker still counts");
     }
 
     printf(fails ? "nov_test_shiprt: FAILED (%d)\n"

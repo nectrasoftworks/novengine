@@ -182,9 +182,7 @@ DEFERRED = {
 
     "00456ca0": "hypergate travel: picks the far end and moves the player",
 
-    "004b4690": "new-game reset of spöb dominated and visited state",
     "00467970": "RebuildSystemState: recompute every sÿst's known flag",
-    "00410b00": "rank flag 0x0400: summon battle assistance",
     # --- Addresses inside functions Ghidra will not decompile whole.
     "0044c2e0": "a branch target inside the flight key dispatcher",
     "0044d371": "likewise; the decompiler times out on the enclosing function",

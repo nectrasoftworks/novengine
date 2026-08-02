@@ -50,7 +50,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 45 functions that ARE work but
+ * Also absent, for a different reason: 43 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -61,7 +61,6 @@
  *   00405120  AiType handler: escort (parent +0x9a != -1)
  *   0040ce00  attack move: lead-aim and fire, the half that steers
  *   0040d470  attack move, second entry point
- *   00410b00  rank flag 0x0400: summon battle assistance
  *   00413990  fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60
  *   00415e80  capture-intent guard: per-shot flag set at fire time
  *   00419210  the ship-and-shot update pass (calls HandleShip, HandleShot)
@@ -96,7 +95,6 @@
  *   0049e8e0  modal dialog on DLOG 1003
  *   004a9d10  BordersRestart: kicks off the political-border raster
  *   004a9d50  the border raster's coarse-to-fine refine driver
- *   004b4690  new-game reset of spöb dominated and visited state
  *   004c7400  prefs file loader
  *   004c7dd0  pilot file write
  *   004ca120  auto-open the last pilot file at startup

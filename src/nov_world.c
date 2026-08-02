@@ -626,7 +626,16 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         st->has_weapon =
             spob.weapon >= 128 &&
             nov_combat_load_one(&st->combat, store, spob.weapon) == NOV_OK;
-        /* Bible Flags2 0x0040: "Stellar starts the game destroyed". */
+        /*
+         * Bible Flags2 0x0040: "Stellar starts the game destroyed".
+         * PE FUN_004b4690 (the new-pilot world reset) does exactly this:
+         * armour written to -1 and the regen countdown seeded from
+         * DeadTime — with a negative DeadTime clamped to 1 there, which
+         * we do not copy because our regen path treats negative DeadTime
+         * as "never comes back" and seeding 1 would resurrect it.
+         *
+         * PE: FUN_004b4690 — close, the START_DEAD arm.
+         */
         if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
             st->destroyed = 1;
             st->armour = -1;

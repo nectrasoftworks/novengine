@@ -91,3 +91,83 @@ int nov_shiprt_propagate_jump(nov_shiprt_table *t,
     }
     return sent;
 }
+
+/*
+ * The attacker test all of FUN_00410b00 shares: alive, not exempt, not
+ * disabled, targeting the player, order DefRet or FightSh, and in the
+ * helper's system.
+ *
+ * PE: FUN_00410b00 — subset, its per-slot condition.
+ */
+static int attacking_player(const nov_shiprt_table *t,
+                            const nov_shiprt *helper,
+                            int slot)
+{
+    const nov_shiprt *s = &t->ship[slot];
+
+    if (slot == helper->self || slot == NOV_SHIPRT_PLAYER) {
+        return 0;
+    }
+    if (!s->alive || s->exempt || nov_shiprt_disabled(s)) {
+        return 0;
+    }
+    if (s->target != NOV_SHIPRT_PLAYER) {
+        return 0;
+    }
+    if (s->order != (nov_i16)NOV_AIO_DEFRET &&
+        s->order != (nov_i16)NOV_AIO_FIGHTSH) {
+        return 0;
+    }
+    return (s->syst == helper->syst) ? 1 : 0;
+}
+
+/*
+ * PE: FUN_00410b00 — match, including the rejection-sampled pick.
+ */
+int nov_shiprt_assist(nov_shiprt_table *t, int helper, int (*rnd)(int))
+{
+    nov_shiprt *h;
+    int i;
+    int n = 0;
+
+    if (t == NULL || helper < 0 || helper >= NOV_SHIPRT_MAX || rnd == NULL) {
+        return 0;
+    }
+    h = &t->ship[helper];
+    for (i = 1; i < NOV_SHIPRT_MAX; i++) {
+        if (attacking_player(t, h, i)) {
+            n++;
+        }
+    }
+    if (n < 1) {
+        h->target = NOV_SHIPRT_TARGET_NONE;
+        return 0;
+    }
+    /*
+     * Roll slots until one qualifies. The count above guarantees a
+     * qualifying slot exists, so the PE's unbounded loop terminates;
+     * ours keeps a generous cap purely so a broken rnd cannot hang the
+     * process, and falls back to the first qualifier if it trips.
+     */
+    for (i = 0; i < 100000; i++) {
+        int pick = rnd(0x3f) + 1;
+
+        if (pick == helper || pick == NOV_SHIPRT_PLAYER ||
+            pick >= NOV_SHIPRT_MAX) {
+            continue;
+        }
+        if (attacking_player(t, h, pick)) {
+            h->target = (nov_i16)pick;
+            h->order = (nov_i16)NOV_AIO_FIGHTSH;
+            return 1;
+        }
+    }
+    for (i = 1; i < NOV_SHIPRT_MAX; i++) {
+        if (attacking_player(t, h, i)) {
+            h->target = (nov_i16)i;
+            h->order = (nov_i16)NOV_AIO_FIGHTSH;
+            return 1;
+        }
+    }
+    return 0;
+}

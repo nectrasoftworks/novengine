@@ -1415,3 +1415,45 @@ int nov_port_refuel_units(int fuel, int max_fuel, int credits, int dominated)
     }
     return deficit < credits ? deficit : credits;
 }
+
+/*
+ * PE: FUN_00469030 — match.
+ *
+ * Written as the PE writes it: a run of independent tests from mildest
+ * to deadliest, each overwriting the last. The rungs double from 100
+ * except the first two, and the top is open — 25600 points and beyond
+ * all read "Frightening".
+ */
+int nov_pilot_rating_index(int rating_points)
+{
+    int idx = (rating_points > 0) ? 1 : 0;
+
+    if (rating_points > 99) {
+        idx = 2;
+    }
+    if (rating_points > 199) {
+        idx = 3;
+    }
+    if (rating_points > 399) {
+        idx = 4;
+    }
+    if (rating_points > 799) {
+        idx = 5;
+    }
+    if (rating_points > 1599) {
+        idx = 6;
+    }
+    if (rating_points > 3199) {
+        idx = 7;
+    }
+    if (rating_points > 6399) {
+        idx = 8;
+    }
+    if (rating_points > 12799) {
+        idx = 9;
+    }
+    if (rating_points > 25599) {
+        idx = 10;
+    }
+    return idx;
+}

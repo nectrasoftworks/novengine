@@ -266,6 +266,20 @@ enum {
 int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
 
 /*
+ * Combat-rating name index for a rating-point total. STR# 138 entry
+ * (index + 1) is the wording: 0 "No Ability" through 10 "Frightening".
+ *
+ * The ladder is a run of independent > tests, each overwriting the last
+ * — the same shape as the legal-status ladder — with rungs at 1, 100,
+ * 200, 400, 800, 1600, 3200, 6400, 12800 and 25600 points. Zero (or
+ * below) is "No Ability"; one kill of anything is already "Little
+ * Ability".
+ *
+ * PE: FUN_00469030 — match, the thresholds on DAT_00735444.
+ */
+int nov_pilot_rating_index(int rating_points);
+
+/*
  * Can this pilot see cloaked ships, in the sense `kind` asks about?
  *
  * `scanned_marker` is the PE's ship+0xc8d0 == 0x3ff test, which short

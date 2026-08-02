@@ -71,6 +71,15 @@ typedef struct nov_shiprt {
     nov_i16 order;         /* +0xc8c8 */
     nov_i16 scan_marker;   /* +0xc8d0 */
     nov_i16 misn_slot;     /* +0xc8d2 */
+    /*
+     * FUN_004687b0's verdict, precomputed. That predicate rules a ship
+     * out of being engaged or assisted against: true when its government
+     * carries flags 0x0800 (outside the relations graph) or its mission
+     * slot is in state 5, disabled-for-capture. We store the answer
+     * rather than the inputs, since the mission-state half reads the
+     * mïsn runtime we do not model per ship yet.
+     */
+    int     exempt;
 } nov_shiprt;
 
 typedef struct nov_shiprt_table {
@@ -117,6 +126,23 @@ void nov_shiprt_begin_hyper_follow(nov_shiprt *s, nov_u32 now_ticks);
 int nov_shiprt_propagate_jump(nov_shiprt_table *t,
                               int leader,
                               nov_u32 now_ticks);
+
+/*
+ * Battle assistance — what a hailed ship with rank flag 0x0400 in play
+ * does when asked for help. It counts the ships currently attacking the
+ * player (targeting slot 0, order DefRet or FightSh, alive, not exempt,
+ * not disabled, in the helper's system). None: the helper clears its
+ * target and the answer is 0. Otherwise it picks one of them and turns
+ * on it — order FightSh — and the answer is 1.
+ *
+ * The pick is rejection sampling, reproduced as such: the PE rolls
+ * rnd(63)+1 and rerolls until the slot qualifies, rather than choosing
+ * among the ones it counted. With one attacker in 63 slots that is a
+ * long loop, and it is the PE's loop. `rnd` takes an exclusive bound.
+ *
+ * PE: FUN_00410b00 — match.
+ */
+int nov_shiprt_assist(nov_shiprt_table *t, int helper, int (*rnd)(int));
 
 #ifdef __cplusplus
 }

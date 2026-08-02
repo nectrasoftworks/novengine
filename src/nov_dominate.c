@@ -16,7 +16,13 @@ void nov_dom_init(nov_dom_state *st, const nov_spob *sp)
         return;
     }
     st->fleet_left = nov_spob_def_fleet(sp);
-    /* Bible Flags2 0x0020: "Stellar is always dominated". */
+    /*
+     * Bible Flags2 0x0020: "Stellar is always dominated". The PE seeds
+     * this at new-pilot time — FUN_004b4690 walks every spöb and writes
+     * the dominated byte (+0x46) from this flag.
+     *
+     * PE: FUN_004b4690 — subset, the ALWAYS_DOM arm.
+     */
     if ((sp->flags2 & NOV_SPOB2_ALWAYS_DOM) != 0u) {
         st->dominated = 1;
     }
