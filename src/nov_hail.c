@@ -364,3 +364,40 @@ int nov_hail_assist_price(int player_credits,
     }
     return price + refusals * 1000;
 }
+
+/*
+ * PE: FUN_004826a0 — match.
+ *
+ * The lead-ins for OFFER and DEMAND are CE's own words, STR# 2002
+ * entries 189 and 187/188, kept inline here because the three are
+ * two words each and a store dependency for that buys nothing. The
+ * pluralisation is the PE's exact test: below two, "credit".
+ */
+int nov_hail_pay_line(char *out,
+                      size_t out_sz,
+                      nov_pay_mode mode,
+                      long amount,
+                      int pay_us)
+{
+    const char *lead;
+    const char *unit = (amount < 2) ? "credit" : "credits";
+
+    if (out == NULL || out_sz == 0) {
+        return NOV_ERR_ARG;
+    }
+    switch (mode) {
+    case NOV_PAY_OFFER:
+        lead = "I'll pay you"; /* STR# 2002 entry 189 */
+        break;
+    case NOV_PAY_DEMAND:
+        /* entry 188 "Pay us" with no target, 187 "Pay me" with one */
+        lead = pay_us ? "Pay us" : "Pay me";
+        break;
+    case NOV_PAY_MISSION:
+    default:
+        lead = "-The pay for having completed this mission is";
+        break;
+    }
+    snprintf(out, out_sz, "%s %ld %s.", lead, amount, unit);
+    return NOV_OK;
+}

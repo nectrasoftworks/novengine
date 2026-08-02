@@ -247,6 +247,37 @@ int nov_hail_message(const nov_store *store,
                      char *out,
                      size_t out_sz);
 
+/*
+ * The money dialog's one line of text — DLOG 1008 shows an amount with a
+ * lead-in that depends on who is talking about whose money:
+ *
+ *   NOV_PAY_MISSION   "-The pay for having completed this mission is N"
+ *   NOV_PAY_OFFER     STR# 2002 189 "I'll pay you" + " N"
+ *   NOV_PAY_DEMAND    189/188: "Pay me N" from a ship with a target,
+ *                     "Pay us N" when nothing specific is asking — the
+ *                     collective voice of a planet demanding tribute
+ *
+ * followed by "credit" or "credits": the PE pluralises on amount < 2,
+ * so 0 credits, 1 credit, 2 credits.
+ *
+ * `pay_us` matters only for DEMAND and mirrors the PE's test of the
+ * player's target field being -1.
+ *
+ * PE: FUN_004826a0 — match, the wording; the dialog shell around it is
+ * FUN_00482280 (DLOG 1008, PICT 8514).
+ */
+typedef enum nov_pay_mode {
+    NOV_PAY_MISSION = 0,
+    NOV_PAY_OFFER = 1,
+    NOV_PAY_DEMAND = 2
+} nov_pay_mode;
+
+int nov_hail_pay_line(char *out,
+                      size_t out_sz,
+                      nov_pay_mode mode,
+                      long amount,
+                      int pay_us);
+
 #ifdef __cplusplus
 }
 #endif

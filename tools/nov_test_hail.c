@@ -349,10 +349,33 @@ int main(void)
     expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 5000,
            "each refusal raises the next demand by 1000");
 
+    /* The money dialog's line (PE FUN_004826a0 / DLOG 1008). */
+    {
+        char b[128];
+
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_MISSION, 5000, 0);
+        expect(strcmp(b, "-The pay for having completed this mission is "
+                         "5000 credits.") == 0,
+               "the mission-pay lead-in, verbatim");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_OFFER, 1, 0);
+        expect(strcmp(b, "I'll pay you 1 credit.") == 0,
+               "one credit is singular — the PE pluralises below two");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_OFFER, 0, 0);
+        expect(strcmp(b, "I'll pay you 0 credit.") == 0,
+               "and zero is singular too, exactly as the PE has it");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_DEMAND, 200, 0);
+        expect(strcmp(b, "Pay me 200 credits.") == 0,
+               "a ship demands in the first person");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_DEMAND, 200, 1);
+        expect(strcmp(b, "Pay us 200 credits.") == 0,
+               "a planet demands in the collective");
+    }
+
     if (fails == 0) {
         printf("nov_test_hail: ALL PASS\n");
         return 0;
     }
+
     printf("nov_test_hail: %d FAILED\n", fails);
     return 1;
 }

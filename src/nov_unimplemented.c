@@ -50,7 +50,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 35 functions that ARE work but
+ * Also absent, for a different reason: 34 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -73,20 +73,19 @@
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher
  *   0044eed5  a branch target in the same dispatcher
  *   0044fff0  the ship-destroyed handler
- *   0047d180  Holovid / news dialog, DLOG 1014
- *   00482280  modal dialog on DLOG 1008
- *   004826a0  dialog teardown and port restore
- *   004853a0  modal dialog on DLOG 1022 with PICT 8513
+ *   0047d180  Holovid: govt NewsPic PICT with 9000 fallback, DLOG 1014
+ *   00482280  the money dialog shell (DLOG 1008, PICT 8514); its line is ported as nov_hail_pay_line
+ *   004853a0  modal dialog on DLOG 1022 / PICT 8513; runs a control-bit validate (00447f20), so an offer/response dialog
  *   00486790  main-screen layout
  *   0048b250  MainScreenLoadSounds: snd 600-610
- *   0048b280  main-screen teardown
+ *   0048b280  a main-screen dialog with PICT 139; reads prefs (004b4400) and the calendar trio 00466850/a30/c10
  *   00491950  "can this outfit be bought here" predicate
- *   004976b0  modal dialog runner
+ *   004976b0  the generic one-button alert: DLOG 3000, message into item 3, OK is item 1
  *   00497eb0  "may the player fly this hull" prompt, DLOG 1018 / PICT 8516
- *   004982a0  player-info panel draw
+ *   004982a0  player-info panel painter (PICT 8527), driven by 00499c10; tabs reach the map via 004a3aa0
  *   00498dc0  registration check that clears the shipyard's buy flag
  *   0049c050  PlayerInfoBuildText: the "Your ranks and honors" list
- *   0049e8e0  modal dialog on DLOG 1003
+ *   0049e8e0  quantity prompt (DLOG 1003): edit field, get/set text, numeric parse — the trade How Many dialog
  *   004a9d10  BordersRestart: kicks off the political-border raster
  *   004a9d50  the border raster's coarse-to-fine refine driver
  *   004ca120  auto-open the last pilot file at startup
