@@ -48,7 +48,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 51 functions that ARE work but
+ * Also absent, for a different reason: 48 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -60,14 +60,12 @@
  *   0040ce00  attack move: lead-aim and fire, the half that steers
  *   0040d470  attack move, second entry point
  *   00410b00  rank flag 0x0400: summon battle assistance
- *   00413990  picks the largest ship in a fleet by sprite size
+ *   00413990  fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60
  *   00415e80  capture-intent guard: per-shot flag set at fire time
  *   00419210  the ship-and-shot update pass (calls HandleShip, HandleShot)
  *   0041af90  traffic and escort respawn on hyper arrival
  *   0041ba80  system population: how many NPCs to spawn and of what
  *   0041f330  per-ship bookkeeping keyed on a ship index at +0x12
- *   00420d30  projectile damage helper
- *   00421500  projectile damage helper, second of the pair
  *   004216b0  per-system nebula and dust spawn
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   00423fa0  swap the player onto a captured hull
@@ -79,7 +77,6 @@
  *   0044eed5  a branch target in the same dispatcher
  *   0044fff0  the ship-destroyed handler
  *   00456ca0  hypergate travel: picks the far end and moves the player
- *   00463260  clears two shorts per ship record across the table
  *   00467970  RebuildSystemState: recompute every sÿst's known flag
  *   00469030  combat-rating readout for the info panel
  *   00477c40  day advance, part of the arrival block

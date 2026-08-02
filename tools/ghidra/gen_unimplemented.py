@@ -161,7 +161,7 @@ DEFERRED = {
     "00405120": "AiType handler: escort (parent +0x9a != -1)",
     "0040ce00": "attack move: lead-aim and fire, the half that steers",
     "0040d470": "attack move, second entry point",
-    "00413990": "picks the largest ship in a fleet by sprite size",
+    "00413990": "fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60",
     "004229d0": "shipyard-side escort repair sweep at a landed stellar",
     # --- Per-ship runtime: the record now exists (nov_shiprt), and
     # IsDisabled (004688e0), the follow state (004106b0) and
@@ -170,10 +170,7 @@ DEFERRED = {
     "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
     "0041ba80": "system population: how many NPCs to spawn and of what",
     "00423fa0": "swap the player onto a captured hull",
-    "00463260": "clears two shorts per ship record across the table",
     "00419210": "the ship-and-shot update pass (calls HandleShip, HandleShot)",
-    "00420d30": "projectile damage helper",
-    "00421500": "projectile damage helper, second of the pair",
     "00415e80": "capture-intent guard: per-shot flag set at fire time",
     "0044fff0": "the ship-destroyed handler",
     "00439d40": "PostAnimate, game-loop slot 15",

@@ -26,6 +26,25 @@ typedef struct nov_weap {
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
     /*
+     * Submunitions, disk +0x3e..+0x44. The offsets were located from the
+     * shipped data rather than the Bible's field order: at 0x3e the
+     * Polaron Multi-Torp. reads as 5 x weap 148 "Polaron Torp." with a
+     * 45-degree spread, and Nanites read as 1 x themselves — both real,
+     * and no other candidate offset decoded to anything sane.
+     *
+     * SubTheta's sign chooses the pattern (PE FUN_00420d30):
+     *   > 0  each submunition gets heading + uniform in [-theta, +theta]
+     *   < 0  an evenly-spaced fan, |theta| degrees between neighbours,
+     *        centred on the parent's heading
+     *   = 0  all straight ahead
+     * SubLimit caps recursive splits; <= 0 means uncapped, which with a
+     * self-referencing SubType (Nanites) is a shot that never dies.
+     */
+    nov_i16 sub_count; /* +0x3e; 0 = no submunitions */
+    nov_i16 sub_type;  /* +0x40; weap id, -1 none */
+    nov_i16 sub_theta; /* +0x42; degrees, sign picks the pattern */
+    nov_i16 sub_limit; /* +0x44; recursion cap, <= 0 uncapped */
+    /*
      * Bible wëap Flags2, disk +0x48 (PE loader maps it to runtime +0x22).
      * Only the bits the engine acts on are named.
      */
@@ -188,6 +207,32 @@ int nov_weap_is_guided(const nov_weap *w);
  * PE: FUN_0046f3f0 — match.
  */
 int nov_weap_blast_damage(int base, float dist2, int blast_radius);
+
+/*
+ * May a shot of `w` split at expiry, given how many splits led to it?
+ * `depth` is 0 for a shot fired from a gun and parent+1 for each
+ * generation of submunition.
+ *
+ * PE: FUN_00420d30 — subset, its entry guards: SubType set, SubCount
+ * positive, and the depth check `limit > 0 && depth >= limit` refusing.
+ */
+int nov_weap_sub_allowed(const nov_weap *w, int depth);
+
+/*
+ * Heading for submunition `index` of `count`, in degrees.
+ *
+ * `rnd` takes an exclusive upper bound; it is only consulted for a
+ * positive theta. The result is wrapped into [0, 360) exactly as the PE
+ * wraps it — one conditional add and one conditional subtract, so an
+ * input already in range passes through untouched.
+ *
+ * PE: FUN_00420d30 — subset, the heading arithmetic on runtime +0x7e.
+ */
+float nov_weap_sub_heading(float parent_heading,
+                           int theta,
+                           int index,
+                           int count,
+                           int (*rnd)(int));
 
 /*
  * The snd resource a weapon fires with. Bible wëap Sound: "-1 silent but

@@ -778,8 +778,15 @@ static int append_weapon_slot(nov_ship_class *cls, nov_i16 weap_id, int count)
  * Guns and turrets currently mounted, counted from the outfits' WeapFlag
  * bits.
  *
+ * The PE keeps the equivalent as state rather than a query: FUN_00463260
+ * zeroes the player's 256-entry per-weapon-type count-and-ammo array
+ * (ship+0xc8 onward, 200-byte stride) and re-adds every owned ModType 1
+ * outfit's counts into it. We recount from the inventory on demand, so
+ * there is no array to rebuild and no rebuild pass to forget to run.
+ *
  * PE: FUN_004656a0 [GetOutfitCountAndMax] — subset, its tally of oütf
- * Flags 0x0001 / 0x0002 across the inventory.
+ * Flags 0x0001 / 0x0002 across the inventory; FUN_00463260 is the
+ * rebuild pass this replaces.
  */
 int nov_pilot_count_weapon_mounts(const nov_pilot *p,
                                   const nov_store *store,

@@ -45,6 +45,12 @@ static void mk(nov_weap *w, int guidance, int ammo)
     w->lifetime = 60;
 }
 
+static int rnd_zero(int n)
+{
+    (void)n;
+    return 0;
+}
+
 int main(void)
 {
     nov_weap w;
@@ -276,6 +282,92 @@ int main(void)
                "a weapon with no blast radius has no blast");
         expect(nov_weap_blast_damage(0, 0.0f, 100) == 0,
                "and no base damage stays no damage");
+    }
+
+    /* Submunition heading math (PE FUN_00420d30). */
+    {
+        /*
+         * Negative theta: an evenly spaced fan. -45 with five shots backs
+         * up (45*4)/2 = 90 and steps 45, so from heading 100 the fan is
+         * 10, 55, 100, 145, 190 — centred on the parent.
+         */
+        expect(nov_weap_sub_heading(100.0f, -45, 0, 5, NULL) == 10.0f,
+               "the fan's first arm sits half the spread back");
+        expect(nov_weap_sub_heading(100.0f, -45, 2, 5, NULL) == 100.0f,
+               "the middle arm is the parent's own heading");
+        expect(nov_weap_sub_heading(100.0f, -45, 4, 5, NULL) == 190.0f,
+               "and the last sits half the spread forward");
+        /*
+         * An even count has no middle: the integer halving in
+         * (spread*(count-1))/2 skews the fan one half-step clockwise,
+         * exactly as the PE's arithmetic does.
+         */
+        expect(nov_weap_sub_heading(100.0f, -45, 0, 4, NULL) == 33.0f,
+               "an even fan is off-centre by the integer halving");
+
+        /* Positive theta: heading + theta - rnd(2*theta+1). */
+        expect(nov_weap_sub_heading(100.0f, 45, 0, 5, rnd_zero) == 145.0f,
+               "a roll of zero lands at +theta");
+        expect(nov_weap_sub_heading(0.0f, 0, 3, 5, NULL) == 0.0f,
+               "theta zero passes the heading through");
+        /* The wrap is one add and one subtract, not fmod. */
+        expect(nov_weap_sub_heading(350.0f, -45, 4, 5, NULL) == 80.0f,
+               "the fan wraps past 360");
+        expect(nov_weap_sub_heading(5.0f, -45, 0, 5, NULL) == 275.0f,
+               "and below zero");
+    }
+
+    /* Submunition guards, and the fields against the shipped data. */
+    {
+        nov_weap sw;
+
+        memset(&sw, 0, sizeof(sw));
+        sw.sub_type = -1;
+        expect(!nov_weap_sub_allowed(&sw, 0), "no SubType means no split");
+        sw.sub_type = 148;
+        sw.sub_count = 0;
+        expect(!nov_weap_sub_allowed(&sw, 0), "no SubCount means no split");
+        sw.sub_count = 5;
+        expect(nov_weap_sub_allowed(&sw, 0), "count and type allow it");
+        sw.sub_limit = 2;
+        expect(nov_weap_sub_allowed(&sw, 1), "below the limit still splits");
+        expect(!nov_weap_sub_allowed(&sw, 2), "at the limit it stops");
+        sw.sub_limit = 0;
+        expect(nov_weap_sub_allowed(&sw, 1000),
+               "no limit never stops — which is how Nanites persist");
+    }
+    {
+        static nov_store st;
+
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            const nov_res_ref *r;
+            const nov_u8 *d;
+            nov_u32 len = 0;
+            nov_weap mw;
+
+            (void)nov_type_parse("weap", &t);
+            /* The weapon the offsets were located from. */
+            r = nov_store_find(&st, &t, 182);
+            expect(r != NULL, "CE ships the Polaron Multi-Torp.");
+            if (r != NULL) {
+                d = nov_store_data(&st, r, &len);
+                expect(d != NULL &&
+                           nov_weap_parse(&mw, r->id, r->name, d,
+                                          (size_t)len) == NOV_OK,
+                       "and it parses");
+                expect(mw.sub_count == 5 && mw.sub_type == 148,
+                       "it splits into five Polaron Torpedoes");
+                expect(mw.sub_theta == 45 && mw.sub_limit == 0,
+                       "with a 45-degree random spread, uncapped");
+                expect(nov_store_find(&st, &t, mw.sub_type) != NULL,
+                       "and the submunition weapon exists");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("(skip CE submunition checks: EV Nova absent)\n");
+        }
     }
 
     printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");

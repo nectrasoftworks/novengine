@@ -49,6 +49,18 @@ int nov_weap_parse(nov_weap *out,
         out->blast_radius = nov_read_be16s(data + 26);
         out->flags = nov_read_be16(data + 28);
     }
+    /*
+     * Submunitions, disk +0x3e..+0x44 → PE runtime +0x7a/+0x7c/+0x7e/
+     * +0x80 (spawner FUN_00420d30). Offsets verified against the shipped
+     * Multi-Torpedo and Nanites — see nov_weap.h.
+     */
+    out->sub_type = -1;
+    if (size >= 0x46u) {
+        out->sub_count = nov_read_be16s(data + 0x3e);
+        out->sub_type = nov_read_be16s(data + 0x40);
+        out->sub_theta = nov_read_be16s(data + 0x42);
+        out->sub_limit = nov_read_be16s(data + 0x44);
+    }
     /* ExitType: disk +0x58 → PE weap mem+0x6c (spawner 0041fd30). */
     if (size >= 0x4au) {
         out->flags2 = nov_read_be16(data + 0x48);
@@ -427,4 +439,56 @@ int nov_weap_blast_damage(int base, float dist2, int blast_radius)
         return 0;
     }
     return (int)(scaled + 0.5f);
+}
+
+/*
+ * PE: FUN_00420d30 — subset, its entry guards.
+ */
+int nov_weap_sub_allowed(const nov_weap *w, int depth)
+{
+    if (w == NULL || w->sub_type == -1 || w->sub_count < 1) {
+        return 0;
+    }
+    /* limit > 0 and this shot already at it: no further splits. */
+    if (w->sub_limit > 0 && w->sub_limit <= depth) {
+        return 0;
+    }
+    return 1;
+}
+
+/*
+ * PE: FUN_00420d30 — subset, the heading arithmetic.
+ *
+ * Positive theta rolls per submunition: heading + theta - rnd(2*theta+1),
+ * a uniform spread over [-theta, +theta]. Negative theta is deterministic:
+ * back up by |theta|*(count-1)/2 (integer halving, as the PE does it) and
+ * step forward |theta| per index, giving an evenly spaced fan centred on
+ * the parent. Zero passes the heading through.
+ */
+float nov_weap_sub_heading(float parent_heading,
+                           int theta,
+                           int index,
+                           int count,
+                           int (*rnd)(int))
+{
+    float h = parent_heading;
+
+    if (theta > 0) {
+        int roll = (rnd != NULL) ? rnd(theta * 2 + 1) : 0;
+
+        h += (float)(theta - roll);
+    } else if (theta < 0) {
+        int spread = -theta;
+
+        h -= (float)((spread * (count - 1)) / 2);
+        h += (float)(spread * index);
+    }
+    /* The PE wraps with one conditional add and one subtract, not fmod. */
+    if (h < 0.0f) {
+        h += 360.0f;
+    }
+    if (h >= 360.0f) {
+        h -= 360.0f;
+    }
+    return h;
 }

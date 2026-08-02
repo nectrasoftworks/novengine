@@ -29,10 +29,18 @@
 #endif
 
 /*
- * TODO(RE): find the PE function that spawns a bööm. PE runs explosions
- * as ships of pseudo-class 0x2ff (AI_Routines 00401000 short-circuits on
- * them) and FUN_0042e160 is the per-frame updater (frame-order.md slot
- * 19); the spawn site that allocates one has not been located.
+ * The PE's nearest equivalent is FUN_00421500: a 32-slot FX pool at
+ * DAT_005912b8, stride 0x18, allocated by scanning for the first slot
+ * whose age float has gone past its life — the same first-free scan as
+ * this function's, with x, y, the source weapon index and a duration
+ * filled in and the sprite fetched from the DAT_00596700 sheet table.
+ * That pool is the shot-impact FX. The full-ship bööm may still be the
+ * pseudo-class 0x2ff path (AI_Routines short-circuits on it, FUN_0042e160
+ * updates it); its own spawn site remains unlocated, and this function
+ * serves both roles for us.
+ *
+ * PE: FUN_00421500 — close, the pool scan and fill; the PE's pool is
+ * global where ours lives on the traffic context.
  */
 static int spawn_boom_id(nov_traffic *t,
                          const nov_store *store,
