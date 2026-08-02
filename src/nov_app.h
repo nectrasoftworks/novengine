@@ -513,6 +513,14 @@ typedef struct port_state {
      * The comms dialog (PE DLOG 1007). Open while hailing a ship: the
      * NPC slot, the reply it gave, and the class/status lines beside it.
      */
+    /*
+     * The capture prompt (PE DLOG 1018, runner 00497eb0): "keep your old
+     * ship as an escort?" — armed when a capture succeeds and the two
+     * PE gates pass. Holds the prize hull until the player answers.
+     */
+    int                   capture_ask;   /* 1 while the prompt is up */
+    nov_i16               capture_prize; /* the captured hull's ship id */
+    int                   capture_npc;   /* the boarded slot to despawn */
     int                   comm_npc; /* NPC slot, -1 when closed */
     char                  comm_msg[240];
     char                  comm_class[96];

@@ -166,10 +166,8 @@ NOT_PORTED = {
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
     # --- Missing gameplay behaviour, by visible surface.
-    "00497eb0": "hull-permission prompt at capture: may the player fly this hull",
     "0049c050": "player-info text construction beyond the honors list (which is ported)",
     "004982a0": "player-info panel painter: tabs and financial rows (PICT 8527)",
-    "0049e8e0": "trade quantity prompt behaviour (DLOG 1003): clamp to cash and hold",
     "004a9d10": "map political borders: restart pass",
     "004a9d50": "map political borders: coarse-to-fine refinement",
     "004ca120": "auto-open the last pilot file at startup",

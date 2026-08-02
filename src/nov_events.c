@@ -29,6 +29,57 @@
 static void plunder_action(int item);
 
 /*
+ * Complete a capture: take the prize, and keep the old hull as an
+ * escort only when the player said so.
+ *
+ * PE: FUN_00482940 [BoardingDialog] — match, its capture arm: the old
+ * ship becomes an escort when the roster has room (00468920: fewer than
+ * six), the old hull has a crew to fly it, and the DLOG-1018 prompt is
+ * answered yes; otherwise it is simply lost.
+ */
+static void capture_finish(int keep_old)
+{
+    char msg[160];
+    nov_i16 prize = g_port.capture_prize;
+    int bi = g_port.capture_npc;
+
+    if (keep_old) {
+        int cr = g_sim.pilot.credits;
+        int slot = nov_escort_hire(&g_sim.escorts, &store, g_sim.player.id, 0,
+                                   &cr);
+
+        if (slot >= 0) {
+            g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
+            g_sim.escorts.slots[slot].hire_cost = 0;
+        } else {
+            /* STR# 2002 [305]. */
+            nov_message_post("You were unable to retain your old ship "
+                             "as an escort.");
+        }
+    }
+    if (bi >= 0 && bi < NOV_MAX_NPCS) {
+        snprintf(msg, sizeof(msg), "Captured %s.",
+                 g_sim.traffic.npcs[bi].name);
+        nov_message_post(msg);
+    }
+    g_sim.player.id = prize;
+    if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
+                              &g_sim.pilot) == NOV_OK) {
+        nov_combat_free(&g_sim.combat);
+        nov_combat_init(&g_sim.combat);
+        (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+        sync_status_bar_intf();
+    }
+    if (bi >= 0 && bi < NOV_MAX_NPCS) {
+        nov_traffic_despawn(&g_sim.traffic, bi);
+    }
+    g_port.capture_ask = 0;
+    g_port.capture_npc = -1;
+    g_port.board_npc = -1;
+}
+
+/*
  * Resolve a spöb id to its name for the news line.
  *
  * PE: none — the PE indexes its resident spöb table (+0x48) directly.
@@ -60,6 +111,7 @@ static void trade_qty_ok(void);
 static void trade_qty_close(void);
 static void outfitter_checkout(void);
 static void outfit_apply_buy(int qty);
+static void capture_finish(int keep_old);
 
 /*
  * Left mouse-down, routed by mode: the star map's chrome and canvas, the
@@ -72,6 +124,27 @@ static void outfit_apply_buy(int qty);
  */
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 {
+    /* The capture prompt is modal over the flight view. */
+    if (g_port.capture_ask) {
+        int ox;
+        int oy;
+        int hit;
+
+        dialog_origin(&trade_qty_dlg, win_w, win_h, &ox, &oy);
+        hit = nov_dialog_hit(&trade_qty_dlg, ev.button.x - ox,
+                             ev.button.y - oy);
+        if (hit >= 0) {
+            int act = nov_dialog_click(&trade_qty_dlg, hit,
+                                       ev.button.x - ox, ev.button.y - oy,
+                                       DLG_LIST_ROW_H);
+            if (act == NOV_DLG_ACT_OK) {
+                capture_finish(1);
+            } else if (act == NOV_DLG_ACT_CANCEL) {
+                capture_finish(0);
+            }
+        }
+        return;
+    }
     /* The trade amount prompt is modal over the trade center. */
     if (mode == MODE_LANDED && trade_qty_open) {
         int ox;
@@ -1946,36 +2019,26 @@ static void plunder_action(int item)
              * and the capture still happens: you lose the old ship, not
              * the new one.
              */
-            int cr = g_sim.pilot.credits;
-            nov_i16 prize = g_sim.traffic.npcs[bi].ship_id;
-            int slot = nov_escort_hire(&g_sim.escorts, &store,
-                                       g_sim.player.id, 0, &cr);
-
-            if (slot >= 0) {
-                g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
-                g_sim.escorts.slots[slot].hire_cost = 0;
+            g_port.capture_prize = g_sim.traffic.npcs[bi].ship_id;
+            g_port.capture_npc = bi;
+            /*
+             * Whether the old hull can even be kept: the roster must
+             * have room (00468920) and the hull must have a crew to fly
+             * it (its class Crew > 0). Only then does the PE ask.
+             */
+            if (nov_escort_can_hire(&g_sim.escorts) &&
+                g_sim.player.cls.crew > 0) {
+                g_port.capture_ask = 1;
+                build_confirm_dialog(&trade_qty_dlg,
+                                     "Keep your old ship as an escort?");
             } else {
-                nov_message_post("You were unable to retain your old ship "
-                                 "as an escort.");
-            }
-            snprintf(msg, sizeof(msg), "Captured %s.",
-                     g_sim.traffic.npcs[bi].name);
-            nov_message_post(msg);
-            g_sim.player.id = prize;
-            if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
-                                      &g_sim.pilot) == NOV_OK) {
-                nov_combat_free(&g_sim.combat);
-                nov_combat_init(&g_sim.combat);
-                (void)nov_combat_load_ship(&g_sim.combat, &store,
-                                           &g_sim.player.cls);
-                nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-                sync_status_bar_intf();
+                capture_finish(0);
             }
         } else {
             nov_message_post("Your boarding party was repelled.");
+            nov_traffic_despawn(&g_sim.traffic, bi);
+            g_port.board_npc = -1;
         }
-        nov_traffic_despawn(&g_sim.traffic, bi);
-        g_port.board_npc = -1;
         return;
     }
 
@@ -4205,6 +4268,17 @@ void app_on_keydown(SDL_Event ev)
     }
     if (mode == MODE_MAP && map_find_open) {
         map_find_keydown(ev);
+        return;
+    }
+    if (g_port.capture_ask) {
+        if (ev.key.keysym.sym == SDLK_RETURN ||
+            ev.key.keysym.sym == SDLK_KP_ENTER ||
+            ev.key.keysym.sym == SDLK_y) {
+            capture_finish(1);
+        } else if (ev.key.keysym.sym == SDLK_ESCAPE ||
+                   ev.key.keysym.sym == SDLK_n) {
+            capture_finish(0);
+        }
         return;
     }
     if (mode == MODE_LANDED && trade_qty_open) {

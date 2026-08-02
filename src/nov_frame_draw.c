@@ -881,6 +881,9 @@ void map_frame(int win_w, int win_h,
     if (map_find_open) {
         draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
     }
+    if (g_port.capture_ask) {
+        draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
+    }
     draw_message_line(win_h);
     {
         nov_status_target tg;
@@ -966,6 +969,10 @@ void world_frame(int win_w, int win_h, int frame,
         }
         /* The trade amount prompt (PE DLOG 1003) is modal over it all. */
         if (trade_qty_open) {
+            draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
+        }
+        /* The capture prompt (PE DLOG 1018) can be up in any mode. */
+        if (g_port.capture_ask) {
             draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
         }
     } else {

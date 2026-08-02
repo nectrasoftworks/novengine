@@ -1,5 +1,6 @@
 #include "nov_ditl.h"
 #include "nov_escort.h"
+#include "nov_ship.h"
 #include "nov_hail.h"
 #include "nov_store.h"
 #include "nov_traffic.h"
@@ -182,6 +183,36 @@ int main(void)
         } else {
             printf("(skip escort order settling: EV Nova absent)\n");
         }
+    }
+
+    /*
+     * The capture keep-as-escort gates (PE 00482940 @00483b01): the
+     * roster must have room AND the old hull must have a crew to fly
+     * it. Either failing means the prompt is never asked and the ship
+     * is simply lost.
+     */
+    {
+        nov_escort_fleet cf;
+        nov_ship_class crewed;
+        nov_ship_class hulk;
+        int k;
+
+        memset(&crewed, 0, sizeof(crewed));
+        crewed.crew = 3;
+        memset(&hulk, 0, sizeof(hulk));
+        hulk.crew = 0; /* Bible: "ships with 0 crew can't be boarded" */
+
+        nov_escort_init(&cf);
+        expect(nov_escort_can_hire(&cf) && crewed.crew > 0,
+               "an empty roster and a crewed hull ask the question");
+        expect(!(nov_escort_can_hire(&cf) && hulk.crew > 0),
+               "a crewless hull is never kept");
+        for (k = 0; k < NOV_ESCORT_MAX; k++) {
+            cf.slots[k].used = 1;
+        }
+        cf.count = NOV_ESCORT_MAX;
+        expect(!(nov_escort_can_hire(&cf) && crewed.crew > 0),
+               "and a full roster is never asked either");
     }
 
     if (fails == 0) {

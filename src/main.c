@@ -153,6 +153,8 @@ int main(int argc, char **argv)
     /* Slot 0 is a real jünk record; the empty seat is -1. */
     g_port.junk_bought_row = -1;
     g_port.junk_sold_row = -1;
+    g_port.capture_ask = 0;
+    g_port.capture_npc = -1;
     memset(&g_port.ship_shop, 0, sizeof(g_port.ship_shop));
     memset(&g_sim.pilot, 0, sizeof(g_sim.pilot));
     memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
