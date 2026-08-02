@@ -32,6 +32,7 @@ set(NOV_CORE_SOURCES
   src/nov_junk.c
   src/nov_news.c
   src/nov_oops.c
+  src/nov_playerinfo.c
   src/nov_dominate.c
   src/nov_flet.c
   src/nov_ion.c

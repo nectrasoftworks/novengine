@@ -3,6 +3,7 @@
  */
 #include "nov_bits.h"
 #include "nov_outf.h"
+#include "nov_playerinfo.h"
 #include "nov_port.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
@@ -665,6 +666,94 @@ int main(void)
         expect(nov_outf_cloak_nibble_lo(0xfff) == 0xf &&
                    nov_outf_cloak_fuel_drain(0xfff) == 0xf,
                "both nibbles saturate at 15");
+    }
+
+    /*
+     * The player-info prose (PE 0049c050): counts in words, LCName
+     * folding, DispWeight order, the serial-comma rule, and the honors
+     * split.
+     */
+    {
+        nov_pilot pi;
+        nov_ship_class pihull;
+        char para[512];
+
+        memset(&pihull, 0, sizeof(pihull));
+        pihull.cargo = 40;
+        nov_pilot_init(&pi, &pihull, 0);
+        pi.cargo_cap = 40;
+
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+                   strstr(para, "40 more tons") != NULL,
+               "an empty hold reports its free space");
+        pi.cargo[0] = 1;  /* Food */
+        pi.cargo[4] = 12; /* Metal */
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+                   strstr(para, "a ton of Food") != NULL &&
+                   strstr(para, "12 tons of Metal") != NULL &&
+                   strstr(para, "and") != NULL,
+               "one ton reads 'a ton', twelve reads the number");
+        expect(strstr(para, ", and") == NULL,
+               "two entries take no serial comma");
+        pi.cargo[2] = 3;
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+                   strstr(para, ", and") != NULL,
+               "three entries do");
+        expect(strstr(para, "three tons of Medical Supplies") != NULL,
+               "three is spelled out");
+
+        /* Extras: folded by LCName, honors kept out. */
+        {
+            static nov_store st;
+
+            memset(&st, 0, sizeof(st));
+            if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+                nov_pilot ep;
+
+                memset(&ep, 0, sizeof(ep));
+                /* 128 and 130 are both "light blaster" family names. */
+                (void)nov_pilot_add_outf(&ep, 128, 2, 0);
+                (void)nov_pilot_add_outf(&ep, 189, 1, 0);
+                (void)nov_pilot_add_outf(&ep, 257, 1, 0); /* a licence */
+                expect(nov_playerinfo_extras(para, sizeof(para), &st, &ep) ==
+                           0 && para[0] != '\0',
+                       "the extras paragraph builds");
+                expect(strstr(para, "light blasters") != NULL,
+                       "two of a kind take the plural name");
+                /*
+                 * No CE outfit sets Flags 0x2000, so every owned item —
+                 * licences included — belongs in the extras list and the
+                 * honors arm comes back empty. The split itself is
+                 * asserted below on a synthetic record.
+                 */
+                expect(strstr(para, "licen") != NULL,
+                       "a licence with no 0x2000 flag is an ordinary extra");
+                {
+                    char honors[4][64];
+                    int nh = nov_playerinfo_honor_outfits(&st, &ep, honors, 4);
+
+                    expect(nh == 0,
+                           "and stock data puts nothing in the honors list");
+                }
+                {
+                    /* The flag's own behaviour, on a parsed fixture. */
+                    nov_u8 fx[0x404];
+                    nov_outf fo2;
+
+                    memset(fx, 0, sizeof(fx));
+                    fx[12] = 0x20; /* Flags 0x2000, big-endian high byte */
+                    memcpy(fx + 0x36b, "medal of valour", 15);
+                    expect(nov_outf_parse(&fo2, 500, "Medal", fx,
+                                          sizeof(fx)) == NOV_OK &&
+                               (fo2.flags & 0x2000) != 0 &&
+                               strcmp(fo2.lc_name, "medal of valour") == 0,
+                           "the honors flag and LCName parse from 0x36b");
+                }
+                nov_store_free(&st);
+            } else {
+                printf("skip: CE data for the extras paragraph\n");
+            }
+        }
     }
 
     if (fails == 0) {

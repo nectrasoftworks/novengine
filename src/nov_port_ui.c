@@ -7,6 +7,8 @@
 #include "nov_rmap.h"
 #include "nov_strl.h"
 #include "nov_junk.h"
+#include "nov_playerinfo.h"
+#include "nov_rank.h"
 #include "nov_oops.h"
 #include "nov_trade.h"
 #include "nov_rle.h"
@@ -2425,6 +2427,16 @@ static void draw_port_news(SDL_Renderer *ren,
  * dialog and FUN_004a3aa0 opens the map's DLOG 2000 — the two are
  * listed the other way round in docs/re/spaceport.md.)
  */
+enum { NOV_PI_HONORS = 8 };
+
+/*
+ * The player-info screen (PE DLOG 2000 over PICT 8527).
+ *
+ * PE: FUN_004982a0 [PlayerInfoDialog] — subset: the PE's tabbed panel
+ * and financial rows are not drawn; the three paragraphs under the
+ * header are the ones 0049c050 composes, through nov_playerinfo and
+ * nov_rank_honors_text.
+ */
 static void draw_port_player(SDL_Renderer *ren,
                              port_ui *p,
                              int view_w,
@@ -2433,7 +2445,10 @@ static void draw_port_player(SDL_Renderer *ren,
                              const nov_pilot *pilot,
                              const nov_misn_log *missions,
                              const nov_stellar *st,
-                             const nov_syst *syst)
+                             const nov_syst *syst,
+                             const nov_store *store,
+                             const nov_junk_table *junk_tbl,
+                             const nov_rank_table *ranks)
 {
     (void)ship_type;
 
@@ -2450,7 +2465,10 @@ static void draw_port_player(SDL_Renderer *ren,
     if (box.w > 520) {
         box.w = 520;
     }
-    box.h = 220;
+    box.h = view_h * 3 / 4;
+    if (box.h > 420) {
+        box.h = 420;
+    }
     box.x = (view_w - box.w) / 2;
     box.y = (view_h - box.h) / 2;
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
@@ -2512,6 +2530,58 @@ static void draw_port_player(SDL_Renderer *ren,
             nov_font_draw_clip(ren, box.x + 12, y, line, 1, box.x, box.y, box.w,
                                box.h);
             y += NOV_FONT_CELL_H + 2;
+        }
+    }
+    /*
+     * The PE's three paragraphs (0049c050): what you carry, what you
+     * have installed, and the ranks and honors under it.
+     */
+    if (pilot != NULL) {
+        char para[512];
+
+        y += 4;
+        if (nov_playerinfo_cargo(para, sizeof(para), store, pilot, junk_tbl) ==
+                0 &&
+            para[0] != '\0') {
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            y += nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,
+                                       box.h - (y - box.y) - 26, para, 1);
+            y += 4;
+        }
+        if (nov_playerinfo_extras(para, sizeof(para), store, pilot) == 0 &&
+            para[0] != '\0') {
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            y += nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,
+                                       box.h - (y - box.y) - 26, para, 1);
+            y += 4;
+        }
+        if (ranks != NULL) {
+            char honors[NOV_PI_HONORS][64];
+            const char *hp[NOV_PI_HONORS];
+            int nh = nov_playerinfo_honor_outfits(store, pilot, honors,
+                                                  NOV_PI_HONORS);
+            int hi;
+
+            for (hi = 0; hi < nh; hi++) {
+                hp[hi] = honors[hi];
+            }
+            if (nov_rank_honors_text(ranks, hp, nh, para, sizeof(para)) == 0 &&
+                para[0] != '\0') {
+                char head[96];
+
+                if (store == NULL ||
+                    nov_strl_get_one(store, 2002, 274, head, sizeof(head)) !=
+                        NOV_OK) {
+                    snprintf(head, sizeof(head), "Your ranks and honors:");
+                }
+                SDL_SetRenderDrawColor(ren, 235, 225, 200, 255);
+                nov_font_draw_clip(ren, box.x + 12, y, head, 1, box.x, box.y,
+                                   box.w - 24, 20);
+                y += NOV_FONT_CELL_H + 2;
+                SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+                (void)nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,
+                                            box.h - (y - box.y) - 26, para, 1);
+            }
         }
     }
     SDL_SetRenderDrawColor(ren, 160, 180, 200, 255);
@@ -2687,7 +2757,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int junk_sold_row,
                              const char *news_head,
                              const char *news_text,
-                             nov_i16 news_pict)
+                             nov_i16 news_pict,
+                             const nov_rank_table *ranks)
 {
     SDL_Rect panel;
     int i;
@@ -2751,8 +2822,9 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                 draw_port_news(ren, pui, win_w, win_h, news_head, news_text,
                                store, news_pict);
             } else if (land_screen == LAND_PLAYER) {
-                draw_port_player(ren, pui, win_w, win_h, ship_type, ship_name, pilot, missions, st,
-                                 syst);
+                draw_port_player(ren, pui, win_w, win_h, ship_type,
+                                 ship_name, pilot, missions, st, syst, store,
+                                 junk_tbl, ranks);
             } else if (land_screen == LAND_MAPINFO) {
                 draw_port_mapinfo(ren, pui, win_w, win_h, syst, galaxy);
             } else if (land_screen == LAND_ESCORTS) {

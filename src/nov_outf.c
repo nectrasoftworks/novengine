@@ -114,6 +114,18 @@ int nov_outf_parse(nov_outf *out,
         copy_cstr(out->on_sell, sizeof(out->on_sell), data + 0x22c,
                   size - 0x22cu < 255u ? size - 0x22cu : 255u);
     }
+    if (size > 0x32bu) {
+        copy_cstr(out->short_name, sizeof(out->short_name), data + 0x32b,
+                  size - 0x32bu < 63u ? size - 0x32bu : 63u);
+    }
+    if (size > 0x36bu) {
+        copy_cstr(out->lc_name, sizeof(out->lc_name), data + 0x36b,
+                  size - 0x36bu < 63u ? size - 0x36bu : 63u);
+    }
+    if (size > 0x3abu) {
+        copy_cstr(out->lc_plural, sizeof(out->lc_plural), data + 0x3ab,
+                  size - 0x3abu < 63u ? size - 0x3abu : 63u);
+    }
     if (size >= 0x3f0u) {
         out->item_class = nov_read_be16s(data + 0x3ec);
         out->scan_mask = nov_read_be16(data + 0x3ee);

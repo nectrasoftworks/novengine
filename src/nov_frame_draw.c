@@ -961,7 +961,8 @@ void world_frame(int win_w, int win_h, int frame,
             nov_govt_news_pict(&govts,
                                g_sim.landed != NULL
                                    ? g_sim.landed->spob.government
-                                   : (nov_i16)-1));
+                                   : (nov_i16)-1),
+            &ranks);
         /* The post-accept briefing sits over whatever screen is up. */
         if (g_port.screen == LAND_BRIEF) {
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,

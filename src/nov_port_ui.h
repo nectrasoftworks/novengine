@@ -376,6 +376,7 @@ void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face, int bet);
 
 struct nov_oops_table;
 struct nov_junk_table;
+struct nov_rank_table;
 void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
@@ -408,7 +409,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int junk_sold_row,
                              const char *news_head,
                              const char *news_text,
-                             nov_i16 news_pict);
+                             nov_i16 news_pict,
+                             const struct nov_rank_table *ranks);
 
 #ifdef __cplusplus
 }

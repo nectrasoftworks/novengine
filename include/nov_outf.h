@@ -53,6 +53,20 @@ typedef struct nov_outf {
     char availability[256];
     char on_purchase[256];
     char on_sell[256];
+    /*
+     * Display names, 64-byte C-string fields (PE loader copies 0x3f
+     * bytes each): ShortName @0x32b is the shop's own label, LCName
+     * @0x36b and LCPlural @0x3ab are the lower-case singular and plural
+     * the player-info screen writes ("a light blaster", "two light
+     * blasters"). Bible: outfits sharing a non-empty LCName are listed
+     * together as one type — the PE computes that grouping at load
+     * (004c0bb2 compares each LCName against every earlier one and
+     * stores the match in runtime +0x20), so it is string equality on
+     * this field, not a stored id.
+     */
+    char short_name[64];
+    char lc_name[64];
+    char lc_plural[64];
     nov_i16 item_class; /* disk +0x3ec → PE runtime +0x18 */
     nov_u16 scan_mask;  /* disk +0x3ee → PE runtime +0x28 */
     /*
