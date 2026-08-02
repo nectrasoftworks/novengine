@@ -237,6 +237,38 @@ int nov_combat_load_ship(nov_combat *c,
 }
 
 /*
+ * PE: 0044eab4 — match, the secondary cycle.
+ *
+ * Walks forward from the current secondary and takes the next loaded
+ * slot that is not the primary, wrapping. A ship with one usable weapon
+ * has no secondary to offer and reports -1; the primary keeps it.
+ */
+int nov_combat_next_secondary(nov_combat *c)
+{
+    int i;
+    int start;
+
+    if (c == NULL) {
+        return -1;
+    }
+    start = (c->secondary >= 0) ? c->secondary : c->primary;
+    if (start < 0) {
+        start = 0;
+    }
+    for (i = 1; i <= NOV_SHIP_MAX_WEAPONS; i++) {
+        int k = (start + i) % NOV_SHIP_MAX_WEAPONS;
+
+        if (!c->weapons[k].loaded || k == c->primary) {
+            continue;
+        }
+        c->secondary = k;
+        return k;
+    }
+    /* Nothing else is mounted: leave the trigger where it was. */
+    return c->secondary;
+}
+
+/*
  * The PE reaches this from FUN_00422210, step 13 of its frame: that
  * walks the whole shot table at DAT_005914b0 and calls HandleShot per
  * live entry. We keep the pool per combat context instead, so the walk

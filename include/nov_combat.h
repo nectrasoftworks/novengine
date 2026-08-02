@@ -205,6 +205,21 @@ int nov_combat_apply_interference(nov_combat *c,
                                   int (*roll100)(void));
 int nov_combat_slot_ready(const nov_combat *c, int slot_index);
 
+/*
+ * Advance the secondary trigger to the next loaded weapon, skipping the
+ * one the primary trigger already holds. Returns the new secondary slot,
+ * or -1 when the ship carries nothing else to put on it.
+ *
+ * With exactly two weapons this is a no-op that reports the slot it is
+ * already on rather than -1: there IS a secondary, it just cannot
+ * change. Only a ship with one weapon (or none) answers -1.
+ *
+ * PE: 0044eab4, the "next secondary weapon" arm of the flight key
+ * dispatcher — match, the cycle; the key gate around it is
+ * nov_keys_gate_allows.
+ */
+int nov_combat_next_secondary(nov_combat *c);
+
 int nov_combat_fire(nov_combat *c,
                     const nov_ship_class *ship,
                     const nov_shan *shan,

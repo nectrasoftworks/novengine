@@ -370,6 +370,40 @@ int main(void)
         }
     }
 
+    /* Next secondary weapon (PE 0044eab4). */
+    {
+        nov_combat nc;
+        int i;
+
+        nov_combat_init(&nc);
+        for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+            nc.weapons[i].loaded = 0;
+        }
+        nc.primary = 0;
+        nc.secondary = -1;
+
+        /* One weapon: there is no secondary to offer. */
+        nc.weapons[0].loaded = 1;
+        expect(nov_combat_next_secondary(&nc) == -1,
+               "one weapon has no secondary");
+
+        /* Two: the cycle reports the only other slot, and stays there. */
+        nc.weapons[2].loaded = 1;
+        expect(nov_combat_next_secondary(&nc) == 2,
+               "the second weapon becomes the secondary");
+        expect(nov_combat_next_secondary(&nc) == 2,
+               "with only two, cycling reports the same slot");
+
+        /* Three: it rotates through the non-primary slots. */
+        nc.weapons[3].loaded = 1;
+        expect(nov_combat_next_secondary(&nc) == 3, "cycles on to the third");
+        expect(nov_combat_next_secondary(&nc) == 2, "and wraps back");
+        expect(nc.primary == 0, "the primary is never taken as secondary");
+
+        expect(nov_combat_next_secondary(NULL) == -1, "NULL is safe");
+        nov_combat_free(&nc);
+    }
+
     printf("\nnov_test_weapons: %s\n", fails ? "FAIL" : "ALL PASS");
     return fails ? 1 : 0;
 }

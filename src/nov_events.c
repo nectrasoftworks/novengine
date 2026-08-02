@@ -3145,6 +3145,23 @@ mw.legal_map = &legal_map;
             g_port.screen = LAND_SHIPYARD;
         }
         break;
+    case SDLK_w:
+        /*
+         * Next secondary weapon — PE flight key slot 14 (DAT_005914e6),
+         * read at 0044eab4 through the flight gate, so it is a
+         * flight-mode key only.
+         */
+        if (mode == MODE_SPACE) {
+            int sec = nov_combat_next_secondary(&g_sim.combat);
+
+            if (sec >= 0 && g_sim.combat.weapons[sec].loaded) {
+                printf("Secondary: %s\n",
+                       g_sim.combat.weapons[sec].def.name);
+            } else {
+                printf("No secondary weapon.\n");
+            }
+        }
+        break;
     case SDLK_a:
         /* Abort first abortable active mission (T3.c3). */
         if (mode == MODE_LANDED &&

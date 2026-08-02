@@ -57,16 +57,15 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 15 functions that ARE work but
+ * Also absent, for a different reason: 14 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
  * nothing, and every one of these has been read. Building the thing
  * each one needs is what moves it out of this list.
- *   0044c2e0  a branch target inside the flight key dispatcher
- *   0044d371  likewise; the decompiler times out on the enclosing function
- *   0044eab4  the "next secondary weapon" arm of the key dispatcher
- *   0044eed5  a branch target in the same dispatcher
+ *   0044c2e0  flight-key branch: hyper countdown vs DAT_00575538, the abort-the-jump arm
+ *   0044d371  flight-key branch: a speed compare feeding GetMaxSpeed (FUN_004642e0)
+ *   0044eed5  flight-key branch: two instructions dispatching into the 0044c2e0 pair
  *   0047d180  Holovid news presentation: govt NewsPic with the 9000 fallback
  *   004853a0  offer/response dialog on DLOG 1022 (control-bit validated)
  *   0048b280  main-screen dialog over prefs and the calendar (PICT 139)

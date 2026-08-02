@@ -188,10 +188,9 @@ DEFERRED = {
 
 
     # --- Addresses inside functions Ghidra will not decompile whole.
-    "0044c2e0": "a branch target inside the flight key dispatcher",
-    "0044d371": "likewise; the decompiler times out on the enclosing function",
-    "0044eab4": "the \"next secondary weapon\" arm of the key dispatcher",
-    "0044eed5": "a branch target in the same dispatcher",
+    "0044c2e0": "flight-key branch: hyper countdown vs DAT_00575538, the abort-the-jump arm",
+    "0044d371": "flight-key branch: a speed compare feeding GetMaxSpeed (FUN_004642e0)",
+    "0044eed5": "flight-key branch: two instructions dispatching into the 0044c2e0 pair",
     # --- Modal dialogs. needs: a dialog runner plus the shop, mission and
     # pilot state each one reads. The DLOG/PICT ids are in DIALOG_IDS.md.
     # --- Map raster and files.

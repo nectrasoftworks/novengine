@@ -61,6 +61,13 @@ typedef enum nov_key_action {
     NOV_KEY_TARGET_CLEAR,  /* PE: alt-N; plain N clears the destination */
     NOV_KEY_DEST_CYCLE,    /* PE: \ — cycle the hyperspace destination */
     NOV_KEY_TURN_TO,       /* PE: A — face the target, else the stellar */
+    /*
+     * PE: W — cycle which mounted weapon the secondary trigger fires.
+     * The PE reads this at 0044eab4 through the flight key gate
+     * (FUN_00469ca0), so it is suppressed while a menu is up like every
+     * other flight key.
+     */
+    NOV_KEY_SECOND_NEXT,
     NOV_KEY_COUNT
 } nov_key_action;
 
