@@ -86,6 +86,7 @@ set(NOV_CORE_SOURCES
   src/nov_pemath.c
   src/nov_pemap.c
   src/nov_peports.c
+  src/nov_shiprt.c
   src/nov_unimplemented.c
 )
 
@@ -244,6 +245,9 @@ target_link_libraries(nov-test-pemap PRIVATE novcore)
 
 add_executable(nov-test-peports tools/nov_test_peports.c)
 target_link_libraries(nov-test-peports PRIVATE novcore)
+
+add_executable(nov-test-shiprt tools/nov_test_shiprt.c)
+target_link_libraries(nov-test-shiprt PRIVATE novcore)
 
 add_executable(nov-test-spaceport tools/nov_test_spaceport.c)
 target_link_libraries(nov-test-spaceport PRIVATE novcore)

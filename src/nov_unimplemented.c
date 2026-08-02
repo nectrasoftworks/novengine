@@ -48,7 +48,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 53 functions that ARE work but
+ * Also absent, for a different reason: 51 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -69,7 +69,6 @@
  *   00420d30  projectile damage helper
  *   00421500  projectile damage helper, second of the pair
  *   004216b0  per-system nebula and dust spawn
- *   00422340  PropagateJumpToEscorts: copies the leader's jump to escorts
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   00423fa0  swap the player onto a captured hull
  *   00439d40  PostAnimate, game-loop slot 15
@@ -82,7 +81,6 @@
  *   00456ca0  hypergate travel: picks the far end and moves the player
  *   00463260  clears two shorts per ship record across the table
  *   00467970  RebuildSystemState: recompute every sÿst's known flag
- *   004688e0  IsDisabled: ship+0x3c > 0 or ship+0x58 <= 0, fields unidentified
  *   00469030  combat-rating readout for the info panel
  *   00477c40  day advance, part of the arrival block
  *   00477c70  day advance, second entry

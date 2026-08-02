@@ -27,7 +27,7 @@ Supporting functions:
 | `0046efb0` | `WarpUpSoundTicks()` | `DAT_007354c2` if `DAT_00596d34` else `DAT_007354c0` |
 | `004d5e10` | `TickCount()` | 60 Hz counter thread (`00865858`) |
 | `004d6770` / `004d67d0` / `0046ab00` / `0046aad0` | sound is-playing / stop / play-at-rate / play |
-| `00422340` | `PropagateJumpToEscorts(ship)` | copies `+0x50` and `+0xa4` to escorts, sets their order `0xfffe` |
+| `00422340` | `PropagateJumpToEscorts(ship)` | copies `+0x50` (countdown) and `+0xa4` (start stamp) to every live escort that is not a carried fighter (`+0x8c` = −1), then calls `FUN_004106b0`, which sets order **HypPr (11)**, clears `+0x96`, and clears the target to −1. The `0xfffe` this row used to describe is a **dead store into the target field `+0x70`** — written and immediately overwritten by the −1 inside `004106b0`. `004106b0` also seeds an idle countdown to 1.0 and stamps `+0xa4` with TickCount, so an escort already winding up keeps its own timing. Ported: `nov_shiprt_propagate_jump` / `nov_shiprt_begin_hyper_follow` |
 | `0041af90` | traffic/escort respawn on arrival (uses `+0x50 != 0` as the "this is a hyper arrival" flag) |
 
 Angle convention (verified from the tables at `00461830`: `sin` at `007caba8`,

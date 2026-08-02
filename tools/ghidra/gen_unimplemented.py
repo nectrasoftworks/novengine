@@ -163,12 +163,11 @@ DEFERRED = {
     "0040d470": "attack move, second entry point",
     "00413990": "picks the largest ship in a fleet by sprite size",
     "004229d0": "shipyard-side escort repair sweep at a landed stellar",
-    # --- Per-ship runtime we do not hold. needs: a ship record with hyper
-    # countdown, destination, disable timer and capture intent.
-    "00422340": "PropagateJumpToEscorts: copies the leader's jump to escorts",
+    # --- Per-ship runtime: the record now exists (nov_shiprt), and
+    # IsDisabled (004688e0), the follow state (004106b0) and
+    # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
     "0041af90": "traffic and escort respawn on hyper arrival",
     "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
-    "004688e0": "IsDisabled: ship+0x3c > 0 or ship+0x58 <= 0, fields unidentified",
     "0041ba80": "system population: how many NPCs to spawn and of what",
     "00423fa0": "swap the player onto a captured hull",
     "00463260": "clears two shorts per ship record across the table",
