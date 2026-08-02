@@ -748,7 +748,7 @@ int main(void)
         expect(nov_misn_can_refuse(&mf) == 1,
                "without 0x0004 the offer can be declined");
         expect((mf.flags & NOV_MISN_FLAG_TAKES_FUEL) != 0u,
-               "Bible 0x0008: the job costs 100 fuel");
+               "Bible 0x0008: the job costs 100 fuel on auto-abort");
         /* Briefing text id (Bible dësc 4000-4999). */
         expect(nov_misn_desc_id(128) == 4000,
                "mission 128 briefing is dësc 4000");
@@ -854,6 +854,56 @@ int main(void)
                 .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &dcal});
         expect(second < 0, "and refused the second time");
         expect(dlog.active_count == 1, "the log holds exactly one copy");
+    }
+
+    /* Auto-abort (PE FUN_00447d90). */
+    {
+        nov_misn_log alog;
+        nov_pilot apilot;
+        nov_calendar acal;
+        int fuel;
+        nov_misn_active *a;
+
+        nov_misn_log_init(&alog);
+        memset(&apilot, 0, sizeof(apilot));
+        nov_calendar_init(&acal);
+
+        /* A live auto-abort mission with fuel charge and consolation pay. */
+        a = &alog.active[0];
+        a->used = 1;
+        alog.active_count = 1;
+        snprintf(a->def.name, sizeof(a->def.name), "ferry run");
+        a->def.flags = NOV_MISN_FLAG_AUTO_ABORT | NOV_MISN_FLAG_TAKES_FUEL;
+        a->def.flags2 = NOV_MISN_FLAG2_PAY_ON_ABORT;
+        a->def.pay_val = 5000;
+        a->cargo_type = -1;
+        a->date_post_inc = 3;
+
+        fuel = 150;
+        apilot.credits = 100;
+        expect(nov_misn_auto_abort_all(&alog, &apilot, NULL, &fuel, &acal) ==
+                   1,
+               "the flagged mission auto-aborts on jump");
+        expect(!alog.active[0].used, "and its slot is cleared");
+        expect(fuel == 50, "Flags 0x0008 takes its 100 fuel here, not at accept");
+        expect(apilot.credits == 5100,
+               "Flags2 0x0002 pays the mission anyway");
+        expect(acal.day == 3, "DatePostInc advances the calendar");
+
+        /* The fuel charge floors at zero rather than going negative. */
+        a->used = 1;
+        a->date_post_inc = 0;
+        fuel = 40;
+        (void)nov_misn_auto_abort_all(&alog, &apilot, NULL, &fuel, &acal);
+        expect(fuel == 0, "the fuel charge floors at zero");
+
+        /* A mission without the flag stays. */
+        a->used = 1;
+        a->def.flags = 0;
+        expect(nov_misn_auto_abort_all(&alog, &apilot, NULL, &fuel, &acal) ==
+                   0,
+               "an unflagged mission survives the jump");
+        expect(alog.active[0].used, "and keeps its slot");
     }
 
     if (fails == 0) {

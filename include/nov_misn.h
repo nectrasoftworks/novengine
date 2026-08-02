@@ -142,6 +142,13 @@ typedef struct nov_misn_active {
     int     specials_spawned; /* 1 after special ships placed this system visit */
     int     specials_seen;   /* CHASE: a live special was in-system this visit */
     nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
+    /*
+     * DatePostInc — PE mission runtime +0x20, days the calendar jumps on
+     * auto-abort (and completion). Nothing fills it yet: its disk offset
+     * is unlocated (0x44 is -1 across CE; 0x32 turned out to be
+     * ShipNameID), so it stays 0 until that is found.
+     */
+    int     date_post_inc;
 } nov_misn_active;
 
 typedef struct nov_misn_log {
@@ -209,13 +216,19 @@ int nov_misn_parse(nov_misn *out,
 
 /*
  * Bible misn Flags (disk +0x50):
+ *   0x0001 the mission auto-aborts when the player jumps out
  *   0x0002 no red destination arrows on the map
  *   0x0004 **can't refuse the mission** (the offer dialog hides Cancel)
- *   0x0008 takes 100 units of fuel on acceptance
+ *   0x0008 takes 100 units of fuel ON AUTO-ABORT — the charge lives in
+ *          the PE's auto-abort function (FUN_00447d90 subtracts
+ *          _DAT_00575510 = 100.0 from ship+0x38 there), not in the
+ *          accept path; this header used to say "on acceptance", which
+ *          was wrong
  * Flags2 (disk +0x52):
- *   0x0002 apply mission Pay on auto-abort
+ *   0x0002 apply mission Pay on auto-abort (FUN_00447d90's second gate)
  *   0x0004 mission fails if the player is disabled or destroyed
  */
+#define NOV_MISN_FLAG_AUTO_ABORT 0x0001u
 #define NOV_MISN_FLAG_NO_ARROWS 0x0002u
 #define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
 #define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
@@ -323,6 +336,45 @@ int nov_misn_abort(nov_misn_log *log,
 int nov_misn_abort_first(nov_misn_log *log,
                          nov_pilot *pilot,
                          const nov_misn_world *world);
+
+/*
+ * Auto-abort one active mission — what the PE runs when the player jumps
+ * out with a Flags 0x0001 mission live. It is NOT the manual abort with
+ * extra steps; it has its own function and its own effects, in this
+ * order:
+ *
+ *   1. run OnAbort with the mission slot in scope, so Qnnn messages
+ *      expand their tags (FUN_00448050);
+ *   2. advance the calendar by DatePostInc days, one day at a time
+ *      (FUN_00466cb0 per day) — the runtime field at +0x20; its disk
+ *      offset is not yet located, so it parses as 0 for now;
+ *   3. Flags 0x0008: take 100 units of fuel, floored at zero;
+ *   4. Flags2 0x0002: pay the mission's Pay anyway;
+ *   5. clear the slot (FUN_00440aa0).
+ *
+ * `io_fuel` is the ship's fuel store, may be NULL. Returns 1 if the slot
+ * was live and aborted.
+ *
+ * PE: FUN_00447d90 — match, with DatePostInc pending its disk offset.
+ */
+int nov_misn_auto_abort(nov_misn_log *log,
+                        int slot,
+                        nov_pilot *pilot,
+                        const nov_misn_world *world,
+                        int *io_fuel,
+                        nov_calendar *cal);
+
+/*
+ * Auto-abort every live Flags 0x0001 mission; the PE walks all sixteen
+ * slots on jump-out. Returns how many aborted.
+ *
+ * PE: FUN_00447d90 — subset, the per-slot body; the walk is its caller's.
+ */
+int nov_misn_auto_abort_all(nov_misn_log *log,
+                            nov_pilot *pilot,
+                            const nov_misn_world *world,
+                            int *io_fuel,
+                            nov_calendar *cal);
 
 /*
  * Call on successful port land. Pickup/dropoff cargo, complete missions, pay.

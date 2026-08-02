@@ -33,6 +33,8 @@
  *   00475af0  SetSpritePos (Sprite.c:2308) — moves rect and marks dirty
  *   00477140  SWAddSprite (SpriteLayer.c:109) — doubly-linked list append
  *   004772d0  the SpriteWorld animate driver; walks two layer lists
+ *   00477c40  SpriteWorld layer accessor (asserts SpriteWorld.c:700)
+ *   00477c70  its pair for the second layer; the day advance the docs put here is FUN_00466cb0
  *   004ac380  creates the main window and logs its rect
  *   004b6850  event-loop pump and port resync
  *   004b6990  RGBForeColor: three shorts into the current port
@@ -48,7 +50,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 48 functions that ARE work but
+ * Also absent, for a different reason: 45 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -70,7 +72,6 @@
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   00423fa0  swap the player onto a captured hull
  *   00439d40  PostAnimate, game-loop slot 15
- *   00447d90  auto-abort a mission; logs "auto-aborting mission"
  *   0044c2e0  a branch target inside the flight key dispatcher
  *   0044d371  likewise; the decompiler times out on the enclosing function
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher
@@ -79,8 +80,6 @@
  *   00456ca0  hypergate travel: picks the far end and moves the player
  *   00467970  RebuildSystemState: recompute every sÿst's known flag
  *   00469030  combat-rating readout for the info panel
- *   00477c40  day advance, part of the arrival block
- *   00477c70  day advance, second entry
  *   0047d180  Holovid / news dialog, DLOG 1014
  *   00482280  modal dialog on DLOG 1008
  *   004826a0  dialog teardown and port restore

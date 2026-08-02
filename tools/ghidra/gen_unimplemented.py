@@ -135,6 +135,8 @@ NOT_PORTED = {
     "00477140": "SWAddSprite (SpriteLayer.c:109) — doubly-linked list append",
     "004772d0": "the SpriteWorld animate driver; walks two layer lists",
     "004ac380": "creates the main window and logs its rect",
+    "00477c40": "SpriteWorld layer accessor (asserts SpriteWorld.c:700)",
+    "00477c70": "its pair for the second layer; the day advance the docs put here is FUN_00466cb0",
     "0046ba10": "flushes the OS event queue and records whether it was empty",
     # Nothing to port.
     "00467e60": "a bare RET in this CE build — the hook was compiled out",
@@ -177,10 +179,9 @@ DEFERRED = {
     "004216b0": "per-system nebula and dust spawn",
     # --- Mission and calendar runtime. needs: the mïsn runtime record
     # (DAT_005914b4, stride 0x8e6) and its ship slots.
-    "00447d90": "auto-abort a mission; logs \"auto-aborting mission\"",
+
     "00456ca0": "hypergate travel: picks the far end and moves the player",
-    "00477c40": "day advance, part of the arrival block",
-    "00477c70": "day advance, second entry",
+
     "004b4690": "new-game reset of spöb dominated and visited state",
     "00467970": "RebuildSystemState: recompute every sÿst's known flag",
     "00410b00": "rank flag 0x0400: summon battle assistance",

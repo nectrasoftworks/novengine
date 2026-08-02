@@ -465,8 +465,13 @@ reset (`0x7fff`).
 * **Days elapsed per jump.** Bible lines 5029–5041 (Mass 1-99 → 1 day,
   100-199 → 2, 200+ → 3) and ModType 22 (`hyperspace speed mod`, min 1
   day/jump). The arrival block calls `FUN_00477c70`, `FUN_004b6b90`,
-  `FUN_004b6990`, `FUN_004b6850`, `FUN_00477c40` — the day advance is in there
-  but was **not traced**.
+  `FUN_004b6990`, `FUN_004b6850`, `FUN_00477c40` — and the day advance is in
+  **none of them**. Traced since: `004b6990`/`004b6b90` are RGBFore/BackColor,
+  `004b6850` is the event pump, and `00477c40`/`00477c70` are SpriteWorld
+  layer accessors (they assert `SpriteWorld.c:700`). The day advance is
+  `FUN_00466cb0`, called once per day — the auto-abort function
+  `FUN_00447d90` runs it in a loop over DatePostInc, logging
+  "incrementing date N days … auto-abort post increment".
 * `FUN_00872375` (the CE import trampoline feeding `DAT_00596d34`) is
   unresolved.
 * `FUN_00467e60` is a stub in this build, so the meaning of the

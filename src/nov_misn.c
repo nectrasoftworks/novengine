@@ -1278,6 +1278,109 @@ int nov_misn_abort(nov_misn_log *log,
 }
 
 /*
+ * PE: FUN_00447d90 — match, with DatePostInc pending its disk offset.
+ *
+ * Distinct from nov_misn_abort above: the PE's manual abort and its
+ * auto-abort are different functions with different effects. Auto-abort
+ * ignores CanAbort — the flag chose this fate at authoring time — and is
+ * the ONLY place the Flags 0x0008 fuel charge and the Flags2 0x0002
+ * consolation pay exist.
+ */
+int nov_misn_auto_abort(nov_misn_log *log,
+                        int slot,
+                        nov_pilot *pilot,
+                        const nov_misn_world *world,
+                        int *io_fuel,
+                        nov_calendar *cal)
+{
+    nov_misn_active *a;
+    char expr[256];
+    nov_u16 flags;
+    nov_u16 flags2;
+    nov_i32 pay;
+
+    if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX) {
+        return 0;
+    }
+    a = &log->active[slot];
+    if (!a->used) {
+        return 0;
+    }
+    printf("auto-aborting mission \"%s\"\n", a->def.name);
+
+    flags = a->def.flags;
+    flags2 = a->def.flags2;
+    pay = a->def.pay_val;
+    expr[0] = '\0';
+    if (a->def.on_abort[0] != '\0') {
+        snprintf(expr, sizeof(expr), "%s", a->def.on_abort);
+    }
+    if (a->cargo_picked && !a->cargo_dropped) {
+        drop_mission_cargo(a, pilot);
+    }
+
+    /*
+     * OnAbort runs with the mission slot in scope — FUN_00448050, not
+     * the slotless FUN_00448020 — so a Qnnn in it resolves its tags.
+     */
+    if (pilot != NULL && expr[0] != '\0') {
+        nov_bits_ctx ctx;
+
+        nov_bits_ctx_init(&ctx);
+        ctx.misn_slot = slot;
+        (void)nov_bits_apply_ctx(&pilot->bits, expr, &ctx);
+        process_set_fx(log, pilot, world, &ctx, -1, 1);
+    }
+
+    /*
+     * DatePostInc, one FUN_00466cb0 call per day in the PE. The runtime
+     * field is +0x20; until its disk offset is found nothing parses into
+     * it, so this advances by zero and the plumbing is ready.
+     */
+    if (cal != NULL && a->date_post_inc > 0) {
+        nov_calendar_add_days(cal, a->date_post_inc);
+    }
+
+    if ((flags & NOV_MISN_FLAG_TAKES_FUEL) != 0u && io_fuel != NULL) {
+        *io_fuel -= 100;
+        if (*io_fuel < 0) {
+            *io_fuel = 0;
+        }
+    }
+    if ((flags2 & NOV_MISN_FLAG2_PAY_ON_ABORT) != 0u && pilot != NULL &&
+        pay > 0) {
+        pilot->credits += pay;
+    }
+
+    clear_active_slot(log, slot);
+    return 1;
+}
+
+/*
+ * PE: FUN_00447d90 — subset; the sixteen-slot walk is its caller's.
+ */
+int nov_misn_auto_abort_all(nov_misn_log *log,
+                            nov_pilot *pilot,
+                            const nov_misn_world *world,
+                            int *io_fuel,
+                            nov_calendar *cal)
+{
+    int i;
+    int n = 0;
+
+    if (log == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        if (log->active[i].used &&
+            (log->active[i].def.flags & NOV_MISN_FLAG_AUTO_ABORT) != 0u) {
+            n += nov_misn_auto_abort(log, i, pilot, world, io_fuel, cal);
+        }
+    }
+    return n;
+}
+
+/*
  * PE: none — the PE always aborts a named mission from a dialog; nothing
  * there picks "the first abortable one".
  */

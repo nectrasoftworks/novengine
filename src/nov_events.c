@@ -1734,6 +1734,22 @@ static void game_keydown(SDL_Event ev)
                  * owed afterwards is the sum unchanged.
                  */
                 g_tick.multi_jump_left = g_sim.pilot.multi_jump;
+                /*
+                 * Jumping out auto-aborts every Flags 0x0001 mission —
+                 * PE FUN_00447d90 per slot. This is where the Flags
+                 * 0x0008 fuel charge and Flags2 0x0002 consolation pay
+                 * actually happen.
+                 */
+                {
+                    int aborted = nov_misn_auto_abort_all(
+                        &g_sim.missions, &g_sim.pilot, NULL,
+                        &g_sim.vitals.fuel, &g_sim.cal);
+
+                    if (aborted > 0) {
+                        printf("%d mission%s auto-aborted on jump.\n",
+                               aborted, aborted == 1 ? "" : "s");
+                    }
+                }
             }
         }
         break;
@@ -2130,16 +2146,12 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     &mw) >= 0) {
                 printf("Mission %d accepted.\n",
                        (int)g_port.pending_misn_id);
-                /* Bible Flags 0x0008: costs 100 fuel. */
-                if ((g_port.pending_misn.flags &
-                     NOV_MISN_FLAG_TAKES_FUEL) != 0u) {
-                    g_sim.vitals.fuel -= 100;
-                    if (g_sim.vitals.fuel < 0) {
-                        g_sim.vitals.fuel = 0;
-                    }
-                    printf("The job consumed 100 units of "
-                           "fuel.\n");
-                }
+                /*
+                 * Flags 0x0008 used to be charged here, on acceptance.
+                 * The PE charges it in the auto-abort function
+                 * (FUN_00447d90) and nowhere else — the flag reads
+                 * "takes 100 units of fuel ON AUTO-ABORT". Moved there.
+                 */
 } else {
                 printf("Cannot accept: no room for the "
                        "cargo.\n");
