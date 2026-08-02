@@ -8,6 +8,7 @@
 #include "nov_bits.h"
 #include "nov_store.h"
 #include "nov_govt.h"
+#include "nov_junk.h"
 #include "nov_rank.h"
 
 #ifdef __cplusplus
@@ -46,6 +47,13 @@ typedef struct nov_pilot {
     int         free_mass; /* remaining expansion space */
     /* Six standard commodities (PE player +0x7a..); tons. */
     int         cargo[6];
+    /*
+     * jünk holdings by record slot (id − 128); tons. The PE keeps these
+     * at +0x22 of the runtime jünk table and persists them in the pilot
+     * file; pilot state lives on the pilot here. GetCargoUsed counts
+     * them (FUN_0046a5d0's second loop).
+     */
+    nov_i16     junk[NOV_JUNK_MAX];
     int         cargo_cap; /* abs(ship.cargo) holds */
     /* Control bits (S5; PE pilot bit table MVP). */
     nov_bits    bits; /* control bits S5 */

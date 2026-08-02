@@ -190,6 +190,9 @@ enum {
 enum {
     NOV_TRD_DONE = 1,
     NOV_TRD_ROW0 = 4,
+    /* The seated jünk pair (PE rows 6/7 of DAT_005979a4). */
+    NOV_TRD_JROW0 = 10,
+    NOV_TRD_JROW1 = 11,
     NOV_TRD_BUY = 13,
     NOV_TRD_SELL = 14,
     NOV_TRD_STATUS = 15
@@ -363,6 +366,7 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
 void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
 
 struct nov_oops_table;
+struct nov_junk_table;
 void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
@@ -389,7 +393,10 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
                              const char *ship_name,
-                             const struct nov_oops_table *oops);
+                             const struct nov_oops_table *oops,
+                             const struct nov_junk_table *junk_tbl,
+                             int junk_bought_row,
+                             int junk_sold_row);
 
 #ifdef __cplusplus
 }

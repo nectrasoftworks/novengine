@@ -952,7 +952,8 @@ void world_frame(int win_w, int win_h, int frame,
             g_port.offer_sel, &g_sim.missions, &store, &pui, &g_sim.pilot,
             g_port.trade_sel, g_sim.pilot.credits, g_sim.pilot.free_mass,
             &g_sim.world.syst, &galaxy, &g_sim.escorts, g_sim.player.cls.name,
-            g_sim.player.cls.name, &oopses);
+            g_sim.player.cls.name, &oopses, &junks,
+            g_port.junk_bought_row, g_port.junk_sold_row);
         /* The post-accept briefing sits over whatever screen is up. */
         if (g_port.screen == LAND_BRIEF) {
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,

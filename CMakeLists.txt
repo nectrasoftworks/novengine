@@ -29,6 +29,7 @@ set(NOV_CORE_SOURCES
   src/nov_syst.c
   src/nov_spob.c
   src/nov_cron.c
+  src/nov_junk.c
   src/nov_oops.c
   src/nov_dominate.c
   src/nov_flet.c
@@ -207,6 +208,9 @@ target_link_libraries(nov-test-cron PRIVATE novcore)
 
 add_executable(nov-test-oops tools/nov_test_oops.c)
 target_link_libraries(nov-test-oops PRIVATE novcore)
+
+add_executable(nov-test-junk tools/nov_test_junk.c)
+target_link_libraries(nov-test-junk PRIVATE novcore)
 
 add_executable(nov-test-dominate tools/nov_test_dominate.c)
 target_link_libraries(nov-test-dominate PRIVATE novcore)

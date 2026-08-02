@@ -73,6 +73,7 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_legal(blob, lg);
     nov_save_pack_missions(blob, missions);
     nov_save_pack_oops(blob, &oopses);
+    nov_save_pack_junk(blob, pilot);
 }
 
 /*
@@ -948,6 +949,14 @@ void activate_hub_service(int svc,
     }
     if (svc == HUB_TRADE) {
         *land_screen = LAND_TRADE;
+        /* PE 0048c730: seat the stellar's jünk pair when the doors open. */
+        port->junk_bought_row =
+            nov_junk_bought_here(&junks, (*landed)->spob.id, &pilot->bits);
+        port->junk_sold_row =
+            nov_junk_sold_here(&junks, (*landed)->spob.id, &pilot->bits);
+        if (port->trade_sel >= 6) {
+            port->trade_sel = 0;
+        }
         printf("Trade Center on %s  cargo free %d/%d\n", (*landed)->spob.name,
                nov_pilot_cargo_free(pilot), pilot->cargo_cap);
         printf("  ↑↓ good  B buy  V sell  Esc done\n");
@@ -1298,6 +1307,7 @@ void apply_save_blob(const nov_save_blob *blob,
     nov_save_unpack_pilot_meta(blob, pilot);
     nov_save_unpack_missions(blob, missions, store);
     nov_save_unpack_oops(blob, &oopses);
+    nov_save_unpack_junk(blob, pilot);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }

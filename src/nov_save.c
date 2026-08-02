@@ -395,6 +395,47 @@ void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
 }
 
 /*
+ * PE: none — NOVP tail plumbing; the PE keeps the same column in the
+ * .plt record (jünk holdings, FUN_004cb260's +0x22 reads).
+ */
+void nov_save_pack_junk(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->junk_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_JUNK_MAX && blob->junk_count < 32; i++) {
+        if (pilot->junk[i] > 0) {
+            blob->junk_slot[blob->junk_count] = (nov_i16)i;
+            blob->junk_tons[blob->junk_count] = pilot->junk[i];
+            blob->junk_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_junk).
+ */
+void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    memset(pilot->junk, 0, sizeof(pilot->junk));
+    for (i = 0; i < blob->junk_count && i < 32; i++) {
+        int slot = blob->junk_slot[i];
+
+        if (slot >= 0 && slot < NOV_JUNK_MAX && blob->junk_tons[i] > 0) {
+            pilot->junk[slot] = blob->junk_tons[i];
+        }
+    }
+}
+
+/*
  * PE: none — NOVP tail plumbing; the PE persists the same state inside
  * the .plt record's öops region (read back by FUN_004cb260).
  */
@@ -528,6 +569,12 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_u16(f, (unsigned)s->oops_slot[i]);
         wr_u16(f, (unsigned)s->oops_spob[i]);
         wr_u16(f, (unsigned)s->oops_days[i]);
+    }
+    /* v8 tail: jünk holdings. */
+    wr_u16(f, (unsigned)s->junk_count);
+    for (i = 0; i < s->junk_count && i < 32; i++) {
+        wr_u16(f, (unsigned)s->junk_slot[i]);
+        wr_u16(f, (unsigned)s->junk_tons[i]);
     }
     fclose(f);
     return NOV_OK;
@@ -756,6 +803,26 @@ int nov_save_read(const char *path, nov_save_blob *s)
             s->oops_slot[i] = (nov_i16)slot;
             s->oops_spob[i] = (nov_i16)spb;
             s->oops_days[i] = (nov_i16)days;
+        }
+    }
+    if (ver >= 8) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 32u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->junk_count = (int)n;
+        for (i = 0; i < s->junk_count; i++) {
+            unsigned slot = 0;
+            unsigned tons = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &tons)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->junk_slot[i] = (nov_i16)slot;
+            s->junk_tons[i] = (nov_i16)tons;
         }
     }
     fclose(f);

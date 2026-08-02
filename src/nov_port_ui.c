@@ -6,6 +6,7 @@
 #include "nov_pict.h"
 #include "nov_rmap.h"
 #include "nov_strl.h"
+#include "nov_junk.h"
 #include "nov_oops.h"
 #include "nov_trade.h"
 #include "nov_rle.h"
@@ -1783,7 +1784,10 @@ static void draw_port_trade(SDL_Renderer *ren,
                             const nov_spob *spob,
                             const nov_pilot *pilot,
                             int trade_sel,
-                            const nov_oops_table *oops)
+                            const nov_oops_table *oops,
+                            const nov_junk_table *junk_tbl,
+                            int junk_bought_row,
+                            int junk_sold_row)
 {
     port_dlg *d;
     int t;
@@ -1837,6 +1841,44 @@ static void draw_port_trade(SDL_Renderer *ren,
         }
         nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
                            row.w - 4, row.h);
+    }
+
+    /*
+     * The seated jünk pair under the six standard rows (PE rows 6/7):
+     * bought-here sells dear at base × spread, sold-here buys cheap at
+     * base ÷ spread; both truncate.
+     */
+    if (junk_tbl != NULL) {
+        float spread = nov_trade_mult(
+            spob->government == -1 ? 0 : pilot->legal,
+            nov_pilot_spob_dominated(pilot, spob->id));
+        int jr;
+
+        for (jr = 0; jr < 2; jr++) {
+            int rec = jr == 0 ? junk_bought_row : junk_sold_row;
+            SDL_Rect row;
+
+            if (rec < 0 || rec >= NOV_JUNK_MAX || !junk_tbl->loaded[rec]) {
+                continue;
+            }
+            nov_port_dlg_item_rect(d, jr == 0 ? NOV_TRD_JROW0 : NOV_TRD_JROW1,
+                                   &row);
+            if (row.w < 4) {
+                continue;
+            }
+            if (trade_sel == 6 + jr) {
+                SDL_SetRenderDrawColor(ren, 40, 70, 110, 230);
+                SDL_RenderFillRect(ren, &row);
+            }
+            snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%s]",
+                     junk_tbl->def[rec].name,
+                     nov_junk_price(junk_tbl->def[rec].base_price, spread,
+                                    jr == 0),
+                     (int)pilot->junk[rec], jr == 0 ? "sells" : "buys");
+            SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
+            nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x,
+                               row.y, row.w - 4, row.h);
+        }
     }
 
     nov_port_dlg_item_rect(d, NOV_TRD_STATUS, &status);
@@ -2593,7 +2635,10 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
                              const char *ship_name,
-                             const struct nov_oops_table *oops)
+                             const struct nov_oops_table *oops,
+                             const struct nov_junk_table *junk_tbl,
+                             int junk_bought_row,
+                             int junk_sold_row)
 {
     SDL_Rect panel;
     int i;
@@ -2666,7 +2711,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
         } else if (land_screen == LAND_TRADE && pui->trade.loaded &&
                    pilot != NULL) {
             draw_port_trade(ren, pui, win_w, win_h, &st->spob, pilot,
-                            trade_sel, oops);
+                            trade_sel, oops, junk_tbl, junk_bought_row,
+                            junk_sold_row);
         } else if (land_screen == LAND_OFFER && misn_offers != NULL &&
                    misn_offer_count > 0 && misn_offer_sel >= 0 &&
                    misn_offer_sel < misn_offer_count) {

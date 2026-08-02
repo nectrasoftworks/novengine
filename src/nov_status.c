@@ -705,7 +705,14 @@ void nov_status_draw(SDL_Renderer *ren,
      */
     status_draw_target(ren, sb, targ);
 
-    /* Cargo / credits */
+    /*
+     * Cargo / credits panel.
+     *
+     * PE: FUN_004612c0 [StatusCargoDraw] — subset: the PE lists each
+     * carried commodity by name with its tonnage, a jünk Abbrev or
+     * mission-cargo line (STR# 2002 [21] "varied" when mixed), then the
+     * free tons and the credits; we draw the credits and free-tons pair.
+     */
     snprintf(cargo1, sizeof(cargo1), "$%d", pilot ? pilot->credits : 0);
     snprintf(cargo2, sizeof(cargo2), "free %dt", pilot ? pilot->free_mass : 0);
     status_draw_text_area(ren, sb, &sb->intf.cargo, &sb->intf.bright_text,

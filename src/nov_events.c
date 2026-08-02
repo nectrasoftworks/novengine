@@ -599,6 +599,10 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit >= NOV_TRD_ROW0 &&
                        hit < NOV_TRD_ROW0 + NOV_CARGO_TYPES) {
                 g_port.trade_sel = hit - NOV_TRD_ROW0;
+            } else if (hit == NOV_TRD_JROW0 && g_port.junk_bought_row >= 0) {
+                g_port.trade_sel = 6;
+            } else if (hit == NOV_TRD_JROW1 && g_port.junk_sold_row >= 0) {
+                g_port.trade_sel = 7;
             }
         } else if (g_port.screen == LAND_OFFER && pui.offer.loaded) {
             int hit = nov_port_dlg_hit(&pui.offer, mx, my);
@@ -1057,13 +1061,121 @@ static int landed_hub_hotkey(SDL_Event ev)
     return 0;
 }
 /*
+ * The exchange's spread multiplier at the landed stellar (the criminal
+ * narrowing gated on a governed spöb, domination widening).
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its preamble doubles.
+ */
+static float trade_spread(void)
+{
+    int rec = g_sim.pilot.legal;
+
+    if (g_sim.landed == NULL) {
+        return NOV_TRADE_MULT_DEFAULT;
+    }
+    if (g_sim.landed->spob.government == -1) {
+        rec = 0;
+    }
+    return nov_trade_mult(
+        rec, nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+}
+
+/*
+ * Unit price of an exchange row: the six standard commodities with
+ * their level, disaster and spread rules, or a seated jünk row (slot 6
+ * bought-here at base × spread, slot 7 sold-here at base ÷ spread).
+ * Zero when the row trades nothing here.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its price-table build
+ * (DAT_005979c6[0..5] and the DAT_005979d2/D4 pair behind it).
+ */
+static int trade_row_price(int sel)
+{
+    if (g_sim.landed == NULL) {
+        return 0;
+    }
+    if (sel < NOV_CARGO_TYPES) {
+        int price = nov_trade_unit_price_mult(
+            &g_sim.landed->spob, sel, g_sim.pilot.legal,
+            nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+
+        return nov_oops_price_override(&oopses, g_sim.landed->spob.id, sel,
+                                       price);
+    }
+    if (sel == 6 && g_port.junk_bought_row >= 0) {
+        return nov_junk_price(junks.def[g_port.junk_bought_row].base_price,
+                              trade_spread(), 1);
+    }
+    if (sel == 7 && g_port.junk_sold_row >= 0) {
+        return nov_junk_price(junks.def[g_port.junk_sold_row].base_price,
+                              trade_spread(), 0);
+    }
+    return 0;
+}
+
+/*
+ * PE: none — accessor over the row seating (PE reads DAT_005979a4's
+ * row straight into the player/jünk tables).
+ */
+static int trade_row_junk(int sel)
+{
+    if (sel == 6) {
+        return g_port.junk_bought_row;
+    }
+    if (sel == 7) {
+        return g_port.junk_sold_row;
+    }
+    return -1;
+}
+
+/*
+ * PE: none — the same accessor, for the row's display name.
+ */
+static const char *trade_row_name(int sel)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        return nov_trade_name(sel);
+    }
+    return j >= 0 ? junks.def[j].name : "?";
+}
+
+/*
+ * PE: none — accessor; PE indexes player +0x7a or the jünk table by the
+ * selected row (FUN_00465ea0 is its shape).
+ */
+static int trade_row_held(int sel)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        return g_sim.pilot.cargo[sel];
+    }
+    return j >= 0 ? (int)g_sim.pilot.junk[j] : 0;
+}
+
+/*
+ * PE: none — the matching mutator.
+ */
+static void trade_row_add(int sel, int qty)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        g_sim.pilot.cargo[sel] += qty;
+    } else if (j >= 0) {
+        g_sim.pilot.junk[j] = (nov_i16)(g_sim.pilot.junk[j] + qty);
+    }
+}
+
+/*
  * Apply an accepted trade-center amount: the whole quantity moves at the
  * unit price, atomically — the PE adjusts the hold and the purse from
- * the same accepted number.
+ * the same accepted number. Rows 6 and 7 are the seated jünk pair.
  *
  * PE: FUN_0048c730 [TradeCenterDialog] — match, its items 0xd / 0xe
- * apply step for the six standard commodities; the jünk rows (slots 6-7
- * of DAT_005979a4) are not carried yet.
+ * apply step.
  */
 static void trade_apply(int selling, int qty)
 {
@@ -1072,23 +1184,22 @@ static void trade_apply(int selling, int qty)
     if (qty <= 0 || g_sim.landed == NULL) {
         return;
     }
-    price = nov_trade_unit_price_mult(
-        &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
-        nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
-    price = nov_oops_price_override(&oopses, g_sim.landed->spob.id,
-                                    g_port.trade_sel, price);
+    price = trade_row_price(g_port.trade_sel);
     if (price <= 0) {
         return;
     }
     if (selling) {
-        if (qty > g_sim.pilot.cargo[g_port.trade_sel]) {
-            qty = g_sim.pilot.cargo[g_port.trade_sel];
+        if (qty > trade_row_held(g_port.trade_sel)) {
+            qty = trade_row_held(g_port.trade_sel);
         }
-        g_sim.pilot.cargo[g_port.trade_sel] -= qty;
+        if (qty <= 0) {
+            return;
+        }
+        trade_row_add(g_port.trade_sel, -qty);
         g_sim.pilot.credits += price * qty;
         printf("Sold %dt %s for %d cr  hold %d  $%d\n", qty,
-               nov_trade_name(g_port.trade_sel), price * qty,
-               g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+               trade_row_name(g_port.trade_sel), price * qty,
+               trade_row_held(g_port.trade_sel), g_sim.pilot.credits);
     } else {
         int freeh = nov_pilot_cargo_free(&g_sim.pilot);
 
@@ -1098,11 +1209,11 @@ static void trade_apply(int selling, int qty)
         if (qty <= 0 || price * qty > g_sim.pilot.credits) {
             return;
         }
-        g_sim.pilot.cargo[g_port.trade_sel] += qty;
+        trade_row_add(g_port.trade_sel, qty);
         g_sim.pilot.credits -= price * qty;
         printf("Bought %dt %s for %d cr  hold %d  $%d\n", qty,
-               nov_trade_name(g_port.trade_sel), price * qty,
-               g_sim.pilot.cargo[g_port.trade_sel], g_sim.pilot.credits);
+               trade_row_name(g_port.trade_sel), price * qty,
+               trade_row_held(g_port.trade_sel), g_sim.pilot.credits);
     }
 }
 
@@ -1152,21 +1263,17 @@ static void trade_qty_start(int selling)
     if (g_sim.landed == NULL) {
         return;
     }
-    price = nov_trade_unit_price_mult(
-        &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
-        nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
-    price = nov_oops_price_override(&oopses, g_sim.landed->spob.id,
-                                    g_port.trade_sel, price);
+    price = trade_row_price(g_port.trade_sel);
     if (price <= 0) {
         printf("Trade: not available: %s\n",
-               nov_trade_name(g_port.trade_sel));
+               trade_row_name(g_port.trade_sel));
         return;
     }
     if (selling) {
-        max = g_sim.pilot.cargo[g_port.trade_sel];
+        max = trade_row_held(g_port.trade_sel);
         if (max <= 0) {
             printf("Trade: none of %s in hold\n",
-                   nov_trade_name(g_port.trade_sel));
+                   trade_row_name(g_port.trade_sel));
             return;
         }
     } else {
@@ -1828,8 +1935,10 @@ static void game_keydown(SDL_Event ev)
                            (int)m->pay_val);
                 }
             } else if (g_port.screen == LAND_TRADE) {
-                g_port.trade_sel = (g_port.trade_sel + NOV_CARGO_TYPES - 1) %
-                            NOV_CARGO_TYPES;
+                do {
+                    g_port.trade_sel = (g_port.trade_sel + 7) % 8;
+                } while (trade_row_junk(g_port.trade_sel) < 0 &&
+                         g_port.trade_sel >= NOV_CARGO_TYPES);
             }
         }
         break;
@@ -1893,7 +2002,10 @@ static void game_keydown(SDL_Event ev)
                            (int)m->pay_val);
                 }
             } else if (g_port.screen == LAND_TRADE) {
-                g_port.trade_sel = (g_port.trade_sel + 1) % NOV_CARGO_TYPES;
+                do {
+                    g_port.trade_sel = (g_port.trade_sel + 1) % 8;
+                } while (trade_row_junk(g_port.trade_sel) < 0 &&
+                         g_port.trade_sel >= NOV_CARGO_TYPES);
             }
         }
         break;
@@ -2294,23 +2406,17 @@ static void game_keydown(SDL_Event ev)
             if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
                 trade_qty_start(1);
             } else {
-                int price = nov_trade_unit_price_mult(
-                    &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal,
-                    nov_pilot_spob_dominated(&g_sim.pilot,
-                                             g_sim.landed->spob.id));
-                price = nov_oops_price_override(
-                    &oopses, g_sim.landed->spob.id, g_port.trade_sel, price);
+                int price = trade_row_price(g_port.trade_sel);
+                int held = trade_row_held(g_port.trade_sel);
+
                 if (price <= 0) {
                     printf("Trade: not sold here: %s\n",
-                           nov_trade_name(g_port.trade_sel));
-                } else if (g_sim.pilot.cargo[g_port.trade_sel] <= 0) {
+                           trade_row_name(g_port.trade_sel));
+                } else if (held <= 0) {
                     printf("Trade: none of %s in hold\n",
-                           nov_trade_name(g_port.trade_sel));
+                           trade_row_name(g_port.trade_sel));
                 } else {
-                    trade_apply(1, nov_trade_click_qty(
-                                       g_sim.pilot.cargo[g_port.trade_sel],
-                                       g_sim.pilot.cargo[g_port.trade_sel],
-                                       0));
+                    trade_apply(1, nov_trade_click_qty(held, held, 0));
                 }
             }
         }
@@ -3000,17 +3106,11 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
                     trade_qty_start(0);
                 } else {
-                    int price = nov_trade_unit_price_mult(
-                        &g_sim.landed->spob, g_port.trade_sel,
-                        g_sim.pilot.legal,
-                        nov_pilot_spob_dominated(&g_sim.pilot,
-                                                 g_sim.landed->spob.id));
-                    price = nov_oops_price_override(&oopses,
-                                                    g_sim.landed->spob.id,
-                                                    g_port.trade_sel, price);
+                    int price = trade_row_price(g_port.trade_sel);
+
                     if (price <= 0) {
                         printf("Trade: not available: %s\n",
-                               nov_trade_name(g_port.trade_sel));
+                               trade_row_name(g_port.trade_sel));
                     } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
                         printf("Trade: hold full (%d/%d)\n",
                                nov_pilot_cargo_used(&g_sim.pilot),

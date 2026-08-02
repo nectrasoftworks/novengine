@@ -150,6 +150,9 @@ int main(int argc, char **argv)
     nov_calendar_init(&g_sim.cal);
     nov_escort_init(&g_sim.escorts);
     memset(&g_port.outfit_shop, 0, sizeof(g_port.outfit_shop));
+    /* Slot 0 is a real jünk record; the empty seat is -1. */
+    g_port.junk_bought_row = -1;
+    g_port.junk_sold_row = -1;
     memset(&g_port.ship_shop, 0, sizeof(g_port.ship_shop));
     memset(&g_sim.pilot, 0, sizeof(g_sim.pilot));
     memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
@@ -207,6 +210,10 @@ int main(int argc, char **argv)
     {
         int no = nov_oops_table_load(&oopses, &store);
         printf("  öops: %d disasters\n", no);
+    }
+    {
+        int nj = nov_junk_table_load(&junks, &store);
+        printf("  jünk: %d specialised commodities\n", nj);
     }
     {
         int nf = nov_flet_load(&flets, &store);

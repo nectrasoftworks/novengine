@@ -112,6 +112,7 @@ nov_rank_table ranks;
  */
 nov_cron_table crons;
 nov_oops_table oopses;
+nov_junk_table junks;
 
 /*
  * flët — whole fleets that drop into a system together. A flagship plus

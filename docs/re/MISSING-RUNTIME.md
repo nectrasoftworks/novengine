@@ -65,26 +65,19 @@ the type record; find the write that feeds the info dialog's Length row.
 
 ## jünk — specialised commodities (23 resources)
 
-**Not a runtime table: a whole trading subsystem that is absent while
-being listed as implemented.**
+**PORTED** (nov_junk + pilot.junk holdings): the parser, the exchange's
+two seated rows (PE DAT_007d4bb2/B4 — bought-here at base × spread with
+BuyOn, sold-here at base ÷ spread with SellOn, last table match wins),
+cargo accounting (GetCargoUsed 0046a5d0's jünk loop) and a v8 save tail.
+The PE runtime is the 0x80 × 0x526 table at DAT_005914bc, loader pass
+004c58c5, holdings column +0x22.
 
-The Bible: "Junk resources store info on specialized commodities that can
-be bought and sold at a few locations." Each carries `SoldAt1-8` and
-`BoughtAt1-8` stellar ids, a `BasePrice`, a `ScanMask` making it
-contraband to matching governments, an `LCName` for the player-info
-screen, and `Flags` — `0x0001` tribbles (it multiplies in your hold) and
-`0x0002` perishable (it decays away).
-
-The shipped data is live, not dormant: jünk 128 "Vrenna Ice Lizard Pelts"
-sells at spöb 219 and 449 and is bought at six others, base price 750.
-
-**What we do:** read the resource's *name*, in one place, to expand a
-mission's `<CT>` token. Nothing else. `nov_pilot.cargo` has six slots —
-the standard commodities — so a jünk cargo cannot be held at all.
-
-**Blocks:** the specialised-commodity trade entirely; 13 CE missions that
-carry jünk cargo (`walkthrough-conformance.md`); jünk contraband in the
-police scan (`police-scan.md`); the tribbles and perishable behaviours.
+**Still open from the same table:** jünk contraband in the police scan
+(`police-scan.md`); the tribbles (0x0001) and perishable (0x0002) hold
+behaviours — no stock CE record sets either flag, and the PE function
+that applies them is unlocated; the status-bar Abbrev line
+(FUN_004612c0 reads runtime +0x128); the player-info LCName grouping
+(0049c050).
 
 **To implement:** no reversing needed — the Bible documents every field.
 It needs a parser, cargo slots beyond the six, and the buy/sell gating on
@@ -92,8 +85,12 @@ SoldAt/BoughtAt.
 
 ## öops — planetary disasters (19 resources)
 
-**Also absent, also listed as implemented, and not mentioned anywhere
-else in these docs.**
+**PORTED** (nov_oops): daily Freq roll (FUN_00424f90) beside the crön
+clock, base+delta price override with the 5-cr floor (0048c730), the
+disaster name in the exchange row, v7 save tail. Open: the +0x20d
+re-roll gate byte (no stock record reaches it), Stellar -1's random
+inhabited pick (nothing supplies the picker), and the news surface
+(0047d600 reads the table for Holovid).
 
 The Bible: "Oops resources contain info on planetary disasters … these
 occurrences simply affect the price of a single commodity at a planet or

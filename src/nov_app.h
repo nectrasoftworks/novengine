@@ -13,6 +13,7 @@
 #include "nov_char.h"
 #include "nov_combat.h"
 #include "nov_cron.h"
+#include "nov_junk.h"
 #include "nov_oops.h"
 #include "nov_dialog.h"
 #include "nov_display.h"
@@ -447,6 +448,14 @@ typedef struct port_state {
     int                   hub_n;
     int                   hub_sel;
     int                   trade_sel;
+    /*
+     * The two seated jünk rows (PE DAT_007d4bb2/B4, recomputed when the
+     * exchange opens at 0048c730): record slots into the jünk table, -1
+     * for an empty seat. Row 6 = the type this stellar buys, row 7 =
+     * the type it sells.
+     */
+    int                   junk_bought_row;
+    int                   junk_sold_row;
     nov_port_outfit_list  outfit_shop;
     /*
      * Per-visit outfitter flags (PE statics DAT_007d4c08/09, cleared when
@@ -544,6 +553,7 @@ void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h,
 extern nov_rank_table ranks;
 extern nov_cron_table crons;
 extern nov_oops_table oopses;
+extern nov_junk_table junks;
 extern nov_flet_table flets;
 extern nov_govt_table govts;
 extern nov_legal_map legal_map;

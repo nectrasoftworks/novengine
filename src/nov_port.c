@@ -33,10 +33,12 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
 }
 
 /*
- * Tons sitting in the six standard holds.
+ * Tons aboard: the six standard holds plus every jünk stack.
  *
- * PE: FUN_0046a5d0 [GetCargoUsed] — subset, PE also counts mission cargo
- * and, for the player, what the escort roster is carrying.
+ * PE: FUN_0046a5d0 [GetCargoUsed] — close, its commodity and jünk
+ * loops; the PE also adds what the escort roster carries for active
+ * missions (mïsn runtime +0x14), which the engine's mission runtime
+ * does not track per-escort yet.
  */
 int nov_pilot_cargo_used(const nov_pilot *p)
 {
@@ -47,6 +49,11 @@ int nov_pilot_cargo_used(const nov_pilot *p)
     }
     for (i = 0; i < 6; i++) {
         n += p->cargo[i];
+    }
+    for (i = 0; i < NOV_JUNK_MAX; i++) {
+        if (p->junk[i] > 0) {
+            n += p->junk[i];
+        }
     }
     return n;
 }

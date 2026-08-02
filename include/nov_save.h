@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 7 };
+enum { NOV_SAVE_VERSION = 8 };
 
 /*
  * Active mission progress for multi-session play.
@@ -101,6 +101,14 @@ typedef struct nov_save_blob {
     nov_i16     oops_spob[16];
     nov_i16     oops_days[16];
     int         oops_count;
+    /*
+     * v8: jünk holdings, sparse — only non-empty stacks are written
+     * (record slot = id − 128, tons aboard). The PE persists the same
+     * state from the runtime table's +0x22 column.
+     */
+    nov_i16     junk_slot[32];
+    nov_i16     junk_tons[32];
+    int         junk_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
@@ -110,6 +118,10 @@ void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l);
 struct nov_oops_table;
 void nov_save_pack_oops(nov_save_blob *blob, const struct nov_oops_table *t);
 void nov_save_unpack_oops(const nov_save_blob *blob, struct nov_oops_table *t);
+
+/* Copy the jünk holdings into / out of the blob (v8 tail). */
+void nov_save_pack_junk(nov_save_blob *blob, const nov_pilot *pilot);
+void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot);
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
 
 int nov_save_write(const char *path, const nov_save_blob *s);
