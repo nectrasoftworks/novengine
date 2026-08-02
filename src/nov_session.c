@@ -1032,10 +1032,15 @@ void respawn_mission_specials(nov_misn_log *missions,
  * (docs/re/escorts.md), and inherit the player's ×1.5 speed bonus unless
  * strict play is on.
  *
- * TODO(RE): PE keeps escorts as persistent ships in the 64-slot table and
- * carries them across, so there is no re-spawn function; the site that
- * re-parents them on a system change is not located. FUN_00446150 (the
- * escort dialog) and the fleet slots it walks are where to start.
+ * The PE site is now located: FUN_0041af90, run on hyper arrival, walks
+ * the table for live ships with parent 0 — the player's own — skips the
+ * exempt and the mission-owned, and re-places each through FUN_0041e240
+ * with the arrival flag. So the PE does carry escorts across in place and
+ * re-position them, where we free and respawn; same roster, different
+ * bookkeeping.
+ *
+ * PE: FUN_0041af90 — close, the arrival re-place; ours respawns from the
+ * fleet slots instead of re-parenting table survivors.
  */
 void respawn_escorts(nov_escort_fleet *fleet,
                             nov_traffic *traffic,

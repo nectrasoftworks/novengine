@@ -120,7 +120,10 @@ static void motion_params(const nov_ship_class *cls,
 
 /*
  * PE: FUN_00408150 — subset, states 6 T+F, 7 Missle, 16 VeerOff and
- * 17 AfterBurn; the firing those states drive stays with the caller.
+ * 17 AfterBurn; the firing those states drive stays with the caller —
+ * in the PE that is the FUN_0040ce00 / FUN_0040d470 pair, the two
+ * attack-move entries that lead-aim (FUN_0043b740, 15-degree slack)
+ * and pull the trigger.
  */
 void nov_ai_move_attack(nov_ai_move *m,
                         nov_body *b,

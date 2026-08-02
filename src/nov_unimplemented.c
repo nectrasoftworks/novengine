@@ -23,6 +23,7 @@
  * functions our docs name, but they are Toolbox, C runtime, Win32 or
  * the sound driver, and the port replaces that layer wholesale rather
  * than reimplementing it. Each was decompiled before it was ruled out.
+ *   00439d40  PostAnimate: blits the sprite world's two layer buffers with dirty rects; SDL present replaces it
  *   0044a980  saves the 0x2000 parser scratch buffer around a call
  *   0044a9d0  restores it; our control-bit parser keeps no global scratch
  *   00467e60  a bare RET in this CE build — the hook was compiled out
@@ -40,6 +41,7 @@
  *   004b6990  RGBForeColor: three shorts into the current port
  *   004b6b90  RGBBackColor, through the same port
  *   004cd100  SetHandleSize: resize, then clear the grown tail
+ *   004ce480  GetResInfo: a handle's id, type and name out of the Resource Manager
  *   004cfa40  SetDialogDefaultItem: writes dlg+0x24 and marks it dirty
  *   004cfd40  SetControlValue: clamps to the control's own min/max
  *   004cfdb0  dialog invalidate: sets the dirty flag and returns
@@ -50,24 +52,16 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 34 functions that ARE work but
+ * Also absent, for a different reason: 25 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
  * nothing, and every one of these has been read. Building the thing
  * each one needs is what moves it out of this list.
- *   00402980  AiType handler: carrier fighter (bay flags +0x9ec & 3, no parent)
- *   004038b0  AiType handler: warship, the govt-patrol variant (govt flag 0x1000)
- *   00405120  AiType handler: escort (parent +0x9a != -1)
- *   0040ce00  attack move: lead-aim and fire, the half that steers
- *   0040d470  attack move, second entry point
  *   00413990  fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60
- *   00415e80  capture-intent guard: per-shot flag set at fire time
- *   0041af90  traffic and escort respawn on hyper arrival
  *   0041f330  per-ship bookkeeping keyed on a ship index at +0x12
  *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   00423fa0  swap the player onto a captured hull
- *   00439d40  PostAnimate, game-loop slot 15
  *   0044c2e0  a branch target inside the flight key dispatcher
  *   0044d371  likewise; the decompiler times out on the enclosing function
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher
@@ -89,7 +83,6 @@
  *   004a9d10  BordersRestart: kicks off the political-border raster
  *   004a9d50  the border raster's coarse-to-fine refine driver
  *   004ca120  auto-open the last pilot file at startup
- *   004ce480  GetResInfo: a resource's id, type and name
  */
 #include "nov_unimplemented.h"
 

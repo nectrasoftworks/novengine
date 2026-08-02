@@ -138,6 +138,9 @@ NOT_PORTED = {
     "00477c40": "SpriteWorld layer accessor (asserts SpriteWorld.c:700)",
     "00477c70": "its pair for the second layer; the day advance the docs put here is FUN_00466cb0",
     "0046ba10": "flushes the OS event queue and records whether it was empty",
+    # SpriteWorld present + Resource Manager, identified late.
+    "00439d40": "PostAnimate: blits the sprite world's two layer buffers with dirty rects; SDL present replaces it",
+    "004ce480": "GetResInfo: a handle's id, type and name out of the Resource Manager",
     # Nothing to port.
     "00467e60": "a bare RET in this CE build — the hook was compiled out",
     "00469c90": "clears one byte, DAT_007354ab; our frame has no such flag",
@@ -154,26 +157,17 @@ NOT_PORTED = {
 #
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
-    # --- AI: the movement layer. We model the order layer (nov_ai_decide);
-    # these are the per-AiType handlers FUN_00401000 dispatches to, and the
-    # steering they run. needs: per-ship movement state and the fighter-bay
-    # and defence-fleet models.
-    "00402980": "AiType handler: carrier fighter (bay flags +0x9ec & 3, no parent)",
-    "004038b0": "AiType handler: warship, the govt-patrol variant (govt flag 0x1000)",
-    "00405120": "AiType handler: escort (parent +0x9a != -1)",
-    "0040ce00": "attack move: lead-aim and fire, the half that steers",
-    "0040d470": "attack move, second entry point",
+    # --- AI: the movement layer. The order layer is nov_ai_decide and the
+    # handler variants are folded into its dispatch (see nov_ai.h); what
+    # remains here is steering and fleet behaviour with no seam to land on.
     "00413990": "fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60",
     "004229d0": "shipyard-side escort repair sweep at a landed stellar",
     # --- Per-ship runtime: the record now exists (nov_shiprt), and
     # IsDisabled (004688e0), the follow state (004106b0) and
     # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
-    "0041af90": "traffic and escort respawn on hyper arrival",
     "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
     "00423fa0": "swap the player onto a captured hull",
-    "00415e80": "capture-intent guard: per-shot flag set at fire time",
     "0044fff0": "the ship-destroyed handler",
-    "00439d40": "PostAnimate, game-loop slot 15",
     # --- Mission and calendar runtime. needs: the mïsn runtime record
     # (DAT_005914b4, stride 0x8e6) and its ship slots.
 
@@ -202,7 +196,6 @@ DEFERRED = {
     # --- Map raster and files.
     "004a9d10": "BordersRestart: kicks off the political-border raster",
     "004a9d50": "the border raster's coarse-to-fine refine driver",
-    "004ce480": "GetResInfo: a resource's id, type and name",
 }
 
 

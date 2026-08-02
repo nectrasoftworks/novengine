@@ -69,6 +69,15 @@ int nov_ai_order_is_emerging(int order);
 int nov_ai_order_is_fighting(int order);
 
 /*
+ * Is this ship plundering — order 13, on its own. The docs had this
+ * filed as a "capture-intent guard set at fire time"; the function is
+ * one compare.
+ *
+ * PE: FUN_00415e80 — match.
+ */
+int nov_ai_order_is_plundering(int order);
+
+/*
  * Does this order leave the ship free to pick a fight?
  *
  * The PE spells the complement out as a run of inequalities — 5, 7, 9,
@@ -151,6 +160,13 @@ typedef struct nov_ai_out {
  *   1 wimpy trader  00402860   2 brave trader 00402bd0
  *   3 warship       00402e50   4 interceptor  00403de0
  *   5 escort/other  004048a0 (treated as warship-like, PE shares most rules)
+ *
+ * Three more handler VARIANTS exist that this dispatch folds in rather
+ * than reproduces: FUN_00402980 for a carrier fighter (bay flags
+ * +0x9ec & 3 with no parent), FUN_004038b0 for a warship whose
+ * government carries the patrol flag 0x1000, and FUN_00405120 for an
+ * NPC's own escort (parent set). Their order-layer differences are
+ * small — the steering under them is the part not ported.
  *
  * PE: FUN_00401000 [AI_Routines] — subset, the order layer of the
  * per-AiType handlers.

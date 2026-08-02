@@ -217,6 +217,14 @@ int nov_ai_order_is_fighting(int order)
 }
 
 /*
+ * PE: FUN_00415e80 — match.
+ */
+int nov_ai_order_is_plundering(int order)
+{
+    return (order == NOV_AIO_PLUNDER) ? 1 : 0;
+}
+
+/*
  * PE: FUN_0040faa0 / FUN_0040fc00 — subset, the shared order test.
  *
  * Written as the PE writes it: a list, not a range. The orders are not
