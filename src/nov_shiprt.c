@@ -171,3 +171,22 @@ int nov_shiprt_assist(nov_shiprt_table *t, int helper, int (*rnd)(int))
     }
     return 0;
 }
+
+/*
+ * PE: FUN_00413990 — subset, the spacing arithmetic.
+ */
+int nov_shiprt_fleet_spacing(int max_sprite_size)
+{
+    float f;
+    int v;
+
+    if (max_sprite_size <= 0) {
+        max_sprite_size = NOV_SHIPRT_SPRITE_DEFAULT;
+    }
+    f = (float)max_sprite_size * 0.6f;
+    v = (int)(f + 0.5f);
+    if (v > 60) {
+        v = 60;
+    }
+    return v;
+}

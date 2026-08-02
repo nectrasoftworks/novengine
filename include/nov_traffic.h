@@ -385,6 +385,17 @@ void nov_traffic_set_player_info(nov_traffic *t,
  * PE: FUN_00408150 — subset, states 3/4 for the departures; the arrival
  * pacing is ours.
  */
+/*
+ * How many cargo boxes a dying ship's hold scatters: tons / 5
+ * (_DAT_00575278), rounded half away from zero, clamped to 1..12. Zero
+ * (or negative) tons scatters nothing. The same function fails any
+ * cargo mission the dead ship was carrying — "Mission failed." — which
+ * lives with the mission log, not here.
+ *
+ * PE: FUN_0041f330 [SpillCargo] — subset, the box count.
+ */
+int nov_traffic_spill_boxes(int tons);
+
 int nov_traffic_hyper_churn(nov_traffic *t,
                             const nov_store *store,
                             nov_i16 syst_id,

@@ -252,7 +252,34 @@ void nov_damage_apply(float *shields,
 }
 
 /*
+ * PE: FUN_0041f330 [SpillCargo] — subset, the box count.
+ */
+int nov_traffic_spill_boxes(int tons)
+{
+    float f;
+    int v;
+
+    if (tons <= 0) {
+        return 0;
+    }
+    f = (float)tons / 5.0f;
+    v = (int)(f + 0.5f);
+    if (v < 1) {
+        v = 1;
+    }
+    if (v > 12) {
+        v = 12;
+    }
+    return v;
+}
+
+/*
  * Retire an NPC the player just killed: crime, kill credit, boom, booty.
+ *
+ * PE: FUN_0044fff0 — subset, the player-kill arm of the ship-destroyed
+ * handler: the crime charge, the kill credit and rating points, the boom
+ * and the hold spill; the PE's same function also runs escape pods,
+ * onDeath control bits and the news hooks.
  * Both the ship a shot landed on and anything caught in its blast come
  * through here — splash victims used to be clamped to zero armor and then
  * left alive forever as indestructible hulks.

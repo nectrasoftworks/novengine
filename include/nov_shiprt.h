@@ -144,6 +144,20 @@ int nov_shiprt_propagate_jump(nov_shiprt_table *t,
  */
 int nov_shiprt_assist(nov_shiprt_table *t, int helper, int (*rnd)(int));
 
+/*
+ * Formation spacing for a fleet, from the largest hull in it.
+ * `max_sprite_size` is the biggest sprite dimension over the leader and
+ * every follower; a ship whose sprite cannot be measured contributes the
+ * PE's default 64. The spacing is that size scaled by 0.6
+ * (_DAT_005751a8), rounded half away from zero, and capped at 60 px —
+ * so any fleet whose biggest ship is 100 px or more flies at the cap.
+ *
+ * PE: FUN_00413990 — subset, the spacing arithmetic; the walk that finds
+ * the followers and stores the result per ship stays with the caller.
+ */
+#define NOV_SHIPRT_SPRITE_DEFAULT 64
+int nov_shiprt_fleet_spacing(int max_sprite_size);
+
 #ifdef __cplusplus
 }
 #endif

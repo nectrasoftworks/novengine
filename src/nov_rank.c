@@ -459,3 +459,78 @@ int nov_rank_grants(const nov_rank_table *t,
     }
     return 0;
 }
+
+/*
+ * PE: FUN_0049c050 [PlayerInfoBuildText] — subset, the honors list.
+ *
+ * The order is the PE's repeated max-scan: pick the highest Weight not
+ * yet emitted, emit every tie in slot order, repeat. The joining is the
+ * PE's too, including the comma before "and" at two items.
+ */
+int nov_rank_honors_text(const nov_rank_table *t,
+                         const char *const *extra,
+                         int n_extra,
+                         char *out,
+                         size_t out_sz)
+{
+    const char *items[NOV_RANK_MAX + 32];
+    int n = 0;
+    int done[NOV_RANK_MAX] = {0};
+    int i;
+    int k;
+    size_t used = 0;
+
+    if (out == NULL || out_sz == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (t != NULL) {
+        for (;;) {
+            int best = -32768;
+            int found = 0;
+
+            for (i = 0; i < NOV_RANK_MAX; i++) {
+                if (done[i] || !t->loaded[i] || !t->active[i] ||
+                    t->rank[i].name[0] == '\0') {
+                    continue;
+                }
+                if (!found || t->rank[i].weight > best) {
+                    best = t->rank[i].weight;
+                    found = 1;
+                }
+            }
+            if (!found) {
+                break;
+            }
+            for (i = 0; i < NOV_RANK_MAX && n < NOV_RANK_MAX; i++) {
+                if (!done[i] && t->loaded[i] && t->active[i] &&
+                    t->rank[i].name[0] != '\0' &&
+                    t->rank[i].weight == best) {
+                    done[i] = 1;
+                    items[n++] = t->rank[i].name;
+                }
+            }
+        }
+    }
+    for (k = 0; k < n_extra && n < NOV_RANK_MAX + 32; k++) {
+        if (extra != NULL && extra[k] != NULL && extra[k][0] != '\0') {
+            items[n++] = extra[k];
+        }
+    }
+
+    for (i = 0; i < n; i++) {
+        const char *sep = "";
+
+        if (i > 0) {
+            /* ", " always; "and " joins in before the final item. */
+            sep = (i == n - 1) ? ", and " : ", ";
+        }
+        used += (size_t)snprintf(out + used, out_sz - used, "%s%s", sep,
+                                 items[i]);
+        if (used >= out_sz) {
+            out[out_sz - 1] = '\0';
+            break;
+        }
+    }
+    return n;
+}

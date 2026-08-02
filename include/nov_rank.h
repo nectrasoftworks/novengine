@@ -124,6 +124,27 @@ nov_i32 nov_rank_adjust_price(nov_i32 base,
 /* Total salary credited per game day, honouring each rank's cap. */
 nov_i32 nov_rank_daily_salary(const nov_rank_table *t, nov_i32 credits);
 
+/*
+ * The player-info screen's "Your ranks and honors:" list.
+ *
+ * Every active, loaded rank with a non-empty full name, in DESCENDING
+ * Weight order (ties in slot order), then any extra honor names the
+ * caller supplies — the PE appends every owned outfit whose oütf flags
+ * carry 0x2000. Items join with ", " and "and" goes before the final
+ * entry even for two items, so the PE really does produce "A, and B".
+ * Empty list: an empty string, and the caller shows no header (the PE
+ * only emits STR# 2002 274 "Your ranks and honors:" when there is
+ * something under it).
+ *
+ * PE: FUN_0049c050 [PlayerInfoBuildText] — subset, the honors list;
+ * the surrounding info panel is the rest of the function.
+ */
+int nov_rank_honors_text(const nov_rank_table *t,
+                         const char *const *extra,
+                         int n_extra,
+                         char *out,
+                         size_t out_sz);
+
 /* Does any active rank grant this flag for `govt` (or an ally of it)? */
 int nov_rank_grants(const nov_rank_table *t,
                     const nov_govt_table *govts,

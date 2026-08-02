@@ -466,6 +466,46 @@ int main(void)
                "and one past the unrolled run converts whole");
     }
 
+    /* The honors list (PE FUN_0049c050 via ranks.md section 6). */
+    {
+        nov_rank_table t;
+        char b[256];
+        const char *extra[2] = { "Cunjo Hunter", NULL };
+
+        nov_rank_table_init(&t);
+        add_rank(&t, 128, 5, 10, 0, 100, 0, 0);
+        snprintf(t.rank[0].name, sizeof(t.rank[0].name), "Lieutenant");
+        add_rank(&t, 129, 5, 50, 0, 100, 0, 0);
+        snprintf(t.rank[1].name, sizeof(t.rank[1].name), "Captain");
+        add_rank(&t, 130, 5, 20, 0, 100, 0, 0);
+        snprintf(t.rank[2].name, sizeof(t.rank[2].name), "Warrior");
+
+        expect(nov_rank_honors_text(&t, NULL, 0, b, sizeof(b)) == 0 &&
+                   b[0] == '\0',
+               "no active ranks means an empty list, so no header");
+
+        nov_rank_activate(&t, 128);
+        expect(nov_rank_honors_text(&t, NULL, 0, b, sizeof(b)) == 1 &&
+                   strcmp(b, "Lieutenant") == 0,
+               "one rank stands alone");
+
+        nov_rank_activate(&t, 129);
+        expect(nov_rank_honors_text(&t, NULL, 0, b, sizeof(b)) == 2,
+               "two ranks");
+        expect(strcmp(b, "Captain, and Lieutenant") == 0,
+               "descending Weight, and the PE's comma before the and");
+
+        nov_rank_activate(&t, 130);
+        (void)nov_rank_honors_text(&t, NULL, 0, b, sizeof(b));
+        expect(strcmp(b, "Captain, Warrior, and Lieutenant") == 0,
+               "three ranks read as an Oxford list");
+
+        (void)nov_rank_honors_text(&t, extra, 1, b, sizeof(b));
+        expect(strcmp(b, "Captain, Warrior, Lieutenant, and Cunjo Hunter") ==
+                   0,
+               "honor outfits append after every rank");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

@@ -160,14 +160,11 @@ DEFERRED = {
     # --- AI: the movement layer. The order layer is nov_ai_decide and the
     # handler variants are folded into its dispatch (see nov_ai.h); what
     # remains here is steering and fleet behaviour with no seam to land on.
-    "00413990": "fleet spacing: max sprite size over ships escorting this one, scaled and clamped to 60",
     "004229d0": "shipyard-side escort repair sweep at a landed stellar",
     # --- Per-ship runtime: the record now exists (nov_shiprt), and
     # IsDisabled (004688e0), the follow state (004106b0) and
     # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
-    "0041f330": "per-ship bookkeeping keyed on a ship index at +0x12",
     "00423fa0": "swap the player onto a captured hull",
-    "0044fff0": "the ship-destroyed handler",
     # --- Mission and calendar runtime. needs: the mïsn runtime record
     # (DAT_005914b4, stride 0x8e6) and its ship slots.
 
