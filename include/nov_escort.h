@@ -18,6 +18,12 @@ typedef struct nov_escort_slot {
     nov_i16 ship_id;
     char    name[64];
     int     hire_cost;
+    /*
+     * Standing orders the escort dialog sets, settled on the next
+     * landing at a shipyard. PE ship+0xbe and +0xbf.
+     */
+    int     sell_off;
+    int     upgrade;
 } nov_escort_slot;
 
 typedef struct nov_escort_fleet {
@@ -49,6 +55,31 @@ int nov_escort_nth_used(const nov_escort_fleet *f, int n);
 
 /* PE DLOG 1012 dismiss: remove n-th used escort (list selection). */
 int nov_escort_dismiss_nth(nov_escort_fleet *f, int n);
+
+/*
+ * Landing at a stellar with a shipyard settles two standing orders the
+ * escort dialog can set per ship: sell it off, or upgrade it. The PE
+ * sweeps both on landing (FUN_004229d0), gated on the stellar carrying
+ * spöb Flags 0x0008.
+ *
+ * Selling credits the hull's full cost — not a trade-in fraction — and
+ * frees the slot. Upgrading charges the same figure. Both report through
+ * STR# 2002 298/299 ("escort was" / "escorts were") with 300 "sold for a
+ * profit of" or 301 "upgraded at a cost of", which is why the count
+ * matters and not just the total.
+ *
+ * `io_credits` takes the net; `out_sold` and `out_upgraded` receive the
+ * counts. Returns how many slots changed.
+ *
+ * PE: FUN_004229d0 — subset, the two sweeps and their arithmetic; the
+ * message assembly stays with the caller.
+ */
+int nov_escort_settle_orders(nov_escort_fleet *f,
+                             const nov_store *store,
+                             int shipyard_here,
+                             int *io_credits,
+                             int *out_sold,
+                             int *out_upgraded);
 
 /* Spawn fleet as friendly NPCs near (px,py). Returns spawned count. */
 int nov_escort_spawn_in_space(nov_escort_fleet *f,

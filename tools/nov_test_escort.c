@@ -3,6 +3,7 @@
 #include "nov_hail.h"
 #include "nov_store.h"
 #include "nov_traffic.h"
+#include <string.h>
 
 #include <stdio.h>
 
@@ -128,6 +129,58 @@ int main(void)
             nov_store_free(&store);
         } else {
             printf("skip: CE data for DLOG 1012\n");
+        }
+    }
+
+    /* Standing orders settled on landing (PE FUN_004229d0). */
+    {
+        nov_escort_fleet ef;
+        int purse = 1000;
+        int sold = 0;
+        int upg = 0;
+        static nov_store est;
+
+        memset(&est, 0, sizeof(est));
+        if (nov_store_load_game_dir(&est, "EV Nova") == NOV_OK) {
+            nov_escort_init(&ef);
+            ef.slots[0].used = 1;
+            ef.slots[0].ship_id = 128;
+            ef.count = 1;
+
+            /* No shipyard: nothing settles, whatever the orders say. */
+            ef.slots[0].sell_off = 1;
+            expect(nov_escort_settle_orders(&ef, &est, 0, &purse, &sold,
+                                            &upg) == 0,
+                   "away from a shipyard no order settles");
+            expect(purse == 1000 && ef.slots[0].used,
+                   "and the escort is still yours");
+
+            expect(nov_escort_settle_orders(&ef, &est, 1, &purse, &sold,
+                                            &upg) == 1,
+                   "at a shipyard the sell order settles");
+            expect(sold == 1 && upg == 0, "counted as a sale");
+            expect(!ef.slots[0].used && ef.count == 0,
+                   "and the slot is freed");
+            expect(purse > 1000,
+                   "selling credits the hull's full cost, not a trade-in");
+
+            /* Upgrading charges instead of paying. */
+            nov_escort_init(&ef);
+            ef.slots[0].used = 1;
+            ef.slots[0].ship_id = 128;
+            ef.count = 1;
+            ef.slots[0].upgrade = 1;
+            purse = 100000;
+            expect(nov_escort_settle_orders(&ef, &est, 1, &purse, &sold,
+                                            &upg) == 1,
+                   "the upgrade order settles too");
+            expect(upg == 1 && sold == 0, "counted as an upgrade");
+            expect(purse < 100000, "and it costs rather than pays");
+            expect(ef.slots[0].used && !ef.slots[0].upgrade,
+                   "the escort stays, its order cleared");
+            nov_store_free(&est);
+        } else {
+            printf("(skip escort order settling: EV Nova absent)\n");
         }
     }
 

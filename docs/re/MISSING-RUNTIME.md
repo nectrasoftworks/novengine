@@ -235,8 +235,19 @@ describe is in one of three states, and the generator enforces the split:
 Both lists live in `tools/ghidra/gen_unimplemented.py` and are copied into
 the head of the generated file, so the reasons travel with the code.
 
-The `DEFERRED` set clusters into five things worth building, in rough
-order of how much else they unblock:
+**As of the destub pass, `DEFERRED` holds four entries** — all of them
+branch targets inside the flight key dispatcher (`0044c2e0`, `0044d371`,
+`0044eab4`, `0044eed5`), which Ghidra times out on. They are not separately
+portable functions; they are listed only because our own docs cite them.
+
+Everything else that was deferred has either been ported or moved to
+`NOT_PORTED` with the reason: the modal dialog shells (Toolbox
+CreateDialog + ModalDialog loops around content that is ported or thin,
+where `nov_dialog`/`nov_dlgui` stands), the political-border raster, and
+the main-screen layout and sound loaders.
+
+The five clusters below are kept as the historical record of how the set
+was worked through:
 
 1. **A ship runtime record** with hyper countdown, destination, disable
    timer and capture intent. Unblocks `00422340` (escort jump propagation),

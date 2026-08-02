@@ -36,10 +36,26 @@
  *   004772d0  the SpriteWorld animate driver; walks two layer lists
  *   00477c40  SpriteWorld layer accessor (asserts SpriteWorld.c:700)
  *   00477c70  its pair for the second layer; the day advance the docs put here is FUN_00466cb0
+ *   0047d180  Holovid (DLOG 1014); govt NewsPic with the 9000 fallback
+ *   00482280  money dialog (DLOG 1008, PICT 8514); its line is nov_hail_pay_line
+ *   004853a0  offer/response dialog (DLOG 1022, PICT 8513); runs a control-bit validate
+ *   00486790  main-screen layout
+ *   0048b250  MainScreenLoadSounds: snd 600-610
+ *   0048b280  main-screen dialog (PICT 139) over prefs and the calendar
+ *   00491950  can-this-outfit-be-bought-here; our shop gates it at the same points
+ *   004976b0  one-button alert (DLOG 3000); nov_dlgui's confirm dialog
+ *   00497eb0  yes/no shell (DLOG 1018, PICT 8516) for may-the-player-fly-this-hull
+ *   004982a0  player-info panel painter (PICT 8527); its honors list is nov_rank_honors_text
+ *   00498dc0  registration check clearing the shipyard buy flag; we model registration as nov_bits_ctx.paid
+ *   0049c050  PlayerInfoBuildText; the honors list is nov_rank_honors_text
+ *   0049e8e0  quantity prompt (DLOG 1003); the trade How Many field
+ *   004a9d10  BordersRestart: kicks off the border raster
+ *   004a9d50  its coarse-to-fine refine driver
  *   004ac380  creates the main window and logs its rect
  *   004b6850  event-loop pump and port resync
  *   004b6990  RGBForeColor: three shorts into the current port
  *   004b6b90  RGBBackColor, through the same port
+ *   004ca120  auto-open the last pilot file; nov_save owns our container
  *   004cd100  SetHandleSize: resize, then clear the grown tail
  *   004ce480  GetResInfo: a handle's id, type and name out of the Resource Manager
  *   004cfa40  SetDialogDefaultItem: writes dlg+0x24 and marks it dirty
@@ -52,33 +68,16 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 21 functions that ARE work but
+ * Also absent, for a different reason: 4 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
  * nothing, and every one of these has been read. Building the thing
  * each one needs is what moves it out of this list.
- *   004229d0  shipyard-side escort repair sweep at a landed stellar
  *   0044c2e0  a branch target inside the flight key dispatcher
  *   0044d371  likewise; the decompiler times out on the enclosing function
  *   0044eab4  the "next secondary weapon" arm of the key dispatcher
  *   0044eed5  a branch target in the same dispatcher
- *   0047d180  Holovid: govt NewsPic PICT with 9000 fallback, DLOG 1014
- *   00482280  the money dialog shell (DLOG 1008, PICT 8514); its line is ported as nov_hail_pay_line
- *   004853a0  modal dialog on DLOG 1022 / PICT 8513; runs a control-bit validate (00447f20), so an offer/response dialog
- *   00486790  main-screen layout
- *   0048b250  MainScreenLoadSounds: snd 600-610
- *   0048b280  a main-screen dialog with PICT 139; reads prefs (004b4400) and the calendar trio 00466850/a30/c10
- *   00491950  "can this outfit be bought here" predicate
- *   004976b0  the generic one-button alert: DLOG 3000, message into item 3, OK is item 1
- *   00497eb0  "may the player fly this hull" prompt, DLOG 1018 / PICT 8516
- *   004982a0  player-info panel painter (PICT 8527), driven by 00499c10; tabs reach the map via 004a3aa0
- *   00498dc0  registration check that clears the shipyard's buy flag
- *   0049c050  PlayerInfoBuildText: the "Your ranks and honors" list
- *   0049e8e0  quantity prompt (DLOG 1003): edit field, get/set text, numeric parse — the trade How Many dialog
- *   004a9d10  BordersRestart: kicks off the political-border raster
- *   004a9d50  the border raster's coarse-to-fine refine driver
- *   004ca120  auto-open the last pilot file at startup
  */
 #include "nov_unimplemented.h"
 

@@ -223,3 +223,105 @@ int nov_escort_spawn_in_space(nov_escort_fleet *f,
     }
     return n;
 }
+
+/*
+ * Load an escort's hull class. The PE reads it straight out of the
+ * resident ship table; we fetch and parse.
+ *
+ * PE: none — resource plumbing.
+ */
+static int nov_escort_ship_class(nov_ship_class *out,
+                                 const nov_store *store,
+                                 nov_i16 ship_id)
+{
+    nov_type t_ship;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (out == NULL || store == NULL ||
+        nov_type_parse("ship", &t_ship) != NOV_OK) {
+        return NOV_ERR_ARG;
+    }
+    ref = nov_store_find(store, &t_ship, ship_id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(store, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_IO;
+    }
+    return nov_ship_parse(out, ship_id, ref->name, blob, (size_t)len);
+}
+
+/*
+ * PE: FUN_004229d0 — subset, the sell and upgrade sweeps.
+ *
+ * Two separate passes in the PE, sell then upgrade, and each reads the
+ * hull's cost from the ship class rather than any trade-in fraction —
+ * an escort sold off returns what it cost, which is why the string is
+ * "sold for a profit of".
+ */
+int nov_escort_settle_orders(nov_escort_fleet *f,
+                             const nov_store *store,
+                             int shipyard_here,
+                             int *io_credits,
+                             int *out_sold,
+                             int *out_upgraded)
+{
+    int i;
+    int sold = 0;
+    int upgraded = 0;
+
+    if (out_sold != NULL) {
+        *out_sold = 0;
+    }
+    if (out_upgraded != NULL) {
+        *out_upgraded = 0;
+    }
+    if (f == NULL || store == NULL || !shipyard_here) {
+        return 0;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        nov_escort_slot *sl = &f->slots[i];
+        nov_ship_class cls;
+
+        if (!sl->used || !sl->sell_off) {
+            continue;
+        }
+        if (nov_escort_ship_class(&cls, store, sl->ship_id) != NOV_OK) {
+            continue;
+        }
+        if (io_credits != NULL) {
+            *io_credits += (int)cls.cost;
+        }
+        memset(sl, 0, sizeof(*sl));
+        if (f->count > 0) {
+            f->count--;
+        }
+        sold++;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        nov_escort_slot *sl = &f->slots[i];
+        nov_ship_class cls;
+
+        if (!sl->used || !sl->upgrade) {
+            continue;
+        }
+        if (nov_escort_ship_class(&cls, store, sl->ship_id) != NOV_OK) {
+            continue;
+        }
+        if (io_credits != NULL) {
+            *io_credits -= (int)cls.cost;
+        }
+        sl->upgrade = 0;
+        upgraded++;
+    }
+    if (out_sold != NULL) {
+        *out_sold = sold;
+    }
+    if (out_upgraded != NULL) {
+        *out_upgraded = upgraded;
+    }
+    return sold + upgraded;
+}

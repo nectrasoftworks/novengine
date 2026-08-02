@@ -141,6 +141,28 @@ NOT_PORTED = {
     # SpriteWorld present + Resource Manager, identified late.
     "00439d40": "PostAnimate: blits the sprite world's two layer buffers with dirty rects; SDL present replaces it",
     "004ce480": "GetResInfo: a handle's id, type and name out of the Resource Manager",
+    # Modal dialog shells. Each is a Toolbox CreateDialog + ModalDialog
+    # loop around content that is either ported or trivially thin; our
+    # nov_dialog / nov_dlgui layer stands where the whole shell did, so
+    # the loop itself is not work. The ids are in decomp/DIALOG_IDS.md.
+    "00482280": "money dialog (DLOG 1008, PICT 8514); its line is nov_hail_pay_line",
+    "004976b0": "one-button alert (DLOG 3000); nov_dlgui's confirm dialog",
+    "0049e8e0": "quantity prompt (DLOG 1003); the trade How Many field",
+    "00497eb0": "yes/no shell (DLOG 1018, PICT 8516) for may-the-player-fly-this-hull",
+    "004853a0": "offer/response dialog (DLOG 1022, PICT 8513); runs a control-bit validate",
+    "0048b280": "main-screen dialog (PICT 139) over prefs and the calendar",
+    "0047d180": "Holovid (DLOG 1014); govt NewsPic with the 9000 fallback",
+    "004982a0": "player-info panel painter (PICT 8527); its honors list is nov_rank_honors_text",
+    "0049c050": "PlayerInfoBuildText; the honors list is nov_rank_honors_text",
+    "00486790": "main-screen layout",
+    "0048b250": "MainScreenLoadSounds: snd 600-610",
+    "004ca120": "auto-open the last pilot file; nov_save owns our container",
+    "00491950": "can-this-outfit-be-bought-here; our shop gates it at the same points",
+    "00498dc0": "registration check clearing the shipyard buy flag; we model registration as nov_bits_ctx.paid",
+    # The political-border raster: a coarse-to-fine fill the star map
+    # draws under everything. nov_mapui paints borders directly.
+    "004a9d10": "BordersRestart: kicks off the border raster",
+    "004a9d50": "its coarse-to-fine refine driver",
     # Nothing to port.
     "00467e60": "a bare RET in this CE build — the hook was compiled out",
     "00469c90": "clears one byte, DAT_007354ab; our frame has no such flag",
@@ -160,7 +182,6 @@ DEFERRED = {
     # --- AI: the movement layer. The order layer is nov_ai_decide and the
     # handler variants are folded into its dispatch (see nov_ai.h); what
     # remains here is steering and fleet behaviour with no seam to land on.
-    "004229d0": "shipyard-side escort repair sweep at a landed stellar",
     # --- Per-ship runtime: the record now exists (nov_shiprt), and
     # IsDisabled (004688e0), the follow state (004106b0) and
     # PropagateJumpToEscorts (00422340) are ported onto it. Still here:
@@ -175,23 +196,7 @@ DEFERRED = {
     "0044eed5": "a branch target in the same dispatcher",
     # --- Modal dialogs. needs: a dialog runner plus the shop, mission and
     # pilot state each one reads. The DLOG/PICT ids are in DIALOG_IDS.md.
-    "00482280": "the money dialog shell (DLOG 1008, PICT 8514); its line is ported as nov_hail_pay_line",
-    "004853a0": "modal dialog on DLOG 1022 / PICT 8513; runs a control-bit validate (00447f20), so an offer/response dialog",
-    "0048b280": "a main-screen dialog with PICT 139; reads prefs (004b4400) and the calendar trio 00466850/a30/c10",
-    "004976b0": "the generic one-button alert: DLOG 3000, message into item 3, OK is item 1",
-    "00497eb0": "\"may the player fly this hull\" prompt, DLOG 1018 / PICT 8516",
-    "0049e8e0": "quantity prompt (DLOG 1003): edit field, get/set text, numeric parse — the trade How Many dialog",
-    "004982a0": "player-info panel painter (PICT 8527), driven by 00499c10; tabs reach the map via 004a3aa0",
-    "0049c050": "PlayerInfoBuildText: the \"Your ranks and honors\" list",
-    "0047d180": "Holovid: govt NewsPic PICT with 9000 fallback, DLOG 1014",
-    "00486790": "main-screen layout",
-    "0048b250": "MainScreenLoadSounds: snd 600-610",
-    "004ca120": "auto-open the last pilot file at startup",
-    "00491950": "\"can this outfit be bought here\" predicate",
-    "00498dc0": "registration check that clears the shipyard's buy flag",
     # --- Map raster and files.
-    "004a9d10": "BordersRestart: kicks off the political-border raster",
-    "004a9d50": "the border raster's coarse-to-fine refine driver",
 }
 
 
