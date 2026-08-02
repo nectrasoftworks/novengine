@@ -1,5 +1,7 @@
 #include "nov_hail.h"
 
+#include <stdio.h>
+
 #include "nov_strl.h"
 #include "nov_traffic.h"
 
