@@ -21,6 +21,7 @@
 #include "nov_map.h"
 #include "nov_port_ui.h"
 #include "nov_spob.h"
+#include "nov_status.h"
 #include "nov_store.h"
 
 #include <SDL.h>
@@ -311,6 +312,73 @@ int main(void)
             }
         } else {
             printf("skip: port UI resources would not load\n");
+        }
+
+        /*
+         * The HUD. Its shield and armour bars are the readout a player
+         * looks at more than anything else on screen, and nothing was
+         * watching whether they drew at all — let alone whether they
+         * move when the numbers do.
+         */
+        {
+            static nov_status_bar sb;
+            nov_player_vitals v;
+            char full[64];
+            char hurt[64];
+            unsigned long h_full = 0;
+            unsigned long h_hurt = 0;
+
+            memset(&sb, 0, sizeof(sb));
+            if (nov_status_bar_load(&sb, rr, &st, 128) != NOV_OK) {
+                printf("skip: ïntf 128 would not load\n");
+                goto hud_done;
+            }
+            nov_status_bar_layout(&sb, TRACE_W, TRACE_H);
+            memset(&v, 0, sizeof(v));
+            v.alive = 1;
+            v.max_shields = 200.0f;
+            v.shields = 200.0f;
+            v.max_armor = 100.0f;
+            v.armor = 100.0f;
+            v.max_fuel = 400;
+            v.fuel = 400;
+
+            SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+            SDL_RenderClear(rr);
+            nov_status_draw(rr, &sb, TRACE_W, TRACE_H, NULL, NULL, &v, NULL,
+                            NULL, "Test", NULL, 0.0f, 0.0f, 0, NULL, 0);
+            signature(surf, full, sizeof(full), &h_full);
+            expect("the status bar draws", strcmp(full, blank) != 0);
+
+            /* Half the shields gone must change the picture. */
+            v.shields = 20.0f;
+            v.armor = 30.0f;
+            SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+            SDL_RenderClear(rr);
+            nov_status_draw(rr, &sb, TRACE_W, TRACE_H, NULL, NULL, &v, NULL,
+                            NULL, "Test", NULL, 0.0f, 0.0f, 0, NULL, 0);
+            signature(surf, hurt, sizeof(hurt), &h_hurt);
+            printf("  hud full %s %08lx  hurt %s %08lx\n", full,
+                   h_full & 0xffffffffUL, hurt, h_hurt & 0xffffffffUL);
+            expect("and a damaged ship draws differently", h_full != h_hurt);
+            /*
+             * The cells' coverage changes with the bar — that is the
+             * point — but which cells have anything in them must not:
+             * the HUD does not move when you take a hit.
+             */
+            {
+                int same = 1;
+                int i;
+
+                for (i = 0; full[i] != '\0' && hurt[i] != '\0'; i++) {
+                    if ((full[i] == '-') != (hurt[i] == '-')) {
+                        same = 0;
+                    }
+                }
+                expect("in the same corner of the screen", same);
+            }
+            nov_status_bar_free(&sb);
+        hud_done:;
         }
     } else {
         printf("skip: no CE data for the map trace\n");
