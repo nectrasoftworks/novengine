@@ -1494,6 +1494,81 @@ int main(void)
     }
 
     /*
+     * A mission whose destination cannot be placed is not offered at
+     * all (PE FUN_00441b40's probe after the ten flags). Two synthetic
+     * missions in a store with no spöb resources: -2 asks for a random
+     * landable stellar and finds none, -1 promises nothing.
+     */
+    {
+        /* misn blob: avail_stel@0, avail_loc@4, random@10, travel@12,
+         * return@14 — 36 bytes is the parser's minimum. */
+        static nov_u8 blobs[2][36];
+        static nov_u32 offs[3] = {0, 0, 36};
+        static nov_u32 lens[3] = {0, 36, 36};
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref refs[2];
+        nov_misn_offer offers[8];
+        nov_type t;
+        int i2;
+        int n;
+
+        memset(blobs, 0, sizeof(blobs));
+        for (i2 = 0; i2 < 2; i2++) {
+            blobs[i2][0] = 0xff; blobs[i2][1] = 0xff;   /* AvailStel -1 */
+            blobs[i2][4] = 0; blobs[i2][5] = 1;         /* AvailLoc bar */
+            blobs[i2][10] = 0; blobs[i2][11] = 100;     /* AvailRandom */
+            blobs[i2][14] = 0xff; blobs[i2][15] = 0xff; /* ReturnStel -1 */
+        }
+        blobs[0][12] = 0xff; blobs[0][13] = 0xfe;       /* TravelStel -2 */
+        blobs[1][12] = 0xff; blobs[1][13] = 0xff;       /* TravelStel -1 */
+
+        sf.data = (nov_u8 *)blobs;
+        sf.size = sizeof(blobs);
+        sf.offsets = offs;
+        sf.lengths = lens;
+        sf.max_index = 2;
+        st.files = &sf;
+        st.file_count = 1;
+        (void)nov_type_parse("misn", &t);
+        for (i2 = 0; i2 < 2; i2++) {
+            refs[i2].type = t;
+            refs[i2].id = (nov_i16)(900 + i2);
+            refs[i2].source = 0;
+            refs[i2].rez_index = (nov_u32)(i2 + 1);
+            refs[i2].length = 36;
+        }
+        st.refs = refs;
+        st.ref_count = 2;
+
+        n = nov_misn_build_offers(offers, 8, &st, 128, NOV_MISN_LOC_BAR,
+                                  NULL);
+        expect(n == 1 && offers[0].def.id == 901,
+               "an unplaceable -2 destination kills the offer");
+
+        /* The re-check path drops a stale unplaced entry the same way. */
+        {
+            nov_misn_pool pool;
+
+            memset(&pool, 0, sizeof(pool));
+            pool.count = 2;
+            pool.entry[0].def.id = 600;
+            pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+            pool.entry[0].def.travel_stel = 50; /* 1..127: never resolves */
+            pool.entry[0].travel_spob = -1;
+            pool.entry[0].return_spob = -1;
+            pool.entry[1].def.id = 601;
+            pool.entry[1].def.avail_loc = NOV_MISN_LOC_BAR;
+            pool.entry[1].def.travel_stel = -1;
+            pool.entry[1].travel_spob = -1;
+            pool.entry[1].return_spob = -1;
+            expect(nov_misn_offer_next(&pool, NULL, NOV_MISN_LOC_BAR,
+                                       NULL) == 1,
+                   "the offer scan skips an unplaced destination");
+        }
+    }
+
+    /*
      * An offer's destination is decided when the list is built, not
      * when it is accepted (PE FUN_0043d240 fills the offer slot and the
      * accept path reads it back). Otherwise the briefing names one

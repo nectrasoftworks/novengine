@@ -1114,6 +1114,32 @@ int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who)
 }
 
 /*
+ * The destination probe at the end of MisnAvail (FUN_00441b40): after
+ * the ten availability flags pass, the PE resolves both destinations
+ * and kills the offer if either cannot be placed. The probe runs for
+ * any band that promises a place — -2, -3 or any positive code; the
+ * PE's resolver has no arm at all for 1..127, 2176..9998 or >= 32000,
+ * so those always reject. Negative sentinels other than -2/-3 promise
+ * nothing and pass untested.
+ */
+static int misn_dest_placed(const nov_misn *m,
+                            nov_i16 travel_spob,
+                            nov_i16 return_spob)
+{
+    if ((m->travel_stel == -2 || m->travel_stel == -3 ||
+         m->travel_stel > 0) &&
+        travel_spob == -1) {
+        return 0;
+    }
+    if ((m->return_stel == -2 || m->return_stel == -3 ||
+         m->return_stel > 0) &&
+        return_spob == -1) {
+        return 0;
+    }
+    return 1;
+}
+
+/*
  * PE: FUN_00448670 — match, its scan, including the MisnAvail re-test
  * on every candidate.
  */
@@ -1138,6 +1164,11 @@ int nov_misn_offer_next(const nov_misn_pool *pool,
             continue;
         }
         if (!nov_misn_offer_still_ok(&pool->entry[i].def, who)) {
+            continue;
+        }
+        /* The PE's re-test is all of MisnAvail, destination probe included. */
+        if (!misn_dest_placed(&pool->entry[i].def, pool->entry[i].travel_spob,
+                              pool->entry[i].return_spob)) {
             continue;
         }
         return i;
@@ -1331,6 +1362,16 @@ static int build_offer_list(nov_misn_offer *out,
             out[n].return_spob =
                 resolve_stel(m.return_stel, spob_id, store, seed + 99u,
                              who != NULL ? who->govts : NULL);
+            /*
+             * A destination that could not be placed kills the offer
+             * (misn_dest_placed) — it used to be listed anyway, with a
+             * travel spöb of -1 and a briefing that could not say where
+             * you were going.
+             */
+            if (!misn_dest_placed(&m, out[n].travel_spob,
+                                  out[n].return_spob)) {
+                continue;
+            }
             out[n].cargo_type = (nov_i16)resolve_cargo_type(&m, seed);
             out[n].cargo_qty = (nov_i16)resolve_cargo_qty(&m, seed + 3u);
         }
