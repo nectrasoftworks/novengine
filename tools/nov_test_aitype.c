@@ -112,6 +112,27 @@ int main(void)
     nov_ai_decide(&in, &out);
     expect(out.order == NOV_AIO_FIGHTSH, "warship engages its attacker");
 
+    /*
+     * The odds retreat fires only from order 4, FightShip (PE 00402e50):
+     * a warship fighting with bad odds flees, but the same odds while it
+     * is idle-patrolling (HiJack) do not.
+     */
+    base_in(&in, NOV_AITYPE_WARSHIP);
+    in.order = NOV_AIO_FIGHTSH;
+    in.has_target = 1;
+    in.shields = 40.0f;
+    in.odds = 3.0f; /* past MaxOdds 2.0 */
+    nov_ai_decide(&in, &out);
+    expect(out.order == NOV_AIO_DEFRET,
+           "a warship fighting bad odds retreats");
+    base_in(&in, NOV_AITYPE_WARSHIP);
+    in.order = NOV_AIO_HIJACK;
+    in.shields = 40.0f;
+    in.odds = 3.0f;
+    nov_ai_decide(&in, &out);
+    expect(out.order != NOV_AIO_DEFRET,
+           "but an idle-patrolling one with the same odds does not");
+
     /* Hypering suppresses new engagements (PE +0x50 gate). */
     base_in(&in, NOV_AITYPE_WARSHIP);
     in.enemy_available = 1;

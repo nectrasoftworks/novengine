@@ -72,8 +72,11 @@ int nov_pd_pick_weapon(const nov_combat *c, int cloaked);
  * hold something worth shooting at — every combatant's but the
  * defender's own. Returns 1 if a shot was engaged.
  *
- * PE: FUN_0043a310 — match, its selection, reach, blind-spot refusal and
- * hand-off to the shot spawner.
+ * PE: FUN_0043a310 — close, its selection, reach, blind-spot refusal and
+ * hand-off to the shot spawner; the PE's weapon scan walks all 256
+ * weapon TYPES in resource-id order (so a two-PD hull can pick a
+ * different gun than our slot-order scan), and the whole pass is gated
+ * on ship+0x50 < 0.0. Matches the .c annotation now.
  */
 /*
  * A ship point defence might shoot at, as the caller sees it. `hostile`
@@ -138,7 +141,10 @@ int nov_pd_ship_targetable(const nov_pd_ship *s);
  * PE: LAB_00438630 — close; the sprite overlap it is called on is a
  * fixed radius here.
  */
-int nov_pd_resolve(nov_combat **pools, int pool_count);
+struct nov_traffic;
+int nov_pd_resolve(nov_combat **pools, int pool_count,
+                   struct nov_traffic *fx_traffic,
+                   const nov_store *store);
 
 int nov_pd_run(nov_combat *defender,
                const nov_ship_class *hull,

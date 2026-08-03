@@ -438,7 +438,21 @@ void space_tick(float dt, int win_w, int win_h)
             rq.fleet_id = g_sim.world.syst.reinforce_fleet;
             rq.fleet_gov = rf != NULL ? rf->govt : (nov_i16)-1;
             rq.odds = rn->odds;
-            rq.odds_threshold = 0.0f;
+            /*
+             * The PE waits until the odds pass HALF the fleet
+             * government's MaxOdds (fleetgovt +0x60 x 0.5, 0x00575038)
+             * — not zero, which called reinforcements for every losing
+             * ship of an allied government.
+             */
+            {
+                const nov_govt *fg =
+                    rq.fleet_gov >= 128
+                        ? nov_govt_get(&govts, rq.fleet_gov)
+                        : NULL;
+
+                rq.odds_threshold =
+                    fg != NULL ? nov_govt_max_odds_ratio(fg) * 0.5f : 0.0f;
+            }
             /*
              * The regeneration gate is the persistent per-system DAY
              * counter (sÿst +0xc4, Bible ReinfIntrval) — not a frame
@@ -1123,7 +1137,7 @@ void space_tick(float dt, int win_w, int win_h)
             pdships[pi].hostile = pn->fof == NOV_FOF_HOSTILE;
         }
         /* And the rounds already in flight meet what they were sent at. */
-        (void)nov_pd_resolve(pools, np);
+        (void)nov_pd_resolve(pools, np, &g_sim.traffic, &store);
     }
 
     (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store,

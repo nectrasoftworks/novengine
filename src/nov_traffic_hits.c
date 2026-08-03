@@ -333,8 +333,16 @@ static void resolve_player_kill(nov_traffic *t,
         /* PE person 0x3ff earns no kill credit or crime. */
         printf("Captain Hector has been driven off... for now.\n");
     } else {
-        /* PE ApplyShotDamage: a kill by the player is a crime. */
-        nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+        /*
+         * The PE charges TWO crimes for a kill — the disable (kind 1)
+         * and the kill (kind 3) — but neither for a stellar's own
+         * defender (victim +0x8c == -1 gate): shooting down a world's
+         * guardian is not a crime against its government.
+         */
+        if (n->def_stellar < 128) {
+            nov_traffic_push_crime(t, n->gov, NOV_CRIME_DISABLE);
+            nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+        }
         printf("Destroyed %s  (kills=%d)\n", n->name, t->kill_count + 1);
     }
     (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133, 0);

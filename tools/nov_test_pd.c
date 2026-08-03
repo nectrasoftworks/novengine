@@ -258,7 +258,7 @@ int main(void)
                         r->energy_damage = 4;
                     }
                 }
-                (void)nov_pd_resolve(pools, 2);
+                (void)nov_pd_resolve(pools, 2, NULL, NULL);
                 if (guard == 0) {
                     expect(inc.shots[0].alive && inc.shots[0].health == 7,
                            "a durable shot takes mass plus half the "
@@ -425,7 +425,7 @@ int main(void)
         b.shots[0].x = 3.0f;
         b.shots[0].y = 4.0f; /* five away, inside the radius */
 
-        expect(nov_pd_resolve(pools, 2) == 1, "the round takes the missile");
+        expect(nov_pd_resolve(pools, 2, NULL, NULL) == 1, "the round takes the missile");
         expect(!b.shots[0].alive, "which is destroyed");
         expect(!a.shots[0].alive, "and the round is spent");
 
@@ -435,13 +435,13 @@ int main(void)
         a.shots[0].y = 0.0f;
         mk_missile(&b.shots[0], NOV_TEAM_ENEMY);
         b.shots[0].x = 40.0f;
-        expect(nov_pd_resolve(pools, 2) == 0, "a near miss is a miss");
+        expect(nov_pd_resolve(pools, 2, NULL, NULL) == 0, "a near miss is a miss");
         expect(a.shots[0].alive && b.shots[0].alive, "and both fly on");
 
         /* An unguided shot is not something point defence can hit. */
         b.shots[0].x = 0.0f;
         b.shots[0].seeking = 0;
-        expect(nov_pd_resolve(pools, 2) == 0,
+        expect(nov_pd_resolve(pools, 2, NULL, NULL) == 0,
                "a round passes straight through an unguided shot");
         expect(a.shots[0].alive, "without being spent on it");
 

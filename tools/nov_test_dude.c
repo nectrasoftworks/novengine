@@ -91,16 +91,21 @@ int main(void)
         }
     }
 
-    /* No probabilities → first listed ship (PE tolerates sparse dudes). */
+    /*
+     * An all-zero Probability column spawns NOTHING (PE requires a
+     * positive total and a non-zero chosen weight), where we used to
+     * return the first listed hull forever.
+     */
     {
         nov_u8 blob[0x4a];
         nov_dude d;
         memset(blob, 0, sizeof(blob));
         put16(blob, 0x08, -1);
-        put16(blob, 0x0a, 205);
+        put16(blob, 0x0a, 205); /* a hull, but Probability 0 */
         expect(nov_dude_parse(&d, 151, "Sparse", blob, sizeof(blob)) == NOV_OK,
                "parse dude without weights");
-        expect(nov_dude_pick_ship(&d, 7) == 205, "unweighted dude picks first");
+        expect(nov_dude_pick_ship(&d, 7) == -1,
+               "an all-zero-weight dude spawns nothing");
     }
 
     /* Empty dude yields nothing. */

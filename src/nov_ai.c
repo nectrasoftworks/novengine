@@ -203,12 +203,26 @@ void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out)
         in->ai_type != NOV_AITYPE_BRAVE_TRADER &&
         out->order != NOV_AIO_HYPOUT && out->order != NOV_AIO_DEFRET &&
         out->order != NOV_AIO_HYPPR && out->order != NOV_AIO_INSPECT) {
-        if (nov_ai_retreat_on_odds(in->shields, in->max_shields, in->odds,
-                                   in->govt_max_odds, in->govt_retreats) ||
-            nov_ai_retreat_on_shields(in->shields, in->max_shields,
+        /*
+         * The odds retreat is entered only from order EXACTLY 4,
+         * FightShip (PE 00402e50's gate: a live target, a government,
+         * and +0xc8c8 == 4) — an idle or patrolling warship with bad
+         * odds does not flee. The shield retreat carries its own gate.
+         */
+        int flee = 0;
+
+        if (out->order == NOV_AIO_FIGHTSH && in->has_target &&
+            nov_ai_retreat_on_odds(in->shields, in->max_shields, in->odds,
+                                   in->govt_max_odds, in->govt_retreats)) {
+            flee = 1;
+        }
+        if (nov_ai_retreat_on_shields(in->shields, in->max_shields,
                                       in->courage_class, in->has_parent,
                                       in->govt_retreats, in->has_target,
                                       in->pers_attached, in->pers_coward)) {
+            flee = 1;
+        }
+        if (flee) {
             out->order = NOV_AIO_DEFRET;
         }
     }

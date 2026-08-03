@@ -6,6 +6,8 @@
  */
 #include "nov_pd.h"
 
+#include "nov_traffic.h"
+
 #include "nov_weap.h"
 
 #include <math.h>
@@ -254,11 +256,19 @@ int nov_pd_run(nov_combat *defender,
 }
 
 /*
- * PE: LAB_00438630 — close, the collision callback a Guidance 9 shot is
- * registered with; the sprite overlap it is called on is a fixed radius
- * here.
+ * The point-defence collision callback: a live PD round that overlaps a
+ * targetable incoming shot spends itself on it, taking Durability off or
+ * destroying it, and on a kill spawns the victim's impact FX where it
+ * died (PE's CALL 0x00421500 at 004386d8) — so a missile shot down no
+ * longer vanishes silently. `fx_traffic`/`store` may be NULL to skip
+ * the FX (the tests do).
+ *
+ * PE: LAB_00438630 — match, the callback; the sprite overlap is a fixed
+ * radius here.
  */
-int nov_pd_resolve(nov_combat **pools, int pool_count)
+int nov_pd_resolve(nov_combat **pools, int pool_count,
+                   struct nov_traffic *fx_traffic,
+                   const nov_store *store)
 {
     int p;
     int kills = 0;
@@ -310,6 +320,11 @@ int nov_pd_resolve(nov_combat **pools, int pool_count)
                         m->health -= (int)r->mass_damage +
                                      (int)r->energy_damage / 2;
                     } else {
+                        if (fx_traffic != NULL) {
+                            (void)nov_traffic_spawn_explosion(
+                                fx_traffic, store, m->x, m->y,
+                                (int)m->explode_type, m->blast_radius);
+                        }
                         m->alive = 0;
                         m->expired = 0;
                         kills++;
