@@ -1,5 +1,7 @@
 #include "nov_phys.h"
 
+#include "nov_pemath.h"
+
 #include <math.h>
 
 #ifndef M_PI
@@ -91,6 +93,14 @@ void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 
 /*
  * PE: FUN_0043b020 [ThrustVelWriter] — match.
+ *
+ * The heading is TRUNCATED to a whole degree before the polar add, and
+ * the add uses the PE's 360-entry sine and cosine tables rather than a
+ * continuous sinf/cosf. That matters here rather than being a rendering
+ * detail: the thrust direction is one of exactly 360 vectors, and a
+ * continuous one accumulates a different velocity over a long burn.
+ * Truncation, not rounding — the x87 idiom at 0043b020 is the same one
+ * that has caught us four times elsewhere.
  */
 void nov_body_thrust_write_pf(float *vx_pf,
                               float *vy_pf,
@@ -99,9 +109,6 @@ void nov_body_thrust_write_pf(float *vx_pf,
                               float accel_pf,
                               float frame_scale)
 {
-    float rad;
-    float sin_h;
-    float cos_h;
     float tvx;
     float tvy;
     float step;
@@ -124,12 +131,13 @@ void nov_body_thrust_write_pf(float *vx_pf,
     old_vx = *vx_pf;
     old_vy = *vy_pf;
 
-    /* PE FUN_0043b4a0: heading table sin/cos, 0° = up (-Y), CW+. */
-    rad = nov_norm_deg(heading_deg) * (float)(M_PI / 180.0);
-    sin_h = sinf(rad);
-    cos_h = cosf(rad);
-    tvx = sin_h * speed_cmd_pf;
-    tvy = -cos_h * speed_cmd_pf;
+    /* PE FUN_0043b4a0: heading table sin/cos, 0 deg = up (-Y), CW+. */
+    {
+        int deg = (int)nov_norm_deg(heading_deg); /* truncate, as the PE does */
+
+        tvx = nov_pe_sin_deg(deg) * speed_cmd_pf;
+        tvy = -nov_pe_cos_deg(deg) * speed_cmd_pf;
+    }
 
     /* PE step = GetAccel * DAT_005754ac(4.0) * frame_scale */
     step = accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale;

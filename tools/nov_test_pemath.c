@@ -41,9 +41,17 @@ int main(void)
     CHECK(near(nov_pe_cos_deg(720 + 45), nov_pe_cos_deg(45)));
     CHECK(near(nov_pe_sin_deg(-3600 + 30), nov_pe_sin_deg(30)));
 
-    /* Whole degrees out of the arctangent table. */
+    /*
+     * Whole degrees out of the arctangent table, TRUNCATED — the idiom
+     * at 004618d6 turns round-to-nearest into floor for a non-negative
+     * argument. And the table is built with the PE's own truncated
+     * 57.2957795 rather than the exact 180/pi, so atan(1) comes out as
+     * 44.999999989 and lands on 44. The original reads a 45-degree
+     * diagonal as 44 degrees; this pins that rather than "fixing" it.
+     */
     CHECK(nov_pe_atan_deg(0.0f) == 0);
-    CHECK(nov_pe_atan_deg(1.0f) == 45);
+    CHECK(nov_pe_atan_deg(1.0f) == 44);
+    CHECK(nov_pe_atan_deg(0.01f) == 0);   /* 0.5729 deg truncates to 0 */
     CHECK(nov_pe_atan_deg(-5.0f) == 0);      /* clamps low */
     CHECK(nov_pe_atan_deg(1000.0f) ==
           nov_pe_atan_deg(10.23f));          /* saturates high */

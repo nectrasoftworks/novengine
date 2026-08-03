@@ -18,6 +18,18 @@ static short g_atan[NOV_PE_ATAN_ENTRIES];
 static int g_built;
 
 /*
+ * The conversion factors are the PE's own, and they are TRUNCATED
+ * decimal literals rather than the full-precision ratios: 0.01745329 at
+ * 0x00575708 and 57.2957795 at 0x00575718. That is not pedantry. With
+ * the exact 180/pi, atan(1) is 45 degrees on the nose; with the PE's
+ * 57.2957795 it is 44.999999989, which truncates to 44 — so the
+ * original's own table reads a 45-degree diagonal as 44, and a port that
+ * uses the exact ratio does not.
+ */
+#define NOV_PE_DEG2RAD 0.01745329
+#define NOV_PE_RAD2DEG 57.2957795
+
+/*
  * PE: FUN_00461830 — match.
  */
 void nov_pe_trig_init(void)
@@ -28,21 +40,36 @@ void nov_pe_trig_init(void)
         return;
     }
     for (i = 0; i < NOV_PE_TRIG_DEG; i++) {
-        double r = (double)i * (M_PI / 180.0);
+        double r = (double)i * NOV_PE_DEG2RAD;
 
         g_sin[i] = (float)sin(r);
         g_cos[i] = (float)cos(r);
         g_tan[i] = (float)tan(r);
     }
     /*
-     * The PE rounds the degree value to a short with an explicit
-     * round-half-away-from-zero, then nudges by the sign of the residue.
-     * Every argument here is non-negative, so plain rounding matches.
+     * TRUNCATION, not rounding. The idiom at 004618d6 is the x87
+     * truncate-toward-zero pattern, read out of the listing:
+     *
+     *   FIST [ESP]          ; n = round-to-nearest(x)
+     *   FSUBP               ; residue = x - n
+     *   JS  negative
+     *   ADD EDX,0x7fffffff  ; carry iff residue < 0
+     *   SBB EAX,0x0         ;   n -= 1   -> floor,  for x >= 0
+     * negative:
+     *   SETG CL             ; residue > 0
+     *   ADD EAX,ECX         ;   n += 1   -> ceil,   for x < 0
+     *
+     * The old comment here reasoned that "every argument is
+     * non-negative, so plain rounding matches" — which is exactly
+     * backwards: for a non-negative argument the correction turns
+     * round-to-nearest into floor. Rounding put roughly half the 1024
+     * entries a degree high (atan(0.01) is 0.5729 degrees, which is 0 in
+     * the original and was 1 here), biasing every angle the table serves.
      */
     for (i = 0; i < NOV_PE_ATAN_ENTRIES; i++) {
         double ratio = (double)i * (double)NOV_PE_ATAN_STEP;
 
-        g_atan[i] = (short)floor(atan(ratio) * (180.0 / M_PI) + 0.5);
+        g_atan[i] = (short)(atan(ratio) * NOV_PE_RAD2DEG);
     }
     g_built = 1;
 }
