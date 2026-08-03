@@ -41,6 +41,11 @@ typedef struct nov_shot {
      * the next step clears it regardless so nothing can linger.
      */
     int       expired;
+    /*
+     * How many splits led to this shot: 0 from a gun, parent + 1 for
+     * each generation. SubLimit is measured against it (PE shot +0x36).
+     */
+    int       sub_depth;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;
@@ -201,6 +206,29 @@ int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index);
  *
  * PE: FUN_00435830 [HandleShot] — subset, the Guidance 1 re-aim.
  */
+/*
+ * Split a shot that has just ended into its submunitions.
+ *
+ * Bible SubCount / SubType / SubTheta / SubLimit. The PE fires these
+ * from two places — the end of the lifespan (HandleShot 00435830, unless
+ * Flags2 0x0020 says otherwise) and the moment of impact (FUN_00437780)
+ * — and both land in the same spawner. Each child starts where the
+ * parent died, carries its depth plus one, and takes its heading from
+ * SubTheta: a random spread of ±theta when positive, an evenly spaced
+ * fan centred on the parent when negative, straight ahead at zero.
+ *
+ * `store` supplies the child weapon, which need not be mounted on
+ * anything. Set `at_expiry` when the parent ran out of life rather than
+ * hitting something: Flags2 0x0020 refuses the split in that case only.
+ * Returns how many were spawned.
+ *
+ * PE: FUN_00420d30 — match.
+ */
+int nov_combat_split_shot(nov_combat *c,
+                          const nov_store *store,
+                          const nov_shot *parent,
+                          int at_expiry);
+
 void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
                      int has_target);
 

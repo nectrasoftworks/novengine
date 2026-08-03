@@ -1,6 +1,7 @@
 #include "nov_combat.h"
 
 #include "nov_jam.h"
+#include "nov_rnd.h"
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -340,6 +341,88 @@ void nov_combat_step(nov_combat *c, float dt)
 }
 
 /*
+ * Fill a shot from a weapon definition, the caller having already
+ * settled where it starts, which way it points and how fast it goes.
+ * Everything below this line is a property of the weapon, so a shot
+ * spawned by a splitting torpedo is built exactly as one fired from a
+ * gun is.
+ *
+ * PE: FUN_0041fd30 — match, its per-shot field fill.
+ */
+static void stamp_shot(nov_shot *s,
+                       const nov_weap *def,
+                       int team,
+                       float x,
+                       float y,
+                       float heading_deg,
+                       float vx,
+                       float vy,
+                       float life_s)
+{
+    memset(s, 0, sizeof(*s));
+    s->alive = 1;
+    s->team = team;
+    s->x = x;
+    s->y = y;
+    s->vx = vx;
+    s->vy = vy;
+    s->heading_deg = heading_deg;
+    s->life_left = life_s;
+    s->weap_id = def->id;
+    s->mass_damage = def->mass_damage;
+    s->energy_damage = def->energy_damage;
+    s->explode_type = def->explode_type;
+    /*
+     * Signed: negative Impact is a tractor (CE wëap 171, "Flower of
+     * Spring"), and the pull is handled where the shot lands. Clamping
+     * it to zero here made that handling unreachable.
+     */
+    s->impact = (float)def->impact;
+    s->shield_pierce =
+        (def->flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
+    s->weap_flags = def->flags;
+    s->decay = def->decay;
+    s->age_s = 0.0f;
+    s->expired = 0;
+    s->planet_type = nov_weap_is_planet_type(def);
+    s->ionization = def->ionization;
+    s->seeker_flags = def->seeker;
+    s->seeking = nov_weap_is_guided(def);
+    s->prox_radius = def->prox_radius > 0 ? (int)def->prox_radius
+                                             : 0;
+    s->blast_radius = def->blast_radius > 0
+                          ? (int)def->blast_radius
+                          : 0;
+    /*
+     * A beam is drawn as a line from the muzzle rather than flown;
+     * BeamLength is its reach. Everything else stays a projectile.
+     */
+    if (nov_weap_is_beam(def)) {
+        s->beam_len = def->beam_length > 0
+                          ? (int)def->beam_length
+                          : 100;
+        s->beam_w = def->beam_width > 0 ? (int)def->beam_width : 1;
+        s->beam_rgb = def->beam_color;
+        s->corona_rgb = def->corona_color;
+        s->falloff = (int)def->falloff;
+        s->li_density = (int)def->li_density;
+        s->li_amplitude = (int)def->li_amplitude;
+        /* It reaches its full length at once, so it does not travel. */
+        s->vx = 0.0f;
+        s->vy = 0.0f;
+    }
+    s->turn_away = 0.0f;
+    {
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            s->jam_vuln[k] = (int)def->jam_vuln[k];
+        }
+    }
+    s->frame = 0;
+}
+
+/*
  * PE: FUN_0041fd30 — subset, the free-slot scan of the shot pool
  * (DAT_005914b0, 0x80 records of 0x48 bytes).
  */
@@ -557,67 +640,7 @@ int nov_combat_fire_aimed(nov_combat *c,
             vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
         }
 
-        memset(s, 0, sizeof(*s));
-        s->alive = 1;
-        s->team = team;
-        s->x = x + ox;
-        s->y = y + oy;
-        s->vx = vx;
-        s->vy = vy;
-        s->heading_deg = h;
-        s->life_left = life;
-        s->weap_id = wr->def.id;
-        s->mass_damage = wr->def.mass_damage;
-        s->energy_damage = wr->def.energy_damage;
-        s->explode_type = wr->def.explode_type;
-        /*
-         * Signed: negative Impact is a tractor (CE wëap 171, "Flower of
-         * Spring"), and the pull is handled where the shot lands. Clamping
-         * it to zero here made that handling unreachable.
-         */
-        s->impact = (float)wr->def.impact;
-        s->shield_pierce =
-            (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
-        s->weap_flags = wr->def.flags;
-        s->decay = wr->def.decay;
-        s->age_s = 0.0f;
-        s->expired = 0;
-        s->planet_type = nov_weap_is_planet_type(&wr->def);
-        s->ionization = wr->def.ionization;
-        s->seeker_flags = wr->def.seeker;
-        s->seeking = nov_weap_is_guided(&wr->def);
-        s->prox_radius = wr->def.prox_radius > 0 ? (int)wr->def.prox_radius
-                                                 : 0;
-        s->blast_radius = wr->def.blast_radius > 0
-                              ? (int)wr->def.blast_radius
-                              : 0;
-        /*
-         * A beam is drawn as a line from the muzzle rather than flown;
-         * BeamLength is its reach. Everything else stays a projectile.
-         */
-        if (nov_weap_is_beam(&wr->def)) {
-            s->beam_len = wr->def.beam_length > 0
-                              ? (int)wr->def.beam_length
-                              : 100;
-            s->beam_w = wr->def.beam_width > 0 ? (int)wr->def.beam_width : 1;
-            s->beam_rgb = wr->def.beam_color;
-            s->corona_rgb = wr->def.corona_color;
-            s->falloff = (int)wr->def.falloff;
-            s->li_density = (int)wr->def.li_density;
-            s->li_amplitude = (int)wr->def.li_amplitude;
-            /* It reaches its full length at once, so it does not travel. */
-            s->vx = 0.0f;
-            s->vy = 0.0f;
-        }
-        s->turn_away = 0.0f;
-        {
-            int k;
-
-            for (k = 0; k < 4; k++) {
-                s->jam_vuln[k] = (int)wr->def.jam_vuln[k];
-            }
-        }
-        s->frame = 0;
+        stamp_shot(s, &wr->def, team, x + ox, y + oy, h, vx, vy, life);
         n++;
     }
 
@@ -629,6 +652,87 @@ int nov_combat_fire_aimed(nov_combat *c,
         }
     }
     return n;
+}
+
+/*
+ * PE: FUN_00420d30 — match.
+ *
+ * The parent's own weapon says how many children there are and how they
+ * are aimed; the child's weapon says how fast they go and how long they
+ * live. The PE reads exactly that way, and a child of Guidance 6 — a
+ * freefall bomb — inherits the parent's velocity instead of building one
+ * from its heading.
+ */
+int nov_combat_split_shot(nov_combat *c,
+                          const nov_store *store,
+                          const nov_shot *parent,
+                          int at_expiry)
+{
+    nov_type wt;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 blen = 0;
+    nov_weap pdef;
+    nov_weap sdef;
+    float speed;
+    float life;
+    int i;
+    int made = 0;
+
+    if (c == NULL || store == NULL || parent == NULL ||
+        nov_type_parse("weap", &wt) != NOV_OK) {
+        return 0;
+    }
+    ref = nov_store_find(store, &wt, parent->weap_id);
+    if (ref == NULL || (blob = nov_store_data(store, ref, &blen)) == NULL ||
+        nov_weap_parse(&pdef, parent->weap_id, ref->name, blob,
+                       (size_t)blen) != NOV_OK) {
+        return 0;
+    }
+    if (!nov_weap_sub_allowed(&pdef, parent->sub_depth)) {
+        return 0;
+    }
+    /* "Don't launch submunitions when the shot expires" — expiry only. */
+    if (at_expiry && (pdef.flags2 & NOV_WEAP2_NO_SUB_EXPIRE) != 0u) {
+        return 0;
+    }
+    ref = nov_store_find(store, &wt, pdef.sub_type);
+    if (ref == NULL || (blob = nov_store_data(store, ref, &blen)) == NULL ||
+        nov_weap_parse(&sdef, pdef.sub_type, ref->name, blob,
+                       (size_t)blen) != NOV_OK) {
+        return 0;
+    }
+    speed = nov_weap_speed_cs(&sdef);
+    life = nov_weap_lifetime_s(&sdef);
+    if (life <= 0.0f) {
+        life = 0.5f;
+    }
+
+    for (i = 0; i < (int)pdef.sub_count; i++) {
+        nov_shot *s = alloc_shot(c);
+        float h;
+        float rad;
+        float vx;
+        float vy;
+
+        if (s == NULL) {
+            break;
+        }
+        h = nov_weap_sub_heading(parent->heading_deg, (int)pdef.sub_theta, i,
+                                 (int)pdef.sub_count, nov_rnd);
+        rad = h * (float)(M_PI / 180.0);
+        vx = sinf(rad) * speed;
+        vy = -cosf(rad) * speed;
+        if (sdef.guidance == NOV_GUIDE_BOMB) {
+            vx = parent->vx;
+            vy = parent->vy;
+        }
+        stamp_shot(s, &sdef, parent->team, parent->x, parent->y, h, vx, vy,
+                   life);
+        s->sub_depth = parent->sub_depth + 1;
+        made++;
+    }
+    return made;
 }
 
 /*

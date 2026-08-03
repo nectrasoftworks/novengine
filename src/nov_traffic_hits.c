@@ -478,6 +478,7 @@ static int apply_player_team_pool(nov_traffic *t,
         }
         /* Flak: it ran out of life, so it goes off where it stands. */
         if (s->expired) {
+            (void)nov_combat_split_shot(combat, store, s, 1);
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
                                               s->explode_type);
             apply_blast(t, store, s, NULL, NULL, blast_player, player_x,
@@ -552,8 +553,9 @@ static int apply_player_team_pool(nov_traffic *t,
                 float mm = s->mass_damage - (float)lost;
                 if (em < 0.0f) { em = 0.0f; }
                 if (mm < 0.0f) { mm = 0.0f; }
-                nov_damage_apply(&n->shields, &n->armor, n->max_shields, em,
-                                 mm, s->shield_pierce, 0);
+                nov_damage_apply(&n->shields, &n->armor, n->max_shields,
+                                 (nov_i16)em, (nov_i16)mm, s->shield_pierce,
+                                 0);
             }
             /*
              * PE grudge (+0x96): a hit from the player's side is
@@ -609,6 +611,12 @@ static int apply_player_team_pool(nov_traffic *t,
              * effect". Everything else inside it takes the same damage —
              * the ship that was hit directly has already had its share.
              */
+            /*
+             * PE FUN_00437780 splits the shot on impact too, before the
+             * blast: a Polaron Multi-Torp. that lands still throws its
+             * five torpedoes.
+             */
+            (void)nov_combat_split_shot(combat, store, s, 0);
             apply_blast(t, store, s, n, NULL, blast_player,
                         player_x, player_y, owner_is_player);
 
@@ -703,6 +711,7 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             }
             /* Their flak goes off on its timer too, and we may be in it. */
             if (s->expired) {
+                (void)nov_combat_split_shot(c, store, s, 1);
                 (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
                                                   s->explode_type);
                 apply_blast(t, store, s, NULL, owner, player, player_x,
@@ -787,6 +796,7 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
              * ship the sweep must not touch again — everyone else
              * standing next to us takes it.
              */
+            (void)nov_combat_split_shot(c, store, s, 0);
             apply_blast(t, store, s, NULL, owner, NULL, player_x, player_y,
                         0);
             s->alive = 0;

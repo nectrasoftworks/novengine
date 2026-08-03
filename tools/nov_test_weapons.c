@@ -256,6 +256,100 @@ int main(void)
     }
 
     /*
+     * Splitting, for real, against CE data. The heading maths below has
+     * been right for a while; nothing ever called it, so no shot in the
+     * game had ever split. The Polaron Multi-Torp. is the check: five
+     * children at a 45-degree random spread, each of them wëap 148, the
+     * Polaron Torpedo — which carries no submunitions of its own, so the
+     * chain stops there.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_combat sc;
+            nov_shot parent;
+            int made;
+            int i;
+            int alive = 0;
+
+            nov_combat_init(&sc);
+            memset(&parent, 0, sizeof parent);
+            parent.weap_id = 182; /* Polaron Multi-Torp. */
+            parent.team = NOV_TEAM_PLAYER;
+            parent.x = 100.0f;
+            parent.y = 200.0f;
+            parent.heading_deg = 90.0f;
+
+            made = nov_combat_split_shot(&sc, &st, &parent, 1);
+            expect(made == 5, "a Multi-Torp. throws five children");
+            for (i = 0; i < NOV_MAX_SHOTS; i++) {
+                if (!sc.shots[i].alive) {
+                    continue;
+                }
+                alive++;
+                expect(sc.shots[i].weap_id == 148,
+                       "and each is a Polaron Torpedo");
+                expect(sc.shots[i].sub_depth == 1,
+                       "one generation down from the parent");
+                expect(sc.shots[i].x == 100.0f && sc.shots[i].y == 200.0f,
+                       "starting where the parent died");
+                expect(sc.shots[i].team == NOV_TEAM_PLAYER,
+                       "on the side that fired it");
+            }
+            expect(alive == 5, "and they are all in the pool");
+
+            /* And the chain stops: a Polaron Torpedo has no children. */
+            {
+                nov_shot child = sc.shots[0];
+                static nov_combat c2;
+                nov_combat_init(&c2);
+                expect(nov_combat_split_shot(&c2, &st, &child, 1) == 0,
+                       "and the torpedoes themselves do not split further");
+                nov_combat_free(&c2);
+            }
+
+            /*
+             * Nanites are the other shape: one child, SubTheta 0 so it
+             * carries straight on, and SubLimit 0 — no ceiling at all,
+             * which is what a designer means by a weapon that persists.
+             */
+            {
+                nov_shot nano;
+                static nov_combat c4;
+                memset(&nano, 0, sizeof nano);
+                nano.weap_id = 163;
+                nano.heading_deg = 33.0f;
+                nano.sub_depth = 99; /* deep, and still allowed */
+                nov_combat_init(&c4);
+                expect(nov_combat_split_shot(&c4, &st, &nano, 1) == 1,
+                       "Nanites throw a single child");
+                expect(c4.shots[0].heading_deg == 33.0f,
+                       "straight on, because SubTheta is zero");
+                expect(c4.shots[0].sub_depth == 100,
+                       "and SubLimit 0 sets no ceiling on the chain");
+                nov_combat_free(&c4);
+            }
+
+            /* An unarmed weapon has nothing to throw. */
+            {
+                nov_shot plain;
+                static nov_combat c3;
+                memset(&plain, 0, sizeof plain);
+                plain.weap_id = 128; /* Light Blaster */
+                nov_combat_init(&c3);
+                expect(nov_combat_split_shot(&c3, &st, &plain, 1) == 0,
+                       "a Light Blaster has no submunitions");
+                nov_combat_free(&c3);
+            }
+            nov_combat_free(&sc);
+            nov_store_free(&st);
+        } else {
+            printf("(skip CE split checks: EV Nova absent)\n");
+        }
+    }
+
+    /*
      * Seeker is its own word at disk +0x1e, and Decay lives at +0x22.
      * They used to be neither read nor separated: the jam paths were
      * handed the wëap Flags word and tested Seeker bits against it. The
