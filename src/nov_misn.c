@@ -1058,7 +1058,9 @@ int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who)
  *   - only AvailLoc 2 is reachable at all;
  *   - AvailStel is ignored, since you are in space rather than at any
  *     stellar;
- *   - AvailRecord's -32000 / -32001 dominate sentinels are skipped.
+ *   - AvailRecord's -32000 / -32001 dominate sentinels FAIL: their arm
+ *     of the ladder is gated on the ship-mode flag being clear, so out
+ *     here they fall through to the numeric record test.
  *
  * The hold is checked either way, and in ship mode without the Flags2
  * 0x0001 opt-in: the only exemption is a mission with no cargo.
@@ -1083,11 +1085,21 @@ int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who)
         return 0;
     }
     if (who->pilot != NULL) {
-        /* The dominate sentinels do not apply out here. */
-        if (m->avail_record != (nov_i16)-32000 &&
-            m->avail_record != (nov_i16)-32001 &&
-            !nov_misn_avail_record_ok(m->avail_record, who->pilot->legal, 0,
-                                      0)) {
+        /*
+         * The dominate sentinels have NO ship-mode arm: the PE's
+         * else-if ladder gates its sentinel case on the ship-mode flag
+         * being CLEAR, so out here -32000/-32001 fall through to the
+         * plain numeric test and demand a legal record that low —
+         * effectively never. Reading the ladder as an exemption offered
+         * dominate-gated përs missions to a player who dominates
+         * nothing.
+         */
+        if (m->avail_record < (nov_i16)-31999) {
+            if (who->pilot->legal > (int)m->avail_record) {
+                return 0;
+            }
+        } else if (!nov_misn_avail_record_ok(m->avail_record,
+                                             who->pilot->legal, 0, 0)) {
             return 0;
         }
         if (!nov_misn_avail_rating_ok(m->avail_rating,

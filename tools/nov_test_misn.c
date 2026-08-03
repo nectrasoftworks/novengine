@@ -1876,10 +1876,23 @@ int main(void)
                "AvailStel is ignored out here");
         d.avail_stel = 0;
 
-        /* The dominate sentinels do not either. */
+        /*
+         * The dominate sentinels get no ship-mode arm in the PE's
+         * ladder: they fall through to the numeric test and demand a
+         * legal record of -32000 or worse — effectively never. A përs
+         * gated on domination must not offer itself to a player who
+         * dominates nothing.
+         */
         d.avail_record = (nov_i16)-32000;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "the dominate sentinel fails out here");
+        d.avail_record = (nov_i16)-32001;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "both of them");
+        sp.legal = -32001;
         expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
-               "and so is the dominate sentinel");
+               "unless the record really is that low");
+        sp.legal = 0;
         d.avail_record = 0;
 
         /* But the bits do. */
