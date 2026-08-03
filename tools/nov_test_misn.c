@@ -24,6 +24,28 @@ static void expect(int cond, const char *msg)
     }
 }
 
+/* Load one mïsn straight out of the store, for the chain walks below. */
+static int misn_load_by_id(const nov_store *st, nov_i16 id, nov_misn *out)
+{
+    nov_type mt;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (nov_type_parse("misn", &mt) != NOV_OK) {
+        return NOV_ERR_ARG;
+    }
+    ref = nov_store_find(st, &mt, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(st, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_IO;
+    }
+    return nov_misn_parse(out, id, ref->name, blob, (size_t)len);
+}
+
 int main(void)
 {
     nov_misn_log log;
@@ -1950,6 +1972,126 @@ int main(void)
             nov_store_free(&st);
         } else {
             printf("(skip new-game offer check: EV Nova absent)\n");
+        }
+    }
+
+    /*
+     * The tutorial chain, gate by gate. 251 "Head to Sol" is offered in
+     * the main spaceport dialog and its success sets b9200, which opens
+     * 630 in Earth's TRADING dialog; 630's success opens 631, and so on
+     * to 633 in Earth's OUTFITTER. Every step is AvailRandom 100 and
+     * every step tests `!b9215`, the bit that means a tutorial step is
+     * already running — or that the player turned the tutorial down.
+     *
+     * Four different screens carry this chain. If any one of them stops
+     * offering, a new player walks off the end of the tutorial with no
+     * indication that anything is missing, which is exactly the sort of
+     * failure nobody notices until someone plays it.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            static nov_misn_rolls rolls;
+            nov_galaxy *gal = (nov_galaxy *)calloc(1, sizeof *gal);
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            /* id, the stellar it is offered at, and the screen. */
+            struct { nov_i16 id; nov_i16 spob; int loc; } step[5] = {
+                {251, 1276, NOV_MISN_LOC_SPACEPORT},
+                {630, 128, NOV_MISN_LOC_TRADE},
+                {631, 137, NOV_MISN_LOC_TRADE},
+                {632, 138, NOV_MISN_LOC_TRADE},
+                {633, 128, NOV_MISN_LOC_OUTFIT}
+            };
+            int k;
+
+            memset(&h, 0, sizeof h);
+            if (gal != NULL && nov_galaxy_load(gal, &st) == NOV_OK) {
+                nov_type ts;
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 blen = 0;
+
+                if (nov_type_parse("ship", &ts) == NOV_OK &&
+                    (ref = nov_store_find(&st, &ts, 128)) != NULL &&
+                    (blob = nov_store_data(&st, ref, &blen)) != NULL) {
+                    (void)nov_ship_parse(&h, 128, ref->name, blob,
+                                         (size_t)blen);
+                }
+                nov_pilot_init(&p, &h, 25000);
+                p.cargo_cap = h.cargo;
+                nov_misn_log_init(&lg);
+                nov_misn_reroll_availability(&rolls);
+                memset(&who, 0, sizeof who);
+                who.bits = &p.bits;
+                who.pilot = &p;
+                who.log = &lg;
+                who.fuel = h.fuel;
+                who.hull = &h;
+                who.hull_ai = h.inherent_ai;
+                who.spob_syst = gal->spob_syst;
+                who.rolls = &rolls;
+
+                for (k = 0; k < 5; k++) {
+                    nov_misn d;
+                    int found = 0;
+                    int i2;
+
+                    who.syst_id = gal->spob_syst[step[k].spob];
+                    nov_misn_pool_rebuild(&pool, &st, step[k].spob, &who);
+                    for (i2 = 0; i2 < pool.count; i2++) {
+                        if (pool.entry[i2].def.id == step[k].id &&
+                            pool.entry[i2].def.avail_loc == step[k].loc) {
+                            found = 1;
+                        }
+                    }
+                    expect(found,
+                           "the next step of the tutorial is on offer");
+                    if (!found) {
+                        printf("   (step %d: mission %d at spob %d, "
+                               "AvailLoc %d)\n",
+                               k, (int)step[k].id, (int)step[k].spob,
+                               step[k].loc);
+                    }
+                    /* Finish it, and the next gate opens. */
+                    if (misn_load_by_id(&st, step[k].id, &d) == NOV_OK) {
+                        (void)nov_bits_apply(&p.bits, d.on_success);
+                    }
+                }
+
+                /*
+                 * And the refusal fork. Turning 251 down sets b9215,
+                 * which every step tests, so the whole chain closes —
+                 * which is what makes it a fork and not a delay.
+                 */
+                nov_bits_clear_all(&p.bits);
+                {
+                    nov_misn d;
+                    int i2;
+                    int still = 0;
+
+                    if (misn_load_by_id(&st, 251, &d) == NOV_OK) {
+                        (void)nov_bits_apply(&p.bits, d.on_refuse);
+                    }
+                    who.syst_id = gal->spob_syst[1276];
+                    nov_misn_pool_rebuild(&pool, &st, 1276, &who);
+                    for (i2 = 0; i2 < pool.count; i2++) {
+                        if (pool.entry[i2].def.id == 251) {
+                            still = 1;
+                        }
+                    }
+                    expect(!still,
+                           "turning the tutorial down closes it for good");
+                }
+            }
+            free(gal);
+            nov_store_free(&st);
+        } else {
+            printf("(skip tutorial chain check: EV Nova absent)\n");
         }
     }
 

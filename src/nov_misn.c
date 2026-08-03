@@ -36,11 +36,12 @@
  *
  * CE control-bit strings (empirical scan of Nova Files misn blobs; Bible grammar):
  *  0x5c  AvailBits   test expr
- *  0x15b OnRefuse    set  (~255-byte slot; CE 129 = "b511")
- *  0x25a OnAccept    set  (~255-byte slots: 0x25a, 0x359, 0x458, 0x557)
- *  0x359 OnSuccess   set
- *  0x458 OnFailure   set
+ *  0x15b OnAccept    set  (six 255-byte slots in the Bible's order:
+ *  0x25a OnRefuse    set   AvailBits, OnAccept, OnRefuse, OnSuccess,
+ *  0x359 OnSuccess   set   OnFailure, OnAbort — see the parse site, which
+ *  0x458 OnFailure   set   proves the accept/refuse pair against mïsn 129)
  *  0x557 OnAbort     set
+ *  0x660 OnShipDone  set   (after the two Require dwords at 0x656/0x65a)
  *
  * Bible listed CargoType at 14; CE delivery missions match type/qty at 16/18.
  * CanAbort@66 is 0/1 across CE (350/441); TimeLimit@68 mostly -1/0 (ignored).
