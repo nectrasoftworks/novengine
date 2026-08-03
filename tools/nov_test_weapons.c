@@ -362,7 +362,7 @@ int main(void)
         if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
             nov_type wt;
             const nov_res_ref *ref;
-            static nov_weap w;
+            static nov_weap cw;
             const nov_u8 *blob;
             nov_u32 len = 0;
 
@@ -379,17 +379,17 @@ int main(void)
             ref = nov_store_find(&st, &wt, 135);
             if (ref != NULL &&
                 (blob = nov_store_data(&st, ref, &len)) != NULL &&
-                nov_weap_parse(&w, 135, ref->name, blob, (size_t)len) ==
+                nov_weap_parse(&cw, 135, ref->name, blob, (size_t)len) ==
                     NOV_OK) {
-                expect(w.seeker == 0x000au,
+                expect(cw.seeker == 0x000au,
                        "the Radar Missile's Seeker word is 0x000a");
-                expect(w.flags == 0x8002u,
+                expect(cw.flags == 0x8002u,
                        "and its Flags word is a different number entirely");
-                expect((w.seeker & NOV_SEEK_ATTACK_PARENT) == 0u,
+                expect((cw.seeker & NOV_SEEK_ATTACK_PARENT) == 0u,
                        "a jammed Radar Missile does not come home for us");
-                expect((w.seeker & NOV_SEEK_CONFUSED_INTERF) != 0u,
+                expect((cw.seeker & NOV_SEEK_CONFUSED_INTERF) != 0u,
                        "it is confused by sensor interference, though");
-                expect(w.decay == 0, "and it does not decay");
+                expect(cw.decay == 0, "and it does not decay");
             }
 
             /*
@@ -399,10 +399,10 @@ int main(void)
             ref = nov_store_find(&st, &wt, 148);
             if (ref != NULL &&
                 (blob = nov_store_data(&st, ref, &len)) != NULL &&
-                nov_weap_parse(&w, 148, ref->name, blob, (size_t)len) ==
+                nov_weap_parse(&cw, 148, ref->name, blob, (size_t)len) ==
                     NOV_OK) {
-                expect(w.decay == 30, "the Polaron Torpedo decays at 30");
-                expect(w.seeker == 0x0001u,
+                expect(cw.decay == 30, "the Polaron Torpedo decays at 30");
+                expect(cw.seeker == 0x0001u,
                        "and passes over asteroids rather than being "
                        "decoyed by them");
             }
@@ -435,11 +435,11 @@ int main(void)
                     ref = nov_store_find(&st, &wt, expect_dur[k].id);
                     if (ref == NULL ||
                         (blob = nov_store_data(&st, ref, &len)) == NULL ||
-                        nov_weap_parse(&w, expect_dur[k].id, ref->name, blob,
+                        nov_weap_parse(&cw, expect_dur[k].id, ref->name, blob,
                                        (size_t)len) != NOV_OK) {
                         continue;
                     }
-                    expect(w.durability == expect_dur[k].dur,
+                    expect(cw.durability == expect_dur[k].dur,
                            expect_dur[k].what);
                 }
             }

@@ -486,30 +486,30 @@ int main(void)
          * with nothing to show for it.
          */
         {
-            nov_combat pc;
-            nov_combat_init(&pc);
-            pc.shots[0].alive = 1;
-            pc.shots[0].team = NOV_TEAM_PLAYER;
-            pc.shots[0].blast_radius = 60;
-            pc.shots[0].life_left = 0.01f;
-            pc.shots[0].weap_flags = 0u;
-            pc.shot_count = 1;
-            nov_combat_step(&pc, 0.05f);
-            expect(!pc.shots[0].alive && !pc.shots[0].expired,
+            nov_combat fpc;
+            nov_combat_init(&fpc);
+            fpc.shots[0].alive = 1;
+            fpc.shots[0].team = NOV_TEAM_PLAYER;
+            fpc.shots[0].blast_radius = 60;
+            fpc.shots[0].life_left = 0.01f;
+            fpc.shots[0].weap_flags = 0u;
+            fpc.shot_count = 1;
+            nov_combat_step(&fpc, 0.05f);
+            expect(!fpc.shots[0].alive && !fpc.shots[0].expired,
                    "an ordinary shot just stops at the end of its life");
 
-            pc.shots[0].alive = 1;
-            pc.shots[0].life_left = 0.01f;
-            pc.shots[0].weap_flags = NOV_WEAP_FLAG_DETONATE_END;
-            nov_combat_step(&pc, 0.05f);
-            expect(pc.shots[0].alive && pc.shots[0].expired,
+            fpc.shots[0].alive = 1;
+            fpc.shots[0].life_left = 0.01f;
+            fpc.shots[0].weap_flags = NOV_WEAP_FLAG_DETONATE_END;
+            nov_combat_step(&fpc, 0.05f);
+            expect(fpc.shots[0].alive && fpc.shots[0].expired,
                    "a flak shot is held over to be set off");
 
             /* And it is collected next step even if nobody used it. */
-            nov_combat_step(&pc, 0.05f);
-            expect(!pc.shots[0].alive,
+            nov_combat_step(&fpc, 0.05f);
+            expect(!fpc.shots[0].alive,
                    "an unclaimed flak burst does not linger in the pool");
-            nov_combat_free(&pc);
+            nov_combat_free(&fpc);
         }
 
         nov_combat_free(&bc);

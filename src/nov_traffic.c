@@ -630,7 +630,7 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
      */
     if (v->cloak_took_hit) {
         v->cloak_took_hit = 0;
-        if ((v->cloak_mod_val & NOV_CLOAK_OFF_ON_HIT) != 0) {
+        if (((unsigned)v->cloak_mod_val & NOV_CLOAK_OFF_ON_HIT) != 0) {
             want = 0;
         }
     }
@@ -653,7 +653,7 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
      * once, on the frame the cloak starts coming up.
      */
     if (want && !v->cloak_engaged &&
-        (v->cloak_mod_val & NOV_CLOAK_DROP_SHIELDS) != 0) {
+        ((unsigned)v->cloak_mod_val & NOV_CLOAK_DROP_SHIELDS) != 0) {
         v->shields = 0.0f;
     }
     v->cloak_engaged = want;

@@ -582,7 +582,7 @@ nov_font_face nov_font_set_face(nov_font_face face)
 {
     nov_font_face was = (nov_font_face)g_font.cur_face;
 
-    if (face >= 0 && face < NOV_FONT_FACES) {
+    if ((int)face >= 0 && (int)face < NOV_FONT_FACES) {
         g_font.cur_face = (int)face;
     }
     return was;

@@ -27,6 +27,7 @@ extern nov_misn_pool misn_pool;
 #include "nov_font.h"
 #include "nov_hail.h"
 #include "nov_intf.h"
+#include "nov_log.h"
 #include "nov_pers.h"
 #include "nov_plt.h"
 #include "nov_trade.h"
@@ -1343,7 +1344,8 @@ void respawn_mission_specials(nov_misn_log *missions,
                      */
                     nov_pers_apply_weapons(&n->cls, &pr);
                     (void)nov_combat_load_ship(&n->combat, store, &n->cls);
-                    snprintf(n->name, sizeof(n->name), "%s", pr.name);
+                    snprintf(n->name, sizeof(n->name), "%.*s",
+                             (int)sizeof(n->name) - 1, pr.name);
                     if (pr.govt >= 128) {
                         n->gov = pr.govt;
                     }

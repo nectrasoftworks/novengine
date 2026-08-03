@@ -361,7 +361,7 @@ static void status_draw_radar(SDL_Renderer *ren,
              * radar", which five of the six stock cloaks do.
              */
             if (nov_npc_cloaked(n) &&
-                (n->cloak_mod_val & NOV_CLOAK_ON_RADAR) == 0 &&
+                ((unsigned)n->cloak_mod_val & NOV_CLOAK_ON_RADAR) == 0 &&
                 (pilot == NULL || (pilot->cloak_scan & 0x0001) == 0)) {
                 continue;
             }

@@ -826,7 +826,7 @@ void space_tick(float dt, int win_w, int win_h)
      */
     {
         int area = g_sim.vitals.has_cloak &&
-                   (g_sim.vitals.cloak_mod_val & NOV_CLOAK_AREA) != 0 &&
+                   ((unsigned)g_sim.vitals.cloak_mod_val & NOV_CLOAK_AREA) != 0 &&
                    nov_player_cloaked(&g_sim.vitals);
         int ai;
 
