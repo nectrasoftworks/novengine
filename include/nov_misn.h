@@ -88,6 +88,17 @@ typedef struct nov_misn {
     char    accept_button[32];
     char    refuse_button[32];
     nov_i16 disp_weight;
+    /*
+     * Bible AvailShipType (disk 0x5a): what you must be flying.
+     *   128-896    this hull
+     *   1128-1896  anything but this hull (id is v - 1000)
+     *   2128-2384  a hull of this inherent government (v - 2128)
+     *   3128-3384  a hull of any other government
+     *   anything else, including CE's own 127, is ignored
+     * 86 CE missions use it — the whole Vell-os storyline wants a Dart,
+     * Arrow or Javelin, and four pirate jobs want an Unrelenting.
+     */
+    nov_i16 avail_ship_type;
     nov_i16 cargo_type;  /* -1 none; 0–5 commodity; 1000 random std */
     nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;
@@ -353,6 +364,7 @@ typedef struct nov_misn_avail {
     const nov_i16      *spob_syst;
     nov_i16             syst_id; /* the system you are standing in */
     /* What AvailStel's government and adjacency bands need. */
+    const struct nov_ship_class *hull; /* what the player is flying */
     nov_i16                      spob_govt;
     const struct nov_govt_table *govts;
     const nov_i16               *syst_links;
@@ -373,6 +385,12 @@ typedef struct nov_misn_place {
 } nov_misn_place;
 
 int nov_misn_avail_stel_ok(const nov_misn *m, const nov_misn_place *where);
+
+/*
+ * AvailShipType against the hull the player is flying. `hull` may be
+ * NULL, which passes everything.
+ */
+int nov_misn_avail_ship_ok(const nov_misn *m, const struct nov_ship_class *hull);
 
 
 /* Flags 0x0008: not offered below 100 units of fuel. 1 = offer it. */

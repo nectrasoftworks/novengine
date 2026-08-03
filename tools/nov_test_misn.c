@@ -1264,6 +1264,94 @@ int main(void)
         }
     }
 
+    /*
+     * AvailShipType (disk 0x5a). 86 CE missions use it: the whole
+     * Vell-os storyline wants a Dart, Arrow or Javelin, and four pirate
+     * jobs want an Unrelenting. We offered all of them to anybody.
+     */
+    {
+        nov_misn d;
+        nov_ship_class hull;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.id = 383; /* Vell-os Javelin */
+        hull.inherent_govt = 12;
+        hull.inherent_combat_govt = -1;
+
+        memset(&d, 0, sizeof(d));
+        d.avail_ship_type = 383;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "the Javelin it asked for");
+        d.avail_ship_type = 382;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "an Arrow is not a Javelin");
+
+        /* CE writes 127 rather than 0 or -1 for "any hull". */
+        d.avail_ship_type = 127;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "127 is CE's \"ignored\"");
+        d.avail_ship_type = -1;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "and so is -1");
+
+        d.avail_ship_type = 1383; /* anything but a Javelin */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "excluded by hull id");
+        d.avail_ship_type = 1382;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "excluded, but not this one");
+
+        d.avail_ship_type = 2128 + 12; /* a hull of govt 12 */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "the right inherent govt");
+        d.avail_ship_type = 2128 + 13;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "the wrong one");
+        d.avail_ship_type = 3128 + 13; /* any govt but 13 */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "anybody but govt 13");
+        d.avail_ship_type = 3128 + 12;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "anybody but govt 12");
+
+        d.avail_ship_type = 383;
+        expect(nov_misn_avail_ship_ok(&d, NULL) == 1,
+               "and with no hull to look at, nothing is refused");
+    }
+
+    /* The CE data itself: the Vell-os chain wants Vell-os hulls. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            int id;
+            int gated = 0;
+            int odd = 0;
+
+            (void)nov_type_parse("misn", &t);
+            for (id = 128; id < 1128; id++) {
+                const nov_res_ref *r = nov_store_find(&st, &t, (nov_i16)id);
+                const nov_u8 *b;
+                nov_u32 bl = 0;
+                nov_misn m;
+
+                if (r == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, r, &bl);
+                if (b == NULL || nov_misn_parse(&m, (nov_i16)id, r->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if (m.avail_ship_type >= 128 && m.avail_ship_type <= 896) {
+                    gated++;
+                    if (m.avail_ship_type != 374 && m.avail_ship_type != 381 &&
+                        m.avail_ship_type != 382 && m.avail_ship_type != 383) {
+                        odd++;
+                    }
+                }
+            }
+            expect(gated == 86, "86 CE missions demand a particular hull");
+            expect(odd == 0,
+                   "and every one wants an Unrelenting or a Vell-os hull");
+            nov_store_free(&st);
+        } else {
+            printf("skip: AvailShipType sweep (no EV Nova data)\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

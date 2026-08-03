@@ -1,6 +1,7 @@
 #include "nov_misn.h"
 #include "nov_bits.h"
 #include "nov_govt.h"
+#include "nov_ship.h"
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -317,6 +318,11 @@ int nov_misn_parse(nov_misn *out,
     if (size >= 0x7a2u) {
         out->disp_weight = nov_read_be16s(data + 0x7a0);
     }
+    /* Bible AvailShipType @0x5a (PE available-list +0x0e). */
+    out->avail_ship_type = -1;
+    if (size >= 0x5cu) {
+        out->avail_ship_type = nov_read_be16s(data + 0x5a);
+    }
     out->cargo_type = nov_read_be16s(data + 16);
     out->cargo_qty = nov_read_be16s(data + 18);
     out->pickup_mode = nov_read_be16s(data + 20);
@@ -513,6 +519,40 @@ void nov_misn_reroll_availability(nov_misn_rolls *r)
     for (i = 0; i < NOV_MISN_ROLL_MAX; i++) {
         r->pct[i] = (nov_u8)(nov_rnd(100) + 1);
     }
+}
+
+/*
+ * PE: FUN_00441b40 — match, its four AvailShipType bands. Anything
+ * outside them is ignored, which is how CE's own 127 reads.
+ */
+int nov_misn_avail_ship_ok(const nov_misn *m, const nov_ship_class *hull)
+{
+    nov_i16 v;
+
+    if (m == NULL) {
+        return 0;
+    }
+    v = m->avail_ship_type;
+    if (hull == NULL) {
+        return 1;
+    }
+    if (v >= 128 && v <= 896) {
+        return hull->id == v;
+    }
+    if (v >= 1128 && v <= 1896) {
+        return hull->id != (nov_i16)(v - 1000);
+    }
+    if (v >= 2128 && v <= 2384) {
+        nov_i16 g = (nov_i16)(v - 2128);
+
+        return hull->inherent_govt == g || hull->inherent_combat_govt == g;
+    }
+    if (v >= 3128 && v <= 3384) {
+        nov_i16 g = (nov_i16)(v - 3128);
+
+        return hull->inherent_govt != g && hull->inherent_combat_govt != g;
+    }
+    return 1;
 }
 
 /*
@@ -860,7 +900,8 @@ int nov_misn_build_offers(nov_misn_offer *out,
                               !nov_misn_offer_affordable(&m, pilot))) {
             continue;
         }
-        if (who != NULL && !nov_misn_offer_ship_ok(&m, hull_ai)) {
+        if (who != NULL && (!nov_misn_offer_ship_ok(&m, hull_ai) ||
+                            !nov_misn_avail_ship_ok(&m, who->hull))) {
             continue;
         }
         if (who != NULL &&

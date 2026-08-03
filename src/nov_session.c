@@ -647,6 +647,7 @@ void enter_landed(const nov_stellar *st,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
                               .spob_govt = st != NULL ? st->spob.government
                                                       : (nov_i16)-1,
                               .govts = &govts,
@@ -813,6 +814,7 @@ void shop_offers_on_enter(int loc,
                                        .hull_ai =
                                            sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
                               .spob_govt = st != NULL ? st->spob.government
                                                       : (nov_i16)-1,
                               .govts = &govts,
@@ -1018,6 +1020,7 @@ void activate_hub_service(int svc,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
                               .spob_govt = (*landed) != NULL
                                                ? (*landed)->spob.government
                                                : (nov_i16)-1,
@@ -1046,6 +1049,7 @@ void activate_hub_service(int svc,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
                               .spob_govt = (*landed) != NULL
                                                ? (*landed)->spob.government
                                                : (nov_i16)-1,
@@ -1067,6 +1071,7 @@ void activate_hub_service(int svc,
                     .fuel = vitals != NULL ? vitals->fuel : 0,
                     .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
                               .spob_govt = (*landed) != NULL
                                                ? (*landed)->spob.government
                                                : (nov_i16)-1,
