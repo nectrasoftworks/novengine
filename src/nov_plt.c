@@ -11,10 +11,22 @@
  * field map is docs/re/pilot-file-ce.md.
  *
  * PE: FUN_004cb260 [PilotFileRead] — subset. Same offsets and the same
- * "warn and zero an out-of-range id rather than fail" policy, but the
- * sixteen 0x8e6-byte mission runtime images at +0x295e, the escort/fleet
- * slots at +0x1a and the per-system tables past +0xe6ce are recognised
- * and skipped rather than imported.
+ * "warn and zero an out-of-range id rather than fail" policy, but a good
+ * deal is recognised and skipped rather than imported:
+ *
+ *   +0x12    fuel
+ *   +0x1a    0x800 x i16 per-system known/explored flags -> syst +0x90
+ *   +0x141a  0x800 x i16 per-system LEGAL RECORD -> DAT_00733bc8
+ *   +0x281e  16 x 0x14 mission status blocks
+ *   +0x295e  16 x 0x8e6 mission runtime images
+ *   +0xe6ce  64 x i16 escort ship types (the comment here used to call
+ *            this the legal record; the legal record is +0x141a)
+ *   +0xe74e  64 x i16 fighter ship types, then three 64-entry flag runs
+ *
+ * A CE pilot is also two resources, not one. This reads the first
+ * (0xe952 bytes); the second carries the përs active and grudge sets,
+ * öops state, jünk holdings, mïsn availability, the reinforcement and
+ * domination countdowns and the ränk active set.
  */
 int nov_plt_parse(nov_plt *out, const nov_u8 *data, size_t size)
 {
@@ -39,9 +51,20 @@ int nov_plt_parse(nov_plt *out, const nov_u8 *data, size_t size)
             out->cargo[i] = 0;
         }
     }
+    /*
+     * Month, DAY, year — in that order. The write sites settle it:
+     * PilotFileRead does `+0x14 -> 0x73545a`, `+0x16 -> 0x73545c`,
+     * `+0x18 -> 0x735458` (004cbe71..004cbe91), and NewPilot packs the
+     * same three globals from the chär record as year at 0x735458,
+     * month at 0x73545a, day at 0x73545c — which is how the shipped
+     * chär's 23 / 6 / 1177 becomes the 23rd of June 1177.
+     *
+     * Read the middle two the other way round and every imported CE
+     * pilot arrives on day 1177 of year 23.
+     */
     out->month = nov_read_be16s(data + 0x14);
-    out->year = nov_read_be16s(data + 0x16);
-    out->day = nov_read_be16s(data + 0x18);
+    out->day = nov_read_be16s(data + 0x16);
+    out->year = nov_read_be16s(data + 0x18);
     out->credits = (nov_i32)nov_read_be32(data + 0x281a);
     out->rating = (nov_i32)nov_read_be32(data + 0xe94e);
     for (i = 0; i < 0x200; i++) {

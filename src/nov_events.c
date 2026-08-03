@@ -3338,8 +3338,8 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     float mood = nov_hail_mood(rand(), rand(),
                                                rand());
                     int bribable = nov_hail_bribable(
-                        hin.target_govt_flags, tn->ai_type,
-                        tn->is_hector);
+                        tn->gov, hin.target_govt_flags,
+                        tn->ai_type, tn->is_hector);
                     int demand = nov_hail_bribe_demand(
                         500 + tn->cls.cost / 100, mood);
                     /* Offer what PE's amount dialog would

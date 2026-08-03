@@ -121,7 +121,10 @@ int nov_hail_assist_price(int player_credits,
  *
  * PE: FUN_0047e470 [CommDialog] — match.
  */
-int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe);
+int nov_hail_bribable(nov_i16 govt,
+                      nov_u16 govt_flags,
+                      int ai_type,
+                      int is_pers_3fe);
 
 typedef enum nov_hail_bribe_result {
     NOV_HAIL_BRIBE_PAID = 0,     /* 0x14 "A pleasure doing business…" */

@@ -204,16 +204,27 @@ int main(void)
     /* Bribes (Bible gövt Flags 0x2000 freighters / 0x0200 warships). */
     {
         nov_hail_bribe_result r;
-        expect(nov_hail_bribable(0x2000u, 2, 0) == 1,
+        expect(nov_hail_bribable(150, 0x2000u, 2, 0) == 1,
                "freighter govt flag 0x2000 takes bribes");
-        expect(nov_hail_bribable(0x2000u, 4, 0) == 0,
+        expect(nov_hail_bribable(150, 0x2000u, 4, 0) == 0,
                "0x2000 does not cover warships");
-        expect(nov_hail_bribable(0x0200u, 4, 0) == 1,
+        expect(nov_hail_bribable(150, 0x0200u, 4, 0) == 1,
                "warship govt flag 0x0200 takes bribes");
-        expect(nov_hail_bribable(0x0200u, 1, 0) == 0,
+        expect(nov_hail_bribable(150, 0x0200u, 1, 0) == 0,
                "0x0200 does not cover freighters");
-        expect(nov_hail_bribable(0x2200u, 4, 1) == 0,
+        expect(nov_hail_bribable(150, 0x2200u, 4, 1) == 0,
                "person 0x3fe never takes a bribe");
+        /*
+         * The arm that had nowhere to live: the PE's first test is
+         * whether the ship has a government at all, and an unaffiliated
+         * one always takes money whatever it is flying.
+         */
+        expect(nov_hail_bribable(-1, 0u, 1, 0) == 1,
+               "an unaffiliated freighter takes a bribe with no flag set");
+        expect(nov_hail_bribable(-1, 0u, 4, 0) == 1,
+               "and so does an unaffiliated warship");
+        expect(nov_hail_bribable(-1, 0u, 4, 1) == 0,
+               "but person 0x3fe still refuses, government or none");
         /* The demand scales with mood. */
         expect(nov_hail_bribe_demand(1000, 1.0f) == 1000,
                "a normal mood asks for the base sum");

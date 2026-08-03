@@ -192,21 +192,38 @@ int nov_hail_assist(const nov_hail_assist_in *in)
 }
 
 /*
- * Will this ship's government take a bribe? Freighters and warships have
- * separate flags and PE splits them on AiType.
+ * Will this ship take a bribe? Freighters and warships have separate
+ * government flags and the PE splits them on AiType — but the first
+ * thing it asks is whether the ship has a government at all:
+ *
+ *   if (ship.govt == -1) { bribable = 1; }
+ *   else {
+ *     if (ai < 3 && (flags & 0x2000)) bribable = 1;
+ *     if (ai > 2 && (flags & 0x0200)) bribable = 1;
+ *   }
+ *
+ * An unaffiliated ship is ALWAYS bribable, whatever it is flying. That
+ * arm had no parameter to live in here, so every pirate and every
+ * independent raider refused money that the original would have taken.
  *
  * PE: FUN_0047e470 [CommDialog] — match.
  */
-int nov_hail_bribable(nov_u16 govt_flags, int ai_type, int is_pers_3fe)
+int nov_hail_bribable(nov_i16 govt,
+                      nov_u16 govt_flags,
+                      int ai_type,
+                      int is_pers_3fe)
 {
     /* PE has person 0x3fe always refuse, whatever its government. */
     if (is_pers_3fe) {
         return 0;
     }
+    if (govt < 0) {
+        return 1;
+    }
     /*
      * Bible gövt Flags: 0x2000 freighters (AiType < 3) take bribes,
      * 0x0200 warships (AiType > 2) take bribes. PE splits on the same
-     * AiType boundary.
+     * AiType boundary, and 3 falls on the warship side of it.
      */
     if (ai_type < 3) {
         return (govt_flags & 0x2000u) != 0u;

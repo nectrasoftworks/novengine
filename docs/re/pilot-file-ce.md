@@ -25,14 +25,21 @@ resource layout the rest of the game uses.
 
 | Offset | Size | Field | PE destination |
 |--------|------|-------|----------------|
+(The day and year rows above were labelled the other way round until the
+write sites were read: `004cbe71`..`004cbe91` does `+0x14 -> 0x73545a`,
+`+0x16 -> 0x73545c`, `+0x18 -> 0x735458`, and NewPilot fills those same
+three globals from the chär's day/month/year. The destination column was
+right the whole time; only the names were wrong.)
+
 | `+0x00` | i16 | last stellar (spöb index; −1 → first inhabited) | `ship+0x92` |
 | `+0x02` | i16 | ship class index | `ship+0x76` |
 | `+0x04`…`+0x0e` | 6 × i16 | cargo: the six standard commodities | `ship+0x7a`…`+0x84` |
-| `+0x12` | i16 | (loop bound / count used while parsing) | `local_18` |
-| `+0x14` | i16 | date — month | `DAT_00735458` hi |
-| `+0x16` | i16 | date — year | `DAT_0073545c` lo |
-| `+0x18` | i16 | date — day | `DAT_00735458` lo |
-| `+0x1a`…`+0x28` | 8 × i16 (strided) | escort/fleet slots and per-slot data | fleet tables |
+| `+0x12` | i16 | fuel | `ship+0x38` |
+| `+0x14` | i16 | date — month | `DAT_0073545a` |
+| `+0x16` | i16 | date — **day** | `DAT_0073545c` lo |
+| `+0x18` | i16 | date — **year** | `DAT_00735458` lo |
+| `+0x1a` | 0x800 × i16 | per-system known/explored flag | `syst+0x90` |
+| `+0x141a` | 0x800 × i16 | per-system **legal record** | `DAT_00733bc8` |
 | `+0x101a` | 0x200 × i16 | **owned outfit counts**, indexed by outfit id − 128 (invalid ids warned + zeroed) | `DAT_005993b4[]` |
 | `+0x241a` | 0x100 × i16 | weapon counts per weapon id − 128 | `ship+200` |
 | `+0x261a` | 0x100 × i16 | ammo counts per weapon id − 128 | `ship+0xd0` |
@@ -41,7 +48,9 @@ resource layout the rest of the game uses.
 | `+0x295e` | 16 × 0x8e6 | mission slots — full mïsn payload copies | `DAT_005914b4` |
 | `+0xb7be` | 10000 × u8 | **control bits** (one byte per bit; the Bible's 10 000 mission bits) | `DAT_005914cc` |
 | `+0xdece` | 0x800 × u8 | per-stellar visited/known flags (only for real stellars) | `spob+0x46` |
-| `+0xe6ce` | 0x40 × i16 | per-system: legal record values | legal table |
+| `+0xe6ce` | 0x40 × i16 | **escort ship types** (`% 1000`; ≥1000 flags a variant) — not the legal record, which is `+0x141a` | escort roster |
+| `+0xe74e` | 0x40 × i16 | fighter ship types | fighter roster |
+| `+0xe7ce` / `+0xe84e` / `+0xe8ce` | 3 × 0x40 × i16 | per-escort flags | `ship+0xbf`, `+0xbe`, `+0xc922` |
 | `+0xe74e` | 0x40 × i16 | per-system: second record set (govt-paired) | legal table |
 | `+0xe7ce` | 0x40 × i16 | per-system flags A (nonzero-tested) | system state |
 | `+0xe84e` | 0x40 × i16 | per-system flags B (nonzero-tested) | system state |

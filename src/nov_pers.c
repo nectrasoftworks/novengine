@@ -83,7 +83,34 @@ int nov_pers_parse(nov_pers *out,
     return NOV_OK;
 }
 
-/* PE: Bible përs LinkSyst — match; the same four bands flët uses. */
+/*
+ * Turn a band offset into a government id. The PE compares against
+ * syst+8, which holds a 0-BASED INDEX, so offset -1 means independent —
+ * and that is the whole reason the first band starts at 9999 rather than
+ * at 10000. Reading it as a plain id lost the independent case.
+ */
+static nov_i16 band_govt(int v, int base)
+{
+    int idx = v - base;
+
+    return idx < 0 ? (nov_i16)-1 : (nov_i16)(idx + NOV_GOVT_FIRST_ID);
+}
+
+/*
+ * May this person be met here?
+ *
+ * The upper bounds are the PE's, not the Bible's: each band runs to the
+ * start of the next, not to base + 255. And the last three bands are all
+ * guarded on the system HAVING a government (`-1 < sVar13`), which the
+ * 20000 "not this government" band needs most of all — without it every
+ * one of the 91 independent shipped systems satisfies it.
+ *
+ * PE: FUN_004235c0 — close, its LinkSyst chain; the PE's first arm
+ * compares LinkSyst against the raw system INDEX, which this cannot
+ * express because it is handed a resource id. No shipped përs has a
+ * LinkSyst below 128 other than -1, so that arm is unreachable in stock
+ * data.
+ */
 int nov_pers_link_ok(const nov_pers *p,
                      nov_i16 syst_id,
                      nov_i16 syst_govt,
@@ -102,24 +129,26 @@ int nov_pers_link_ok(const nov_pers *p,
     if (v >= 128 && v <= 2175) {
         return syst_id == (nov_i16)v;
     }
-    /* The bands name a government by index: band offset + 128. */
-    if (v >= 10000 && v <= 10255) {
-        return syst_govt == (nov_i16)(v - 10000 + 128);
+    if (v >= 9999 && v < 15000) {
+        return syst_govt == band_govt(v, 10000);
     }
-    if (v >= 15000 && v <= 15255) {
-        g = (nov_i16)(v - 15000 + 128);
+    /* The rest need the system to have a government at all. */
+    if (syst_govt < 0) {
+        return 0;
+    }
+    if (v >= 15000 && v < 20000) {
+        g = band_govt(v, 15000);
         return syst_govt == g || nov_govt_allied(govts, syst_govt, g);
     }
-    if (v >= 20000 && v <= 20255) {
-        return syst_govt != (nov_i16)(v - 20000 + 128);
+    if (v >= 20000 && v < 25000) {
+        return syst_govt != band_govt(v, 20000);
     }
-    if (v >= 25000 && v <= 25255) {
-        return nov_govt_enemy(govts, syst_govt,
-                              (nov_i16)(v - 25000 + 128));
+    if (v >= 25000 && v < 30000) {
+        return nov_govt_enemy(govts, syst_govt, band_govt(v, 25000));
     }
     return 0;
 }
-/* PE: FUN_004235c0 — close; see nov_pers.h for what is and is not here. */
+
 /* PE: FUN_004235c0 — close, its two 256-slot adds over the class defaults. */
 void nov_pers_apply_weapons(nov_ship_class *cls, const nov_pers *p)
 {
