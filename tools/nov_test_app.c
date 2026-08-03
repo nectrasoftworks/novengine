@@ -130,61 +130,85 @@ int main(void)
     {
         nov_spob sp;
         int ids[HUB_MAX];
+        int on[HUB_MAX];
         int n = 0;
 
         /*
-         * Leave is always the last entry, and the commodity flag alone is
-         * not a trade centre — nov_spob_has_trade also wants a non-zero
-         * level for some cargo. So this is recharge, outfitter, shipyard,
-         * mission BBS, bar, leave.
+         * All seven, always, in the PE's draw order: it paints every
+         * button in its fixed rect and greys the ones the stellar does
+         * not offer (004a0220). The list never re-flows, so a player
+         * learns where the shipyard is once.
          */
         full_service_spob(&sp);
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 6, "a full-service g_sim.world offers six hub entries");
-        expect(ids[0] == HUB_RECHARGE, "recharge comes first when needed");
-        expect(ids[n - 1] == HUB_LEAVE, "leave is always last");
+        land_build_hub(&sp, 1, ids, on, &n);
+        expect(n == 7, "every port shows all seven buttons");
+        expect(ids[0] == HUB_RECHARGE && ids[6] == HUB_LEAVE,
+               "recharge first and leave last, as the PE draws them");
+        expect(on[0] == 1, "recharge is live with a part-empty tank");
+        expect(on[6] == 1, "and leave always is");
 
-        /* A full tank drops the recharge entry — this is the shrink case. */
-        land_build_hub(&sp, 0, ids, &n);
-        expect(n == 5, "a full tank drops the recharge entry");
-        expect(ids[0] == HUB_OUTFIT, "and the list closes up behind it");
+        /* A full tank greys Recharge; it does not remove it. */
+        land_build_hub(&sp, 0, ids, on, &n);
+        expect(n == 7, "a full tank does not shorten the list");
+        expect(ids[0] == HUB_RECHARGE && on[0] == 0,
+               "it greys the recharge button in place");
 
-        /* An uninhabited rock offers nothing but the way out. */
+        /* An uninhabited rock greys everything but the way out. */
         memset(&sp, 0, sizeof(sp));
         sp.id = 129;
         sp.government = -1;
         sp.flags1 = NOV_SPOB_UNINHABITED;
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 1 && ids[0] == HUB_LEAVE,
-               "an uninhabited stellar offers only Leave");
+        land_build_hub(&sp, 1, ids, on, &n);
+        {
+            int k;
+            int live = 0;
+
+            for (k = 0; k < n; k++) {
+                if (on[k]) {
+                    live++;
+                }
+            }
+            expect(n == 7, "a bare rock still shows seven buttons");
+            expect(live == 1 && on[6] == 1,
+                   "and only Leave is live on it");
+        }
     }
 
     /*
-     * The selection must not survive a shrink. Recharging to full rebuilds
-     * the list mid-visit, and a selection left past the new end pointed at
-     * a service the port no longer offers.
+     * The list is fixed now, so the selection cannot fall off its end —
+     * but each button keeps its own DITL rect, and the binding has to
+     * put it there rather than packing them in order.
      */
     {
         nov_spob sp;
         int ids[HUB_MAX];
+        int on[HUB_MAX];
         int n = 0;
         int sel;
         static nov_port_ui p;
 
         full_service_spob(&sp);
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 6, "six services to start");
-
-        sel = 5; /* the last entry */
+        land_build_hub(&sp, 1, ids, on, &n);
+        sel = 6;
         nov_port_ui_bind_hub(&p, ids, n, &sel);
-        expect(sel == 5, "a valid selection is left alone");
+        expect(sel == 6, "a valid selection is left alone");
 
-        /* Now the tank fills and the list shortens under the selection. */
-        land_build_hub(&sp, 0, ids, &n);
-        expect(n == 5, "the list shrank");
+        /*
+         * Filling the tank greys Recharge but moves nothing, so the
+         * selection still points where it did.
+         */
+        land_build_hub(&sp, 0, ids, on, &n);
         nov_port_ui_bind_hub(&p, ids, n, &sel);
-        expect(sel == 4, "the selection is pulled back inside the list");
-        expect(sel < n, "and is a service the port actually offers");
+        expect(sel == 6, "and greying a button does not move it");
+
+        /* Each service sits in its own fixed DITL item (1-based). */
+        expect(p.item_hub[11 - 1] == HUB_BAR, "the bar is item 11");
+        expect(p.item_hub[10 - 1] == HUB_MISSIONS, "the BBS is item 10");
+        expect(p.item_hub[7 - 1] == HUB_TRADE, "the trade centre is item 7");
+        expect(p.item_hub[9 - 1] == HUB_SHIPYARD, "the shipyard is item 9");
+        expect(p.item_hub[8 - 1] == HUB_OUTFIT, "the outfitter is item 8");
+        expect(p.item_hub[4 - 1] == HUB_RECHARGE, "recharge is item 4");
+        expect(p.item_hub[12 - 1] == HUB_LEAVE, "and leave is item 12");
 
         /* An empty list parks the selection at zero rather than -1. */
         n = 0;

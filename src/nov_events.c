@@ -29,6 +29,29 @@
 static void plunder_action(int item);
 
 /*
+ * Move the hub selection, skipping the services this stellar does not
+ * offer. The PE greys those buttons rather than removing them, so the
+ * cursor has to step over them instead of landing on one.
+ *
+ * PE: FUN_004a0220 — close, its disabled-button skip.
+ */
+static void hub_step(int dir)
+{
+    int tries;
+
+    if (g_port.hub_n <= 0) {
+        return;
+    }
+    for (tries = 0; tries < g_port.hub_n; tries++) {
+        g_port.hub_sel =
+            (g_port.hub_sel + dir + g_port.hub_n) % g_port.hub_n;
+        if (g_port.hub_on[g_port.hub_sel]) {
+            return;
+        }
+    }
+}
+
+/*
  * Complete a capture: take the prize, and keep the old hull as an
  * escort only when the player said so.
  *
@@ -427,14 +450,23 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             int act = nov_port_ui_click_hub(&pui, mx, my);
             if (act >= 0) {
                 int hi;
+                int ok = 0;
                 for (hi = 0; hi < g_port.hub_n; hi++) {
                     if (g_port.hub_ids[hi] == act) {
-                        g_port.hub_sel = hi;
+                        ok = g_port.hub_on[hi];
+                        if (ok) {
+                            g_port.hub_sel = hi;
+                        }
                         break;
                     }
                 }
-                activate_hub_service(act, &g_sim, &g_port, &store, &mode,
-                                     &pui.offer_return);
+                /* A greyed button is drawn but refuses the click. */
+                if (!ok) {
+                    nov_message_post("Not available here.");
+                } else {
+                    activate_hub_service(act, &g_sim, &g_port, &store, &mode,
+                                         &pui.offer_return);
+                }
                 /* The service may have rebuilt the hub list. */
                 nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                      &g_port.hub_sel);
@@ -1221,6 +1253,10 @@ static int landed_hub_hotkey(SDL_Event ev)
 
         for (hi = 0; hi < g_port.hub_n; hi++) {
             if (g_port.hub_ids[hi] == want) {
+                if (!g_port.hub_on[hi]) {
+                    nov_message_post("Not available here.");
+                    break;
+                }
                 g_port.hub_sel = hi;
                 activate_hub_service(want, &g_sim, &g_port, &store, &mode,
                                      &pui.offer_return);
@@ -2474,8 +2510,7 @@ nov_map_borders_restart(&map);
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                g_port.hub_sel =
-                    (g_port.hub_sel + g_port.hub_n - 1) % g_port.hub_n;
+                hub_step(-1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
@@ -2545,7 +2580,7 @@ nov_map_borders_restart(&map);
                    (int)g_sim.hyper.id[g_sim.hyper.selected]);
         } else if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                g_port.hub_sel = (g_port.hub_sel + 1) % g_port.hub_n;
+                hub_step(1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
@@ -3817,6 +3852,10 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     }
                 }
             } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
+                if (!g_port.hub_on[g_port.hub_sel]) {
+                    nov_message_post("Not available here.");
+                    break;
+                }
                 activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim,
                                      &g_port, &store, &mode,
                                      &pui.offer_return);

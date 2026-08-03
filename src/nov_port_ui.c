@@ -78,10 +78,39 @@ static SDL_Texture *port_image_texture(SDL_Renderer *ren, const nov_image *img)
  * column Shipyard / Outfitter / Recharge / Leave. Item 13 exists in the
  * resource but no PE code ever touches it, and item 1's rect sits below the
  * 517-pixel window, so Leave is item 12 rather than item 1.
+ *
+ * Each service owns its item outright — the PE never re-flows the hub,
+ * so a stellar that has no shipyard still leaves item 9 where it is and
+ * draws it greyed.
  */
-static const int k_spob_left_items[] = {11, 10, 7};
-static const int k_spob_right_items[] = {9, 8, 4};
 static const int k_spob_leave_item = 12;
+
+/*
+ * Which DITL item each service lives in, or -1 for one we do not draw.
+ *
+ * PE: FUN_004a0220 — match, the fixed seven-entry table it walks.
+ */
+static int spob_item_for_hub(int id)
+{
+    switch (id) {
+    case HUB_BAR:
+        return 11;
+    case HUB_MISSIONS:
+        return 10;
+    case HUB_TRADE:
+        return 7;
+    case HUB_SHIPYARD:
+        return 9;
+    case HUB_OUTFIT:
+        return 8;
+    case HUB_RECHARGE:
+        return 4;
+    case HUB_LEAVE:
+        return k_spob_leave_item;
+    default:
+        return -1;
+    }
+}
 
 /*
  * Last-resort button label when STR# 150 did not load.
@@ -403,23 +432,18 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
  * rebuilt mid-visit — recharging to full drops the Recharge entry — so a
  * selection past the new end has to be pulled back here.
  *
- * PE: none — PE never re-flows the hub: FUN_004a0220 paints all seven
- * buttons in their fixed DITL rects and greys the ones not offered.
- * This packing is ours, and is the known divergence.
+ * PE: FUN_004a0220 — match, its fixed seven-entry table: every service
+ * keeps its own DITL rect whether or not the stellar offers it.
  */
 void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n,
                           int *hub_sel)
 {
-    int slots[8];
-    int nslots = 0;
     int i;
-    int si = 0;
 
     /*
-     * The selection is bound to the list, so clamp it here rather than
-     * leaving each caller to remember. The hub list is rebuilt mid-visit —
-     * recharging to full drops the Recharge entry — and a selection left
-     * past the new end pointed at a service that is no longer offered.
+     * The list is a fixed seven now, so a selection can only fall off
+     * the end when there is no list at all — which is what a harness
+     * hands in.
      */
     if (hub_sel != NULL && *hub_sel >= hub_n) {
         *hub_sel = hub_n > 0 ? hub_n - 1 : 0;
@@ -430,22 +454,12 @@ void nov_port_ui_bind_hub(port_ui *p, const int *hub_ids, int hub_n,
     for (i = 0; i < NOV_DITL_MAX_ITEMS; i++) {
         p->item_hub[i] = -1;
     }
-    for (i = 0; i < (int)(sizeof(k_spob_left_items) /
-                          sizeof(k_spob_left_items[0])); i++) {
-        slots[nslots++] = k_spob_left_items[i] - 1;
-    }
-    for (i = 0; i < (int)(sizeof(k_spob_right_items) /
-                          sizeof(k_spob_right_items[0])); i++) {
-        slots[nslots++] = k_spob_right_items[i] - 1;
-    }
-    for (i = 0; i < hub_n && si < nslots; i++) {
-        if (hub_ids[i] == HUB_LEAVE) {
-            continue;
+    for (i = 0; i < hub_n; i++) {
+        int item = spob_item_for_hub(hub_ids[i]);
+
+        if (item > 0 && item - 1 < NOV_DITL_MAX_ITEMS) {
+            p->item_hub[item - 1] = hub_ids[i];
         }
-        p->item_hub[slots[si++]] = hub_ids[i];
-    }
-    if (k_spob_leave_item - 1 < NOV_DITL_MAX_ITEMS) {
-        p->item_hub[k_spob_leave_item - 1] = HUB_LEAVE;
     }
 }
 
@@ -817,6 +831,48 @@ static void port_dlg_draw_btn(SDL_Renderer *ren,
 }
 
 /*
+ * The same button, drawn for a service the stellar does not offer. The
+ * PE keeps every hub button in its rect and greys the ones that are not
+ * available rather than leaving a gap.
+ *
+ * PE: FUN_004a0220 — close, its disabled arm; the PE dims through the
+ * Mac toolbox, we colour-mod the same slices.
+ */
+static void port_dlg_draw_btn_dim(SDL_Renderer *ren,
+                                  port_ui *pui,
+                                  const port_dlg *d,
+                                  int item1,
+                                  const char *label)
+{
+    SDL_Rect r;
+
+    nov_port_dlg_item_rect(d, item1, &r);
+    if (pui != NULL) {
+        if (pui->btn_l != NULL) {
+            SDL_SetTextureColorMod(pui->btn_l, 110, 110, 110);
+        }
+        if (pui->btn_m != NULL) {
+            SDL_SetTextureColorMod(pui->btn_m, 110, 110, 110);
+        }
+        if (pui->btn_r != NULL) {
+            SDL_SetTextureColorMod(pui->btn_r, 110, 110, 110);
+        }
+    }
+    nov_port_draw_slice_btn(ren, pui, &r, label, 0);
+    if (pui != NULL) {
+        if (pui->btn_l != NULL) {
+            SDL_SetTextureColorMod(pui->btn_l, 255, 255, 255);
+        }
+        if (pui->btn_m != NULL) {
+            SDL_SetTextureColorMod(pui->btn_m, 255, 255, 255);
+        }
+        if (pui->btn_r != NULL) {
+            SDL_SetTextureColorMod(pui->btn_r, 255, 255, 255);
+        }
+    }
+}
+
+/*
  * Screen click → hub action, or -1.
  *
  * PE: FUN_0049fe10 [SpaceportHitTest] — subset, PE also tracks the press
@@ -870,6 +926,24 @@ static int hub_btn_str(int hub)
 }
 
 /*
+ * Whether the hub list says this service is offered here.
+ *
+ * PE: none — the PE reads its availability straight off the spöb at
+ * draw time; we carry the answer alongside the id list.
+ */
+static int hub_on_for(const int *ids, const int *on, int n, int id)
+{
+    int k;
+
+    for (k = 0; k < n; k++) {
+        if (ids[k] == id) {
+            return on[k];
+        }
+    }
+    return 1;
+}
+
+/*
  * The landed hub: chrome, landscape well (item 5), description well
  * (item 6) and the service buttons.
  *
@@ -886,6 +960,7 @@ static void draw_port_spaceport(SDL_Renderer *ren,
                                 const char *landing_desc,
                                 int hub_sel,
                                 const int *hub_ids,
+                                const int *hub_on,
                                 int hub_n)
 {
     port_dlg *d;
@@ -965,7 +1040,11 @@ static void draw_port_spaceport(SDL_Renderer *ren,
         if (lab[0] == '\0') {
             lab = hub_name(hub);
         }
-        port_dlg_draw_btn(ren, p, d, i + 1, lab, selected);
+        if (hub_on != NULL && !hub_on_for(hub_ids, hub_on, hub_n, hub)) {
+            port_dlg_draw_btn_dim(ren, p, d, i + 1, lab);
+        } else {
+            port_dlg_draw_btn(ren, p, d, i + 1, lab, selected);
+        }
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
@@ -2851,6 +2930,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int hub_sel,
                              int hub_n,
                              const int *hub_ids,
+                             const int *hub_on,
                              const nov_port_outfit_list *outfits,
                              const nov_port_ship_list *ships,
                              const nov_misn_offer *misn_offers,
@@ -2905,8 +2985,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                 NOV_OK) {
             ldesc = desc.text;
         }
-        draw_port_spaceport(ren, pui, win_w, win_h, landscape, st, ldesc, hub_sel,
-                            hub_ids, hub_n);
+        draw_port_spaceport(ren, pui, win_w, win_h, landscape, st, ldesc,
+                            hub_sel, hub_ids, hub_on, hub_n);
         SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
         nov_font_draw(ren, 12, 8, hdr, 2);
 

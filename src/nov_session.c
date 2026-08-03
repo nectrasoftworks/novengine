@@ -435,39 +435,42 @@ const char *hub_name(int id)
 void land_build_hub(const nov_spob *spob,
                            int can_recharge,
                            int *hub_ids,
+                           int *hub_on,
                            int *hub_n)
 {
+    int inhabited;
     int n = 0;
     if (spob == NULL || hub_ids == NULL || hub_n == NULL) {
         return;
     }
     /*
-     * PE order (draw table in 004a0220, DITL 1000): Leave, Recharge, Trade
-     * Center, Outfitter, Shipyard, Mission BBS, Bar. The Mission BBS and
-     * Recharge are gated only on the stellar being inhabited — spöb flag
-     * 0x0020 marks it uninhabited — while the three shops each have their
-     * own flag. Recharge is additionally gated at draw time on having
-     * credits and a part-empty tank, which the caller supplies.
+     * All seven, always, in the PE's own draw order (004a0220, DITL
+     * 1000). The PE never re-flows this list: every service keeps its
+     * fixed rect and the ones the stellar does not offer are drawn
+     * greyed. We used to omit them, so the buttons moved from planet to
+     * planet and a player could not learn where anything was.
+     *
+     * The Mission BBS and Recharge are gated only on the stellar being
+     * inhabited — spöb flag 0x0020 marks it uninhabited — while the
+     * three shops each have their own flag. Recharge is additionally
+     * gated on having credits and a part-empty tank, which the caller
+     * supplies. Leave is always live.
      */
-    if (!(spob->flags1 & NOV_SPOB_UNINHABITED) && can_recharge) {
-        hub_ids[n++] = HUB_RECHARGE;
-    }
-    if (nov_spob_has_trade(spob)) {
-        hub_ids[n++] = HUB_TRADE;
-    }
-    if (nov_spob_has_outfit(spob)) {
-        hub_ids[n++] = HUB_OUTFIT;
-    }
-    if (nov_spob_has_shipyard(spob)) {
-        hub_ids[n++] = HUB_SHIPYARD;
-    }
-    if (!(spob->flags1 & NOV_SPOB_UNINHABITED)) {
-        hub_ids[n++] = HUB_MISSIONS;
-    }
-    if (nov_spob_has_bar(spob)) {
-        hub_ids[n++] = HUB_BAR;
-    }
-    hub_ids[n++] = HUB_LEAVE;
+    inhabited = (spob->flags1 & NOV_SPOB_UNINHABITED) == 0;
+    hub_ids[n] = HUB_RECHARGE;
+    hub_on[n++] = inhabited && can_recharge;
+    hub_ids[n] = HUB_TRADE;
+    hub_on[n++] = nov_spob_has_trade(spob) != 0;
+    hub_ids[n] = HUB_OUTFIT;
+    hub_on[n++] = nov_spob_has_outfit(spob) != 0;
+    hub_ids[n] = HUB_SHIPYARD;
+    hub_on[n++] = nov_spob_has_shipyard(spob) != 0;
+    hub_ids[n] = HUB_MISSIONS;
+    hub_on[n++] = inhabited;
+    hub_ids[n] = HUB_BAR;
+    hub_on[n++] = nov_spob_has_bar(spob) != 0;
+    hub_ids[n] = HUB_LEAVE;
+    hub_on[n++] = 1;
     *hub_n = n;
 }
 
@@ -569,7 +572,8 @@ void enter_landed(const nov_stellar *st,
         int can_recharge =
             vitals->fuel < vitals->max_fuel &&
             (dominated || (pilot != NULL && pilot->credits > 0));
-        land_build_hub(&st->spob, can_recharge, hub_ids, hub_n);
+        land_build_hub(&st->spob, can_recharge, hub_ids, port->hub_on,
+                       hub_n);
     }
     /* Caller binds nov_port_ui slots after enter_landed when pui available. */
     /*
@@ -903,7 +907,8 @@ void activate_hub_service(int svc,
         if (hub_ids != NULL && hub_n != NULL) {
             int can = vitals->fuel < vitals->max_fuel &&
                       (dominated || pilot->credits > 0);
-            land_build_hub(&(*landed)->spob, can, hub_ids, hub_n);
+            land_build_hub(&(*landed)->spob, can, hub_ids, port->hub_on,
+                           hub_n);
         }
         return;
     }

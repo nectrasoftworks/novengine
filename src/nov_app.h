@@ -445,6 +445,8 @@ typedef struct port_state {
     int                   screen;   /* LAND_* */
     SDL_Texture          *tex;      /* the landscape behind the chrome */
     int                   hub_ids[HUB_MAX];
+    /* 1 when the stellar offers that service; the rest draw greyed. */
+    int                   hub_on[HUB_MAX];
     int                   hub_n;
     int                   hub_sel;
     int                   trade_sel;
@@ -604,7 +606,7 @@ void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx,
                        nov_i16 from_gy);
 const char *hub_name(int id);
 void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids,
-                    int *hub_n);
+                    int *hub_on, int *hub_n);
 void print_desc_preview(const char *label, const char *text);
 void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
