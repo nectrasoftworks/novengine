@@ -888,12 +888,48 @@ void draw_galaxy_full(SDL_Renderer *ren,
         nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
                       " - Please select a hypergate destination - ", 2);
     } else if (infobar.w > 8) {
+        /*
+         * The PE's bottom bar is Ports on one line and Navigation
+         * Hazards on the next, with the date right-aligned (§10.1).
+         * The key legend is ours and sits under them.
+         */
+        char line[512];
+
         SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
-        nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 8, "Ports:", 1);
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        if (ms->selected >= 0) {
+            int si = nov_galaxy_find(gal, ms->selected);
+
+            if (si >= 0 && gal->sys[si].visited) {
+                (void)nov_mapinfo_ports(line, sizeof(line), store,
+                                        gal->spob_syst, ms->selected);
+            } else {
+                snprintf(line, sizeof(line), "<Unknown>");
+            }
+        } else {
+            line[0] = '\0';
+        }
+        nov_font_draw_clip(ren, infobar.x + 56, infobar.y + 8, line, 1,
+                           infobar.x, infobar.y, infobar.w, infobar.h);
+
+        SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 22,
+                      "Navigation Hazards:", 1);
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        line[0] = '\0';
+        if (ms->selected == here_id && here != NULL) {
+            (void)nov_mapinfo_hazards(line, sizeof(line), store,
+                                      gal->spob_syst, here);
+        }
+        nov_font_draw_clip(ren, infobar.x + 156, infobar.y + 22, line, 1,
+                           infobar.x, infobar.y, infobar.w, infobar.h);
+
+        SDL_SetRenderDrawColor(ren, 120, 135, 165, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 38,
                       "Tab destination   +/- zoom   arrows pan   "
-                      "click select   shift-click route", 1);
-        nov_font_draw(ren, infobar.x + 8, infobar.y + 24,
-                      "b borders   c clear route   f find   Esc close", 1);
+                      "click select   shift-click route   b borders   "
+                      "c clear route   f find   Esc close", 1);
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);

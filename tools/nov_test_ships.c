@@ -9,6 +9,7 @@
 #include "nov_mapinfo.h"
 #include "nov_galaxy.h"
 #include "nov_trade.h"
+#include "nov_syst.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_store.h"
@@ -550,6 +551,72 @@ int main(void)
                    (svc & NOV_MAPINFO_TRADING) != 0 &&
                        (svc & NOV_MAPINFO_OUTFITTING) != 0 &&
                        (svc & NOV_MAPINFO_SHIPYARD) != 0);
+
+            /*
+             * The bottom bar's two rows. Sol has ports; an empty id
+             * has none and says so.
+             */
+            {
+                char line[512];
+                nov_syst sy;
+
+                expect("Sol lists its ports",
+                       nov_mapinfo_ports(line, sizeof(line), &store,
+                                         gal.spob_syst, 130) >= 3);
+                expect("Earth among them", strstr(line, "Earth") != NULL);
+                expect("and they are comma-joined",
+                       strstr(line, ", ") != NULL);
+                expect("an empty system has no ports",
+                       nov_mapinfo_ports(line, sizeof(line), &store,
+                                         gal.spob_syst, 2000) == 0);
+                expect("and says None", strcmp(line, "None") == 0);
+
+                /* The hazard wording, over the PE's own thresholds. */
+                memset(&sy, 0, sizeof(sy));
+                sy.id = 2000;
+                expect("a clear system has no hazards",
+                       nov_mapinfo_hazards(line, sizeof(line), NULL, NULL,
+                                           &sy) == 0);
+                expect("and says None", strcmp(line, "None") == 0);
+
+                sy.asteroids = 3;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("three asteroids is sparse",
+                       strcmp(line, "Sparse asteroid field") == 0);
+                sy.asteroids = 4;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("four is moderate",
+                       strcmp(line, "Moderate asteroid field") == 0);
+                sy.asteroids = 7;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("seven is dense",
+                       strcmp(line, "Dense asteroid field") == 0);
+
+                sy.asteroids = 0;
+                sy.interference = 0x21;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("interference 33 is light",
+                       strcmp(line, "Light interference") == 0);
+                sy.interference = 0x43;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("67 is heavy",
+                       strcmp(line, "Heavy interference") == 0);
+
+                sy.interference = 0;
+                sy.murk = 0x3d;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("murk 61 is greatly reduced visibility",
+                       strcmp(line, "Greatly reduced visibility") == 0);
+
+                /* Several at once join with ", " and capitalise once. */
+                sy.asteroids = 10;
+                sy.interference = 0x10;
+                (void)nov_mapinfo_hazards(line, sizeof(line), NULL, NULL, &sy);
+                expect("they join in the PE's order",
+                       strcmp(line, "Dense asteroid field, light "
+                                    "interference, greatly reduced "
+                                    "visibility") == 0);
+            }
 
             /* A system id nothing belongs to answers with nothing. */
             expect("an empty system trades nothing",

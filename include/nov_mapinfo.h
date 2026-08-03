@@ -2,11 +2,14 @@
 #define NOV_MAPINFO_H
 
 #include "nov_store.h"
+#include <stddef.h>
 #include "nov_types.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+struct nov_syst;
 
 /*
  * What the galaxy map's right panel says about a system: which
@@ -40,6 +43,34 @@ unsigned nov_mapinfo_goods(const nov_store *store,
 unsigned nov_mapinfo_services(const nov_store *store,
                               const nov_i16 *spob_syst,
                               nov_i16 syst_id);
+
+/*
+ * The map's "Ports:" line — the inhabited stellars of `syst_id`, joined
+ * with ", ". Writes STR# 2002 [335] "None" when there are none.
+ *
+ * PE: FUN_004a51f0 — match, its bottom-bar port list (docs/re/map.md
+ * §10.1); the PE also drops stellars its FUN_0046e3f0 rejects, which is
+ * the same landability test nov_spob_can_land makes.
+ */
+int nov_mapinfo_ports(char *out,
+                      size_t sz,
+                      const nov_store *store,
+                      const nov_i16 *spob_syst,
+                      nov_i16 syst_id);
+
+/*
+ * The map's "Navigation Hazards:" line: gravity shear from any stellar
+ * with a non-zero Gravity, then the system's asteroid density,
+ * interference and murk, each with the PE's own three-way wording.
+ * Joined with ", ", first letter capitalised, "None" when clear.
+ *
+ * PE: FUN_004a51f0 — match, its hazard chain and thresholds.
+ */
+int nov_mapinfo_hazards(char *out,
+                        size_t sz,
+                        const nov_store *store,
+                        const nov_i16 *spob_syst,
+                        const struct nov_syst *syst);
 
 #ifdef __cplusplus
 }
