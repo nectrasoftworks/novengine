@@ -1231,38 +1231,56 @@ static void draw_port_outfit(SDL_Renderer *ren,
         int k;
 
         nov_port_dlg_item_rect(d, NOV_OUT_STATS, &st_r);
+        /*
+         * [217] "You Have:" is the player's CREDITS and [218]
+         * "Available:" the free cargo space in tons; the mass pair is
+         * drawn only for an outfit with a Mass at all (FUN_00490c70).
+         */
         rows[0].idx = 215;
         rows[0].val = (int)sel->cost;
         rows[1].idx = 217;
-        rows[1].val = owned;
-        rows[2].idx = 216;
+        rows[1].val = pilot != NULL ? (int)pilot->credits : 0;
+        rows[2].idx = sel->mass > 0 ? 216 : -1;
         rows[2].val = (int)sel->mass;
-        rows[3].idx = 218;
-        rows[3].val = sel->max > 0 ? sel->max - owned : -1;
+        rows[3].idx = sel->mass > 0 ? 218 : -1;
+        rows[3].val = pilot != NULL ? pilot->free_mass : 0;
         sy = st_r.y + 2;
         for (k = 0; k < 4; k++) {
-            if (nov_strl_get_one(store, 2002, rows[k].idx, lbl, sizeof(lbl)) !=
-                NOV_OK) {
+            if (rows[k].idx < 0 ||
+                nov_strl_get_one(store, 2002, rows[k].idx, lbl, sizeof(lbl)) !=
+                    NOV_OK) {
                 continue;
             }
-            if (rows[k].val < 0) {
-                snprintf(line, sizeof(line), "%s -", lbl);
-            } else {
-                snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
-            }
+            snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
             nov_font_draw_clip(ren, st_r.x + 4, sy, line, 1, st_r.x, st_r.y,
                                st_r.w, st_r.h);
             sy += NOV_FONT_CELL_H + 3;
         }
-        if (sel->max > 0 && owned >= sel->max &&
-            nov_strl_get_one(store, 2002, 219, lbl, sizeof(lbl)) == NOV_OK) {
-            SDL_Rect stat_r;
+        /*
+         * The status line is FOUR-way: at max, [219] with some owned
+         * and [220] with none; not at max but too heavy for the free
+         * space, [221] / [222] the same way.
+         */
+        {
+            int status = 0;
 
-            nov_port_dlg_item_rect(d, NOV_OUT_STATUS, &stat_r);
-            SDL_SetRenderDrawColor(ren, 235, 170, 90, 255);
-            nov_font_draw_clip(ren, stat_r.x, stat_r.y + 4, lbl, 1, stat_r.x,
-                               stat_r.y, stat_r.w, stat_r.h);
+            if (sel->max > 0 && owned >= sel->max) {
+                status = owned < 1 ? 220 : 219;
+            } else if (sel->mass > 0 && pilot != NULL &&
+                       pilot->free_mass < (int)sel->mass) {
+                status = owned < 1 ? 222 : 221;
+            }
+            if (status != 0 &&
+                nov_strl_get_one(store, 2002, status, lbl, sizeof(lbl)) ==
+                    NOV_OK) {
+                SDL_Rect stat_r;
+
+                nov_port_dlg_item_rect(d, NOV_OUT_STATUS, &stat_r);
+                SDL_SetRenderDrawColor(ren, 235, 170, 90, 255);
+                nov_font_draw_clip(ren, stat_r.x, stat_r.y + 4, lbl, 1,
+                                   stat_r.x, stat_r.y, stat_r.w, stat_r.h);
+            }
         }
     }
 
@@ -1728,6 +1746,7 @@ static void draw_port_shipyard(SDL_Renderer *ren,
                                int view_h,
                                const nov_port_ship_list *ships,
                                const nov_store *store,
+                               int trade_in,
                                const nov_bits *bits)
 {
     port_dlg *d;
@@ -1818,6 +1837,53 @@ static void draw_port_shipyard(SDL_Renderer *ren,
             port_preview_ensure(p, ren, store, pid);
         }
         port_preview_draw(ren, p, &prev);
+    }
+
+    /*
+     * The price block the PE shows before the purchase: [225] "Ship
+     * Price:", [226] "Trade-In:" (the current hull plus half of every
+     * sellable outfit), and [227] "Final Price:" — the number actually
+     * about to be paid.
+     */
+    {
+        SDL_Rect st_r;
+        char lbl[48];
+        int cost = (int)ships->items[ships->selected].cost;
+        struct {
+            int idx;
+            int val;
+        } rows[3];
+        int k;
+        int sy;
+
+        rows[0].idx = 225;
+        rows[0].val = cost;
+        rows[1].idx = 226;
+        rows[1].val = trade_in;
+        rows[2].idx = 227;
+        rows[2].val = cost - trade_in;
+        nov_port_dlg_item_rect(d, NOV_SHY_STATS, &st_r);
+        if (st_r.w < 4) {
+            /* No DITL slot: sit under the description well. */
+            st_r.x = desc_r.x;
+            st_r.y = desc_r.y + desc_r.h + 4;
+            st_r.w = desc_r.w;
+            st_r.h = 3 * (NOV_FONT_CELL_H + 3) + 4;
+        }
+        sy = st_r.y + 2;
+        for (k = 0; k < 3; k++) {
+            if (nov_strl_get_one(store, 2002, rows[k].idx, lbl,
+                                 sizeof(lbl)) != NOV_OK) {
+                snprintf(lbl, sizeof(lbl), "%s",
+                         k == 0 ? "Ship Price:"
+                                : (k == 1 ? "Trade-In:" : "Final Price:"));
+            }
+            snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            nov_font_draw_clip(ren, st_r.x + 4, sy, line, 1, st_r.x, st_r.y,
+                               st_r.w, st_r.h);
+            sy += NOV_FONT_CELL_H + 3;
+        }
     }
 
     port_dlg_draw_btn(ren, p, d, NOV_SHY_BUY,
@@ -2018,7 +2084,8 @@ static void draw_port_trade(SDL_Renderer *ren,
                             const nov_oops_table *oops,
                             const nov_junk_table *junk_tbl,
                             int junk_bought_row,
-                            int junk_sold_row)
+                            int junk_sold_row,
+                            const nov_store *store)
 {
     port_dlg *d;
     int t;
@@ -2050,23 +2117,43 @@ static void draw_port_trade(SDL_Renderer *ren,
             SDL_SetRenderDrawColor(ren, 40, 70, 110, 230);
             SDL_RenderFillRect(ren, &row);
         }
-        if (lvl == 0) {
-            snprintf(line, sizeof(line), "%s  —", nov_trade_abbrev(t));
-            SDL_SetRenderDrawColor(ren, 100, 100, 110, 255);
-        } else {
-            /*
-             * The PE shows the öops resource's name in place of the
-             * level while the disaster runs ("A minor drought").
-             */
-            if (dis != NULL) {
-                snprintf(line, sizeof(line), "%s  %d cr  hold %d  %s",
-                         nov_trade_abbrev(t), price, pilot->cargo[t],
-                         dis->name);
+        /*
+         * The PE names each row from STR# 4000 and writes the level as
+         * a word — [201] Low / [202] Med / [203] High — not an
+         * abbreviation and a bracketed letter.
+         */
+        {
+            char cname[48];
+
+            if (store == NULL ||
+                nov_strl_get_one(store, 4000, t + 1, cname, sizeof(cname)) !=
+                    NOV_OK ||
+                cname[0] == '\0') {
+                snprintf(cname, sizeof(cname), "%s", nov_trade_name(t));
+            }
+            if (lvl == 0) {
+                snprintf(line, sizeof(line), "%s  —", cname);
+                SDL_SetRenderDrawColor(ren, 100, 100, 110, 255);
+            } else if (dis != NULL) {
+                /*
+                 * The öops resource's name replaces the level while
+                 * the disaster runs ("A minor drought").
+                 */
+                snprintf(line, sizeof(line), "%s  %d cr  hold %d  %.40s",
+                         cname, price, pilot->cargo[t], dis->name);
                 SDL_SetRenderDrawColor(ren, 240, 210, 150, 255);
             } else {
-                snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%c]",
-                         nov_trade_abbrev(t), price, pilot->cargo[t],
-                         lvl == 1 ? 'L' : (lvl == 4 ? 'H' : 'M'));
+                char lw[24];
+
+                if (store == NULL ||
+                    nov_strl_get_one(store, 2002,
+                                     lvl == 1 ? 201 : (lvl == 4 ? 203 : 202),
+                                     lw, sizeof(lw)) != NOV_OK) {
+                    snprintf(lw, sizeof(lw), "%s",
+                             lvl == 1 ? "Low" : (lvl == 4 ? "High" : "Med"));
+                }
+                snprintf(line, sizeof(line), "%s  %d cr  hold %d  %s", cname,
+                         price, pilot->cargo[t], lw);
                 SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
             }
         }
@@ -2101,11 +2188,23 @@ static void draw_port_trade(SDL_Renderer *ren,
                 SDL_SetRenderDrawColor(ren, 40, 70, 110, 230);
                 SDL_RenderFillRect(ren, &row);
             }
-            snprintf(line, sizeof(line), "%s  %d cr  hold %d  [%s]",
+        {
+            char lw[24];
+
+            /* [204] "Higher" for the row this port sells dear, [205]
+             * "Lower" for the one it buys cheap. */
+            if (store == NULL ||
+                nov_strl_get_one(store, 2002, jr == 0 ? 204 : 205, lw,
+                                 sizeof(lw)) != NOV_OK) {
+                snprintf(lw, sizeof(lw), "%s",
+                         jr == 0 ? "Higher" : "Lower");
+            }
+            snprintf(line, sizeof(line), "%s  %d cr  hold %d  %s",
                      junk_tbl->def[rec].name,
                      nov_junk_price(junk_tbl->def[rec].base_price, spread,
                                     jr == 0),
-                     (int)pilot->junk[rec], jr == 0 ? "sells" : "buys");
+                     (int)pilot->junk[rec], lw);
+        }
             SDL_SetRenderDrawColor(ren, 220, 230, 240, 255);
             nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x,
                                row.y, row.w - 4, row.h);
@@ -3217,13 +3316,13 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              pilot != NULL ? &pilot->bits : NULL, pilot);
         } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
                    ships != NULL && ships->count > 0) {
-            draw_port_shipyard(ren, pui, win_w, win_h, ships, store,
+            draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
                                pilot != NULL ? &pilot->bits : NULL);
         } else if (land_screen == LAND_SHIPINFO && ships != NULL &&
                    ships->count > 0 && ships->selected >= 0 &&
                    ships->selected < ships->count) {
             /* The shipyard stays behind it; this is a modal over it. */
-            draw_port_shipyard(ren, pui, win_w, win_h, ships, store,
+            draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
                                pilot != NULL ? &pilot->bits : NULL);
             draw_port_shipinfo(ren, pui, win_w, win_h,
                                &ships->items[ships->selected], store);
@@ -3253,7 +3352,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                    pilot != NULL) {
             draw_port_trade(ren, pui, win_w, win_h, &st->spob, pilot,
                             trade_sel, oops, junk_tbl, junk_bought_row,
-                            junk_sold_row);
+                            junk_sold_row, store);
         } else if (land_screen == LAND_OFFER && misn_offers != NULL &&
                    misn_offer_count > 0 && misn_offer_sel >= 0 &&
                    misn_offer_sel < misn_offer_count) {

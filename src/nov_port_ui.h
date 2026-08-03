@@ -168,7 +168,8 @@ enum {
     NOV_SHY_INFO = 10,
     NOV_SHY_PREVIEW = 8,
     NOV_SHY_UP = 12,
-    NOV_SHY_DN = 13
+    NOV_SHY_DN = 13,
+    NOV_SHY_STATS = 9 /* the [225]-[227] price block */
 };
 
 enum {
