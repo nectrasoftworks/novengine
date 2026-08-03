@@ -23,19 +23,37 @@ static void expect(int cond, const char *msg)
 
 int main(void)
 {
-    /* Synthetic record with the verified disk offsets. */
+    /*
+     * A synthetic record in the Bible's own field order, which is what
+     * the 516 CE përs actually use. Govt was being read from +0x2a,
+     * which is HailPict — only three of the 516 have anything there
+     * that could pass for a government, and all 516 have a legal one at
+     * +0x02.
+     */
     {
         nov_u8 blob[0x40];
         nov_pers p;
         memset(blob, 0, sizeof(blob));
+        blob[0x00] = 0x27; blob[0x01] = 0x10; /* LinkSyst 10000 */
+        blob[0x02] = 0x00; blob[0x03] = 0x81; /* Govt 129 */
+        blob[0x04] = 0x00; blob[0x05] = 0x03; /* AIType 3 */
+        blob[0x06] = 0x00; blob[0x07] = 0x02; /* Aggress 2 */
+        blob[0x08] = 0x00; blob[0x09] = 0x19; /* Coward 25 */
         blob[0x0a] = 0x00; blob[0x0b] = 0x90; /* ShipType 144 */
-        blob[0x2a] = 0x00; blob[0x2b] = 0x81; /* Govt 129 */
+        blob[0x27] = 0x64;                    /* Credits 100 (long) */
+        blob[0x28] = 0x00; blob[0x29] = 0x82; /* ShieldMod 130 */
         blob[0x30] = 0x00; blob[0x31] = 0x90; /* LinkMission 144 */
         blob[0x32] = 0x01; blob[0x33] = 0x40; /* Flags 0x0140 */
         expect(nov_pers_parse(&p, 200, "Test", blob, sizeof(blob)) == NOV_OK,
                "përs record parses");
         expect(p.ship_type == 144, "ShipType from disk +0x0a");
-        expect(p.govt == 129, "Govt from disk +0x2a");
+        expect(p.govt == 129, "Govt from disk +0x02");
+        expect(p.link_syst == 10000, "LinkSyst from disk +0x00");
+        expect(p.ai_type == 3, "AIType from disk +0x04");
+        expect(p.aggression == 2, "Aggress from disk +0x06");
+        expect(p.coward == 25, "Coward from disk +0x08");
+        expect(p.credits == 100, "Credits is a long at +0x24");
+        expect(p.shield_mod == 130, "ShieldMod from disk +0x28");
         expect(p.link_mission == 144, "LinkMission from disk +0x30");
         expect(p.flags == 0x0140u, "Flags from disk +0x32");
         expect(nov_pers_offers_mission(&p) == 1,
@@ -101,6 +119,39 @@ int main(void)
             expect(ships_ok, "every parsed ShipType is in PE's 0x80..0x37f");
             nov_store_free(&st);
         }
+    }
+
+    /*
+     * LinkSyst decides where a person can be met, and its bands name a
+     * government by index — band offset plus 128 — exactly as flët's
+     * LinkSyst does. Read raw, the whole cast of the game turns up in
+     * the wrong half of the galaxy or nowhere at all.
+     */
+    {
+        nov_pers lp;
+
+        memset(&lp, 0, sizeof lp);
+        lp.link_syst = -1;
+        expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 1,
+               "-1 is anywhere");
+
+        lp.link_syst = 130;
+        expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 1,
+               "a system id is that system");
+        expect(nov_pers_link_ok(&lp, 131, 128, NULL) == 0, "and not another");
+
+        lp.link_syst = 10000; /* the Federation, gövt 128 */
+        expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 1,
+               "band 10000 is government 128, the Federation");
+        expect(nov_pers_link_ok(&lp, 130, 129, NULL) == 0,
+               "and not government 129");
+        expect(nov_pers_link_ok(&lp, 130, 0, NULL) == 0,
+               "and certainly not government zero, which does not exist");
+
+        lp.link_syst = 20000; /* anybody but the Federation */
+        expect(nov_pers_link_ok(&lp, 130, 129, NULL) == 1,
+               "band 20000 is anybody but that government");
+        expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 0, "and not them");
     }
 
     if (fails == 0) {

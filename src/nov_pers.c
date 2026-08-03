@@ -1,6 +1,7 @@
 #include "nov_pers.h"
 
 #include "nov_endian.h"
+#include "nov_govt.h"
 #include "nov_rmap.h"
 
 #include <stdio.h>
@@ -26,8 +27,15 @@ int nov_pers_parse(nov_pers *out,
         return NOV_ERR_FORMAT;
     }
     out->id = id;
-    out->aggression = nov_read_be16s(data + 0x28);
-    out->govt = nov_read_be16s(data + 0x2a);
+    out->link_syst = nov_read_be16s(data + 0x00);
+    out->govt = nov_read_be16s(data + 0x02);
+    out->ai_type = nov_read_be16s(data + 0x04);
+    out->aggression = nov_read_be16s(data + 0x06);
+    out->coward = nov_read_be16s(data + 0x08);
+    out->credits = (nov_i32)nov_read_be32(data + 0x24);
+    out->shield_mod = nov_read_be16s(data + 0x28);
+    out->comm_quote = nov_read_be16s(data + 0x2c);
+    out->hail_quote = nov_read_be16s(data + 0x2e);
     out->link_mission = nov_read_be16s(data + 0x30);
     out->flags = nov_read_be16(data + 0x32);
     /* PE: ids below 0x80 mean "unset"; otherwise they are 128-based. */
@@ -52,6 +60,43 @@ int nov_pers_parse(nov_pers *out,
         snprintf(out->name, sizeof(out->name), "%s", name);
     }
     return NOV_OK;
+}
+
+/* PE: Bible përs LinkSyst — match; the same four bands flët uses. */
+int nov_pers_link_ok(const nov_pers *p,
+                     nov_i16 syst_id,
+                     nov_i16 syst_govt,
+                     const nov_govt_table *govts)
+{
+    int v;
+    nov_i16 g;
+
+    if (p == NULL) {
+        return 0;
+    }
+    v = p->link_syst;
+    if (v < 0) {
+        return 1; /* anywhere */
+    }
+    if (v >= 128 && v <= 2175) {
+        return syst_id == (nov_i16)v;
+    }
+    /* The bands name a government by index: band offset + 128. */
+    if (v >= 10000 && v <= 10255) {
+        return syst_govt == (nov_i16)(v - 10000 + 128);
+    }
+    if (v >= 15000 && v <= 15255) {
+        g = (nov_i16)(v - 15000 + 128);
+        return syst_govt == g || nov_govt_allied(govts, syst_govt, g);
+    }
+    if (v >= 20000 && v <= 20255) {
+        return syst_govt != (nov_i16)(v - 20000 + 128);
+    }
+    if (v >= 25000 && v <= 25255) {
+        return nov_govt_enemy(govts, syst_govt,
+                              (nov_i16)(v - 25000 + 128));
+    }
+    return 0;
 }
 
 /*
