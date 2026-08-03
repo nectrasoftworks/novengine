@@ -1080,6 +1080,63 @@ int main(void)
         nov_store_free(&store);
     }
 
+    /*
+     * AcceptButton, RefuseButton and DispWeight live past the six
+     * description strings — the last ends at 0x75f — and the offer list
+     * is presented highest weight first (PE MisnRebuildAvailable).
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            const nov_res_ref *ref;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_misn m;
+
+            (void)nov_type_parse("misn", &t);
+
+            /* Rebel 3 asks in its own words. */
+            ref = nov_store_find(&st, &t, 333);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 333, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(strcmp(m.accept_button, "I'm in") == 0,
+                       "CE 333 accepts with \"I'm in\"");
+                expect(strcmp(m.refuse_button, "I need more time") == 0,
+                       "and refuses with \"I need more time\"");
+            }
+
+            /* The tutorial sits at the top of the bar. */
+            ref = nov_store_find(&st, &t, 251);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 251, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(m.disp_weight == 100,
+                       "the first tutorial mission weighs 100");
+                expect(m.accept_button[0] == '\0',
+                       "and takes the STR# 150 labels");
+            }
+
+            /* An ordinary job has neither. */
+            ref = nov_store_find(&st, &t, 639);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(m.disp_weight == 0 && m.refuse_button[0] == '\0',
+                       "an ordinary job weighs nothing and asks plainly");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: mission button/weight fields (no EV Nova data)\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

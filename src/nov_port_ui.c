@@ -2057,10 +2057,23 @@ static void draw_port_offer(SDL_Renderer *ren,
     }
 
     if (d != NULL) {
-        port_dlg_draw_btn(ren, p, d, NOV_OFF_ACCEPT,
-                          nov_strl_get(&p->btn_labels, NOV_BTN_ACCEPT), 0);
-        port_dlg_draw_btn(ren, p, d, NOV_OFF_REFUSE,
-                          nov_strl_get(&p->btn_labels, NOV_BTN_CANCEL), 0);
+        /*
+         * Bible AcceptButton / RefuseButton: the mission's own wording
+         * when it has any — "I'm in" over "Accept", "I need more time"
+         * over "Cancel" — otherwise STR# 150's labels. A mission that
+         * cannot be refused takes "Okay" rather than "Yes".
+         */
+        const char *yes =
+            m->accept_button[0] != '\0'
+                ? m->accept_button
+                : nov_strl_get(&p->btn_labels,
+                               m->can_abort ? NOV_BTN_ACCEPT : NOV_BTN_OKAY);
+        const char *no = m->refuse_button[0] != '\0'
+                             ? m->refuse_button
+                             : nov_strl_get(&p->btn_labels, NOV_BTN_CANCEL);
+
+        port_dlg_draw_btn(ren, p, d, NOV_OFF_ACCEPT, yes, 0);
+        port_dlg_draw_btn(ren, p, d, NOV_OFF_REFUSE, no, 0);
     } else {
         SDL_SetRenderDrawColor(ren, 180, 220, 160, 255);
         nov_font_draw(ren, text.x + 8, text.y + text.h - 24,

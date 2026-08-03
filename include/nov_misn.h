@@ -78,6 +78,16 @@ typedef struct nov_misn {
      * missions set it — the Auroran training mission burns 185 days.
      */
     nov_i16 date_post_inc;
+    /*
+     * Bible AcceptButton / RefuseButton (disk 0x75f and 0x77f, 32 bytes
+     * each) and DispWeight (0x7a0). Empty buttons fall back to STR# 150
+     * — "Yes"/"Okay" and "No" — and the offer list is presented highest
+     * DispWeight first, which is how the seven tutorial missions (all
+     * weight 100) reach the top of a new pilot's bar.
+     */
+    char    accept_button[32];
+    char    refuse_button[32];
+    nov_i16 disp_weight;
     nov_i16 cargo_type;  /* -1 none; 0–5 commodity; 1000 random std */
     nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;

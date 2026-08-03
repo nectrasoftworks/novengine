@@ -298,6 +298,24 @@ int nov_misn_parse(nov_misn *out,
     if (size >= 0x660u) {
         out->date_post_inc = nov_read_be16s(data + 0x65e);
     }
+    /*
+     * AcceptButton, RefuseButton and DispWeight sit past the six
+     * description strings, the last of which ends at 0x75f.
+     */
+    out->accept_button[0] = '\0';
+    out->refuse_button[0] = '\0';
+    out->disp_weight = 0;
+    if (size >= 0x77fu) {
+        copy_c_string(out->accept_button, sizeof(out->accept_button),
+                      data + 0x75f, 32u);
+    }
+    if (size >= 0x79fu) {
+        copy_c_string(out->refuse_button, sizeof(out->refuse_button),
+                      data + 0x77f, 32u);
+    }
+    if (size >= 0x7a2u) {
+        out->disp_weight = nov_read_be16s(data + 0x7a0);
+    }
     out->cargo_type = nov_read_be16s(data + 16);
     out->cargo_qty = nov_read_be16s(data + 18);
     out->pickup_mode = nov_read_be16s(data + 20);
@@ -729,6 +747,28 @@ int nov_misn_build_offers(nov_misn_offer *out,
         out[n].def = m;
         out[n].active_slot = -1;
         n++;
+    }
+    /*
+     * Highest DispWeight first (PE MisnRebuildAvailable's repeated
+     * highest-weight sweep over its two lists). Ties keep resource
+     * order, which is what its scan does. This is how the seven
+     * tutorial missions, all at weight 100, reach the top of a new
+     * pilot's bar.
+     */
+    {
+        int a;
+        int b;
+
+        for (a = 0; a + 1 < n; a++) {
+            for (b = a + 1; b < n; b++) {
+                if (out[b].def.disp_weight > out[a].def.disp_weight) {
+                    nov_misn_offer tmp = out[a];
+
+                    out[a] = out[b];
+                    out[b] = tmp;
+                }
+            }
+        }
     }
     return n;
 }
