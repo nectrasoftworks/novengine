@@ -169,7 +169,7 @@ int nov_map_names_visible(const nov_map_state *m)
 /*
  * SCALE as the Bible's percentage: 42.1 % .. 237.0 %.
  *
- * PE: FUN_004a51f0 [MapDraw] — close, the PE computes round(1000 / SCALE)
+ * PE: FUN_004a51f0 [MapDraw] — close, the PE computes trunc(1000 / SCALE)
  * and only shows it in debug mode, in place of the date.
  */
 float nov_map_zoom_percent(const nov_map_state *m)
@@ -177,7 +177,12 @@ float nov_map_zoom_percent(const nov_map_state *m)
     if (m == NULL || m->scale <= 0.0f) {
         return 100.0f;
     }
-    return 100.0f / m->scale;
+    /*
+     * Truncated. The PE's conversion at 004a51f0 is the x87 idiom, not a
+     * round — the same misreading that produced four earlier findings —
+     * so 1000/SCALE of 177.7 displays as 177.
+     */
+    return (float)(int)(100.0f / m->scale);
 }
 
 /*

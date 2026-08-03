@@ -142,10 +142,20 @@ int nov_flet_link(const nov_flet *f,
     if (v >= 128 && v <= 2175) {
         return syst_id == (nov_i16)v;
     }
-    /* The four banded forms all name a government by (band base + 128). */
+    /*
+     * The four banded forms all name a government by (band base + 128),
+     * and the last three are guarded on the system HAVING a government —
+     * `-1 < sVar2` in FUN_00425280, the same guard përs LinkSyst carries.
+     * The 20000 "anywhere but this government" band needs it most: 91 of
+     * the shipped systems are independent, and without it every one of
+     * them satisfies the test.
+     */
     if (v >= 10000 && v <= 10255) {
         g = (nov_i16)(v - 10000 + 128);
         return syst_govt == g;
+    }
+    if (syst_govt < 0) {
+        return 0;
     }
     if (v >= 15000 && v <= 15255) {
         g = (nov_i16)(v - 15000 + 128);

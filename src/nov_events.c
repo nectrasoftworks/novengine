@@ -1593,9 +1593,16 @@ static void outfit_apply_sell(int qty)
  * predicate (00491950) runs again before every unit, the purchase-apply
  * rules (00427770) run per unit, and a failed refit refunds.
  *
- * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-7 buy loop; the
- * PE re-prices per unit with AdjustPrice, the shelf price here is
- * already adjusted for the visit.
+ * The PE does NOT re-price with AdjustPrice — this comment said so and
+ * it is the third place the same dead call has been misread. 0048f889
+ * calls it and 0048f894 clobbers EAX unread; the price actually charged
+ * comes from FUN_0046e910 at 0048f8bc. Our shelf price is the raw one
+ * now, which is what the PE spends, so the figures agree.
+ *
+ * One arm is still missing: on cash underflow the PE clamps credits to
+ * zero and FORGIVES the shortfall, still evaluating OnBuy for that unit.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-7 buy loop.
  */
 static void outfit_apply_buy(int qty)
 {
