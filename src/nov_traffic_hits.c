@@ -535,9 +535,16 @@ static int apply_player_team_pool(nov_traffic *t,
             /* Ion weapons build charge on whatever they hit. */
             n->ion = nov_ion_add(n->ion, s->ionization,
                                  (int)n->cls.ionize_max);
-            nov_damage_apply(&n->shields, &n->armor, n->max_shields,
-                              s->energy_damage, s->mass_damage,
-                              s->shield_pierce, 0);
+            {
+                /* Bible Decay: the flight has cost it some of both. */
+                int lost = nov_weap_decay_loss((int)s->decay, s->age_s);
+                float em = s->energy_damage - (float)lost;
+                float mm = s->mass_damage - (float)lost;
+                if (em < 0.0f) { em = 0.0f; }
+                if (mm < 0.0f) { mm = 0.0f; }
+                nov_damage_apply(&n->shields, &n->armor, n->max_shields, em,
+                                 mm, s->shield_pierce, 0);
+            }
             /*
              * PE grudge (+0x96): a hit from the player's side is
              * remembered — it drives the traders' shot-at reaction and
@@ -694,12 +701,17 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             {
                 /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
                 int hm = killer_hector_mult > 1 ? killer_hector_mult : 1;
+                int lost = nov_weap_decay_loss((int)s->decay, s->age_s);
+                float em = s->energy_damage - (float)lost;
+                float mm = s->mass_damage - (float)lost;
+                if (em < 0.0f) { em = 0.0f; }
+                if (mm < 0.0f) { mm = 0.0f; }
                 player->ion = nov_ion_add(player->ion, s->ionization,
                                           player->ionize_max);
                 nov_damage_apply(&player->shields, &player->armor,
                                   player->max_shields,
-                                  (nov_i16)(s->energy_damage * hm),
-                                  (nov_i16)(s->mass_damage * hm),
+                                  (nov_i16)(em * (float)hm),
+                                  (nov_i16)(mm * (float)hm),
                                   s->shield_pierce,
                                   /* PE param_9: boarders shoot to
                                    * disable, never to kill. */

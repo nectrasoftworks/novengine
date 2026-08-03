@@ -107,10 +107,10 @@ nov_jam_result nov_jam_check(const nov_weap *w,
             continue;
         }
         /* Jammed. What happens next is the weapon's own Seeker flags. */
-        if ((w->flags & NOV_SEEK_ATTACK_PARENT) != 0u) {
+        if ((w->seeker & NOV_SEEK_ATTACK_PARENT) != 0u) {
             return NOV_JAM_ATTACK_PARENT;
         }
-        if ((w->flags & NOV_SEEK_TURN_AWAY_JAM) != 0u) {
+        if ((w->seeker & NOV_SEEK_TURN_AWAY_JAM) != 0u) {
             return NOV_JAM_TURN_AWAY;
         }
         return NOV_JAM_LOSE_LOCK;

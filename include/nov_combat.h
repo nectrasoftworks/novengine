@@ -26,6 +26,15 @@ typedef struct nov_shot {
     float     vy;
     float     heading_deg;
     float     life_left; /* seconds */
+    /*
+     * Bible Decay, and how far the shot has flown to earn it. The PE
+     * carries the accumulated loss on the shot at +0x32 and subtracts it
+     * from BOTH the mass and the energy damage at the moment of impact,
+     * clamped at zero (FUN_00437780). A blast is not decayed: its damage
+     * is read straight back out of the weapon record.
+     */
+    nov_i16   decay;   /* frames per point lost; <= 0 never decays */
+    float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;
     nov_i16   energy_damage;

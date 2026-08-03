@@ -123,15 +123,15 @@ int main(void)
                "and a successful one still stops it");
         jam[0] = 100;
 
-        w.flags = NOV_SEEK_TURN_AWAY_JAM;
+        w.seeker = NOV_SEEK_TURN_AWAY_JAM;
         expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_TURN_AWAY,
                "Seeker 0x0010 turns it away");
 
-        w.flags = NOV_SEEK_ATTACK_PARENT;
+        w.seeker = NOV_SEEK_ATTACK_PARENT;
         expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_ATTACK_PARENT,
                "Seeker 0x8000 sends it after whoever fired it");
 
-        w.flags = NOV_SEEK_TURN_AWAY_JAM | NOV_SEEK_ATTACK_PARENT;
+        w.seeker = NOV_SEEK_TURN_AWAY_JAM | NOV_SEEK_ATTACK_PARENT;
         expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_ATTACK_PARENT,
                "with both set, attacking the parent wins");
     }

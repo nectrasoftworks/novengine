@@ -256,6 +256,85 @@ int main(void)
     }
 
     /*
+     * Seeker is its own word at disk +0x1e, and Decay lives at +0x22.
+     * They used to be neither read nor separated: the jam paths were
+     * handed the wëap Flags word and tested Seeker bits against it. The
+     * costs of that are named below.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type wt;
+            const nov_res_ref *ref;
+            static nov_weap w;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+
+            (void)nov_type_parse("weap", &wt);
+
+            /*
+             * Radar Missile: Seeker 0x000a, Flags 0x8002. Reading Flags
+             * as the seeker word set 0x8000 — "may attack parent ship if
+             * jammed" — on a weapon whose real Seeker says nothing of the
+             * kind. Every stock missile carries Flags 0x8000 (detonate at
+             * end of lifespan), so every stock missile turned on the ship
+             * that fired it the moment it was jammed.
+             */
+            ref = nov_store_find(&st, &wt, 135);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_weap_parse(&w, 135, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(w.seeker == 0x000au,
+                       "the Radar Missile's Seeker word is 0x000a");
+                expect(w.flags == 0x8002u,
+                       "and its Flags word is a different number entirely");
+                expect((w.seeker & NOV_SEEK_ATTACK_PARENT) == 0u,
+                       "a jammed Radar Missile does not come home for us");
+                expect((w.seeker & NOV_SEEK_CONFUSED_INTERF) != 0u,
+                       "it is confused by sensor interference, though");
+                expect(w.decay == 0, "and it does not decay");
+            }
+
+            /*
+             * Polaron Torpedo: Decay 30, so a point off both damage
+             * figures every second of flight, over a 250-frame life.
+             */
+            ref = nov_store_find(&st, &wt, 148);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_weap_parse(&w, 148, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(w.decay == 30, "the Polaron Torpedo decays at 30");
+                expect(w.seeker == 0x0001u,
+                       "and passes over asteroids rather than being "
+                       "decoyed by them");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("(skip CE Seeker/Decay checks: EV Nova absent)\n");
+        }
+    }
+
+    /* Decay, in flight (PE FUN_00437780's shot +0x32). */
+    {
+        expect(nov_weap_decay_loss(0, 10.0f) == 0, "Decay 0 is ignored");
+        expect(nov_weap_decay_loss(-1, 10.0f) == 0, "and so is -1");
+        /* 30 frames is one second at the sim's 30 Hz. */
+        expect(nov_weap_decay_loss(30, 0.0f) == 0,
+               "nothing is lost at the muzzle");
+        expect(nov_weap_decay_loss(30, 0.9f) == 0,
+               "nor before the first full period has gone by");
+        expect(nov_weap_decay_loss(30, 1.0f) == 1,
+               "one point after one period");
+        expect(nov_weap_decay_loss(30, 2.5f) == 2,
+               "two after two and a half — periods, not fractions");
+        expect(nov_weap_decay_loss(1, 1.0f) == 30,
+               "a Decay of 1 sheds a point every frame");
+    }
+
+    /*
      * Blast ionization falloff (PE FUN_0046f3f0). Radius 100, r2 = 10000.
      * Only ionization falls off — the mass and energy damage a blast
      * deals is flat inside the square box FUN_00437780 tests.

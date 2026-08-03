@@ -311,6 +311,7 @@ void nov_combat_step(nov_combat *c, float dt)
         s->x += s->vx * dt;
         s->y += s->vy * dt;
         s->life_left -= dt;
+        s->age_s += dt;
         if (s->life_left <= 0.0f) {
             s->alive = 0;
         }
@@ -557,9 +558,11 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->shield_pierce =
             (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
         s->weap_flags = wr->def.flags;
+        s->decay = wr->def.decay;
+        s->age_s = 0.0f;
         s->planet_type = nov_weap_is_planet_type(&wr->def);
         s->ionization = wr->def.ionization;
-        s->seeker_flags = wr->def.flags;
+        s->seeker_flags = wr->def.seeker;
         s->seeking = nov_weap_is_guided(&wr->def);
         s->prox_radius = wr->def.prox_radius > 0 ? (int)wr->def.prox_radius
                                                  : 0;
@@ -681,7 +684,7 @@ int nov_combat_apply_jamming(nov_combat *c,
          */
         memset(&probe, 0, sizeof(probe));
         probe.guidance = 1; /* it is seeking, so it is guided */
-        probe.flags = s->seeker_flags;
+        probe.seeker = s->seeker_flags;
         {
             int k;
 

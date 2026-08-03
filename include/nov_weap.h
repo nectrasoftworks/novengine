@@ -26,6 +26,21 @@ typedef struct nov_weap {
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
     /*
+     * Bible Seeker, disk +0x1e — "flags that control how a guided weapon
+     * (Guidance = 1) behaves, as well as some misc flags for other weapon
+     * types". A word of its own, immediately after Flags, and nothing to
+     * do with it: CE uses only 0x0001, 0x0002 and 0x0008 here, which is
+     * exactly the documented set.
+     */
+    nov_u16 seeker;
+    /*
+     * Bible Decay, disk +0x22: "remove one point of mass & energy damage
+     * every time this number of frames goes by". -1 or 0 is ignored.
+     * Twenty-four CE weapons decay, the railguns and the Polaron torpedo
+     * family among them.
+     */
+    nov_i16 decay;
+    /*
      * Submunitions, disk +0x3e..+0x44. The offsets were located from the
      * shipped data rather than the Bible's field order: at 0x3e the
      * Polaron Multi-Torp. reads as 5 x weap 148 "Polaron Torp." with a
@@ -204,6 +219,19 @@ int nov_weap_is_point_defense(const nov_weap *w);
  * PE: Bible wëap Flags 0x0002 — match.
  */
 int nov_weap_is_secondary(const nov_weap *w);
+
+/*
+ * How much damage a shot has shed in `age_s` seconds of flight, for a
+ * weapon whose Decay is `decay_frames`.
+ *
+ * Bible Decay: "-1 or 0 ignored; 1 and up: remove one point of mass &
+ * energy damage every time this number of frames goes by (1 frame =
+ * 1/30 sec.)". The same figure comes off both damage numbers, and the
+ * PE clamps each at zero rather than letting a long shot heal anybody.
+ *
+ * PE: FUN_00437780 — match, its shot +0x32 subtraction.
+ */
+int nov_weap_decay_loss(int decay_frames, float age_s);
 
 /*
  * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit

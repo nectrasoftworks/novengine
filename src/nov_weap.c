@@ -50,6 +50,15 @@ int nov_weap_parse(nov_weap *out,
         out->flags = nov_read_be16(data + 28);
     }
     /*
+     * Seeker @0x1e and Decay @0x22, with SmokeSet between them and
+     * Particles after — the Bible's order, and it lands exactly on
+     * BeamLength at 0x30 with PartColor's four bytes at 0x2c.
+     */
+    if (size >= 0x24u) {
+        out->seeker = nov_read_be16(data + 0x1e);
+        out->decay = nov_read_be16s(data + 0x22);
+    }
+    /*
      * Submunitions, disk +0x3e..+0x44 → PE runtime +0x7a/+0x7c/+0x7e/
      * +0x80 (spawner FUN_00420d30). Offsets verified against the shipped
      * Multi-Torpedo and Nanites — see nov_weap.h.
@@ -239,6 +248,18 @@ int nov_weap_is_secondary(const nov_weap *w)
         return 0;
     }
     return (w->flags & NOV_WEAP_FLAG_SECOND_TRIG) != 0u;
+}
+
+/* PE: FUN_00437780 — match, its shot +0x32 subtraction. */
+int nov_weap_decay_loss(int decay_frames, float age_s)
+{
+    float frames;
+
+    if (decay_frames <= 0 || age_s <= 0.0f) {
+        return 0;
+    }
+    frames = age_s * NOV_TICK_HZ;
+    return (int)(frames / (float)decay_frames);
 }
 
 /*
