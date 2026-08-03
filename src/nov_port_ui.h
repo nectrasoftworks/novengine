@@ -145,6 +145,7 @@ enum {
 /* DITL 1-based item indices used by main input. */
 enum {
     NOV_OUT_BUY = 1,
+    NOV_OUT_SELL = 4,
     NOV_OUT_LIST = 5,
     NOV_OUT_DESC = 6,
     NOV_OUT_DONE = 7,
@@ -261,9 +262,18 @@ typedef struct nov_port_ui {
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
+    /* The three art rows of DrawButton 004a3340: bright, click, grey. */
     SDL_Texture   *btn_l;
     SDL_Texture   *btn_m;
     SDL_Texture   *btn_r;
+    SDL_Texture   *btn_c_l;
+    SDL_Texture   *btn_c_m;
+    SDL_Texture   *btn_c_r;
+    SDL_Texture   *btn_g_l;
+    SDL_Texture   *btn_g_m;
+    SDL_Texture   *btn_g_r;
+    /* FUN_00468920 at the bar: room for one more escort. */
+    int            bar_can_hire;
     int            btn_lw;
     int            btn_mw;
     int            btn_rw;
@@ -366,6 +376,18 @@ int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
  *
  * PE: FUN_004a3340 [DrawButton] — close, no greyed mode.
  */
+/*
+ * DrawButton's modes (PE FUN_004a3340 param_4/param_5): 0 and 1 draw
+ * the bright and click art rows, 2 the grey row, and NOV_PORT_BTN_ERASE
+ * draws nothing at all — the spaceport's way of removing a button.
+ */
+enum {
+    NOV_PORT_BTN_NORMAL = 0,
+    NOV_PORT_BTN_HILITE = 1,
+    NOV_PORT_BTN_GREY = 2,
+    NOV_PORT_BTN_ERASE = -2
+};
+
 void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const nov_port_ui *pui,
                              const SDL_Rect *r,

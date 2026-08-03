@@ -190,6 +190,7 @@ static void trade_qty_ok(void);
 static void trade_qty_close(void);
 static void outfitter_checkout(void);
 static void outfit_apply_buy(int qty);
+static void outfit_apply_sell(int qty);
 static void capture_finish(int keep_old);
 
 /*
@@ -535,6 +536,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 g_port.outfit_shop.selected =
                     (g_port.outfit_shop.selected + 1) %
                     g_port.outfit_shop.count;
+            } else if (hit == NOV_OUT_SELL) {
+                /* PE item 4: the outfitter's Sell button. */
+                outfit_apply_sell(1);
             } else if (hit == NOV_OUT_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -2202,6 +2206,20 @@ static void plunder_action(int item)
             nov_traffic_despawn(&g_sim.traffic, bi);
             g_port.board_npc = -1;
         }
+        return;
+    }
+
+    /*
+     * A greyed category never delivers its click in the PE — and in
+     * particular it must not reach the risk roll: pressing an empty
+     * button cannot get you scuttled.
+     */
+    if ((item == NOV_PLN_CREDITS && lt->credits <= 0) ||
+        (item == NOV_PLN_CARGO &&
+         (lt->cargo_type < 0 || lt->cargo_qty <= 0)) ||
+        (item == NOV_PLN_AMMO &&
+         (lt->outfit_id < 0 || lt->outfit_count <= 0)) ||
+        (item == NOV_PLN_ENERGY && lt->fuel <= 0)) {
         return;
     }
 

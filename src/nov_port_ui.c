@@ -208,6 +208,12 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->shipinfo);
     port_dlg_free(&p->plunder);
     port_dlg_free(&p->comm);
+    if (p->btn_c_l) { SDL_DestroyTexture(p->btn_c_l); p->btn_c_l = NULL; }
+    if (p->btn_c_m) { SDL_DestroyTexture(p->btn_c_m); p->btn_c_m = NULL; }
+    if (p->btn_c_r) { SDL_DestroyTexture(p->btn_c_r); p->btn_c_r = NULL; }
+    if (p->btn_g_l) { SDL_DestroyTexture(p->btn_g_l); p->btn_g_l = NULL; }
+    if (p->btn_g_m) { SDL_DestroyTexture(p->btn_g_m); p->btn_g_m = NULL; }
+    if (p->btn_g_r) { SDL_DestroyTexture(p->btn_g_r); p->btn_g_r = NULL; }
     if (p->btn_l) {
         SDL_DestroyTexture(p->btn_l);
     }
@@ -408,6 +414,14 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     p->btn_l = load_pict_tex(ren, store, 7500, &p->btn_lw, &p->btn_h);
     p->btn_m = load_pict_tex(ren, store, 7501, &p->btn_mw, NULL);
     p->btn_r = load_pict_tex(ren, store, 7502, &p->btn_rw, NULL);
+    /* The click and grey rows: PICT 7503-05 and 7506-08. */
+    p->btn_c_l = load_pict_tex(ren, store, 7503, NULL, NULL);
+    p->btn_c_m = load_pict_tex(ren, store, 7504, NULL, NULL);
+    p->btn_c_r = load_pict_tex(ren, store, 7505, NULL, NULL);
+    p->btn_g_l = load_pict_tex(ren, store, 7506, NULL, NULL);
+    p->btn_g_m = load_pict_tex(ren, store, 7507, NULL, NULL);
+    p->btn_g_r = load_pict_tex(ren, store, 7508, NULL, NULL);
+    p->bar_can_hire = 1;
     if (p->btn_m != NULL && p->btn_h <= 0) {
         int th = 0;
         SDL_QueryTexture(p->btn_m, NULL, NULL, NULL, &th);
@@ -707,28 +721,55 @@ static void port_preview_draw(SDL_Renderer *ren,
 }
 
 /*
- * Draw a three-slice button (PICT 7500/7501/7502) into a rect, label
- * centred, middle slice tiled at its native height rather than stretched.
+ * Draw a three-slice button into a rect, label centred, middle slice
+ * tiled at its native height rather than stretched. The mode picks the
+ * art row: bright (PICT 7500-02), click (7503-05) or grey (7506-08) —
+ * and NOV_PORT_BTN_ERASE draws nothing at all, which is how the
+ * spaceport removes a button rather than disabling it.
  *
- * PE: FUN_004a3340 [DrawButton] — close, PE also has a greyed mode for a
- * disabled button; we only draw normal and hilited.
+ * PE: FUN_004a3340 [DrawButton] — match, its three modes.
  */
 void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const nov_port_ui *pui,
                              const SDL_Rect *r,
                              const char *label,
-                             int selected)
+                             int mode)
 {
+    SDL_Texture *tl;
+    SDL_Texture *tm;
+    SDL_Texture *tr;
+    int have_row;
+
     if (r == NULL || r->w < 4 || r->h < 4) {
         return;
     }
-    if (pui != NULL && pui->btn_l != NULL && pui->btn_m != NULL &&
-        pui->btn_r != NULL && pui->btn_lw > 0 && pui->btn_mw > 0 &&
-        pui->btn_rw > 0) {
+    if (mode < 0) {
+        return; /* -2: restored from the background; no button at all */
+    }
+    tl = pui != NULL ? pui->btn_l : NULL;
+    tm = pui != NULL ? pui->btn_m : NULL;
+    tr = pui != NULL ? pui->btn_r : NULL;
+    have_row = 0;
+    if (pui != NULL && mode == NOV_PORT_BTN_HILITE && pui->btn_c_l != NULL &&
+        pui->btn_c_m != NULL && pui->btn_c_r != NULL) {
+        tl = pui->btn_c_l;
+        tm = pui->btn_c_m;
+        tr = pui->btn_c_r;
+        have_row = 1;
+    }
+    if (pui != NULL && mode == NOV_PORT_BTN_GREY && pui->btn_g_l != NULL &&
+        pui->btn_g_m != NULL && pui->btn_g_r != NULL) {
+        tl = pui->btn_g_l;
+        tm = pui->btn_g_m;
+        tr = pui->btn_g_r;
+        have_row = 1;
+    }
+    if (pui != NULL && tl != NULL && tm != NULL && tr != NULL &&
+        pui->btn_lw > 0 && pui->btn_mw > 0 && pui->btn_rw > 0) {
         int mid_w = r->w - pui->btn_lw - pui->btn_rw;
         SDL_Rect dl, dm, dr;
         int x = r->x;
-        /* Pin height to native PICT 7500–02 (25px); do not stretch. */
+        /* Pin height to native PICT 7500–08 (25px); do not stretch. */
         int bh = (pui->btn_h > 0) ? pui->btn_h : r->h;
         int y = r->y + (r->h - bh) / 2;
         if (bh > r->h) {
@@ -750,19 +791,24 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
         dr.y = y;
         dr.w = pui->btn_rw;
         dr.h = bh;
-        SDL_SetTextureBlendMode(pui->btn_l, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureBlendMode(pui->btn_m, SDL_BLENDMODE_BLEND);
-        SDL_SetTextureBlendMode(pui->btn_r, SDL_BLENDMODE_BLEND);
-        if (selected) {
-            SDL_SetTextureColorMod(pui->btn_l, 180, 255, 180);
-            SDL_SetTextureColorMod(pui->btn_m, 180, 255, 180);
-            SDL_SetTextureColorMod(pui->btn_r, 180, 255, 180);
+        SDL_SetTextureBlendMode(tl, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureBlendMode(tm, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureBlendMode(tr, SDL_BLENDMODE_BLEND);
+        /* Colour mods only stand in when the real art row is missing. */
+        if (!have_row && mode == NOV_PORT_BTN_HILITE) {
+            SDL_SetTextureColorMod(tl, 180, 255, 180);
+            SDL_SetTextureColorMod(tm, 180, 255, 180);
+            SDL_SetTextureColorMod(tr, 180, 255, 180);
+        } else if (!have_row && mode == NOV_PORT_BTN_GREY) {
+            SDL_SetTextureColorMod(tl, 120, 120, 120);
+            SDL_SetTextureColorMod(tm, 120, 120, 120);
+            SDL_SetTextureColorMod(tr, 120, 120, 120);
         } else {
-            SDL_SetTextureColorMod(pui->btn_l, 255, 255, 255);
-            SDL_SetTextureColorMod(pui->btn_m, 255, 255, 255);
-            SDL_SetTextureColorMod(pui->btn_r, 255, 255, 255);
+            SDL_SetTextureColorMod(tl, 255, 255, 255);
+            SDL_SetTextureColorMod(tm, 255, 255, 255);
+            SDL_SetTextureColorMod(tr, 255, 255, 255);
         }
-        SDL_RenderCopy(ren, pui->btn_l, NULL, &dl);
+        SDL_RenderCopy(ren, tl, NULL, &dl);
         /* Tile middle slice at native height only. */
         {
             int mx = dm.x;
@@ -782,21 +828,24 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
                     src.y = 0;
                     src.w = tw;
                     src.h = pui->btn_h > 0 ? pui->btn_h : bh;
-                    SDL_RenderCopy(ren, pui->btn_m, &src, &tile);
+                    SDL_RenderCopy(ren, tm, &src, &tile);
                 }
                 mx += pui->btn_mw;
             }
         }
-        SDL_RenderCopy(ren, pui->btn_r, NULL, &dr);
+        SDL_RenderCopy(ren, tr, NULL, &dr);
     } else {
-        if (selected) {
+        if (mode == NOV_PORT_BTN_HILITE) {
             SDL_SetRenderDrawColor(ren, 70, 130, 90, 230);
+        } else if (mode == NOV_PORT_BTN_GREY) {
+            SDL_SetRenderDrawColor(ren, 40, 42, 48, 210);
         } else {
             SDL_SetRenderDrawColor(ren, 30, 36, 48, 210);
         }
         SDL_RenderFillRect(ren, r);
-        SDL_SetRenderDrawColor(ren, selected ? 180 : 120, selected ? 220 : 160,
-                               selected ? 160 : 100, 255);
+        SDL_SetRenderDrawColor(ren, mode == 1 ? 180 : 120,
+                               mode == 1 ? 220 : 160, mode == 1 ? 160 : 100,
+                               255);
         SDL_RenderDrawRect(ren, r);
     }
     if (label != NULL && label[0] != '\0') {
@@ -808,7 +857,11 @@ void nov_port_draw_slice_btn(SDL_Renderer *ren,
         }
         SDL_SetRenderDrawColor(ren, 20, 20, 28, 255);
         nov_font_draw_clip(ren, tx + 1, ty + 1, label, 1, r->x, r->y, r->w, r->h);
-        SDL_SetRenderDrawColor(ren, 240, 240, 250, 255);
+        if (mode == NOV_PORT_BTN_GREY) {
+            SDL_SetRenderDrawColor(ren, 140, 140, 148, 255);
+        } else {
+            SDL_SetRenderDrawColor(ren, 240, 240, 250, 255);
+        }
         nov_font_draw_clip(ren, tx, ty, label, 1, r->x, r->y, r->w, r->h);
     }
 }
@@ -1159,8 +1212,26 @@ static void draw_port_outfit(SDL_Renderer *ren,
         port_preview_draw(ren, p, &prev);
     }
 
-    port_dlg_draw_btn(ren, p, d, NOV_OUT_BUY, nov_strl_get(&p->btn_labels, NOV_BTN_BUY),
-                      0);
+    /*
+     * The PE greys Buy and Sell from its per-selection flags
+     * (DAT_007d4c00/01) and the scroll arrows from the window position;
+     * our stand-ins are the same facts we can compute here — at-max for
+     * Buy, owned-none for Sell, and the list window for the arrows.
+     */
+    {
+        const nov_outf *sel = &outfits->items[outfits->selected];
+        int owned = pilot != NULL ? nov_pilot_owned(pilot, sel->id) : 0;
+        int buy_grey = sel->max > 0 && owned >= sel->max;
+
+        port_dlg_draw_btn(ren, p, d, NOV_OUT_BUY,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_BUY),
+                          buy_grey ? NOV_PORT_BTN_GREY
+                                   : NOV_PORT_BTN_NORMAL);
+        port_dlg_draw_btn(ren, p, d, NOV_OUT_SELL,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_SELL),
+                          owned > 0 ? NOV_PORT_BTN_NORMAL
+                                    : NOV_PORT_BTN_GREY);
+    }
     /*
      * The stats block (DITL item 9) — STR# 2002 [215] Item Price, [217]
      * You Have, [216] Item Mass, [218] Available — and the status line
@@ -1216,8 +1287,11 @@ static void draw_port_outfit(SDL_Renderer *ren,
 
     port_dlg_draw_btn(ren, p, d, NOV_OUT_DONE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
-    port_dlg_draw_btn(ren, p, d, NOV_OUT_UP, "^", 0);
-    port_dlg_draw_btn(ren, p, d, NOV_OUT_DN, "v", 0);
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_UP, "^",
+                      start > 0 ? NOV_PORT_BTN_NORMAL : NOV_PORT_BTN_GREY);
+    port_dlg_draw_btn(ren, p, d, NOV_OUT_DN, "v",
+                      start + show < outfits->count ? NOV_PORT_BTN_NORMAL
+                                                    : NOV_PORT_BTN_GREY);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
@@ -1430,23 +1504,33 @@ void nov_port_ui_draw_plunder(SDL_Renderer *ren,
                            panel.w, panel.h);
     }
 
+    /* An empty category is GREYED, not hilited — these used to pass the
+     * unavailability as the selected flag, the exact inverse. */
     port_dlg_draw_btn(ren, p, d, NOV_PLN_ENERGY,
                       nov_strl_get(&p->btn_labels, NOV_BTN_ENERGY),
-                      loot->fuel <= 0);
+                      loot->fuel <= 0 ? NOV_PORT_BTN_GREY
+                                      : NOV_PORT_BTN_NORMAL);
     port_dlg_draw_btn(ren, p, d, NOV_PLN_CARGO,
                       nov_strl_get(&p->btn_labels, NOV_BTN_CARGO),
-                      loot->cargo_type < 0 || loot->cargo_qty <= 0);
+                      loot->cargo_type < 0 || loot->cargo_qty <= 0
+                          ? NOV_PORT_BTN_GREY
+                          : NOV_PORT_BTN_NORMAL);
     port_dlg_draw_btn(ren, p, d, NOV_PLN_AMMO,
                       nov_strl_get(&p->btn_labels, NOV_BTN_AMMO),
-                      loot->outfit_id < 0 || loot->outfit_count <= 0);
+                      loot->outfit_id < 0 || loot->outfit_count <= 0
+                          ? NOV_PORT_BTN_GREY
+                          : NOV_PORT_BTN_NORMAL);
     port_dlg_draw_btn(ren, p, d, NOV_PLN_CREDITS,
                       nov_strl_get(&p->btn_labels, NOV_BTN_CREDITS),
-                      loot->credits <= 0);
+                      loot->credits <= 0 ? NOV_PORT_BTN_GREY
+                                         : NOV_PORT_BTN_NORMAL);
     port_dlg_draw_btn(ren, p, d, NOV_PLN_CAPTURE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_CAPTURE_SHIP),
-                      capture_pct <= 0);
+                      capture_pct <= 0 ? NOV_PORT_BTN_GREY
+                                       : NOV_PORT_BTN_NORMAL);
     port_dlg_draw_btn(ren, p, d, NOV_PLN_ABORT,
-                      nov_strl_get(&p->btn_labels, NOV_BTN_ABORT), 0);
+                      nov_strl_get(&p->btn_labels, NOV_BTN_ABORT),
+                      NOV_PORT_BTN_NORMAL);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
@@ -2246,7 +2330,7 @@ static void draw_port_bar(SDL_Renderer *ren,
     };
     int n_btn = (int)(sizeof(bar_btns) / sizeof(bar_btns[0]));
     int i;
-    int can_hire = 1; /* PE gates on FUN_00468920; we always offer hire */
+    int can_hire = p != NULL ? p->bar_can_hire : 1; /* FUN_00468920 */
 
     if (p == NULL || !p->bar.loaded || st == NULL) {
         return;
@@ -2294,9 +2378,7 @@ static void draw_port_bar(SDL_Renderer *ren,
         if (!nov_port_dlg_item_in_frame(d, item)) {
             continue;
         }
-        if (item == NOV_BAR_HIRE && !can_hire) {
-            continue; /* PE greys this when the escort slots are full */
-        }
+
         if (item == NOV_BAR_DONE) {
             lab = nov_strl_get(&p->btn_labels, NOV_BTN_DONE);
         } else if (item == NOV_BAR_GAMBLE) {
@@ -2306,7 +2388,11 @@ static void draw_port_bar(SDL_Renderer *ren,
         } else if (item == NOV_BAR_HIRE) {
             lab = nov_strl_get(&p->btn_labels, NOV_BTN_HIRE);
         }
-        port_dlg_draw_btn(ren, p, d, item, lab, 0);
+        /* Hire Escort is GREYED, not hidden, when the roster is full. */
+        port_dlg_draw_btn(ren, p, d, item, lab,
+                          (item == NOV_BAR_HIRE && !can_hire)
+                              ? NOV_PORT_BTN_GREY
+                              : NOV_PORT_BTN_NORMAL);
     }
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
@@ -3105,6 +3191,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             draw_port_missions(ren, pui, win_w, win_h, misn_offers,
                                misn_offer_count, misn_offer_sel, missions, store);
         } else if ((land_screen == LAND_BAR || bar_nested) && pui->bar.loaded) {
+            pui->bar_can_hire =
+                escort_fleet != NULL ? nov_escort_can_hire(escort_fleet) : 1;
             draw_port_bar(ren, pui, win_w, win_h, st, misn_offers,
                           misn_offer_count, misn_offer_sel, store);
             if (land_screen == LAND_GAMBLE && pui->gamble.loaded) {
