@@ -398,11 +398,14 @@ static void apply_blast(nov_traffic *t,
     for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
         nov_npc *bn = &t->npcs[bi];
 
+        /*
+         * FUN_00437780 skips exactly four things: the direct victim,
+         * dead ships, out-of-range ship types, and the owner under the
+         * Flags 0x0100 rule. Escorts are ordinary entries in the PE's
+         * ship array and take blast from every source — an enemy
+         * missile bursting beside a wingman hurts the wingman.
+         */
         if (!bn->alive || bn == direct_npc || bn == owner_npc) {
-            continue;
-        }
-        /* Same friendly-fire policy the direct hits use. */
-        if (bn->role == 1) {
             continue;
         }
         if (fabsf(bn->body.x - s->x) > r || fabsf(bn->body.y - s->y) > r) {

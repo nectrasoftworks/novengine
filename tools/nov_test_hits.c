@@ -303,6 +303,35 @@ int main(void)
         expect(bt.kill_count == 2, "both count as kills");
         expect(bt.rating_points == 10, "and both add their Strength");
 
+        /*
+         * An escort is an ordinary entry in the PE's ship array
+         * (FUN_00437780 skips only the victim, the dead, the
+         * out-of-range and the flagged owner) — a wingman in the
+         * radius takes the blast like anyone else.
+         */
+        memset(&bt, 0, sizeof(bt));
+        bt.npcs[0].alive = 1;
+        bt.npcs[0].armor = 10.0f;
+        bt.npcs[0].max_armor = 100.0f;
+        bt.npcs[0].radius = 20.0f;
+        bt.npcs[0].cls.strength = 5;
+        bt.npcs[1].alive = 1;
+        bt.npcs[1].body.x = 30.0f;
+        bt.npcs[1].armor = 100.0f;
+        bt.npcs[1].max_armor = 100.0f;
+        bt.npcs[1].radius = 5.0f;
+        bt.npcs[1].role = 1; /* the player's wingman */
+        nov_combat_init(&bc);
+        bc.shots[0].alive = 1;
+        bc.shots[0].team = NOV_TEAM_PLAYER;
+        bc.shots[0].mass_damage = 40.0f;
+        bc.shots[0].blast_radius = 60;
+        bc.shots[0].explode_type = -1;
+        bc.shot_count = 1;
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, NULL, 0.0f, 0.0f);
+        expect(bt.npcs[1].armor < 100.0f,
+               "an escort in the radius takes the blast too");
+
         nov_combat_free(&bc);
         nov_traffic_free(&bt);
     }
