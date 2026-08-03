@@ -412,6 +412,30 @@ int main(void)
     }
 
     /*
+     * What a shot takes off an asteroid. Two PE paths disagree about
+     * which damage figure and both are the PE: a projectile subtracts
+     * EnergyDamage (FUN_00436ff0's weapon record +4), a beam subtracts
+     * MassDamage (FUN_0042f270's +2). Flags2 0x8000 multiplies whichever
+     * applies by ten — the Bible calls it "x10 mass damage to
+     * asteroids", which is the intent but not, on the projectile path,
+     * the code. Eight CE weapons set it.
+     */
+    {
+        expect(nov_weap_asteroid_damage(7, 3, 0u, 0) == 3,
+               "a projectile takes its energy damage off the rock");
+        expect(nov_weap_asteroid_damage(7, 3, 0u, 1) == 7,
+               "a beam takes its mass damage");
+        expect(nov_weap_asteroid_damage(7, 3, NOV_WEAP2_ASTEROID_X10, 0) ==
+                   30,
+               "and the flag is ten times whichever one applied");
+        expect(nov_weap_asteroid_damage(7, 3, NOV_WEAP2_ASTEROID_X10, 1) ==
+                   70,
+               "on the beam path too");
+        expect(nov_weap_asteroid_damage(-5, -5, 0u, 0) == 0,
+               "negative damage does not repair asteroids");
+    }
+
+    /*
      * Decay, in flight. HandleShot 00435830 accumulates the frame delta
      * and fires when the accumulator is strictly greater than Decay, so
      * a period is Decay + 1 frames — 31 for the railguns' 30, not 30.

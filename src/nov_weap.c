@@ -268,6 +268,23 @@ int nov_weap_decay_loss(int decay_frames, float age_s)
     return (int)(frames / (float)(decay_frames + 1));
 }
 
+/* PE: FUN_00436ff0 / FUN_0042f270 — match. */
+int nov_weap_asteroid_damage(int mass_damage,
+                             int energy_damage,
+                             unsigned flags2,
+                             int is_beam)
+{
+    int d = is_beam ? mass_damage : energy_damage;
+
+    if (d < 0) {
+        d = 0;
+    }
+    if ((flags2 & NOV_WEAP2_ASTEROID_X10) != 0u) {
+        d *= 10;
+    }
+    return d;
+}
+
 /*
  * PE: Bible wëap Guidance 99 — match.
  */

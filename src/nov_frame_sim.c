@@ -659,7 +659,17 @@ void space_tick(float dt, int win_w, int win_h)
             {
                 nov_roid_debris deb;
 
-                if (nov_asteroid_hit(&g_sim.roids, hit, 20, &deb,
+                /*
+                 * What the weapon actually does, not a flat twenty. The
+                 * projectile path takes EnergyDamage off the rock and
+                 * the beam path takes MassDamage, with Flags2 0x8000
+                 * multiplying whichever one applies by ten.
+                 */
+                int rd = nov_weap_asteroid_damage(
+                    (int)sh->mass_damage, (int)sh->energy_damage,
+                    (unsigned)sh->weap_flags2, sh->beam_len > 0);
+
+                if (nov_asteroid_hit(&g_sim.roids, hit, rd, &deb,
                                      star_rnd) >= 0) {
                     int b;
 

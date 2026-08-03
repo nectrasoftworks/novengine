@@ -240,6 +240,24 @@ int nov_weap_is_secondary(const nov_weap *w);
 int nov_weap_decay_loss(int decay_frames, float age_s);
 
 /*
+ * What one shot takes off an asteroid's health.
+ *
+ * Two PE paths disagree about which damage figure, and both are here
+ * because both are the PE. A projectile (FUN_00436ff0) subtracts the
+ * weapon record's +4, which is EnergyDamage; a beam (FUN_0042f270)
+ * subtracts +2, which is MassDamage. Flags2 0x8000 multiplies whichever
+ * one applies by ten — the Bible calls that bit "x10 mass damage to
+ * asteroids", which is what it means but not, on the projectile path,
+ * what it does.
+ *
+ * PE: FUN_00436ff0 / FUN_0042f270 — match.
+ */
+int nov_weap_asteroid_damage(int mass_damage,
+                             int energy_damage,
+                             unsigned flags2,
+                             int is_beam);
+
+/*
  * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit
  * planet-type ships or destroyable stellars". PE 00437e20 tests this
  * before letting a shot touch a stellar's Strength — CE ships no such
@@ -248,6 +266,8 @@ int nov_weap_decay_loss(int decay_frames, float age_s);
 /* Bible wëap Flags2 0x0020: don't launch submunitions when the shot expires. */
 /* Bible wëap Flags2 0x1000: "weapon can disable but not destroy". */
 #define NOV_WEAP2_DISABLE_ONLY 0x1000u
+/* Bible wëap Flags2 0x8000: "weapon does x10 mass damage to asteroids". */
+#define NOV_WEAP2_ASTEROID_X10 0x8000u
 #define NOV_WEAP2_NO_SUB_EXPIRE 0x0020u
 #define NOV_WEAP2_PLANET_TYPE  0x0400u
 /* "Weapon can disable but not destroy." */

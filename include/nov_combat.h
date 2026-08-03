@@ -53,6 +53,8 @@ typedef struct nov_shot {
      * victim's armor at one rather than letting it through zero.
      */
     int       disable_only;
+    /* Flags2, for the asteroid multiplier and the cloak rule. */
+    nov_u16   weap_flags2;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;
