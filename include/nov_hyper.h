@@ -54,8 +54,23 @@ extern "C" {
  * Warp-up sound lengths in 60 Hz ticks (snd 128 and snd 129 "Warp up.x2").
  * These set how long a departure actually lasts: L / jumpSpeed ticks.
  */
-#define NOV_HYPER_SND_UP_TICKS 364.0f
-#define NOV_HYPER_SND_UP_X2_TICKS 252.0f
+/*
+ * Both warp-up lengths are 350 ticks in the original, and neither is
+ * measured from the sound.
+ *
+ * FUN_004b0740 seeds DAT_007354c0[0..1] with 0x15e = 350 and overwrites
+ * an entry only when FUN_004fc570 parses the matching resource. That
+ * function accepts RIFF/WAVE, FORM/AIFF, "Creative Voice File" and
+ * OggS — and every one of the 227 shipped `snd ` resources is a Mac
+ * format-1 or format-2 sound beginning 00 01 00 01 or 00 02 00 00. All
+ * four magic tests fail, the function returns 1, and the initialiser
+ * stands for both entries.
+ *
+ * So the 364 and 252 measured out of the sound data here were the right
+ * answer to a question the original never asks.
+ */
+#define NOV_HYPER_SND_UP_TICKS 350.0f
+#define NOV_HYPER_SND_UP_X2_TICKS 350.0f
 
 /* shïp Flags bits selecting the jump speed (Bible "hyperspace speed"). */
 #define NOV_SHIP_FLAG_JUMP_SLOW 0x0001u

@@ -235,6 +235,34 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
         size_t nbytes;
         int x;
 
+        /*
+         * A narrow row carries no count byte at all. FUN_004fcc00 decides
+         * this on rowBytes alone and BEFORE reading anything:
+         *
+         *   if (param_3 < 8) { raw row of param_3 bytes }
+         *   else { count byte, or count word when 0xfa < param_3 }
+         *
+         * This used to read the count byte first and then guess from its
+         * value whether to back up, which got PICT 7507 "grey middle"
+         * wrong — a 2x25 image with rowBytes 4 whose fifth row begins
+         * 04 21 04 21. The 0x04 read as a count declined the raw path,
+         * and unpacking 0x21 then asked for 68 bytes out of a 3-byte
+         * remainder, so the whole picture failed. Its siblings 7501 and
+         * 7504 have identical geometry and survived only because every
+         * one of their first bytes happened to exceed 6.
+         */
+        if (row_bytes < 8u) {
+            if (pos + row_bytes > pixlen) {
+                free(pixels);
+                free(rowbuf);
+                return NOV_ERR_FORMAT;
+            }
+            memcpy(rowbuf, pixdata + pos, row_bytes);
+            pos += row_bytes;
+            nbytes = 0;
+            goto row_ready;
+        }
+
         if (row_bytes > 250u) {
             if (pos + 2 > pixlen) {
                 free(pixels);
@@ -267,40 +295,19 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
                 pos += nbytes;
             }
         } else if (pack_type == 3) {
-            /*
-             * 16-bit RGBDirect: PackBits on 16-bit words, except very narrow
-             * rows (button middle PICT 7501 is 2×25) which store raw rowBytes
-             * with no count — the "count" byte is the first pixel high byte.
-             */
-            int raw_narrow = (row_bytes <= 8u) &&
-                             (nbytes > row_bytes + 2u || nbytes == 0u);
-            if (raw_narrow) {
-                if (row_bytes > 250u) {
-                    pos -= 2;
-                } else {
-                    pos -= 1;
-                }
-                if (pos + row_bytes > pixlen) {
-                    free(pixels);
-                    free(rowbuf);
-                    return NOV_ERR_FORMAT;
-                }
-                memcpy(rowbuf, pixdata + pos, row_bytes);
-                pos += row_bytes;
-            } else {
-                if (pos + nbytes > pixlen) {
-                    free(pixels);
-                    free(rowbuf);
-                    return NOV_ERR_FORMAT;
-                }
-                if (unpack_packbits16(pixdata + pos, nbytes, rowbuf,
-                                      row_bytes) != NOV_OK) {
-                    free(pixels);
-                    free(rowbuf);
-                    return NOV_ERR_FORMAT;
-                }
-                pos += nbytes;
+            /* 16-bit RGBDirect: PackBits on 16-bit words. */
+            if (pos + nbytes > pixlen) {
+                free(pixels);
+                free(rowbuf);
+                return NOV_ERR_FORMAT;
             }
+            if (unpack_packbits16(pixdata + pos, nbytes, rowbuf, row_bytes) !=
+                NOV_OK) {
+                free(pixels);
+                free(rowbuf);
+                return NOV_ERR_FORMAT;
+            }
+            pos += nbytes;
         } else if (pack_type == 4) {
             if (pos + nbytes > pixlen) {
                 free(pixels);
@@ -322,6 +329,7 @@ int nov_pict_decode(nov_image *img, const nov_u8 *data, size_t size)
             return NOV_ERR_FORMAT;
         }
 
+    row_ready:
         for (x = 0; x < w; x++) {
             nov_u8 *px = pixels + ((size_t)y * (size_t)w + (size_t)x) * 4u;
             if (pack_type == 4) {

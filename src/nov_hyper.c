@@ -150,8 +150,12 @@ int nov_hyper_clear_of_center(float dx_from_center,
  * How long the departure lasts, in 60 Hz ticks: the warp-up sound's
  * length divided by the rate it is played at.
  *
+ * Both cached lengths are 350; see nov_hyper.h for why the PE never
+ * derives them from the sounds. The x2 selector still picks between two
+ * table entries, as the PE does, but they hold the same number.
+ *
  * PE: FUN_0046efb0 [WarpUpSoundTicks] with the watchdog at 0044c76f —
- * match. snd 128 "Warp up" is 364 ticks, snd 129 "Warp up.x2" is 252.
+ * match.
  */
 float nov_hyper_departure_ticks(float jump_speed, int x2)
 {

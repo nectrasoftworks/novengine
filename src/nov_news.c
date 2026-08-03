@@ -46,8 +46,13 @@ static int random_line(char *out,
 }
 
 /*
- * PE: FUN_0047d600 [NewsCompose] — match, its headline load (STR# 8100,
- * else STR# 2002 [190]).
+ * The headline load itself is verbatim — StrlRandomLine(STR# 8100) and,
+ * on an empty result, GetIndString(STR# 2002, 190) — but FUN_0047d600 is
+ * the whole of NewsCompose, some two hundred statements covering the
+ * öops scan over 256 slots, the crön scan over 512, the sentence
+ * assembly and both fallbacks. nov_news_compose claims the same anchor.
+ *
+ * PE: FUN_0047d600 [NewsCompose] — subset, its headline load.
  */
 int nov_news_header(char *out, size_t sz, const nov_store *store)
 {
@@ -82,7 +87,7 @@ static void word(char *out, size_t sz, const char *text)
  * PE: FUN_0047d600 [NewsCompose] — close: the crön line, the öops story
  * and the fallbacks in the PE's priority. Deviations: the PE prefers a
  * disaster at the current stellar and otherwise reports a random remote
- * one — kept — but its commodity name table (STR# 4002 lowercase) falls
+ * one — kept — but its commodity name table (STR# 4001 lowercase) falls
  * back to the engine's compiled names when the resource is absent.
  */
 int nov_news_compose(char *out,
@@ -154,9 +159,15 @@ int nov_news_compose(char *out,
                 frag(out, sz, store, 192);
                 frag(out, sz, store, d->price_delta < 1 ? 194 : 193);
                 frag(out, sz, store, 181);
-                /* STR# 4002: the lowercase commodity names. */
+                /*
+                 * STR# 4001 "LC Cargo" — the lowercase names, "industrial
+                 * goods". 4002 is "Cargo Abbreviations", "IndGds", which
+                 * is what this used to read and what the headline printed.
+                 * The PE fills its name table from 4001 at 004c7365; 4002
+                 * goes into a different table entirely at 004c7380.
+                 */
                 if (d->commodity >= 0 && d->commodity < NOV_CARGO_TYPES &&
-                    nov_strl_get_one(store, 4002, d->commodity + 1, cname,
+                    nov_strl_get_one(store, 4001, d->commodity + 1, cname,
                                      sizeof(cname)) == NOV_OK) {
                     word(out, sz, cname);
                 } else {

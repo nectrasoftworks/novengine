@@ -111,30 +111,38 @@ int main(void)
         /* Onset: T crosses zero at 0.35 * X * L / s^2. */
         {
             float onset = 0.35f * 1.0f * NOV_HYPER_SND_UP_TICKS / (s * s);
-            expect(close_to(onset, 75.0f, 2.0f),
-                   "default-ship onset is about 75 ticks");
+            expect(close_to(onset, 72.5f, 2.0f),
+                   "default-ship onset is about 72 ticks");
             expect(nov_hyper_advance(onset - 2.0f, s, 0) == 0.0f &&
                        nov_hyper_advance(onset + 2.0f, s, 0) > 0.0f,
                    "the ramp crosses zero at the computed onset");
         }
     }
 
-    /* Departure length is the warp-up sound played at the jump rate. */
+    /*
+     * Departure length is the cached warp-up length over the jump rate.
+     * The cached length is 350 for BOTH entries: FUN_004b0740 seeds them
+     * with 0x15e and only overwrites an entry when FUN_004fc570 parses
+     * the sound, and that parser takes RIFF/AIFF/VOC/Ogg while every
+     * shipped `snd ` is a Mac format-1 or -2 resource. So the numbers
+     * once measured out of the sound data — 364 and 252 — answer a
+     * question the original never asks.
+     */
     {
         expect(close_to(nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 0),
-                        280.0f, 1.0f),
-               "a default ship departs in about 280 ticks (4.7 s)");
+                        269.0f, 1.0f),
+               "a default ship departs in about 269 ticks (4.5 s)");
         expect(close_to(nov_hyper_departure_ticks(
                             nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_SLOW), 0),
-                        400.0f, 1.0f),
-               "a slow ship takes about 400 ticks (6.7 s)");
+                        384.6f, 1.0f),
+               "a slow ship takes about 385 ticks (6.4 s)");
         expect(close_to(nov_hyper_departure_ticks(
                             nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_FAST), 0),
-                        175.0f, 1.0f),
-               "a fast ship takes about 175 ticks (2.9 s)");
-        expect(nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 1) <
+                        168.3f, 1.0f),
+               "a fast ship takes about 168 ticks (2.8 s)");
+        expect(nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 1) ==
                    nov_hyper_departure_ticks(nov_hyper_jump_speed(0), 0),
-               "the x2 warp-up is shorter");
+               "and the x2 warp-up is the same length, both entries being 350");
     }
 
     /* A moving ship brakes first; a stopped or fast-jumping one does not. */
