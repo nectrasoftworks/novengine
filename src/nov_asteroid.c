@@ -315,7 +315,15 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
     }
     a->vx = (float)(rnd(400) - 200) * 0.01f;
     a->vy = (float)(rnd(400) - 200) * 0.01f;
-    a->frame = 0.0f;
+    /*
+     * The animation frame is SEEDED RANDOMLY, exactly as spawn_frag
+     * already does it — FUN_00421830 rolls rnd(frameCount) into the
+     * frame slot at +0x14. Starting every rock at 0 made a freshly
+     * filled field tumble in visible lockstep.
+     */
+    a->frame = (f->have_sprite[type] && f->sprite[type].frame_count > 0)
+                   ? (float)rnd(f->sprite[type].frame_count)
+                   : 0.0f;
     /*
      * (rand(41) + 80) * SpinRate * 0.01 * 0.01, sign flipped half the
      * time. The PE applies 0.01 twice — once in the röid loader when it
@@ -482,8 +490,11 @@ int nov_asteroid_hit(nov_asteroid_field *f,
         int roll = (rnd != NULL) ? rnd(0x65) : 50;
 
         d.yield_type = r->yield_type;
-        /* PE: round(YieldQty * (rand(101) + 50) * 0.01) — the "+/- 50%". */
-        d.yield_qty = (int)(((long)r->yield_qty * (roll + 50) + 50) / 100);
+        /*
+         * TRUNCATED: the PE is `(rnd(101) + 50) * YieldQty * 0.01`
+         * (0x00575738) through the x87 truncate idiom, not rounded.
+         */
+        d.yield_qty = (int)(((long)r->yield_qty * (roll + 50)) / 100);
         d.box_size = (type >> 2) + 1;
     }
     /* 2. Particles. */
@@ -493,15 +504,21 @@ int nov_asteroid_hit(nov_asteroid_field *f,
     d.explode_type = r->explode_type;
 
     /*
-     * 4. Sub-asteroids: rand(FragCount) + (FragCount+1)/2, each of
-     * FragType1 or FragType2 (chosen at random when both are set).
-     * The parent slot is freed first so a fragment can reuse it.
+     * 4. Sub-asteroids: rnd(FragCount) + FragCount/2 — the halving
+     * FLOORS, `(n + 1 - (n < 0x80000000)) >> 1` being Ghidra's rendering
+     * of the signed halve, which for a positive count is `n >> 1`.
+     * Each fragment is FragType1 or FragType2, chosen at random when
+     * both are set.
+     *
+     * The parent slot is freed LAST, not first: `*(param_1 + 8) = 0` is
+     * the second-to-last statement of FUN_00462550, after the loop. With
+     * all sixteen slots busy the original therefore spawns no fragments
+     * at all, where freeing first always let one take the slot the
+     * destroyed rock had just vacated.
      */
-    a->active = 0;
     if (r->frag_count > 0 &&
         (r->frag_type[0] >= 0 || r->frag_type[1] >= 0)) {
-        int n = (rnd != NULL ? rnd(r->frag_count) : 0) +
-                (r->frag_count + 1) / 2;
+        int n = (rnd != NULL ? rnd(r->frag_count) : 0) + r->frag_count / 2;
         int k;
 
         for (k = 0; k < n; k++) {
@@ -517,6 +534,8 @@ int nov_asteroid_hit(nov_asteroid_field *f,
             d.frag_count++;
         }
     }
+    /* Only now is the parent's slot released. */
+    a->active = 0;
 
     if (out != NULL) {
         *out = d;
