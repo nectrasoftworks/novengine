@@ -300,6 +300,47 @@ int main(void)
     }
 
     /*
+     * The day the time limit is reached is the last one. The PE keeps
+     * days-remaining at +0x45 and fails when it drops below one, so a
+     * five-day mission is dead on the fifth day, not the sixth.
+     */
+    {
+        int done = 0;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Urgent Parcel");
+        def.id = 340;
+        def.ship_goal = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.time_limit = 5;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].deadline_day == cal.day + 5,
+               "deadline five days out");
+        (void)nov_misn_on_day_pass(&log, 4, &pilot,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        expect(log.active[slot].used == 1, "alive on the fourth day");
+        (void)nov_misn_on_day_pass(&log, 1, &pilot,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        expect(log.active[slot].used == 0 && done == 1,
+               "dead on the fifth, not the sixth");
+    }
+
+    /*
      * DatePostInc burns days off the calendar when the mission is
      * handed in, not only when it auto-aborts (Bible: "after successful
      * completion or auto-aborting").

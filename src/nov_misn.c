@@ -1495,7 +1495,36 @@ static void fail_mission(nov_misn_log *log,
     if (!a->used) {
         return;
     }
-    printf("Mission failed: \"%s\" (%s)\n", a->def.name, why ? why : "failed");
+    /*
+     * The PE's own wording. FUN_00443c60 shows STR# 2002 [285] when the
+     * clock runs out; the scan path uses [286] and everything else
+     * [284]. It suppresses the line entirely when the ship slot carries
+     * flag 0x400.
+     */
+    {
+        const char *reason = why ? why : "failed";
+        char line[128];
+        int idx = 284;
+
+        if (strcmp(reason, "time limit") == 0) {
+            idx = 285;
+        } else if (strcmp(reason, "cargo scanned") == 0) {
+            idx = 286;
+        }
+        line[0] = '\0';
+        if (world != NULL && world->store != NULL) {
+            (void)nov_strl_get_one(world->store, 2002, idx, line,
+                                   sizeof(line));
+        }
+        if (line[0] == '\0') {
+            snprintf(line, sizeof(line), "%s",
+                     idx == 285 ? "Time limit exceeded - mission failed."
+                     : idx == 286
+                         ? "Your ship has been scanned - mission failed."
+                         : "Mission failed.");
+        }
+        printf("%s  (\"%s\")\n", line, a->def.name);
+    }
     /*
      * PE MissionFail 00440930: with a CompGovt set, every system that
      * government owns loses (CompReward + 1) / 2 from the player's record
@@ -1871,7 +1900,13 @@ int nov_misn_on_day_pass(nov_misn_log *log,
         if (!a->used || a->deadline_day < 0) {
             continue;
         }
-        if (cal->day > a->deadline_day) {
+        /*
+         * The PE keeps days-remaining at +0x45 and fails the mission
+         * when it drops below one, so the day the limit is reached is
+         * the last one — not the day after. We were handing out a free
+         * extra day on every timed mission.
+         */
+        if (cal->day >= a->deadline_day) {
             fail_mission(log, i, pilot, "time limit", world);
             failed++;
         }
@@ -1909,7 +1944,8 @@ int nov_misn_on_land(nov_misn_log *log,
     if (cal != NULL) {
         for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             nov_misn_active *a = &log->active[i];
-            if (a->used && a->deadline_day >= 0 && cal->day > a->deadline_day) {
+            if (a->used && a->deadline_day >= 0 &&
+                cal->day >= a->deadline_day) {
                 fail_mission(log, i, pilot, "time limit", world);
             }
         }
