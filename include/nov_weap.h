@@ -302,6 +302,12 @@ int nov_weap_turret_blind(unsigned weap_flags,
 #define NOV_WEAP2_ASTEROID_X10 0x8000u
 #define NOV_WEAP2_NO_SUB_EXPIRE 0x0020u
 #define NOV_WEAP2_PLANET_TYPE  0x0400u
+/*
+ * Bible Flags2 0x0800: the next-secondary cycle offers this weapon only
+ * when the fire predicate FUN_00468990 says it could fire right now, so
+ * an empty launcher drops off the W key instead of being selected dry.
+ */
+#define NOV_WEAP2_SELECT_FIREABLE 0x0800u
 /* "Weapon can disable but not destroy." */
 #define NOV_WEAP2_DISABLE_ONLY 0x1000u
 /* "Weapon does x10 mass damage to asteroids." */

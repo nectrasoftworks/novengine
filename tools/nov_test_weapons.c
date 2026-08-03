@@ -764,6 +764,51 @@ int main(void)
         expect(nov_combat_next_secondary(&nc) == 2, "and wraps back");
         expect(nc.primary == 0, "the guns are never offered");
 
+        /*
+         * PE 0044ebea: Guidance must be below 9 — or exactly 99 — so
+         * point defence never lands on the W key even with the
+         * secondary bit set.
+         */
+        nc.weapons[4].loaded = 1;
+        nc.weapons[4].def.flags = NOV_WEAP_FLAG_SECOND_TRIG;
+        nc.weapons[4].def.guidance = NOV_GUIDE_PD_TURRET;
+        expect(nov_combat_next_secondary(&nc) == 3 &&
+                   nov_combat_next_secondary(&nc) == 2,
+               "a PD turret with the secondary bit is never offered");
+        nc.weapons[4].def.guidance = NOV_GUIDE_PD_BEAM;
+        expect(nov_combat_next_secondary(&nc) == 3 &&
+                   nov_combat_next_secondary(&nc) == 2,
+               "nor is a PD beam");
+        nc.weapons[4].def.guidance = NOV_GUIDE_FIGHTER_BAY;
+        nc.secondary = 3;
+        expect(nov_combat_next_secondary(&nc) == 4,
+               "guidance 99, the fighter bays, is the one exception");
+
+        /*
+         * PE 0044ec2b: a Flags2 0x0800 weapon is offered only while the
+         * fire predicate would let it shoot.
+         */
+        nc.weapons[5].loaded = 1;
+        nc.weapons[5].def.flags = NOV_WEAP_FLAG_SECOND_TRIG;
+        nc.weapons[5].def.flags2 = NOV_WEAP2_SELECT_FIREABLE;
+        nc.weapons[5].ammo = 0;
+        nc.secondary = 4;
+        expect(nov_combat_next_secondary(&nc) == 2,
+               "an empty launcher so flagged drops off the W key");
+        nc.weapons[5].ammo = 3;
+        nc.secondary = 4;
+        expect(nov_combat_next_secondary(&nc) == 5,
+               "and comes back once it has rounds again");
+        nc.cloaked = 1;
+        nc.secondary = 4;
+        expect(nov_combat_next_secondary(&nc) == 2,
+               "cloaked, the same weapon cannot fire and is skipped");
+        nc.weapons[5].def.flags2 |= NOV_WEAP2_FIRE_CLOAKED;
+        nc.secondary = 4;
+        expect(nov_combat_next_secondary(&nc) == 5,
+               "unless it is marked fireable while cloaked");
+        nc.cloaked = 0;
+
         expect(nov_combat_next_secondary(NULL) == -1, "NULL is safe");
         nov_combat_free(&nc);
     }

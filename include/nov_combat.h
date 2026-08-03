@@ -313,6 +313,11 @@ int nov_combat_slot_ready(const nov_combat *c, int slot_index);
  * already on rather than -1: there IS a secondary, it just cannot
  * change. Only a ship with one weapon (or none) answers -1.
  *
+ * A candidate needs more than the second-trigger bit: its Guidance must
+ * be below 9 or exactly 99 (fighter bays), so point defence never lands
+ * on the W key, and a Flags2 0x0800 weapon is offered only while the
+ * fire predicate would let it shoot.
+ *
  * PE: 0044eab4, the "next secondary weapon" arm of the flight key
  * dispatcher — match, the cycle; the key gate around it is
  * nov_keys_gate_allows.

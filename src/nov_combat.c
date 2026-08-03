@@ -253,6 +253,22 @@ int nov_combat_load_ship(nov_combat *c,
 }
 
 /*
+ * The Flags2 0x0800 arm of the cycle below, over the state this pool
+ * holds: a cloaked owner is refused anything without Flags2 0x4000, and
+ * an ammo-fed weapon with an empty magazine is refused.
+ *
+ * PE: FUN_00468990 — subset, its cloak and ammo arms; the fuel and
+ * carried-target arms read ship state this pool does not keep.
+ */
+static int cycle_can_fire(const nov_combat *c, const nov_weapon_runtime *wr)
+{
+    if (c->cloaked && (wr->def.flags2 & NOV_WEAP2_FIRE_CLOAKED) == 0u) {
+        return 0;
+    }
+    return wr->ammo != 0;
+}
+
+/*
  * PE: 0044eab4 — match, the secondary cycle.
  *
  * Walks forward from the current secondary and takes the next mounted
@@ -260,6 +276,13 @@ int nov_combat_load_ship(nov_combat *c,
  * manual is explicit about what this key is for: "if you can't find it
  * with the W key, then it's safe to assume it's a primary weapon". A
  * ship carrying nothing but guns has no secondary to offer.
+ *
+ * Second trigger alone is not enough. The PE also demands (0044ebea)
+ * Guidance below 9 — or exactly 99, the fighter bays — so a
+ * point-defence turret or beam carrying the secondary bit never lands
+ * on the W key; and a Flags2 0x0800 weapon is offered only when the
+ * fire predicate would let it shoot right now (0044ec2b), so an empty
+ * launcher so flagged drops out of the cycle.
  */
 int nov_combat_next_secondary(nov_combat *c)
 {
@@ -272,9 +295,16 @@ int nov_combat_next_secondary(nov_combat *c)
     start = (c->secondary >= 0) ? c->secondary : 0;
     for (i = 1; i <= NOV_SHIP_MAX_WEAPONS; i++) {
         int k = (start + i) % NOV_SHIP_MAX_WEAPONS;
+        const nov_weapon_runtime *wr = &c->weapons[k];
 
-        if (!c->weapons[k].loaded ||
-            !nov_weap_is_secondary(&c->weapons[k].def)) {
+        if (!wr->loaded || !nov_weap_is_secondary(&wr->def)) {
+            continue;
+        }
+        if (wr->def.guidance >= 9 && wr->def.guidance != NOV_GUIDE_FIGHTER_BAY) {
+            continue;
+        }
+        if ((wr->def.flags2 & NOV_WEAP2_SELECT_FIREABLE) != 0u &&
+            !cycle_can_fire(c, wr)) {
             continue;
         }
         c->secondary = k;
