@@ -56,6 +56,28 @@ int main(void)
         expect(nov_cron_date_ok(&c, 1, 7, 1177), "a month-only window matches");
         expect(nov_cron_date_ok(&c, 1, 7, 3000), "in any year at all");
         expect(!nov_cron_date_ok(&c, 1, 9, 1177), "but not outside it");
+
+        /*
+         * Month and day fold into one ordered value when both are set.
+         * Crön 156, the Auroran Drop Bear Mating Season, runs (1, 9) to
+         * (30, 12): the end test is 12*32 + 30 = 414, so the 31st of
+         * October (10*32 + 31 = 351) is inside the window and only the
+         * 31st of December falls outside. Testing the day on its own
+         * rejected the 31st of every month and ended the season six
+         * weeks early.
+         */
+        memset(&c, 0, sizeof(c));
+        c.first_day = 1;
+        c.first_month = 9;
+        c.last_day = 30;
+        c.last_month = 12;
+        expect(nov_cron_date_ok(&c, 31, 10, 1177),
+               "the 31st of October is inside a 1 Sep - 30 Dec window");
+        expect(nov_cron_date_ok(&c, 30, 12, 1177), "and so is the last day");
+        expect(!nov_cron_date_ok(&c, 31, 12, 1177),
+               "while the 31st of December is not");
+        expect(!nov_cron_date_ok(&c, 31, 8, 1177),
+               "and neither is the day before the window opens");
     }
 
     /* The full cycle: PreHoldoff, Duration, PostHoldoff. */

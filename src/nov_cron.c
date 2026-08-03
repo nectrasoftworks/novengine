@@ -178,23 +178,66 @@ static int part_ok(int field, int now, int is_first)
 }
 
 /*
- * PE: FUN_0046c800 — close, the PE folds month and year into a single
- * month*32 + year comparison when both are set; ours tests each component
- * independently.
+ * Is today inside the crön's window?
+ *
+ * The year is a plain independent bound, but month and day are NOT — when
+ * both are set the PE folds them into `month * 32 + day` and compares the
+ * pair as one ordered value (0046c800). Testing them independently is
+ * what it looks like, and it is wrong at the ends: crön 156, the Auroran
+ * Drop Bear Mating Season, runs (1, 9) to (30, 12), and the PE's end test
+ * is `12*32 + 30 = 414 < month*32 + day`, so the 31st of October passes
+ * and only the 31st of December fails. Testing the day alone rejected the
+ * 31st of every month and switched the season off six weeks early.
+ *
+ * The single-component arms keep their own shapes: a month of zero with a
+ * day set tests the day alone, and a month set with a day of zero tests
+ * the month alone. Note the closing day-only arm is `<=`, not `<`.
+ *
+ * PE: FUN_0046c800 — match.
+ */
+static int month_day_after(int lim_month, int lim_day, int month, int day)
+{
+    /* True when (month, day) is strictly past the (lim_month, lim_day) start. */
+    if (lim_month == 0 && lim_day > 0) {
+        return day >= lim_day;
+    }
+    if (lim_month >= 1 && lim_day == 0) {
+        return month >= lim_month;
+    }
+    if (lim_month > 0 && lim_day > 0) {
+        return month * 32 + day >= lim_month * 32 + lim_day;
+    }
+    return 1; /* both unset: no lower bound */
+}
+
+/* PE: FUN_0046c800 — match, its closing month/day pair. */
+static int month_day_before(int lim_month, int lim_day, int month, int day)
+{
+    if (lim_month == 0 && lim_day > 0) {
+        return day <= lim_day;
+    }
+    if (lim_month >= 1 && lim_day == 0) {
+        return month <= lim_month;
+    }
+    if (lim_month > 0 && lim_day > 0) {
+        return lim_month * 32 + lim_day >= month * 32 + day;
+    }
+    return 1;
+}
+
+/*
+ * PE: FUN_0046c800 — match.
  */
 int nov_cron_date_ok(const nov_cron *c, int day, int month, int year)
 {
     if (c == NULL) {
         return 0;
     }
-    /*
-     * The three components are independent wildcards rather than a single
-     * ordered date, which is what makes "every January" expressible.
-     */
-    return part_ok(c->first_year, year, 1) && part_ok(c->last_year, year, 0) &&
-           part_ok(c->first_month, month, 1) &&
-           part_ok(c->last_month, month, 0) &&
-           part_ok(c->first_day, day, 1) && part_ok(c->last_day, day, 0);
+    if (!part_ok(c->first_year, year, 1) || !part_ok(c->last_year, year, 0)) {
+        return 0;
+    }
+    return month_day_after(c->first_month, c->first_day, month, day) &&
+           month_day_before(c->last_month, c->last_day, month, day);
 }
 
 /*

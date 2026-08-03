@@ -1549,9 +1549,18 @@ static int resolve_cargo_type(const nov_misn *def, unsigned seed)
 }
 
 /*
- * PE: FUN_0043d4c0 — close, the PE returns random(|qty|) + (|qty|+1)/2 for
- * a negative quantity; ours centres the same ±50 % span on |qty| and so
- * rounds differently at the ends.
+ * A negative CargoQty means "somewhere around this much".
+ *
+ * The PE computes `rnd(n) + n / 2` with the halving TRUNCATED —
+ * 0043d4c0's `CMP ECX,0x80000000 / SBB ECX,-0x1 / SAR ECX,0x1` is the
+ * signed divide-by-two idiom, and Ghidra renders it as `((n + 1) -
+ * (n < 0x80000000)) >> 1`, which reads like `(n + 1) / 2` and is not.
+ * The same rendering hid an identical off-by-one in fail_mission.
+ *
+ * So the span runs [n/2, n/2 + n - 1] — n outcomes, not the symmetric
+ * 2*spread+1 this used to draw from.
+ *
+ * PE: FUN_0043d4c0 — match.
  */
 static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
 {
@@ -1568,16 +1577,13 @@ static int resolve_cargo_qty(const nov_misn *def, unsigned seed)
     if (q > 0) {
         return q;
     }
-    /* ≤ -2: abs(qty) ± 50% */
+    /* <= -2: rnd(n) + n/2, the halving truncated. */
     base = -q;
     if (base < 1) {
         base = 1;
     }
     spread = base / 2;
-    if (spread < 1) {
-        spread = 1;
-    }
-    return base - spread + (int)((seed + (unsigned)def->id) % (unsigned)(2 * spread + 1));
+    return spread + (int)((seed + (unsigned)def->id) % (unsigned)base);
 }
 
 /*
@@ -2458,12 +2464,18 @@ static void fail_mission(nov_misn_log *log,
     }
     /*
      * PE MissionFail 00440930: with a CompGovt set, every system that
-     * government owns loses (CompReward + 1) / 2 from the player's record
-     * — half the reward the mission would have paid, rounded up.
+     * government owns loses CompReward / 2 from the player's record —
+     * half the reward the mission would have paid, TRUNCATED.
+     *
+     * 00440a7b is `CMP EAX,0x80000000 / SBB EAX,-0x1 / SAR EAX,0x1`, the
+     * signed halve. This used to round up, which Ghidra's rendering of
+     * that idiom invites. Of the 453 shipped missions with a CompGovt,
+     * 205 have an odd CompReward — including 64 at CompReward 1, where
+     * rounding up invents a one-point penalty the original never applies.
      */
     if (a->def.comp_govt >= 0 && world != NULL && world->legal != NULL &&
         world->legal_map != NULL) {
-        int drop = ((int)a->def.comp_reward + 1) / 2;
+        int drop = (int)a->def.comp_reward / 2;
         int si;
 
         if (drop != 0) {

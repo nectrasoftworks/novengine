@@ -122,7 +122,16 @@ typedef struct nov_govt {
 #define NOV_GOVT_NO_RECORD      0x0800u
 #define NOV_GOVT_GREEDY_BRIBE   0x8000u /* larger bribe %, planets always take */
 
-enum { NOV_GOVT_MAX = 256, NOV_GOVT_FIRST_ID = 128 };
+/*
+ * The loader sweeps ids 128 through 383 — 004c2ce2's `SUB EBX,-0x80` over
+ * a 256-iteration loop bounded by `CMP BP,0x100` — and IsAlly/IsEnemy
+ * range-check their arguments in that same index space. A bound of 256
+ * made ids 256..383 unreachable twice over, once in the sweep and again
+ * in nov_govt_get, so a conversion with more than 128 governments lost
+ * every one above 255 and each read back as "unset". Stock Nova ships 68,
+ * ids 128..195, so nothing there is affected.
+ */
+enum { NOV_GOVT_MAX = 384, NOV_GOVT_FIRST_ID = 128 };
 
 int nov_govt_parse(nov_govt *out,
                    nov_i16 id,
