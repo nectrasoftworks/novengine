@@ -113,11 +113,40 @@ been misread in three different files.
 PE also spawns an explosion — true, and irrelevant beside the fact that
 the PE reaches the whole galaxy where we reach the current system.
 
-What still has not been checked: the 270 `subset` entries. Those are the
-weakest claims and were deprioritised deliberately — a `subset` usually
-covers ground some `match` or `close` already covers — but the same
-question applies to each of them, and on this pass's hit rate it would be
-unwise to assume they are clean.
+## The subset pass
+
+All 278 `subset` claims have now been read as well, in six slices. That
+completes the audit: **every `PE:` claim in `src/*.c` — 296 `match`, 169
+`close`, 278 `subset` — has been checked against its anchor.**
+
+They were not clean. A `subset` fails differently from the other two: it
+can be technically true and still useless, disclaiming something small
+while quietly omitting something large. The verdict used for that was
+MISLEADING, and it was the most common outcome.
+
+The two findings with the widest blast radius:
+
+Police scans destroyed 716 of the 791 shipped missions. `FUN_00401800`
+fails a mission only when it carries Flags 0x0020 — 75 do — and
+otherwise confiscates the cargo, charges a fine and lets the mission
+stand.
+
+And ships carry a SECOND control-bit test. AppearOn at disk +0x16b gates
+whether a class exists in the universe at all, distinct from the
+Availability at +0x6c that gates the shipyard; the Fed Destroyer sells on
+`b78 & P30` and appears on `!b333`. 135 of 288 classes set it, including
+the whole Rebel navy and every cloaked Polaris hull.
+
+Two entries in the recurring-shapes list below earned their place here.
+The x87 truncate idiom reached **eight** findings and has now been swept
+out of the tree. And the government-index trap took a fifth and sixth
+victim, in `nov_flet_link` twice over — once for the missing `-1 <
+syst_govt` guard and once for a whole unbanded match arm that makes a
+plain LinkSyst name two systems.
+
+The pass also found notes anchored to a typedef, to an orphan comment
+block, and — in `draw_message_line` — to a function whose entire content
+is the thing the note disclaimed.
 
 On the UI, the review's first job was to separate the exempt from the
 real, because SDL rendering is a deliberate placeholder and UI behaviour
