@@ -1363,7 +1363,14 @@ static void trade_apply(int selling, int qty)
         if (qty > freeh) {
             qty = freeh;
         }
-        if (qty <= 0 || price * qty > g_sim.pilot.credits) {
+        /*
+         * Clamp rather than refuse, as nov_trade_click_qty does: the PE
+         * never silently drops a transaction for being one credit over.
+         */
+        if (qty > g_sim.pilot.credits / price) {
+            qty = g_sim.pilot.credits / price;
+        }
+        if (qty <= 0) {
             return;
         }
         trade_row_add(g_port.trade_sel, qty);

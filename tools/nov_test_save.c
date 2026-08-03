@@ -385,6 +385,78 @@ int main(void)
         }
     }
 
+    /*
+     * Mission cargo survives a save. It is not in the commodity holds,
+     * so the record has to carry each slot's own quantity and the
+     * loader has to add them back up (nov_misn_sync_cargo).
+     */
+    {
+        const char *mpath = "/tmp/nov_test_misn_cargo.npil";
+        nov_save_blob sa;
+        nov_save_blob sb;
+        nov_misn_log ml;
+        nov_misn_log ml2;
+        nov_pilot mp;
+        nov_pilot mp2;
+        nov_ship_class mh;
+        nov_misn md;
+
+        memset(&mh, 0, sizeof(mh));
+        mh.cargo = 80;
+        nov_pilot_init(&mp, &mh, 5000);
+        mp.cargo_cap = 80;
+        mp.cargo[3] = 6; /* ordinary goods, which do live in the hold */
+        nov_misn_log_init(&ml);
+
+        memset(&md, 0, sizeof(md));
+        snprintf(md.name, sizeof(md.name), "Ore Run");
+        md.id = 380;
+        md.ship_goal = -1;
+        md.cargo_type = 4;
+        md.cargo_qty = 12;
+        md.pickup_mode = NOV_MISN_PICK_START;
+        md.travel_stel = -1;
+        md.return_stel = 128;
+        md.can_abort = 1;
+        (void)nov_misn_accept(&ml, &md, &mp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        md.id = 381;
+        snprintf(md.name, sizeof(md.name), "Ore Run Two");
+        md.cargo_qty = 9;
+        (void)nov_misn_accept(&ml, &md, &mp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        expect(mp.misn_cargo == 21, "21 t of mission cargo aboard");
+        expect(nov_pilot_cargo_used(&mp) == 27, "27 t used in all");
+
+        memset(&sa, 0, sizeof(sa));
+        sa.credits = mp.credits;
+        sa.ship_id = 128;
+        sa.syst_id = 130;
+        memcpy(sa.cargo, mp.cargo, sizeof(sa.cargo));
+        nov_escort_init(&sa.escorts);
+        nov_save_pack_pilot_meta(&sa, &mp);
+        nov_save_pack_missions(&sa, &ml);
+        expect(nov_save_write(mpath, &sa) == NOV_OK, "wrote the pilot");
+        expect(nov_save_read(mpath, &sb) == NOV_OK, "read it back");
+
+        nov_pilot_init(&mp2, &mh, 0);
+        mp2.cargo_cap = 80;
+        nov_save_unpack_pilot_meta(&sb, &mp2);
+        memcpy(mp2.cargo, sb.cargo, sizeof(mp2.cargo));
+        nov_save_unpack_missions(&sb, &ml2, NULL);
+        nov_misn_sync_cargo(&ml2, &mp2);
+        expect(mp2.misn_cargo == 21, "and both piles came back");
+        expect(mp2.cargo[3] == 6, "along with the ordinary goods");
+        expect(nov_pilot_cargo_used(&mp2) == 27, "same 27 t used");
+        remove(mpath);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;

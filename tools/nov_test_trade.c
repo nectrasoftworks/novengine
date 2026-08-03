@@ -170,6 +170,40 @@ int main(void)
                "a minus sign is a non-digit: digits-only refill");
     }
 
+    /*
+     * The hold and the purse both bound a click, and a mission's cargo
+     * counts against the hold without being sellable.
+     */
+    {
+        nov_pilot tp;
+        nov_ship_class th;
+
+        memset(&th, 0, sizeof(th));
+        th.cargo = 30;
+        nov_pilot_init(&tp, &th, 1000);
+        tp.cargo_cap = 30;
+        tp.misn_cargo = 28; /* a mission is using most of the hold */
+
+        expect(nov_pilot_cargo_free(&tp) == 2,
+               "a mission's cargo leaves two tons free");
+        expect(nov_trade_click_qty(1000, nov_pilot_cargo_free(&tp), 0) == 2,
+               "so a ten-ton click moves two");
+        expect(nov_trade_click_qty(1000, nov_pilot_cargo_free(&tp), 1) == 2,
+               "and the modifier cannot make room");
+
+        tp.misn_cargo = 30;
+        expect(nov_pilot_cargo_free(&tp) == 0, "a full hold is full");
+        expect(nov_trade_click_qty(1000, nov_pilot_cargo_free(&tp), 0) == 0,
+               "and buys nothing at all");
+
+        /* Broke, with room to spare. */
+        tp.misn_cargo = 0;
+        tp.credits = 3;
+        expect(nov_trade_click_qty(tp.credits, nov_pilot_cargo_free(&tp), 0) ==
+                   3,
+               "three credits buy three tons at a credit each");
+    }
+
     /* Names / abbreviations exist for every commodity. */
     {
         int t;
