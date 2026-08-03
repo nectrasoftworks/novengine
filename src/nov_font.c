@@ -280,7 +280,12 @@ static const char *const k_face_files[NOV_FONT_FACES][3] = {
 };
 
 #if NOV_HAVE_TTF
-/* Open one face at one size, or NULL. PE: none. */
+/*
+ * Open one face at one size, or NULL.
+ *
+ * PE: none — SDL_ttf stands in for the host font lookup FUN_0050f09f
+ * does with EnumFontFamiliesA.
+ */
 static TTF_Font *face_open(int face, int scale)
 {
     int i;
@@ -299,7 +304,11 @@ static TTF_Font *face_open(int face, int scale)
     return NULL;
 }
 
-/* The face for this size, opening it on first use. PE: none. */
+/*
+ * The face for this size, opening it on first use.
+ *
+ * PE: none — SDL_ttf.
+ */
 static TTF_Font *face_get(int face, int scale)
 {
     if (!g_font.ready || face < 0 || face >= NOV_FONT_FACES || scale < 1 ||
