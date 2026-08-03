@@ -65,11 +65,30 @@ static void scriptfx_change_ship(nov_i16 hull_id, char how)
     nov_combat_free(&g_sim.combat);
     nov_combat_init(&g_sim.combat);
     (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
-    {
-        int deaths = g_sim.vitals.deaths;
-
-        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-        g_sim.vitals.deaths = deaths;
+    /*
+     * The swap does NOT heal you. The PE's C/E/H arm ends with the
+     * rebuild and then, only while the ship still reads as disabled,
+     * nudges armour up in fixed steps:
+     *
+     *   while (IsDisabled(player) && player[0x58] < GetMaxArmor(player))
+     *       player[0x58] += _DAT_00575530;
+     *
+     * Shields and fuel are never touched. Calling nov_player_vitals_init
+     * here recharged, repaired and refuelled the player every time a
+     * mission changed their hull.
+     */
+    if (g_sim.vitals.max_armor > 0.0f &&
+        g_sim.vitals.armor > g_sim.vitals.max_armor) {
+        g_sim.vitals.armor = g_sim.vitals.max_armor;
+    }
+    if (g_sim.vitals.max_shields > 0.0f &&
+        g_sim.vitals.shields > g_sim.vitals.max_shields) {
+        g_sim.vitals.shields = g_sim.vitals.max_shields;
+    }
+    if (!g_sim.vitals.alive || g_sim.vitals.armor <= 0.0f) {
+        /* Only the disabled case is lifted, and only up to the new max. */
+        g_sim.vitals.armor = g_sim.vitals.max_armor;
+        g_sim.vitals.alive = 1;
     }
     nov_notify("You are now flying a %s.", g_sim.player.cls.name);
 }

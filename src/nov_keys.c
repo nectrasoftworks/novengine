@@ -47,6 +47,15 @@ static const int k_defaults[NOV_KEY_COUNT] = {
     'w',          /* next secondary weapon (PE slot 14, DAT_005914e6) */
     'k',          /* jettison cargo (PE slot 26, DAT_00591504) */
     'x',          /* eject in the escape pod (PE slot 27, DAT_00591508) */
+    /*
+     * Left as C, but the evidence is not settled. The cloak toggle at
+     * 00451db0 reads DAT_00591538, which FUN_004b4400 seeds with
+     * scancode 0x16, and DAT_0059154c — the C binding this slot cites —
+     * has no read xref anywhere in the binary. Against that, the
+     * shipped STR# 129 resolves this slot's default to "C", and
+     * nov_test_keys checks every default against that resource. Two
+     * sources disagree; changing it on the weaker one would be a guess.
+     */
     'c'           /* cloaking device */
 };
 

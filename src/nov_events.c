@@ -633,10 +633,24 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     pui.gmb.pending_face = hit - NOV_GMB_PICK0;
                     snprintf(trade_qty_text, sizeof(trade_qty_text), "%d",
                              max);
-                    build_trade_qty_dialog(&trade_qty_dlg,
-                                           "How much do you want to wager?",
-                                           trade_qty_text,
-                                           sizeof(trade_qty_text));
+                    {
+                        /*
+                         * The one place the PE really does use [372]
+                         * "Amount to bet:" — FUN_0047dc50 is the only
+                         * caller passing mode 2 — and the one place we
+                         * had an English sentence hard-coded instead.
+                         */
+                        char bcap[64];
+
+                        if (nov_strl_get_one(&store, 2002, 372, bcap,
+                                             sizeof(bcap)) != NOV_OK ||
+                            bcap[0] == '\0') {
+                            snprintf(bcap, sizeof(bcap), "Amount to bet:");
+                        }
+                        build_trade_qty_dialog(&trade_qty_dlg, bcap,
+                                               trade_qty_text,
+                                               sizeof(trade_qty_text));
+                    }
                     trade_qty_mode = 4;
                     trade_qty_max = max;
                     trade_qty_open = 1;
@@ -1928,8 +1942,14 @@ static void trade_qty_start(int selling)
     if (max < 0) {
         max = 0;
     }
-    /* PE caption: STR# 2002 [371] buying, [372] selling. */
-    if (nov_strl_get_one(&store, 2002, selling ? 372 : 371, caption,
+    /*
+     * PE caption: STR# 2002 [371] "Enter quantity:" for BOTH buying and
+     * selling. FUN_0049e8e0 picks [372] "Amount to bet:" only when its
+     * second argument is 2, and the only caller that passes 2 is the
+     * bar's gamble (0047de03). The trade centre passes 0 and 1, the
+     * outfitter 0 and 1. Selling used to be captioned by the casino.
+     */
+    if (nov_strl_get_one(&store, 2002, 371, caption,
                          sizeof(caption)) != NOV_OK) {
         snprintf(caption, sizeof(caption), "How many do you want to %s?",
                  selling ? "sell" : "buy");
@@ -3024,7 +3044,8 @@ nov_map_borders_restart(&map);
                 if (max > 1) {
                     char caption[96];
 
-                    if (nov_strl_get_one(&store, 2002, 372, caption,
+                    /* Selling outfits is mode 1 in the PE, so [371]. */
+                    if (nov_strl_get_one(&store, 2002, 371, caption,
                                          sizeof(caption)) != NOV_OK) {
                         snprintf(caption, sizeof(caption),
                                  "How many do you want to sell?");
