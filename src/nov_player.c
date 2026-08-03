@@ -51,7 +51,20 @@ static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
  * and its arrival work, vitals recharge, fuel regeneration, the landing
  * dwell and weapon fire — in that order.
  *
- * PE: FUN_0044aa70 [UpdatePlayer] — match.
+ * PE: FUN_0044aa70 [UpdatePlayer] — subset, and the classification is
+ * honest rather than modest: this is a several-hundred-line routine with
+ * a 0x29c stack frame that Ghidra declines to decompile, so a
+ * statement-by-statement match cannot be claimed for it. What has been
+ * read directly from the listing is its opening, which we do not have:
+ *
+ *   0044aa81 MOV byte ptr [0x007354ab],0x0
+ *   0044aa88 CMP byte ptr [0x005914d8],0x0 / JNZ 0044ab7c
+ *   0044aa95 CMP byte ptr [0x005914e0],0x0 / JNZ 0044ab7c
+ *   0044aaa2 CMP byte ptr [0x00596d3c],0x0 / JNZ 0044ab7c
+ *
+ * — three flags, any of which skips the whole control-handling body.
+ * DAT_00596d3c is the keys-disabled flag nov_keys_gate_allows already
+ * models, so at least that one is reachable state we ignore here.
  */
 void update_player(player_frame *pf)
 {

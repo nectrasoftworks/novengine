@@ -180,7 +180,16 @@ float g_msg_time;
 /*
  * Replace the message line and re-arm its timer.
  *
- * PE: FUN_0047e2d0 — match.
+ * PE: FUN_0047e2d0 — subset. That function is the whole message
+ * presenter: it takes seven parameters, stashes the text in two buffers
+ * (0xff and 0xfe wide), converts Pascal to C, sets the font, size and
+ * face from its arguments, optionally adds a style, draws through the
+ * offscreen port and blits. This keeps the text and a timer, which is
+ * ours — the PE holds no timer here at all.
+ *
+ * One real gate is missing: the function returns immediately when
+ * DAT_007354aa is set, so messages can be suppressed wholesale. Nothing
+ * here honours that.
  */
 void nov_message_post(const char *text)
 {
@@ -269,7 +278,17 @@ void post_arrival_message(const nov_store *st,
  * Federation hulls give ïntf 130 "Federation Status bar", pirate hulls
  * 133 "Pirate status bar". Anything unresolved falls back to 128.
  *
- * PE: FUN_004cda50 — match.
+ * PE: FUN_004cda50 — subset. That function is the ïntf PARSER, which
+ * nov_intf_parse already anchors; the id derivation modelled here is
+ * the caller's, class+0x9f6 else class+0x9f4 then gövt+0x42, floored at
+ * 128.
+ *
+ * Note the order: the PE tries +0x9f6, the ATTRIBUTES government,
+ * before +0x9f4, the combat one. This reads inherent_combat_govt first
+ * — and gets the right answer anyway, because nov_ship_parse fills
+ * those two fields the other way round as well (#89). Two inversions
+ * cancelling is not the same as being right, and fixing either one
+ * alone will break the HUD skin.
  */
 void sync_status_bar_intf(void)
 {
