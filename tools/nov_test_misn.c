@@ -1390,6 +1390,83 @@ int main(void)
         expect(nov_bits_test(&rp.bits, 790) == 1, "with OnRefuse run");
     }
 
+    /*
+     * An offer's destination is decided when the list is built, not
+     * when it is accepted (PE FUN_0043d240 fills the offer slot and the
+     * accept path reads it back). Otherwise the briefing names one
+     * planet and the mission sends you to another.
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_misn_offer offers[NOV_MISN_OFFER_MAX];
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            int n;
+            int i2;
+            int banded = 0;
+
+            memset(&h, 0, sizeof(h));
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+
+            n = nov_misn_build_offers(
+                offers, NOV_MISN_OFFER_MAX, &st, 128, NOV_MISN_LOC_BAR,
+                &(nov_misn_avail){.bits = &p.bits, .pilot = &p});
+            expect(n > 0, "the bar has something on offer");
+
+            for (i2 = 0; i2 < n; i2++) {
+                /*
+                 * Every resolved destination is a real stellar id or
+                 * "none" — never a band code left to be interpreted
+                 * later.
+                 */
+                expect(offers[i2].travel_spob == -1 ||
+                           (offers[i2].travel_spob >= 128 &&
+                            offers[i2].travel_spob <= 2175),
+                       "a resolved travel destination is a real stellar");
+                expect(offers[i2].return_spob == -1 ||
+                           (offers[i2].return_spob >= 128 &&
+                            offers[i2].return_spob <= 2175),
+                       "and so is the return");
+                if (offers[i2].def.travel_stel < 128 ||
+                    offers[i2].def.travel_stel > 2175) {
+                    banded++;
+                }
+            }
+            printf("  %d offer(s), %d with a banded TravelStel\n", n, banded);
+
+            /* Accepting takes the offer's answer, not a fresh roll. */
+            {
+                int oslot = nov_misn_accept_offer(
+                    &lg, &offers[0], &p,
+                    &(nov_misn_world){.store = &st,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = NULL});
+
+                expect(oslot >= 0, "the first offer accepts");
+                if (oslot >= 0) {
+                    expect(lg.active[oslot].travel_spob ==
+                                   offers[0].travel_spob &&
+                               lg.active[oslot].return_spob ==
+                                   offers[0].return_spob,
+                           "and goes where the briefing said it would");
+                    expect(lg.active[oslot].cargo_qty == offers[0].cargo_qty,
+                           "with the cargo the briefing quoted");
+                }
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: offer resolution against CE data\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

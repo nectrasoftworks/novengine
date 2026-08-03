@@ -173,6 +173,18 @@ enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 16 };
 typedef struct nov_misn_offer {
     nov_misn def;
     int      active_slot; /* -1 if not accepted */
+    /*
+     * Where this offer actually sends you, resolved when the list was
+     * built rather than when it is accepted. The PE does the same
+     * (FUN_0043d240 fills a per-mission slot at DAT_00776b04 and the
+     * accept path reads it back), and the reason is visible: the
+     * briefing has to name the planet you will be sent to, not the band
+     * code that will choose one later.
+     */
+    nov_i16  travel_spob;
+    nov_i16  return_spob;
+    nov_i16  cargo_type; /* 0-5, or -1 */
+    nov_i16  cargo_qty;
 } nov_misn_offer;
 
 typedef struct nov_misn_active {
@@ -492,6 +504,18 @@ void nov_misn_world_init(nov_misn_world *w,
  * PE: FUN_0043f100 [MisnBegin] — close, the PE also prints the briefing
  * and starts the mission's special ships.
  */
+/*
+ * Accept an offer, using the destinations and cargo the offer list
+ * already resolved. Equivalent to nov_misn_accept on the def, except
+ * that the mission goes where the briefing said it would.
+ *
+ * PE: FUN_0043f8c0 — match, its reads of the offer slot at DAT_00776b04.
+ */
+int nov_misn_accept_offer(nov_misn_log *log,
+                          const nov_misn_offer *offer,
+                          nov_pilot *pilot,
+                          const nov_misn_world *world);
+
 int nov_misn_accept(nov_misn_log *log,
                     const nov_misn *def,
                     nov_pilot *pilot,

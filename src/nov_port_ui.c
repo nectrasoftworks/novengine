@@ -1714,6 +1714,31 @@ static void draw_port_shipyard(SDL_Renderer *ren,
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
+/*
+ * A briefing has to name the planet the mission will actually send you
+ * to, and the offer list has already worked that out. This dresses an
+ * offer as the minimal active record misn_fill_desc_ctx reads, so both
+ * the BBS and the accept dialog quote the resolved destination rather
+ * than the band code that chose it.
+ *
+ * PE: FUN_0043d240 — match, the offer slot it fills at DAT_00776b04 and
+ * the briefing reads back.
+ */
+static const nov_misn_active *offer_as_active(const nov_misn_offer *o,
+                                              nov_misn_active *tmp)
+{
+    if (o == NULL || tmp == NULL) {
+        return NULL;
+    }
+    memset(tmp, 0, sizeof(*tmp));
+    tmp->used = 1;
+    tmp->travel_spob = o->travel_spob;
+    tmp->return_spob = o->return_spob;
+    tmp->cargo_type = o->cargo_type;
+    tmp->cargo_qty = o->cargo_qty;
+    return tmp;
+}
+
 static void lookup_spob_name(const nov_store *store,
                              nov_i16 id,
                              char *buf,
@@ -1826,8 +1851,14 @@ static void draw_port_missions(SDL_Renderer *ren,
                 nov_desc_load(&desc, store,
                               nov_misn_desc_id(offers[offer_sel].def.id)) ==
                     NOV_OK) {
-                misn_fill_desc_ctx(&ctx, &offers[offer_sel].def, NULL, store,
-                                   NULL, NULL);
+                {
+                    nov_misn_active oa;
+
+                    misn_fill_desc_ctx(&ctx, &offers[offer_sel].def,
+                                       offer_as_active(&offers[offer_sel],
+                                                       &oa),
+                                       store, NULL, NULL);
+                }
                 (void)nov_desc_expand(expanded, sizeof(expanded), desc.text,
                                       &ctx);
             }
@@ -2081,7 +2112,7 @@ static void draw_port_offer(SDL_Renderer *ren,
                             port_ui *p,
                             int view_w,
                             int view_h,
-                            const nov_misn *m,
+                            const nov_misn_offer *off,
                             const nov_store *store,
                             const char *ship_type,
                             const char *ship_name)
@@ -2089,6 +2120,8 @@ static void draw_port_offer(SDL_Renderer *ren,
     port_dlg *d;
     nov_desc desc;
     nov_desc_ctx ctx;
+    nov_misn_active oa;
+    const nov_misn *m = off != NULL ? &off->def : NULL;
     char expanded[NOV_DESC_MAX];
     SDL_Rect text;
 
@@ -2123,7 +2156,8 @@ static void draw_port_offer(SDL_Renderer *ren,
     if (store != NULL) {
         (void)nov_desc_load(&desc, store, nov_misn_desc_id(m->id));
     }
-    misn_fill_desc_ctx(&ctx, m, NULL, store, ship_type, ship_name);
+    misn_fill_desc_ctx(&ctx, m, offer_as_active(off, &oa), store, ship_type,
+                       ship_name);
     (void)nov_desc_expand(expanded, sizeof(expanded),
                           desc.text[0] ? desc.text : "(no briefing)", &ctx);
     {
@@ -3044,7 +3078,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                    misn_offer_count > 0 && misn_offer_sel >= 0 &&
                    misn_offer_sel < misn_offer_count) {
             draw_port_offer(ren, pui, win_w, win_h,
-                            &misn_offers[misn_offer_sel].def, store,
+                            &misn_offers[misn_offer_sel], store,
                             ship_type != NULL ? ship_type : "ship",
                             ship_name != NULL ? ship_name : "Ship");
         }

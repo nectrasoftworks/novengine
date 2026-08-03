@@ -823,9 +823,9 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                             &g_sim.missions,
                             &g_port.offers[g_port.offer_sel].def,
                             &g_sim.pilot, &mw)) {
-                        (void)nov_misn_accept(
+                        (void)nov_misn_accept_offer(
                             &g_sim.missions,
-                            &g_port.offers[g_port.offer_sel].def,
+                            &g_port.offers[g_port.offer_sel],
                             &g_sim.pilot, &mw);
                     }
                 }
@@ -2299,9 +2299,9 @@ static void game_keydown(SDL_Event ev)
                             &g_sim.missions,
                             &g_port.offers[g_port.offer_sel].def,
                             &g_sim.pilot, &mw)) {
-                        (void)nov_misn_accept(
+                        (void)nov_misn_accept_offer(
                             &g_sim.missions,
-                            &g_port.offers[g_port.offer_sel].def,
+                            &g_port.offers[g_port.offer_sel],
                             &g_sim.pilot, &mw);
                     }
                 }
@@ -4036,7 +4036,9 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             mw.legal = &g_sim.legal;
             mw.legal_map = &legal_map;
             mw.govts = &govts;
-                slot = nov_misn_accept(&g_sim.missions, m, &g_sim.pilot, &mw);
+                slot = nov_misn_accept_offer(
+                    &g_sim.missions, &g_port.offers[g_port.offer_sel],
+                    &g_sim.pilot, &mw);
                 if (slot < 0) {
                     printf("Cannot accept (log full or no cargo "
                            "space).\n");

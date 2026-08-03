@@ -826,6 +826,15 @@ int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
     return 0;
 }
 
+/* Defined below, next to the accept path that first needed them. */
+static nov_i16 resolve_stel(nov_i16 code,
+                            nov_i16 accept_spob,
+                            const nov_store *store,
+                            unsigned seed,
+                            const struct nov_govt_table *gt);
+static int resolve_cargo_type(const nov_misn *def, unsigned seed);
+static int resolve_cargo_qty(const nov_misn *def, unsigned seed);
+
 /*
  * Every mission this port could offer right now.
  *
@@ -944,6 +953,24 @@ int nov_misn_build_offers(nov_misn_offer *out,
         }
         out[n].def = m;
         out[n].active_slot = -1;
+        /*
+         * Resolve where it sends you now, not at accept. The PE's
+         * FUN_0043d240 does this for every id that survives the filter,
+         * and the briefing reads the answer — a mission whose TravelStel
+         * is a band code has to name a real planet in its text.
+         */
+        {
+            unsigned seed = (unsigned)m.id * 31u + (unsigned)spob_id * 17u;
+
+            out[n].travel_spob =
+                resolve_stel(m.travel_stel, spob_id, store, seed,
+                             who != NULL ? who->govts : NULL);
+            out[n].return_spob =
+                resolve_stel(m.return_stel, spob_id, store, seed + 99u,
+                             who != NULL ? who->govts : NULL);
+            out[n].cargo_type = (nov_i16)resolve_cargo_type(&m, seed);
+            out[n].cargo_qty = (nov_i16)resolve_cargo_qty(&m, seed + 3u);
+        }
         n++;
     }
     /*
@@ -1542,6 +1569,62 @@ static void roll_ship_strings(nov_misn_active *a, const nov_store *store)
 /*
  * Take a mission: claim a slot, resolve its stellars and cargo, set the
  * deadline and run OnAccept.
+ *
+ * PE: FUN_0043f100 [MisnBegin] — close, the "beginning mission" path; the
+ * PE also suppresses the offer, prints the briefing and starts the
+ * mission's special ships from the same call.
+ */
+/*
+ * PE: FUN_0043f8c0 — match, its reads of the offer slot at DAT_00776b04
+ * that FUN_0043d240 filled when the list was built.
+ */
+int nov_misn_accept_offer(nov_misn_log *log,
+                          const nov_misn_offer *offer,
+                          nov_pilot *pilot,
+                          const nov_misn_world *world)
+{
+    int slot;
+
+    if (offer == NULL) {
+        return -1;
+    }
+    slot = nov_misn_accept(log, &offer->def, pilot, world);
+    if (slot < 0) {
+        return slot;
+    }
+    /*
+     * Overwrite what accept re-rolled with what the offer list already
+     * decided, so the mission goes where the briefing said. The cargo
+     * has to be re-taken: accept loaded it against the old quantity.
+     */
+    {
+        nov_misn_active *a = &log->active[slot];
+        int had = a->cargo_picked && !a->cargo_dropped;
+
+        if (had && pilot != NULL) {
+            pilot->misn_cargo = pilot->misn_cargo >= a->cargo_qty
+                                    ? pilot->misn_cargo - a->cargo_qty
+                                    : 0;
+        }
+        a->travel_spob = offer->travel_spob;
+        a->return_spob = offer->return_spob;
+        a->cargo_type = offer->cargo_type;
+        a->cargo_qty = offer->cargo_qty;
+        if (a->travel_spob < 0 || a->def.travel_stel == -1) {
+            a->visited_travel = 1;
+        }
+        if (had && pilot != NULL) {
+            pilot->misn_cargo += a->cargo_qty;
+        }
+    }
+    return slot;
+}
+
+/*
+ * Take a mission: claim a slot, resolve its stellars and cargo, set the
+ * deadline and run OnAccept. Callers holding an offer should use
+ * nov_misn_accept_offer, which keeps the destinations the briefing
+ * quoted; this one re-resolves, which is right for a hand-built def.
  *
  * PE: FUN_0043f100 [MisnBegin] — close, the "beginning mission" path; the
  * PE also suppresses the offer, prints the briefing and starts the
