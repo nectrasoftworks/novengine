@@ -377,6 +377,61 @@ int main(void)
                 }
                 expect("in the same corner of the screen", same);
             }
+            /*
+             * The target panel is the same bar with a target in it, so
+             * selecting something must light a part of the HUD that was
+             * dark before.
+             */
+            {
+                nov_status_target tg;
+                char none[64];
+                char with[64];
+                unsigned long h_none = 0;
+                unsigned long h_with = 0;
+                int gained = 0;
+                int i;
+
+                v.shields = 200.0f;
+                v.armor = 100.0f;
+                SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+                SDL_RenderClear(rr);
+                nov_status_draw(rr, &sb, TRACE_W, TRACE_H, NULL, NULL, &v,
+                                NULL, NULL, "Test", NULL, 0.0f, 0.0f, 0, NULL,
+                                0);
+                signature(surf, none, sizeof(none), &h_none);
+
+                memset(&tg, 0, sizeof(tg));
+                tg.valid = 1;
+                tg.name = "Lazira";
+                tg.subtitle = "Prison Ship";
+                tg.shields = 50.0f;
+                tg.max_shields = 100.0f;
+                tg.armor = 80.0f;
+                tg.max_armor = 100.0f;
+                tg.corner = "Auroran";
+                SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+                SDL_RenderClear(rr);
+                nov_status_draw(rr, &sb, TRACE_W, TRACE_H, NULL, NULL, &v,
+                                NULL, NULL, "Test", &tg, 0.0f, 0.0f, 0, NULL,
+                                0);
+                signature(surf, with, sizeof(with), &h_with);
+
+                printf("  target none %s  with %s\n", none, with);
+                expect("a target changes the panel", h_none != h_with);
+                /*
+                 * The cells do not move: the target panel is small
+                 * enough to sit inside one that already had ink, so a
+                 * 4x3 grid cannot see it arrive. The hash can, and that
+                 * is the assertion worth making — a finer grid would
+                 * only buy brittleness.
+                 */
+                for (i = 0; none[i] != '\0' && with[i] != '\0'; i++) {
+                    if (none[i] == '-' && with[i] != '-') {
+                        gained++;
+                    }
+                }
+                expect("without moving the rest of the bar", gained == 0);
+            }
             nov_status_bar_free(&sb);
         hud_done:;
         }
