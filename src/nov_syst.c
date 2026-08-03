@@ -52,6 +52,17 @@ int nov_syst_parse(nov_syst *out,
         {
             int k;
             for (k = 0; k < 8; k++) {
+                /*
+                 * Bible: 128..639 or -1 unused, and "best not to set
+                 * this to an out-of-range value". Twenty CE systems set
+                 * slot 0 to a NEGATED düde id — -129, -138, -139, -140,
+                 * which read as 129, 138, 139 and 140 — and one sets
+                 * slot 1 to -146. They look like data-entry slips. We
+                 * treat anything below 128 as unused, so those systems
+                 * run on their remaining slots; what the PE does with an
+                 * out-of-range index has not been read, and the Bible
+                 * declines to say.
+                 */
                 out->dude_types[k] = nov_read_be16s(data + 68 + (size_t)k * 2u);
                 out->dude_probs[k] = nov_read_be16s(data + 84 + (size_t)k * 2u);
             }
