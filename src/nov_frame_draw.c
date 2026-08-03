@@ -249,7 +249,29 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                 nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
                 nov_misn_log_init(&g_sim.missions);
                 nov_escort_init(&g_sim.escorts);
-                nov_calendar_init(&g_sim.cal);
+                /*
+                 * The imported pilot carries its own date. Calling
+                 * nov_calendar_init alone left the engine's no-chär
+                 * fallback of 1 January 2250 on screen; the prefix and
+                 * suffix still come from the scenario's chär, since the
+                 * pilot record does not carry them.
+                 */
+                {
+                    nov_char dc;
+
+                    nov_calendar_init(&g_sim.cal);
+                    if (nov_char_default(&dc, &store) == NOV_OK) {
+                        nov_calendar_set_start(&g_sim.cal, dc.start_day,
+                                               dc.start_month, dc.start_year,
+                                               dc.date_prefix, dc.date_suffix);
+                    }
+                    if (plt.year > 0 && plt.month >= 1 && plt.month <= 12 &&
+                        plt.day >= 1) {
+                        nov_calendar_set_start(&g_sim.cal, plt.day, plt.month,
+                                               plt.year, g_sim.cal.prefix,
+                                               g_sim.cal.suffix);
+                    }
+                }
                 nov_legal_init(&g_sim.legal, &legal_map, &govts);
                 place_at_first_stellar(&g_sim.player, &g_sim.world);
                 menu_pilot_loaded = 1;
@@ -727,12 +749,48 @@ void menu_frame(int win_w, int win_h)
             MENU_VAL(327, 718, g_sim.player.cls.name);
             MENU_LBL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
             MENU_LBL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
-            MENU_VAL(637, 658, g_sim.world.syst.name);
+            /*
+             * The label reads "Legal status in current system", so the
+             * value is the status WORD for the record here — STR# 134
+             * indexed by the same eighteen-rung ladder the map panel
+             * uses. It used to print the system's name, which is what
+             * the label is about rather than what it asks for.
+             */
+            {
+                int rec = nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                int idx = nov_legal_status_index(
+                    rec, 0, nov_pilot_dominates_any(&g_sim.pilot), 0, 0);
+
+                valbuf[0] = '\0';
+                if (nov_strl_get_one(&store, 134, idx + 1, valbuf,
+                                     sizeof(valbuf)) != NOV_OK ||
+                    valbuf[0] == '\0') {
+                    snprintf(valbuf, sizeof(valbuf), "%d", rec);
+                }
+            }
+            MENU_VAL(637, 658, valbuf);
             MENU_LBL(632, 682, menu_pnl_lbl[5]); /* 254 rating label */
-            snprintf(valbuf, sizeof(valbuf), "%d", g_sim.pilot.combat_rating);
+            /*
+             * And the rating is a word too — STR# 138 "Combat Ratings",
+             * eleven entries, indexed by the thresholds in
+             * nov_pilot_rating_index and fed by RATING POINTS rather
+             * than the kill count.
+             */
+            {
+                int idx = nov_pilot_rating_index(g_sim.pilot.rating_points);
+
+                valbuf[0] = '\0';
+                if (nov_strl_get_one(&store, 138, idx + 1, valbuf,
+                                     sizeof(valbuf)) != NOV_OK ||
+                    valbuf[0] == '\0') {
+                    snprintf(valbuf, sizeof(valbuf), "%d",
+                             g_sim.pilot.rating_points);
+                }
+            }
             MENU_VAL(637, 694, valbuf);
             MENU_LBL(632, 718, menu_pnl_lbl[6]); /* 252 date label */
-            snprintf(valbuf, sizeof(valbuf), "Day %d", g_sim.cal.day + 1);
+            (void)nov_calendar_format(&g_sim.cal, &store, valbuf,
+                                      sizeof(valbuf));
             MENU_VAL(637, 730, valbuf);
 #undef MENU_VAL
 #undef MENU_LBL
@@ -749,10 +807,8 @@ void menu_frame(int win_w, int win_h)
         int py;
         nov_menu_xform_apply(&menu_xf, 512, 694, &px, &py);
         SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
-        nov_font_draw(ren,
-                      px - (int)strlen(menu_pnl_nopilot) *
-                               NOV_FONT_CELL_W / 2,
-                      py, menu_pnl_nopilot, 1);
+        nov_font_draw(ren, px - nov_font_text_w(menu_pnl_nopilot, 1) / 2, py,
+                      menu_pnl_nopilot, 1);
     }
     if (menu_overlay != MENU_OVL_NONE) {
         int ox;

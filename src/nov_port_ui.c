@@ -2697,9 +2697,26 @@ static void draw_port_player(SDL_Renderer *ren,
         nov_font_draw(ren, lv, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
 
+        /*
+         * STR# 138 "Combat Ratings", eleven entries indexed by the
+         * thresholds in nov_pilot_rating_index. The original never shows
+         * the number — it shows the word, "Worthy of Note" and so on —
+         * and the number it would be derived from is rating points, not
+         * the kill count this used to print.
+         */
         PI_LABEL(lx, y, 254, "Combat Rating:");
-        snprintf(line, sizeof(line), "%d",
-                 pilot != NULL ? pilot->combat_rating : 0);
+        {
+            int pts = pilot != NULL ? pilot->rating_points : 0;
+            int idx = nov_pilot_rating_index(pts);
+
+            line[0] = '\0';
+            if (store == NULL ||
+                nov_strl_get_one(store, 138, idx + 1, line, sizeof(line)) !=
+                    NOV_OK ||
+                line[0] == '\0') {
+                snprintf(line, sizeof(line), "%d", pts);
+            }
+        }
         nov_font_draw(ren, lv, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
 

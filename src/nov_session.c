@@ -1627,7 +1627,28 @@ void apply_save_blob(const nov_save_blob *blob,
     pilot->inv_count = blob->inv_count;
     memcpy(pilot->inv, blob->inv, sizeof(pilot->inv));
     *escorts = blob->escorts;
-    cal->day = blob->day;
+    /*
+     * The save carries only the elapsed day count, so the displayed
+     * date has to be rebuilt: seed from the scenario's chär — which is
+     * where the start date, the prefix and the " NC" suffix live — and
+     * replay the elapsed days over it. Assigning cal->day alone left
+     * the display showing whatever the calendar was last seeded with,
+     * which for a pilot loaded at startup was the engine's no-chär
+     * fallback of 1 January 2250.
+     */
+    {
+        nov_char dc;
+
+        if (store != NULL && nov_char_default(&dc, store) == NOV_OK) {
+            nov_calendar_set_start(cal, dc.start_day, dc.start_month,
+                                   dc.start_year, dc.date_prefix,
+                                   dc.date_suffix);
+        }
+        if (blob->day > 0) {
+            nov_calendar_add_days(cal, blob->day);
+        }
+        cal->day = blob->day;
+    }
     saved_fuel = blob->fuel;
     deaths = vitals->deaths;
     nov_save_unpack_pilot_meta(blob, pilot);

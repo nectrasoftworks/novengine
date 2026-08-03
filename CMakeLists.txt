@@ -16,6 +16,25 @@ endif()
 
 find_package(SDL2 REQUIRED)
 
+#
+# SDL2_ttf is OPTIONAL. The game ships Geneva.ttf and Charcoal.ttf beside
+# the executable — they are the faces the original draws with, and the CE
+# read-me says so outright ("forced font substitution has been disabled,
+# allowing original Mac fonts such as Geneva and Charcoal to work"). When
+# SDL2_ttf is present we render with them; when it is not, nov_font falls
+# back to its built-in 5x7 glyphs so the build and the tests still run
+# without either the library or a local copy of the game.
+#
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(SDL2_TTF QUIET SDL2_ttf)
+endif()
+if(SDL2_TTF_FOUND)
+  message(STATUS "SDL2_ttf found: rendering text with the shipped Mac faces")
+else()
+  message(STATUS "SDL2_ttf not found: falling back to the built-in 5x7 font")
+endif()
+
 set(NOV_CORE_SOURCES
   src/nov_endian.c
   src/nov_rez.c
@@ -323,6 +342,12 @@ add_library(novapp STATIC
   src/nov_port_ui.c
 )
 target_link_libraries(novapp PUBLIC novcore SDL2::SDL2)
+if(SDL2_TTF_FOUND)
+  target_compile_definitions(novapp PUBLIC NOV_HAVE_TTF=1)
+  target_include_directories(novapp PUBLIC ${SDL2_TTF_INCLUDE_DIRS})
+  target_link_libraries(novapp PUBLIC ${SDL2_TTF_LIBRARIES})
+  target_link_directories(novapp PUBLIC ${SDL2_TTF_LIBRARY_DIRS})
+endif()
 # App headers live beside their sources; novapp consumers need them.
 target_include_directories(novapp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(NOT TARGET SDL2::SDL2)

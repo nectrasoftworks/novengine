@@ -163,6 +163,26 @@ int main(int argc, char **argv)
     nov_misn_log_init(&g_sim.missions);
     nov_calendar_init(&g_sim.cal);
     nov_escort_init(&g_sim.escorts);
+    /*
+     * The displayed date starts from the scenario's chär, not from the
+     * engine's fallback. nov_calendar_init seeds 1 January 2250, which
+     * is what the PE uses when a scenario ships no chär at all
+     * (FUN_004cd4b0's defaults) — stock Nova ships one saying the 23rd
+     * of June 1177, with " NC" as its suffix. Leaving the fallback in
+     * place meant the main screen read "Jan. 1st, 2250" before a pilot
+     * existed, and again after loading one, since a save carries only
+     * the elapsed day count and replays it on top of whatever the
+     * calendar was seeded with.
+     */
+    {
+        nov_char dc;
+
+        if (nov_char_default(&dc, &store) == NOV_OK) {
+            nov_calendar_set_start(&g_sim.cal, dc.start_day, dc.start_month,
+                                   dc.start_year, dc.date_prefix,
+                                   dc.date_suffix);
+        }
+    }
     memset(&g_port.outfit_shop, 0, sizeof(g_port.outfit_shop));
     /* Slot 0 is a real jünk record; the empty seat is -1. */
     g_port.junk_bought_row = -1;
@@ -188,6 +208,18 @@ int main(int argc, char **argv)
     }
     printf("Loaded %zu resources from %zu archives\n", store.ref_count,
            store.file_count);
+
+    /*
+     * Text. The game directory holds Geneva.ttf and Charcoal.ttf, which
+     * are the faces the original draws with; without them we are on the
+     * built-in 5x7 glyphs, which is a placeholder and looks like one.
+     */
+    if (nov_font_init(root)) {
+        printf("Text: Geneva and Charcoal from \"%s\"\n", root);
+    } else {
+        printf("Text: built-in fallback font (no Geneva.ttf in \"%s\")\n",
+               root);
+    }
 
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
