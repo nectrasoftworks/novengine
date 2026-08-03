@@ -724,7 +724,13 @@ void nov_status_draw(SDL_Renderer *ren,
      * mission-cargo line (STR# 2002 [21] "varied" when mixed), then the
      * free tons and the credits; we draw the credits and free-tons pair.
      */
-    snprintf(cargo1, sizeof(cargo1), "$%d", pilot ? pilot->credits : 0);
+    {
+        char money[24];
+
+        (void)nov_fmt_credits(pilot ? pilot->credits : 0, money,
+                              sizeof(money));
+        snprintf(cargo1, sizeof(cargo1), "%s", money);
+    }
     snprintf(cargo2, sizeof(cargo2), "free %dt", pilot ? pilot->free_mass : 0);
     status_draw_text_area(ren, sb, &sb->intf.cargo, &sb->intf.bright_text,
                           cargo1, cargo2);

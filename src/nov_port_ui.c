@@ -2741,7 +2741,7 @@ static void draw_port_player(SDL_Renderer *ren,
             SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);
             nov_font_draw(ren, rx, ry, "Credits:", 1);
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
-            snprintf(line, sizeof(line), "%d", pilot->credits);
+            (void)nov_fmt_credits(pilot->credits, line, sizeof(line));
             nov_font_draw(ren, rv, ry, line, 1);
             ry += NOV_FONT_CELL_H + 4;
 

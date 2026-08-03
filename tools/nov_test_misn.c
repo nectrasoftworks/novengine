@@ -925,6 +925,37 @@ int main(void)
                "and the top is open");
     }
 
+    /*
+     * Money formatting (PE FUN_00465af0). The million band is the one
+     * that shows: a screenshot of the original reads "2.29M" in the HUD
+     * and "6.08M cr" in the outfitter, and the hundredths come from an
+     * integer divide, so they truncate rather than round.
+     */
+    {
+        char m[24];
+
+        expect(strcmp(nov_fmt_credits(0, m, sizeof(m)), "0") == 0,
+               "nothing is nothing");
+        expect(strcmp(nov_fmt_credits(999, m, sizeof(m)), "999") == 0,
+               "under a thousand is a plain number");
+        expect(strcmp(nov_fmt_credits(-250, m, sizeof(m)), "-250") == 0,
+               "and so is a debt");
+        expect(strcmp(nov_fmt_credits(1000, m, sizeof(m)), "1,000") == 0,
+               "a thousand takes the separator");
+        expect(strcmp(nov_fmt_credits(25000, m, sizeof(m)), "25,000") == 0,
+               "a new pilot's purse reads 25,000");
+        expect(strcmp(nov_fmt_credits(123456, m, sizeof(m)), "123,456") == 0,
+               "and the remainder keeps its leading zeros");
+        expect(strcmp(nov_fmt_credits(100007, m, sizeof(m)), "100,007") == 0,
+               "even when there are two of them");
+        expect(strcmp(nov_fmt_credits(1000000, m, sizeof(m)), "1.00M") == 0,
+               "a million becomes 1.00M");
+        expect(strcmp(nov_fmt_credits(2299999, m, sizeof(m)), "2.29M") == 0,
+               "2,299,999 truncates to 2.29M rather than rounding up");
+        expect(strcmp(nov_fmt_credits(6080000, m, sizeof(m)), "6.08M") == 0,
+               "and the outfitter's 6.08M keeps its zero");
+    }
+
     /* Auto-abort (PE FUN_00447d90). */
     {
         nov_misn_log alog;

@@ -360,6 +360,22 @@ int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
 int nov_pilot_rating_index(int rating_points);
 
 /*
+ * Write a money figure the way the game does, into `out` (>= 24 bytes).
+ * Returns `out`.
+ *
+ * Three bands, and the third is the one that shows: under a thousand it
+ * is a plain number; under a million it is thousands-separated, "123,456";
+ * at a million and above it becomes "2.29M" — millions, a point, exactly
+ * two hundredths taken by integer division (so it truncates, never
+ * rounds), and an M. The separators are single-character Pascal strings
+ * in the binary at 0x0056c7f8 (","), 0x0056c7fc ("0"), 0x0056c800 (".")
+ * and 0x0056c804 ("M").
+ *
+ * PE: FUN_00465af0 [DrawCredits] — match.
+ */
+char *nov_fmt_credits(int amount, char *out, size_t out_sz);
+
+/*
  * Can this pilot see cloaked ships, in the sense `kind` asks about?
  *
  * `scanned_marker` is the PE's ship+0xc8d0 == 0x3ff test, which short

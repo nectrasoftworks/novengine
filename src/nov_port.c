@@ -5,6 +5,7 @@
 #include "nov_rmap.h"
 #include "nov_rnd.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /*
@@ -2277,4 +2278,24 @@ int nov_pilot_rating_index(int rating_points)
         idx = 10;
     }
     return idx;
+}
+
+/*
+ * PE: FUN_00465af0 [DrawCredits] — match; see nov_port.h for the bands.
+ */
+char *nov_fmt_credits(int amount, char *out, size_t out_sz)
+{
+    if (out == NULL || out_sz == 0) {
+        return out;
+    }
+    if (amount < 1000) {
+        /* Negatives land here too, exactly as the PE's `< 1000` does. */
+        (void)snprintf(out, out_sz, "%d", amount);
+    } else if (amount < 1000000) {
+        (void)snprintf(out, out_sz, "%d,%03d", amount / 1000, amount % 1000);
+    } else {
+        (void)snprintf(out, out_sz, "%d.%02dM", amount / 1000000,
+                       (amount % 1000000) / 10000);
+    }
+    return out;
 }
