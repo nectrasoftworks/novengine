@@ -922,13 +922,19 @@ int main(void)
                 printf("skip: no mass-proportional CE outfit\n");
             }
 
-            /* An unsellable outfit adds nothing. */
+            /*
+             * A PERSISTENT outfit adds nothing — the loader's +0x378
+             * byte the trade-in skips is Flags 0x0004, not the 0x0008
+             * can't-sell this test once looked for: what stays with
+             * you is not part of the trade, while an unsellable outfit
+             * still counts.
+             */
             {
                 nov_ship_class h2;
                 nov_pilot p2;
-                nov_i16 nosell = -1;
+                nov_i16 keeper = -1;
 
-                for (id = 128; id < 640 && nosell < 0; id++) {
+                for (id = 128; id < 640 && keeper < 0; id++) {
                     ref = nov_store_find(&st, &ot, (nov_i16)id);
                     if (ref == NULL) {
                         continue;
@@ -939,25 +945,25 @@ int main(void)
                                        (size_t)bl) != NOV_OK) {
                         continue;
                     }
-                    if ((it.flags & NOV_OUTF_FLAG_CANT_SELL) != 0 &&
+                    if ((it.flags & NOV_OUTF_FLAG_PERSISTENT) != 0 &&
                         it.cost > 0) {
-                        nosell = (nov_i16)id;
+                        keeper = (nov_i16)id;
                     }
                 }
-                if (nosell >= 0) {
+                if (keeper >= 0) {
                     memset(&h2, 0, sizeof(h2));
                     h2.cost = 40000;
                     h2.mass = 20;
                     nov_pilot_init(&p2, &h2, 0);
                     p2.inv_count = 1;
-                    p2.inv[0].id = nosell;
+                    p2.inv[0].id = keeper;
                     p2.inv[0].count = 1;
                     p2.inv[0].unit_price = 50000;
                     expect(nov_port_trade_in_full(&h2, &p2, &st) ==
                                nov_port_trade_in_value(&h2),
-                           "an unsellable outfit is worth nothing at trade-in");
+                           "a persistent outfit is not part of the trade-in");
                 } else {
-                    printf("skip: no unsellable CE outfit\n");
+                    printf("skip: no persistent CE outfit\n");
                 }
             }
             nov_store_free(&st);
