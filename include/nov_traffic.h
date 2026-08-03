@@ -105,6 +105,11 @@ typedef struct nov_npc {
     int            scanned;       /* police already inspected the player */
     nov_u16        booty;         /* dëde Booty flags (boarding loot) */
     /*
+     * Credits this ship carries, or zero to work it out from the hull as
+     * everybody else does. A përs sets it from its own Credits field.
+     */
+    int            credits;
+    /*
      * PE GoStel: idle traffic flies to a stellar and docks there rather than
      * milling about. Destination is supplied by the caller (which owns the
      * world); reaching it ends the ship's visit.

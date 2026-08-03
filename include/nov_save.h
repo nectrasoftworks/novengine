@@ -6,6 +6,7 @@
 #include "nov_misn.h"
 struct nov_legal;
 #include "nov_port.h"
+#include "nov_pers.h"
 #include "nov_types.h"
 
 #ifdef __cplusplus
@@ -13,7 +14,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 13 };
+enum { NOV_SAVE_VERSION = 14 };
 
 /*
  * Active mission progress for multi-session play.
@@ -76,6 +77,12 @@ typedef struct nov_save_misn {
 } nov_save_misn;
 
 typedef struct nov_save_blob {
+    /*
+     * v14: the people this pilot has finished with. A përs carrying
+     * Flags 0x0100 is retired once its LinkMission is accepted, and
+     * without this it came back on the next reload.
+     */
+    nov_u8      pers_retired[NOV_PERS_RETIRED_BYTES];
     /* v13: whether this pilot has already died. */
     int         dead;
     int         credits;

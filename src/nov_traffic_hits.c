@@ -976,6 +976,7 @@ int nov_traffic_board_attempt(nov_traffic *t,
         memset(&bin, 0, sizeof(bin));
         bin.target = &n->cls;
         bin.booty = n->booty;
+        bin.carried_credits = n->credits;
         bin.capturable = 1;
         bin.player_crew = player_crew;
         bin.player_strength = player_strength;

@@ -44,6 +44,13 @@ extern "C" {
  */
 enum { NOV_PERS_FIRST_ID = 128, NOV_PERS_TABLE = 0x3ff };
 
+/* One bit per table slot, for the retired set the pilot file carries. */
+#define NOV_PERS_RETIRED_BYTES ((NOV_PERS_TABLE + 7) / 8)
+
+/* Has this pilot finished with this person? `set` may be NULL. */
+int nov_pers_is_retired(const nov_u8 *set, nov_i16 id);
+void nov_pers_retire(nov_u8 *set, nov_i16 id);
+
 /* Bible/PE përs Flags (mem +0x14), verified at their use sites. */
 #define NOV_PERS_FLAG_NO_HAIL_MISN 0x0200u /* skip the hail mission offer */
 #define NOV_PERS_FLAG_DISABLE_AFTER 0x0100u /* clear the përs once used */
@@ -125,6 +132,7 @@ nov_i16 nov_pers_pick(const nov_store *store,
                       nov_i16 syst_govt,
                       const struct nov_govt_table *govts,
                       const struct nov_bits *bits,
+                      const nov_u8 *retired,
                       const nov_i16 *present,
                       int present_count,
                       int (*rnd)(int));

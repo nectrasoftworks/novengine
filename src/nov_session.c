@@ -1311,7 +1311,8 @@ void respawn_mission_specials(nov_misn_log *missions,
             }
         }
         who = nov_pers_pick(store, syst_id, g_sim.world.syst.government,
-                            &govts, &g_sim.pilot.bits, present, np, nov_rnd);
+                            &govts, &g_sim.pilot.bits,
+                            g_sim.pilot.pers_retired, present, np, nov_rnd);
         if (who >= 128) {
             nov_pers pr;
 
@@ -1332,6 +1333,36 @@ void respawn_mission_specials(nov_misn_log *missions,
                         n->gov = pr.govt;
                     }
                     /*
+                     * AI type and aggression come straight off the
+                     * record; the PE clamps aggression to the courage
+                     * classes it understands, below one to one and
+                     * above two to four.
+                     */
+                    if (pr.ai_type > 0) {
+                        n->ai_type = (int)pr.ai_type;
+                    }
+                    n->courage_class = (int)pr.aggression;
+                    if (n->courage_class < 1) {
+                        n->courage_class = 1;
+                    }
+                    if (n->courage_class > 2) {
+                        n->courage_class = 4;
+                    }
+                    /* Coward is the shield percentage they run at. */
+                    if (pr.coward > 0) {
+                        n->courage = (float)pr.coward / 100.0f;
+                    }
+                    /*
+                     * Credits carried, +/- 25%, for whoever boards
+                     * them. Negative means "work it out from the hull",
+                     * which is what everybody else does.
+                     */
+                    if (pr.credits > 0) {
+                        int spread = (int)(pr.credits / 2);
+                        n->credits = (int)pr.credits - spread / 2 +
+                                     (spread > 0 ? nov_rnd(spread) : 0);
+                    }
+                    /*
                      * ShieldMod is a percentage of the stock hull, and
                      * anything below zero means invincible — the PE
                      * scales the loaded shields and armour by it.
@@ -1341,6 +1372,23 @@ void respawn_mission_specials(nov_misn_log *missions,
                         n->shields = n->max_shields;
                         n->max_armor *= (float)pr.shield_mod / 100.0f;
                         n->armor = n->max_armor;
+                    }
+                    /*
+                     * A person of a government carrying gövt flag
+                     * 0x800 is placed as a hulk, not a pilot: no
+                     * shields, barely any armour and dead in space.
+                     * That is what CE's "Drifting Derelict" përs are.
+                     */
+                    {
+                        const nov_govt *pg = nov_govt_get(&govts, pr.govt);
+
+                        if (pg != NULL && (pg->flags & 0x0800u) != 0u) {
+                            n->shields = 0.0f;
+                            n->armor = n->max_armor * 0.1f;
+                            n->disabled = 1;
+                            n->body.vx = 0.0f;
+                            n->body.vy = 0.0f;
+                        }
                     }
                     nov_log("%s is here.\n", pr.name);
                 }

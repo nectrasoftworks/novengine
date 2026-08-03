@@ -68,6 +68,13 @@ typedef struct nov_board_in {
     int     player_marines;            /* Σ ModType-25 ModVal owned */
     int     escort_crew;               /* Σ escort hull Crew */
     int     escort_strength;           /* Σ escort hull Strength */
+    /*
+     * Credits this particular ship carries, or zero to derive them from
+     * the hull's cost as every ordinary trader does. A përs sets it from
+     * its own Credits field, +/- 25% — and the Bible reads zero there as
+     * "ignored (no credits)", which is the same thing.
+     */
+    int     carried_credits;
     unsigned roll;                     /* pseudo-random seed for the roll */
 } nov_board_in;
 

@@ -110,11 +110,41 @@ int nov_pers_link_ok(const nov_pers *p,
     return 0;
 }
 /* PE: FUN_004235c0 — close; see nov_pers.h for what is and is not here. */
+/*
+ * The retired set. The PE keeps the same fact on its përs table's +0x620
+ * byte and writes the table into the pilot file (FUN_004c7dd0), which is
+ * why a person you have finished with stays finished with.
+ *
+ * PE: FUN_004c7dd0 — subset, the përs active byte the pilot file carries.
+ */
+int nov_pers_is_retired(const nov_u8 *set, nov_i16 id)
+{
+    int i = (int)id - NOV_PERS_FIRST_ID;
+
+    if (set == NULL || i < 0 || i >= NOV_PERS_TABLE) {
+        return 0;
+    }
+    return (set[i >> 3] & (nov_u8)(1u << (i & 7))) != 0;
+}
+
+/* PE: FUN_004c7dd0 — subset, the përs active byte the pilot file carries. */
+void nov_pers_retire(nov_u8 *set, nov_i16 id)
+{
+    int i = (int)id - NOV_PERS_FIRST_ID;
+
+    if (set == NULL || i < 0 || i >= NOV_PERS_TABLE) {
+        return;
+    }
+    set[i >> 3] |= (nov_u8)(1u << (i & 7));
+}
+
+/* PE: FUN_004235c0 — close; see nov_pers.h for what is and is not here. */
 nov_i16 nov_pers_pick(const nov_store *store,
                       nov_i16 syst_id,
                       nov_i16 syst_govt,
                       const nov_govt_table *govts,
                       const nov_bits *bits,
+                      const nov_u8 *retired,
                       const nov_i16 *present,
                       int present_count,
                       int (*rnd)(int))
@@ -133,6 +163,9 @@ nov_i16 nov_pers_pick(const nov_store *store,
      * the person appears only if that draw landed on a candidate.
      */
     pick = (nov_i16)(NOV_PERS_FIRST_ID + rnd(NOV_PERS_TABLE));
+    if (nov_pers_is_retired(retired, pick)) {
+        return -1;
+    }
     if (nov_pers_load(&p, store, pick) != NOV_OK) {
         return -1;
     }

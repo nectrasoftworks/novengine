@@ -3632,6 +3632,14 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                  NOV_PERS_FLAG_DISABLE_AFTER) !=
                                 0u) {
                                 g_sim.traffic.npcs[ti].pers_id = -1;
+                                /*
+                                 * "Deactivate ship after accepting its
+                                 * LinkMission" has to outlive the
+                                 * session, or the person is back the
+                                 * next time the pilot is loaded.
+                                 */
+                                nov_pers_retire(g_sim.pilot.pers_retired,
+                                                pr.id);
                             }
                             /*
                              * PE 0041cf40: with përs flag
@@ -3805,6 +3813,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 memset(in, 0, sizeof(*in));
                 in->target = &bn->cls;
                 in->booty = bn->booty;
+                in->carried_credits = bn->credits;
                 in->capturable = bn->cls.crew > 0;
                 in->escort_roster_full = !nov_escort_can_hire(&g_sim.escorts);
                 in->player_crew = g_sim.player.cls.crew > 0

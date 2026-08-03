@@ -86,6 +86,7 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     blob->gender = (nov_i16)p->gender;
     blob->strict = (nov_i16)p->strict;
     blob->dead = p->dead;
+    memcpy(blob->pers_retired, p->pers_retired, sizeof(blob->pers_retired));
 }
 
 /* PE: none — marshalling step, see nov_save_pack_pilot_meta. */
@@ -105,6 +106,7 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     p->gender = blob->gender != 0;
     p->strict = blob->strict != 0;
     p->dead = blob->dead != 0;
+    memcpy(p->pers_retired, blob->pers_retired, sizeof(p->pers_retired));
 }
 
 /*
@@ -734,6 +736,8 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     }
     /* v13 tail: the death mark. */
     wr_i32(f, s->dead);
+    /* v14 tail: the people this pilot has finished with. */
+    fwrite(s->pers_retired, 1, sizeof(s->pers_retired), f);
     fclose(f);
     return NOV_OK;
 }
@@ -1067,6 +1071,13 @@ int nov_save_read(const char *path, nov_save_blob *s)
     }
     if (ver >= 13) {
         if (!rd_i32(f, &s->dead)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 14) {
+        if (fread(s->pers_retired, 1, sizeof(s->pers_retired), f) !=
+            sizeof(s->pers_retired)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }

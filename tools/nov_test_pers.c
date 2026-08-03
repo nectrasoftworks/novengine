@@ -178,8 +178,8 @@ int main(void)
             nov_bits_clear_all(&pb);
 
             for (k2 = 0; k2 < 400; k2++) {
-                nov_i16 who = nov_pers_pick(&ps, 128, 128, &pgt, &pb, NULL, 0,
-                                            nov_rnd);
+                nov_i16 who = nov_pers_pick(&ps, 128, 128, &pgt, &pb, NULL, NULL,
+                                            0, nov_rnd);
                 if (who >= 128) {
                     hits++;
                     seen = who;
@@ -211,7 +211,7 @@ int main(void)
                 }
                 hits = 0;
                 for (k2 = 0; k2 < 200; k2++) {
-                    if (nov_pers_pick(&ps, 128, 128, &pgt, &pb, all,
+                    if (nov_pers_pick(&ps, 128, 128, &pgt, &pb, NULL, all,
                                       NOV_PERS_TABLE, nov_rnd) >= 128) {
                         hits++;
                     }
@@ -222,6 +222,54 @@ int main(void)
             nov_store_free(&ps);
         } else {
             printf("(skip përs draw checks: EV Nova absent)\n");
+        }
+    }
+
+    /*
+     * Retirement outlives the session. A përs carrying Flags 0x0100
+     * retires once its LinkMission is accepted, and without a mark in
+     * the pilot file it was back the next time you loaded.
+     */
+    {
+        static nov_u8 set[NOV_PERS_RETIRED_BYTES];
+
+        memset(set, 0, sizeof set);
+        expect(nov_pers_is_retired(set, 200) == 0, "nobody starts retired");
+        nov_pers_retire(set, 200);
+        expect(nov_pers_is_retired(set, 200) == 1, "and one can be");
+        expect(nov_pers_is_retired(set, 201) == 0,
+               "without taking the next one with them");
+        expect(nov_pers_is_retired(NULL, 200) == 0, "a NULL set retires no one");
+
+        /* Out of range is ignored rather than scribbling on the set. */
+        nov_pers_retire(set, 127);
+        nov_pers_retire(set, 9999);
+        expect(nov_pers_is_retired(set, 127) == 0 &&
+                   nov_pers_is_retired(set, 9999) == 0,
+               "and ids outside the table are refused at both ends");
+
+        /* The draw never lands on someone already retired. */
+        {
+            static nov_store rs;
+
+            if (nov_store_load_game_dir(&rs, "EV Nova") == NOV_OK) {
+                static nov_govt_table rgt;
+                nov_bits rb;
+                int k3;
+                int hits = 0;
+
+                (void)nov_govt_table_load(&rgt, &rs);
+                nov_bits_clear_all(&rb);
+                memset(set, 0xff, sizeof set); /* everyone is finished with */
+                for (k3 = 0; k3 < 200; k3++) {
+                    if (nov_pers_pick(&rs, 128, 128, &rgt, &rb, set, NULL, 0,
+                                      nov_rnd) >= 128) {
+                        hits++;
+                    }
+                }
+                expect(hits == 0, "and a retired person is never drawn again");
+                nov_store_free(&rs);
+            }
         }
     }
 

@@ -148,8 +148,15 @@ void nov_board_roll(const nov_board_in *in, nov_board_loot *out)
     }
     st = in->roll * 22695477u + 3u;
 
-    /* Money: ~2.5 % of hull cost, randomised, floor 1000 (PE min). */
-    if ((in->booty & NOV_DUDE_BOOTY_MONEY) != 0u) {
+    /*
+     * Money. A ship that carries its own figure — a përs — hands that
+     * over instead of the hull-derived one, and it is not floored: the
+     * designer said how much this person is worth.
+     */
+    if (in->carried_credits > 0) {
+        out->credits = in->carried_credits;
+    } else if ((in->booty & NOV_DUDE_BOOTY_MONEY) != 0u) {
+        /* ~2.5 % of hull cost, randomised, floor 1000 (PE min). */
         double base = (double)(in->target->cost / 1000) *
                       (double)NOV_BOARD_MONEY_FRAC;
         double amount;

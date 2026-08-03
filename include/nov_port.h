@@ -2,6 +2,7 @@
 #define NOV_PORT_H
 
 #include "nov_outf.h"
+#include "nov_pers.h"
 #include "nov_weap.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
@@ -142,6 +143,12 @@ typedef struct nov_pilot {
      * cloak) live in the same word.
      */
     int         cloak_mod_val;
+    /*
+     * The people this pilot has finished with. A përs carrying Flags
+     * 0x0100 retires once its LinkMission is accepted, and this is what
+     * keeps it retired across a reload.
+     */
+    nov_u8      pers_retired[NOV_PERS_RETIRED_BYTES];
     int         map_jumps;         /* 16: jumps of galaxy revealed */
     int         hyper_speed_mod;   /* 22: +/- days per jump */
     int         interference_mod;  /* 24 */
