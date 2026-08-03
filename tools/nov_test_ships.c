@@ -76,6 +76,41 @@ int main(void)
     printf("  availability=[%s]\n", cls.availability);
 
     /*
+     * Eight stock weapon slots, not four. The second half lives at disk
+     * +0x6ce/+0x6d6/+0x6de and 52 of the 288 shipped classes use it —
+     * every one of them with all four of the first slots already full,
+     * so reading four sent them into space part-armed. The Fed
+     * Destroyer here carries a fifth type; the Pirate Carrier below
+     * carries four more.
+     */
+    expect("Fed Destroyer's fifth weapon slot is read",
+           cls.weapons[4].weap_id == 129 && cls.weapons[4].count == 2);
+    expect("and its sixth is empty", cls.weapons[5].weap_id < 0);
+    expect("so it counts five armed slots", cls.weapon_count == 5);
+    {
+        const nov_res_ref *pc = nov_store_find(&store, &t_ship, 285);
+        nov_u32 pclen = 0;
+        const nov_u8 *pcblob =
+            (pc != NULL) ? nov_store_data(&store, pc, &pclen) : NULL;
+        static nov_ship_class pcls;
+
+        if (pcblob != NULL &&
+            nov_ship_parse(&pcls, 285, pc->name, pcblob, (size_t)pclen) ==
+                NOV_OK) {
+            expect("the Pirate Carrier's four extra slots all load",
+                   pcls.weapons[4].weap_id == 129 &&
+                       pcls.weapons[5].weap_id == 135 &&
+                       pcls.weapons[6].weap_id == 190 &&
+                       pcls.weapons[7].weap_id == 191);
+            expect("with their counts", pcls.weapons[4].count == 6 &&
+                                            pcls.weapons[5].count == 2);
+            expect("and their ammunition",
+                   pcls.weapons[5].ammo == 30 && pcls.weapons[6].ammo == 1);
+            expect("eight armed slots in total", pcls.weapon_count == 8);
+        }
+    }
+
+    /*
      * Contribute (disk +0x64/+0x68 → PE +0xa30/+0xa34): the Shuttle
      * contributes bit 0 of half [1] — the universal bit nearly every
      * stock oütf requires — and requires nothing.

@@ -137,8 +137,19 @@ int nov_ship_parse(nov_ship_class *out,
     }
 
     /*
-     * Stock weapons (first four) immediately after shield_rech:
-     *   WeapType[4], WeapCount[4], AmmoLoad[4]  — 24 bytes, BE shorts.
+     * Stock weapons. There are EIGHT slots, not four. The first four sit
+     * immediately after shield_rech — WeapType[4], WeapCount[4],
+     * AmmoLoad[4], 24 bytes of BE shorts — and the second four live far
+     * down the record at +0x6ce / +0x6d6 / +0x6de. The loader reads both
+     * halves in one i = 0..3 loop (004c1a83 and 004c1abc) into a single
+     * eight-entry array, and the Bible says "WeapType (x8)".
+     *
+     * Fifty-two of the 288 shipped classes populate the second half, and
+     * every one of them has all four of the first slots already full —
+     * the Pirate Carrier's second half is four more weapon types, the
+     * Fed Carrier's is three plus ammunition. Reading only the first
+     * four launched every carrier in the game, and the Federation
+     * Destroyer, with part of its armament missing.
      */
     out->weapon_count = 0;
     if (size >= 42u) {
@@ -148,6 +159,18 @@ int nov_ship_parse(nov_ship_class *out,
             slot->weap_id = nov_read_be16s(data + 18 + (size_t)i * 2u);
             slot->count = nov_read_be16s(data + 26 + (size_t)i * 2u);
             slot->ammo = nov_read_be16s(data + 34 + (size_t)i * 2u);
+            if (slot->weap_id > 0 && slot->count > 0) {
+                out->weapon_count++;
+            }
+        }
+    }
+    if (size >= 0x6e6u) {
+        int i;
+        for (i = 0; i < 4; i++) {
+            nov_ship_weapon_slot *slot = &out->weapons[4 + i];
+            slot->weap_id = nov_read_be16s(data + 0x6ce + (size_t)i * 2u);
+            slot->count = nov_read_be16s(data + 0x6d6 + (size_t)i * 2u);
+            slot->ammo = nov_read_be16s(data + 0x6de + (size_t)i * 2u);
             if (slot->weap_id > 0 && slot->count > 0) {
                 out->weapon_count++;
             }

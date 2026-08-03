@@ -55,19 +55,39 @@ int nov_ion_full(float charge, int ionize_max)
 }
 
 /*
- * PE: Bible wëap Ionization ("nearly immobilized") — close, the Bible
- * gives no curve, so the ramp from 1.0 to NOV_ION_MIN_MOBILITY is ours.
+ * How much of its performance an ionized ship keeps.
+ *
+ * The curve is in the binary after all, not ours to invent. Three sites
+ * carry it identically — turn rate at FUN_00463e70, acceleration in
+ * GetAccel, and the speed cap in HandleShip — and each reads:
+ *
+ *   if (0.2f < ship[0x5c]) {
+ *     f = IonFraction(ship);
+ *     if (0.7 < f) { f = 0.7; }
+ *     value = (1.0 - f) * value;
+ *   }
+ *
+ * So it is linear in the fraction, engaged only once the charge passes
+ * 0.2, and capped at a seventy per cent penalty — a floor of 0.3, not
+ * the 0.05 this used to ramp down to. Constants read out of the binary:
+ * 0.7 at 0x00575798, 1.0 at 0x00575778, 0.2 at 0x00575744.
+ *
+ * Worth knowing: the PE applies this factor SEPARATELY to acceleration,
+ * turn rate and top speed rather than to one aggregate.
+ *
+ * PE: FUN_00463e70 — match, its ion arm.
  */
 float nov_ion_mobility(float charge, int ionize_max)
 {
     float frac;
 
-    if (ionize_max < 1 || charge <= 0.0f) {
+    /* Below the 0.2 threshold the PE does not enter the block at all. */
+    if (ionize_max < 1 || charge <= NOV_ION_ENGAGE) {
         return 1.0f;
     }
     frac = charge / (float)ionize_max;
-    if (frac >= 1.0f) {
-        return NOV_ION_MIN_MOBILITY;
+    if (frac > NOV_ION_MAX_PENALTY) {
+        frac = NOV_ION_MAX_PENALTY;
     }
-    return 1.0f - frac * (1.0f - NOV_ION_MIN_MOBILITY);
+    return 1.0f - frac;
 }
