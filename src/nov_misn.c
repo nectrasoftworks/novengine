@@ -1,6 +1,7 @@
 #include "nov_misn.h"
 #include "nov_bits.h"
 #include "nov_govt.h"
+#include "nov_notify.h"
 #include "nov_ship.h"
 
 #include "nov_endian.h"
@@ -1238,6 +1239,8 @@ static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
     pilot->misn_cargo += a->cargo_qty;
     printf("Mission \"%s\": loaded %d t %s.\n", a->def.name, a->cargo_qty,
            nov_trade_name(a->cargo_type));
+    nov_notify("Loaded %d tons of %s.", a->cargo_qty,
+               nov_trade_name(a->cargo_type));
     return 1;
 }
 
@@ -1261,6 +1264,7 @@ static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
     a->cargo_dropped = 1;
     /* Keep cargo_picked=1 so goal check still sees pickup history. */
     printf("Mission \"%s\": unloaded cargo.\n", a->def.name);
+    nov_notify("Cargo delivered.");
 }
 
 /*
@@ -1826,6 +1830,7 @@ int nov_misn_auto_abort(nov_misn_log *log,
         return 0;
     }
     printf("auto-aborting mission \"%s\"\n", a->def.name);
+    nov_notify("Mission aborted: %s", a->def.name);
 
     flags = a->def.flags;
     flags2 = a->def.flags2;
@@ -1972,6 +1977,7 @@ static void fail_mission(nov_misn_log *log,
                          : "Mission failed.");
         }
         printf("%s  (\"%s\")\n", line, a->def.name);
+        nov_notify("%s", line);
     }
     /*
      * PE MissionFail 00440930: with a CompGovt set, every system that
@@ -2490,6 +2496,8 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
                a->def.pay_val > 0 ? (int)a->def.pay_val : 0);
+        nov_notify("Mission complete: %s%s", a->def.name,
+                   a->def.pay_val > 0 ? "." : "");
         {
             char on_ok[256];
             on_ok[0] = '\0';

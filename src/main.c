@@ -50,6 +50,7 @@
 #include "nov_world.h"
 
 #include "nov_app.h"
+#include "nov_notify.h"
 #include "nov_app_state.h"
 
 #include <SDL.h>
@@ -145,6 +146,11 @@ int main(int argc, char **argv)
     g_port.comm_npc = -1;
     nov_nebu_set_init(&nebulae);
     hyper_dests_clear(&g_sim.hyper);
+    /*
+     * Give the core rules somewhere to speak. Mission completions and
+     * the like were reaching stdout and nowhere the player could see.
+     */
+    nov_notify_set(nov_message_post);
     nov_galaxy_init(&galaxy);
     /* The first system counts as an arrival: roll every mission once. */
     nov_misn_reroll_availability(&misn_rolls);
