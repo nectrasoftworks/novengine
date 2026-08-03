@@ -86,6 +86,49 @@ void nov_keys_defaults(nov_keymap *m)
 }
 
 /*
+ * PE: FUN_00466c10 [KeyConflict] — match.
+ */
+nov_key_action nov_keys_conflict(const nov_keymap *m,
+                                 int keycode,
+                                 nov_key_action except)
+{
+    int i;
+
+    if (m == NULL || keycode == 0) {
+        return NOV_KEY_COUNT;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (i == (int)except) {
+            continue;
+        }
+        if (m->key[i] == keycode) {
+            return (nov_key_action)i;
+        }
+    }
+    return NOV_KEY_COUNT;
+}
+
+/*
+ * PE: FUN_0048b280 [KeySettingsDialog] — match, its OK sweep: the first
+ * row that collides is the one the dialog selects and beeps at.
+ */
+nov_key_action nov_keys_first_conflict(const nov_keymap *m)
+{
+    int i;
+
+    if (m == NULL) {
+        return NOV_KEY_COUNT;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (nov_keys_conflict(m, m->key[i], (nov_key_action)i) !=
+            NOV_KEY_COUNT) {
+            return (nov_key_action)i;
+        }
+    }
+    return NOV_KEY_COUNT;
+}
+
+/*
  * Reverse lookup: which action, if any, this keycode drives.
  *
  * PE: none — the PE never asks the question. Each site tests its own

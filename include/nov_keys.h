@@ -88,6 +88,28 @@ typedef struct nov_keymap {
 /* Restore the engine's built-in defaults. */
 void nov_keys_defaults(nov_keymap *m);
 
+/*
+ * Is `keycode` already bound to some action other than `except`?
+ * Returns that action, or NOV_KEY_COUNT when the binding is free.
+ *
+ * The Key Settings dialog refuses to close while any row conflicts and
+ * selects the offending row instead — two actions cannot share a key.
+ *
+ * PE: FUN_00466c10 [KeyConflict] — match, its scan over the 34 binding
+ * globals skipping the row being asked about.
+ */
+nov_key_action nov_keys_conflict(const nov_keymap *m,
+                                 int keycode,
+                                 nov_key_action except);
+
+/*
+ * The first action whose binding collides with another's, or
+ * NOV_KEY_COUNT when the whole map is clean.
+ *
+ * PE: FUN_0048b280 [KeySettingsDialog] — match, its OK-button sweep.
+ */
+nov_key_action nov_keys_first_conflict(const nov_keymap *m);
+
 /* The action bound to `keycode`, or NOV_KEY_COUNT when none is. */
 nov_key_action nov_keys_action(const nov_keymap *m, int keycode);
 

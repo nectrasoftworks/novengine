@@ -66,6 +66,23 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                               keys_ditl_ok, keys_armed);
         } else {
             if (act == NOV_DLG_ACT_OK) {
+                /*
+                 * PE 0048b280: OK sweeps the rows for a duplicated key
+                 * and refuses to close on the first one, selecting that
+                 * row and beeping instead of saving a map where two
+                 * actions share a key.
+                 */
+                nov_key_action bad = nov_keys_first_conflict(&prefs.keys);
+
+                if (bad != NOV_KEY_COUNT) {
+                    keys_armed = (int)bad;
+                    build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                                      keys_ditl_ok, keys_armed);
+                    (void)nov_sound_play("snd-602");
+                    printf("Key settings: %s is bound twice.\n",
+                           nov_keys_action_name(bad));
+                    return;
+                }
                 (void)nov_prefs_save(&prefs, root);
                 printf("Key settings saved.\n");
             } else {

@@ -226,6 +226,37 @@ int main(void)
                "including for the group keys");
     }
 
+    /*
+     * Two actions may not share a key (PE 0048b280's OK sweep through
+     * FUN_00466c10): the dialog refuses to close and points at the row.
+     */
+    {
+        nov_keymap km;
+
+        nov_keys_defaults(&km);
+        expect(nov_keys_first_conflict(&km) == NOV_KEY_COUNT,
+               "the factory bindings have no conflict");
+        expect(nov_keys_conflict(&km, km.key[NOV_KEY_LAND],
+                                 NOV_KEY_LAND) == NOV_KEY_COUNT,
+               "a row never conflicts with itself");
+
+        km.key[NOV_KEY_JETTISON] = km.key[NOV_KEY_LAND];
+        expect(nov_keys_conflict(&km, km.key[NOV_KEY_LAND], NOV_KEY_LAND) ==
+                   NOV_KEY_JETTISON,
+               "a duplicate is found by keycode");
+        {
+            nov_key_action bad = nov_keys_first_conflict(&km);
+
+            expect(bad == NOV_KEY_LAND || bad == NOV_KEY_JETTISON,
+                   "and the sweep reports one of the two rows");
+        }
+        nov_keys_defaults(&km);
+        expect(nov_keys_first_conflict(&km) == NOV_KEY_COUNT,
+               "restoring the defaults clears it");
+        expect(nov_keys_conflict(&km, 0, NOV_KEY_LAND) == NOV_KEY_COUNT,
+               "an unbound row conflicts with nothing");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }
