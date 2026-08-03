@@ -232,6 +232,11 @@ int main(void)
         rq.odds = 0.5f;
         expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
                "a ship that is winning does not call for help");
+        /* Unless the call is FORCED (PE param_2, the hail path). */
+        rq.force = 1;
+        expect(nov_reinforce_can_call(&gt, &rq, &blocked),
+               "a forced call skips the odds tolerance");
+        rq.force = 0;
         rq.odds = 2.0f;
 
         rq.cooldown_left = 5.0f;

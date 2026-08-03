@@ -105,13 +105,17 @@ int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
 }
 
 /*
- * PE: FUN_00413610 — close, the gates in PE's order; the spawn the call
- * triggers is the caller's. Two things are missing. The PE takes a force
- * parameter that skips the odds tolerance entirely, passed 1 from
- * 0047f5f4 and 0 from the two AI handlers, so the forced path has no
- * counterpart here. And on success the PE writes the flët id back into
- * the system's cooldown slot (syst +0xc8), which is how the same system
- * stops calling twice; ours leaves the cooldown to the caller.
+ * PE: FUN_00413610 — match, the gates in PE's order; the spawn the call
+ * triggers is the caller's, and so is the cooldown write the PE does on
+ * success (flët id into syst +0xc8) — the engine's caller records both
+ * the ReinfTime arrival timer and the ReinfIntrval day gate when the
+ * call goes out. The force flag skips the odds tolerance entirely, as
+ * the hail path at 0047f5f4 passes 1 where the AI handlers pass 0.
+ *
+ * Still open from the audit: whether govt+0x82 is set from the
+ * inhibitor ModVal against the government's Class1-4 (our
+ * nov_govt_has_class reading) or against the id itself — the writer of
+ * that byte has not been located.
  */
 int nov_reinforce_can_call(const nov_govt_table *govts,
                            const nov_reinforce_req *r,
@@ -129,8 +133,9 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     if (r->already_blocked) {
         return 0;
     }
-    /* A ship that is not losing does not call for help. */
-    if (r->odds <= 0.0f || r->odds <= r->odds_threshold) {
+    /* A ship that is not losing does not call for help — unless the
+     * call is forced, which skips the tolerance entirely. */
+    if (!r->force && (r->odds <= 0.0f || r->odds <= r->odds_threshold)) {
         return 0;
     }
     /*

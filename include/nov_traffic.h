@@ -826,6 +826,12 @@ typedef struct nov_reinforce_req {
     float   cooldown_left;  /* nonzero while a call is barred (day gate) */
     int     already_blocked;/* a previous call was inhibited here */
     int     inhibit_class;  /* the player's ModType 44, or the unset marker */
+    /*
+     * The PE's second parameter: 1 skips the odds tolerance entirely —
+     * passed from the hail path at 0047f5f4, where help is asked for
+     * rather than earned by losing; the two AI handlers pass 0.
+     */
+    int     force;
 } nov_reinforce_req;
 
 /*
