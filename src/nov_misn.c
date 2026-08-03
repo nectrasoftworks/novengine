@@ -974,21 +974,45 @@ int nov_misn_build_offers(nov_misn_offer *out,
  * PE: FUN_0043d510 — subset, the "any inhabited stellar" arm of the PE's
  * stellar resolver.
  */
-static nov_i16 pick_random_inhabited(const nov_store *store,
-                                     nov_i16 avoid_spob,
-                                     unsigned seed)
+/* What a destination band asks of a candidate stellar's government. */
+typedef enum stel_govt_test {
+    STEL_ANY = 0,
+    STEL_IS,       /* of this government */
+    STEL_ALLY,     /* of one of its allies */
+    STEL_NOT,      /* of anybody but it */
+    STEL_ENEMY,    /* of one of its enemies */
+    STEL_CLASS,    /* of it or one of its classmates */
+    STEL_NOT_CLASS /* of neither */
+} stel_govt_test;
+
+/*
+ * A random stellar that can be landed on (or, for the -3 band, one that
+ * cannot), filtered by what the band asks of its government.
+ *
+ * PE: FUN_0043d510 — close, its candidate sweep. The PE walks its
+ * resident spöb table; we re-read the resources and cap the shortlist.
+ */
+static nov_i16 pick_random_stel(const nov_store *store,
+                                nov_i16 avoid_spob,
+                                unsigned seed,
+                                int want_landable,
+                                stel_govt_test test,
+                                nov_i16 govt,
+                                const nov_govt_table *gt)
 {
     nov_type t;
     int id;
-    nov_i16 found[64];
+    nov_i16 found[128];
     int n = 0;
 
     (void)nov_type_parse("spob", &t);
-    for (id = 128; id < 600 && n < 64; id++) {
+    for (id = 128; id < 2176 && n < 128; id++) {
         const nov_res_ref *ref = nov_store_find(store, &t, (nov_i16)id);
         const nov_u8 *blob;
         nov_u32 len = 0;
         nov_spob sp;
+        int ok;
+
         if (ref == NULL) {
             continue;
         }
@@ -998,10 +1022,36 @@ static nov_i16 pick_random_inhabited(const nov_store *store,
                 NOV_OK) {
             continue;
         }
-        if (!nov_spob_can_land(&sp)) {
+        if (nov_spob_can_land(&sp) != (want_landable ? 1 : 0)) {
             continue;
         }
         if (sp.id == avoid_spob) {
+            continue;
+        }
+        switch (test) {
+        case STEL_IS:
+            ok = sp.government == govt;
+            break;
+        case STEL_NOT:
+            ok = sp.government != govt;
+            break;
+        case STEL_ALLY:
+            ok = gt != NULL && nov_govt_allied(gt, govt, sp.government);
+            break;
+        case STEL_ENEMY:
+            ok = gt != NULL && nov_govt_enemy(gt, govt, sp.government);
+            break;
+        case STEL_CLASS:
+            ok = gt != NULL && nov_govt_classmate(gt, govt, sp.government);
+            break;
+        case STEL_NOT_CLASS:
+            ok = gt == NULL || !nov_govt_classmate(gt, govt, sp.government);
+            break;
+        default:
+            ok = 1;
+            break;
+        }
+        if (!ok) {
             continue;
         }
         found[n++] = sp.id;
@@ -1021,22 +1071,56 @@ static nov_i16 pick_random_inhabited(const nov_store *store,
 static nov_i16 resolve_stel(nov_i16 code,
                             nov_i16 accept_spob,
                             const nov_store *store,
-                            unsigned seed)
+                            unsigned seed,
+                            const nov_govt_table *gt)
 {
+    unsigned s2 = seed + (unsigned)(int)code;
+
     if (code == -1) {
         return -1;
     }
     if (code == -4) {
         return accept_spob;
     }
-    if (code == -2 || code == -3) {
-        return pick_random_inhabited(store, accept_spob, seed);
+    if (code == -2) {
+        return pick_random_stel(store, accept_spob, seed, 1, STEL_ANY, -1, gt);
+    }
+    if (code == -3) {
+        /* The Bible's -3 is a random *uninhabited* planet. */
+        return pick_random_stel(store, accept_spob, seed, 0, STEL_ANY, -1, gt);
     }
     if (code >= 128 && code <= 2175) {
         return code;
     }
-    if (code >= 9999) {
-        return pick_random_inhabited(store, accept_spob, seed + (unsigned)code);
+    /*
+     * The government bands. Each names a government and asks for a
+     * random stellar standing in some relation to it; we used to send
+     * the player to any inhabited world at all, so a run for the
+     * Federation could land you on an Auroran one.
+     */
+    if (code >= 9999 && code <= 10255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_IS,
+                                (nov_i16)(code - 10000), gt);
+    }
+    if (code >= 15000 && code <= 15255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_ALLY,
+                                (nov_i16)(code - 15000), gt);
+    }
+    if (code >= 20000 && code <= 20255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT,
+                                (nov_i16)(code - 20000), gt);
+    }
+    if (code >= 25000 && code <= 25255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_ENEMY,
+                                (nov_i16)(code - 25000), gt);
+    }
+    if (code >= 30000 && code <= 30255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_CLASS,
+                                (nov_i16)(code - 30000), gt);
+    }
+    if (code >= 31000 && code <= 31255) {
+        return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT_CLASS,
+                                (nov_i16)(code - 31000), gt);
     }
     return -1;
 }
@@ -1471,6 +1555,7 @@ int nov_misn_accept(nov_misn_log *log,
     nov_i16 current_syst_id = world != NULL ? world->syst_id : 0;
     const nov_store *store = world != NULL ? world->store : NULL;
     const nov_calendar *cal = world != NULL ? world->cal : NULL;
+    const nov_govt_table *world_govts = world != NULL ? world->govts : NULL;
 
     if (log == NULL || def == NULL) {
         return -1;
@@ -1507,9 +1592,9 @@ int nov_misn_accept(nov_misn_log *log,
     seed = (unsigned)def->id * 31u + (unsigned)accept_spob * 17u +
            (unsigned)current_syst_id;
     a->travel_spob =
-        resolve_stel(def->travel_stel, accept_spob, store, seed);
-    a->return_spob =
-        resolve_stel(def->return_stel, accept_spob, store, seed + 99u);
+        resolve_stel(def->travel_stel, accept_spob, store, seed, world_govts);
+    a->return_spob = resolve_stel(def->return_stel, accept_spob, store,
+                                  seed + 99u, world_govts);
     if (a->travel_spob < 0 || def->travel_stel == -1) {
         a->visited_travel = 1;
     } else {

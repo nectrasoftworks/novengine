@@ -166,6 +166,8 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
         m->specials_destroyed = a->specials_destroyed;
         m->specials_disabled = a->specials_disabled;
         m->date_post_inc = a->date_post_inc;
+        m->ship_done_fired = a->ship_done_fired;
+        m->specials_seen = a->specials_seen;
         m->special_quota = a->special_quota;
         m->special_prog = a->special_prog;
         m->specials_spawned = a->specials_spawned;
@@ -259,6 +261,8 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
         a->specials_destroyed = m->specials_destroyed;
         a->specials_disabled = m->specials_disabled;
         a->date_post_inc = m->date_post_inc;
+        a->ship_done_fired = m->ship_done_fired;
+        a->specials_seen = m->specials_seen;
         a->special_quota = m->special_quota;
         a->special_prog = m->special_prog;
         a->specials_spawned = m->specials_spawned;
@@ -721,6 +725,11 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_i32(f, m->specials_disabled);
         wr_i32(f, m->date_post_inc);
     }
+    /* v12 tail: the two flags a reload must not replay. */
+    for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        wr_i32(f, s->missions[i].ship_done_fired);
+        wr_i32(f, s->missions[i].specials_seen);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -1039,6 +1048,17 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             m->ship_name[63] = '\0';
             m->ship_subtitle[63] = '\0';
+        }
+    }
+    if (ver >= 12) {
+        for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_save_misn *m = &s->missions[i];
+
+            if (!rd_i32(f, &m->ship_done_fired) ||
+                !rd_i32(f, &m->specials_seen)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
         }
     }
     fclose(f);

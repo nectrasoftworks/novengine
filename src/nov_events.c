@@ -781,6 +781,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
+                    mw.govts = &govts;
                     nov_misn_refuse(&g_sim.missions,
                                     &g_port.offers[g_port.offer_sel].def,
                                     &g_sim.pilot, &mw);
@@ -2241,6 +2242,7 @@ static void game_keydown(SDL_Event ev)
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
+                    mw.govts = &govts;
                     nov_misn_refuse(&g_sim.missions,
                                     &g_port.offers[g_port.offer_sel].def,
                                     &g_sim.pilot, &mw);
@@ -3008,6 +3010,7 @@ nov_map_borders_restart(&map);
             mw.ranks = &ranks;
             mw.legal = &g_sim.legal;
             mw.legal_map = &legal_map;
+            mw.govts = &govts;
             tons = jettison_cargo(&g_sim.pilot, &g_sim.traffic,
                                   &g_sim.missions, &mw, g_sim.player.body.x,
                                   g_sim.player.body.y, g_sim.player.body.vx,
@@ -3056,6 +3059,7 @@ nov_map_borders_restart(&map);
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
+mw.govts = &govts;
 nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
 printf("Job declined.\n");
 g_port.pending_misn_id = -1;
@@ -3084,6 +3088,7 @@ g_port.pending_misn_id = -1;
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
+mw.govts = &govts;
 if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     &mw) >= 0) {
                 printf("Mission %d accepted.\n",
@@ -3441,6 +3446,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         mw.ranks = &ranks;
                         mw.legal = &g_sim.legal;
                         mw.legal_map = &legal_map;
+                        mw.govts = &govts;
                         nov_type mt;
                         const nov_res_ref *mref;
                         nov_u32 mlen = 0;
@@ -3704,6 +3710,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
+                    mw.govts = &govts;
                     nov_misn_note_boarded(&g_sim.missions, &g_sim.pilot,
                                           bn->role, bn->misn_slot,
                                           (int)bn->misn_ordinal, &mw);
@@ -3969,6 +3976,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
+mw.govts = &govts;
                 slot = nov_misn_accept(&g_sim.missions, m, &g_sim.pilot, &mw);
                 if (slot < 0) {
                     printf("Cannot accept (log full or no cargo "
@@ -4076,6 +4084,7 @@ mw.legal_map = &legal_map;
             mw.ranks = &ranks;
 mw.legal = &g_sim.legal;
 mw.legal_map = &legal_map;
+mw.govts = &govts;
             if (nov_misn_abort_first(&g_sim.missions, &g_sim.pilot, &mw) < 0) {
                 printf("No abortable active mission.\n");
             }

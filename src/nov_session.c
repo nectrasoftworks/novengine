@@ -668,6 +668,7 @@ void enter_landed(const nov_stellar *st,
         mw.ranks = &ranks;
         mw.legal = &g_sim.legal;
         mw.legal_map = &legal_map;
+        mw.govts = &govts;
         int pay = nov_misn_on_land(missions, pilot, &mw,
                                    &ncomp);
         /* pay already applied to pilot->credits inside nov_misn_on_land */
@@ -1194,6 +1195,7 @@ void after_hyper_calendar(nov_misn_log *missions,
     mw.ranks = &ranks;
     mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
+    mw.govts = &govts;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
     /*
      * Bible AvailRandom: "Mission randomizing values are recalculated

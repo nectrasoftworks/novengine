@@ -470,6 +470,12 @@ typedef struct nov_misn_world {
      */
     struct nov_legal          *legal;
     const struct nov_legal_map *legal_map;
+    /*
+     * Government relations, for the TravelStel / ReturnStel bands that
+     * ask for a random stellar of some government's ally, enemy or
+     * classmates. NULL leaves those bands unfiltered.
+     */
+    const struct nov_govt_table *govts;
 } nov_misn_world;
 
 void nov_misn_world_init(nov_misn_world *w,

@@ -224,6 +224,7 @@ void space_tick(float dt, int win_w, int win_h)
                 mw.ranks = &ranks;
                 mw.legal = &g_sim.legal;
                 mw.legal_map = &legal_map;
+                mw.govts = &govts;
                 nov_misn_fail_scanned(&g_sim.missions, slot, &g_sim.pilot,
                                       &mw);
                 nov_traffic_push_crime(&g_sim.traffic, sn->gov,
@@ -1060,6 +1061,7 @@ void space_tick(float dt, int win_w, int win_h)
         mw.ranks = &ranks;
         mw.legal = &g_sim.legal;
         mw.legal_map = &legal_map;
+        mw.govts = &govts;
         /*
          * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one
          * per mission slot, each checking that slot's ship goal and

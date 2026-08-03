@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 11 };
+enum { NOV_SAVE_VERSION = 12 };
 
 /*
  * Active mission progress for multi-session play.
@@ -66,6 +66,13 @@ typedef struct nov_save_misn {
     int     specials_destroyed;
     int     specials_disabled;
     int     date_post_inc;
+    /*
+     * v12 tail. Without these two a reload replays history: OnShipDone
+     * fires a second time, and a chase mission forgets it ever saw the
+     * ships it is chasing.
+     */
+    int     ship_done_fired;
+    int     specials_seen;
 } nov_save_misn;
 
 typedef struct nov_save_blob {

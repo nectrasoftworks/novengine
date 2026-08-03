@@ -650,6 +650,65 @@ int main(void)
         remove(tpath);
     }
 
+    /*
+     * A reload must not replay history. OnShipDone has to stay fired
+     * and a chase mission has to remember it saw the ships it is
+     * chasing, or landing after a save re-runs the reward and the goal
+     * resets (v12 tail).
+     */
+    {
+        const char *rpath = "/tmp/nov_test_replay.npil";
+        nov_save_blob ra;
+        nov_save_blob rb;
+        nov_misn_log rl;
+        nov_misn_log rl2;
+        nov_pilot rp;
+        nov_ship_class rh;
+        nov_misn rd;
+        int rslot;
+
+        memset(&rh, 0, sizeof(rh));
+        rh.cargo = 40;
+        nov_pilot_init(&rp, &rh, 1000);
+        rp.cargo_cap = 40;
+        nov_misn_log_init(&rl);
+
+        memset(&rd, 0, sizeof(rd));
+        snprintf(rd.name, sizeof(rd.name), "Chase Them Off");
+        rd.id = 390;
+        rd.ship_goal = NOV_MISN_GOAL_CHASE;
+        rd.ship_count = 2;
+        rd.travel_stel = -1;
+        rd.return_stel = 128;
+        rd.can_abort = 1;
+        rslot = nov_misn_accept(&rl, &rd, &rp,
+                                &(nov_misn_world){.store = NULL,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = NULL});
+        expect(rslot >= 0, "chase mission accepted");
+        rl.active[rslot].specials_seen = 1;
+        rl.active[rslot].ship_done_fired = 1;
+        rl.active[rslot].specials_spawned = 1;
+        rl.active[rslot].specials_destroyed = 1;
+
+        memset(&ra, 0, sizeof(ra));
+        ra.ship_id = 128;
+        nov_escort_init(&ra.escorts);
+        nov_save_pack_missions(&ra, &rl);
+        expect(nov_save_write(rpath, &ra) == NOV_OK, "saved mid-chase");
+        expect(nov_save_read(rpath, &rb) == NOV_OK, "loaded it back");
+        nov_save_unpack_missions(&rb, &rl2, NULL);
+        expect(rl2.active[rslot].used == 1, "the mission came back");
+        expect(rl2.active[rslot].specials_seen == 1,
+               "it still remembers seeing them");
+        expect(rl2.active[rslot].ship_done_fired == 1,
+               "and OnShipDone stays fired");
+        expect(rl2.active[rslot].specials_destroyed == 1,
+               "with the kill still counted");
+        remove(rpath);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;
