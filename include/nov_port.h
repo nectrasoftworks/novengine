@@ -16,9 +16,16 @@ extern "C" {
 #endif
 
 enum {
-    NOV_PORT_MAX_OUTFITS = 96,
+    /*
+     * One slot per oütf id. The PE keeps a 512-entry owned-count table
+     * (DAT_005993b4) and builds its shop list over the same range, so
+     * anything smaller is a cap the PE does not have: at 64 inventory
+     * slots a player deep enough into a campaign simply could not own
+     * another kind of outfit.
+     */
+    NOV_PORT_MAX_OUTFITS = 512,
     NOV_PORT_MAX_SHIPS = 48,
-    NOV_PORT_INV_MAX = 64
+    NOV_PORT_INV_MAX = 512
 };
 
 typedef struct nov_port_outfit_list {

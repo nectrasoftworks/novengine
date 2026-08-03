@@ -1069,6 +1069,32 @@ int main(void)
         }
     }
 
+    /*
+     * Ownership across all 512 outfit ids (PE DAT_005993b4). We held
+     * 64 inventory slots, so a player deep enough into a campaign
+     * simply could not own another kind of outfit.
+     */
+    {
+        nov_pilot p;
+        nov_ship_class hull;
+        int id;
+        int added = 0;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.free_mass = 30000;
+        nov_pilot_init(&p, &hull, 0);
+        p.free_mass = 30000;
+        for (id = 128; id < 640; id++) {
+            if (nov_pilot_add_outf(&p, (nov_i16)id, 1, 0) == NOV_OK) {
+                added++;
+            }
+        }
+        expect(added == 512, "all 512 outfit ids can be owned at once");
+        expect(p.inv_count == 512, "and each has its own slot");
+        expect(nov_pilot_owned(&p, 128) == 1 && nov_pilot_owned(&p, 639) == 1,
+               "both ends of the range are there");
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;
