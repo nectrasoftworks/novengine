@@ -993,6 +993,68 @@ int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who)
 }
 
 /*
+ * The same gate as nov_misn_offer_still_ok, in the PE's ship-offer mode
+ * (DAT_00773eea set). Three of MisnAvail's tests change there:
+ *
+ *   - only AvailLoc 2 is reachable at all;
+ *   - AvailStel is ignored, since you are in space rather than at any
+ *     stellar;
+ *   - AvailRecord's -32000 / -32001 dominate sentinels are skipped.
+ *
+ * The hold is checked either way, and in ship mode without the Flags2
+ * 0x0001 opt-in: the only exemption is a mission with no cargo.
+ *
+ * PE: FUN_00441b40 — match, its DAT_00773eea arms.
+ */
+int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who)
+{
+    if (m == NULL || m->avail_loc != NOV_MISN_LOC_SHIP) {
+        return 0;
+    }
+    if (who == NULL) {
+        return 1;
+    }
+    if (who->bits != NULL && m->avail_bits[0] != '\0' &&
+        !nov_bits_eval(who->bits, m->avail_bits)) {
+        return 0;
+    }
+    if (who->contrib != NULL && (m->require[0] != 0u || m->require[1] != 0u) &&
+        ((m->require[0] & who->contrib[0]) != m->require[0] ||
+         (m->require[1] & who->contrib[1]) != m->require[1])) {
+        return 0;
+    }
+    if (who->pilot != NULL) {
+        /* The dominate sentinels do not apply out here. */
+        if (m->avail_record != (nov_i16)-32000 &&
+            m->avail_record != (nov_i16)-32001 &&
+            !nov_misn_avail_record_ok(m->avail_record, who->pilot->legal, 0,
+                                      0)) {
+            return 0;
+        }
+        if (!nov_misn_avail_rating_ok(m->avail_rating,
+                                      who->pilot->combat_rating)) {
+            return 0;
+        }
+        /* Always, not only under Flags2 0x0001. */
+        if (m->cargo_qty > 0 &&
+            nov_pilot_cargo_free(who->pilot) < m->cargo_qty) {
+            return 0;
+        }
+        if (!nov_misn_offer_affordable(m, who->pilot)) {
+            return 0;
+        }
+    }
+    if (!nov_misn_offer_wants_fuel(m, who->fuel) ||
+        !nov_misn_offer_ship_ok(m, who->hull_ai)) {
+        return 0;
+    }
+    if (who->hull != NULL && !nov_misn_avail_ship_ok(m, who->hull)) {
+        return 0;
+    }
+    return !nov_misn_is_running(who->log, m->id);
+}
+
+/*
  * PE: FUN_00448670 — match, its scan, including the MisnAvail re-test
  * on every candidate.
  */

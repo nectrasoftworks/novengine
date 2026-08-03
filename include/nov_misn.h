@@ -557,6 +557,16 @@ int nov_misn_offer_next(const nov_misn_pool *pool,
  */
 int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who);
 
+/*
+ * The same question for a mission offered by a hailed ship. Only
+ * AvailLoc 2 qualifies; AvailStel and the dominate sentinels do not
+ * apply out in space, and the hold is checked whether or not the
+ * mission asked for it to be.
+ *
+ * PE: FUN_00441b40 in ship-offer mode (DAT_00773eea) — match.
+ */
+int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who);
+
 /* Refused here: do not offer it again until the location changes. */
 void nov_misn_offer_mark_refused(nov_misn_offer_state *s, nov_i16 misn_id);
 

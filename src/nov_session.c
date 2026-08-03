@@ -507,9 +507,9 @@ void print_desc_preview(const char *label, const char *text)
  *
  * PE: FUN_0046cca0 [GetPlayerContribute] — subset, see nov_port.h.
  */
-static void player_contrib_mask(const nov_store *st,
-                                sim_state *sim,
-                                nov_u32 out[2])
+void player_contrib_mask(const nov_store *st,
+                         sim_state *sim,
+                         nov_u32 out[2])
 {
     nov_u32 clo = 0;
     nov_u32 chi = 0;

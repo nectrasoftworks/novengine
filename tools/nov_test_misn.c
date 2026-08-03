@@ -1654,6 +1654,86 @@ int main(void)
         expect(pool.count == 2, "and removing one that is not there is safe");
     }
 
+    /*
+     * A hailed ship's mission goes through MisnAvail before the përs
+     * says a word, in the PE's ship-offer mode. Three of its tests
+     * change out there.
+     */
+    {
+        nov_misn d;
+        nov_bits sb;
+        nov_pilot sp;
+        nov_ship_class sh;
+        nov_misn_log sl;
+        nov_misn_avail who;
+
+        nov_bits_clear_all(&sb);
+        memset(&sh, 0, sizeof(sh));
+        sh.cargo = 10;
+        nov_pilot_init(&sp, &sh, 100000);
+        sp.cargo_cap = 10;
+        nov_misn_log_init(&sl);
+        memset(&who, 0, sizeof(who));
+        who.bits = &sb;
+        who.pilot = &sp;
+        who.log = &sl;
+
+        memset(&d, 0, sizeof(d));
+        d.id = 400;
+        d.avail_loc = NOV_MISN_LOC_SHIP;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "a plain ship-offered mission passes");
+
+        /* Only AvailLoc 2 is reachable from a hail. */
+        d.avail_loc = NOV_MISN_LOC_BAR;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "a bar mission is not offered by a ship");
+        d.avail_loc = NOV_MISN_LOC_SHIP;
+
+        /* AvailStel does not apply in space. */
+        d.avail_stel = 999; /* nowhere near this stellar */
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "AvailStel is ignored out here");
+        d.avail_stel = 0;
+
+        /* The dominate sentinels do not either. */
+        d.avail_record = (nov_i16)-32000;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "and so is the dominate sentinel");
+        d.avail_record = 0;
+
+        /* But the bits do. */
+        snprintf(d.avail_bits, sizeof(d.avail_bits), "b901");
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "AvailBits still gates it");
+        nov_bits_set(&sb, 901);
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1, "and opens it");
+        d.avail_bits[0] = '\0';
+
+        /*
+         * And the hold is checked whether or not the mission asked —
+         * out of ship mode that needs Flags2 0x0001.
+         */
+        d.cargo_qty = 20;
+        d.flags2 = 0;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "twenty tons will not fit in ten");
+        d.cargo_qty = 5;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1, "five will");
+
+        /* A mission already running is not offered again. */
+        d.travel_stel = -1;
+        d.return_stel = 128;
+        d.can_abort = 1;
+        (void)nov_misn_accept(&sl, &d, &sp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "and the përs does not hand you the job twice");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

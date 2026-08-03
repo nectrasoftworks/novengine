@@ -634,6 +634,13 @@ void install_scriptfx(void);
 void misn_pool_refresh(const nov_store *store, sim_state *sim,
                        const nov_stellar *st);
 
+/*
+ * The player's Contribute mask — the ship's, plus every outfit's. Both
+ * the offer gates and the crön tick ask for it.
+ */
+void player_contrib_mask(const nov_store *store, sim_state *sim,
+                         nov_u32 out[2]);
+
 /* Arrive somewhere that offers missions; start the approach timer. */
 void port_arm_offer(port_state *port, int avail_loc);
 

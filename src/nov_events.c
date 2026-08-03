@@ -3545,13 +3545,35 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                             mblob = nov_store_data(&store, mref,
                                                    &mlen);
                         }
+                        nov_u32 hail_contrib[2];
+
+                        player_contrib_mask(&store, &g_sim, hail_contrib);
+                        /*
+                         * The PE gates a hailed ship's mission through
+                         * MisnAvail in ship-offer mode before it says a
+                         * word (00454c73). We used to offer it on sight,
+                         * so a përs handed over its job whatever your
+                         * bits, record, rating or hold said — and again
+                         * every time you hailed it.
+                         */
                         if (mblob != NULL &&
                             nov_misn_parse(&def,
                                            pr.link_mission,
                                            mref->name, mblob,
                                            (size_t)mlen) ==
                                 NOV_OK &&
-                            1) {
+                            nov_misn_offer_from_ship_ok(
+                                &def,
+                                &(nov_misn_avail){
+                                    .bits = &g_sim.pilot.bits,
+                                    .pilot = &g_sim.pilot,
+                                    .contrib = hail_contrib,
+                                    .log = &g_sim.missions,
+                                    .fuel = g_sim.vitals.fuel,
+                                    .hull_ai =
+                                        g_sim.player.cls.inherent_ai,
+                                    .hull = &g_sim.player.cls,
+                                    .govts = &govts})) {
                             /*
                              * PE 00442510: the briefing is
                              * dësc 4000+index, and Bible
