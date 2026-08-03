@@ -189,13 +189,11 @@ int main(void)
         expect(pilot.cargo[0] == 3, "play: cargo on accept");
         log.active[slot].travel_spob = 200;
         log.active[slot].return_spob = 128;
-        (void)nov_misn_on_land(
-            &log, &pilot, 0,
+        (void)nov_misn_on_land(&log, &pilot,
             &(nov_misn_world){
                 .store = NULL, .syst_id = 0, .spob_id = 200, .cal = &cal},
             &done);
-        pay = nov_misn_on_land(
-            &log, &pilot, 0,
+        pay = nov_misn_on_land(&log, &pilot,
             &(nov_misn_world){
                 .store = NULL, .syst_id = 0, .spob_id = 128, .cal = &cal},
             &done);
@@ -241,8 +239,7 @@ int main(void)
         nov_misn_note_boarded(&log, &pilot, 1, -1, NULL); /* any board */
         expect(log.active[slot].cargo_picked == 1 && pilot.cargo[2] == 4,
                "play: board success loads cargo");
-        pay = nov_misn_on_land(
-            &log, &pilot, 0,
+        pay = nov_misn_on_land(&log, &pilot,
             &(nov_misn_world){
                 .store = NULL, .syst_id = 0, .spob_id = 128, .cal = &cal},
             &done);

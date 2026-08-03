@@ -60,12 +60,12 @@ int main(void)
     /* Travel land */
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
-    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=200, .cal=&cal}, &done);
+    pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=200, .cal=&cal}, &done);
     expect(log.active[slot].visited_travel == 1, "visited travel");
     expect(pay == 0, "no pay at travel when drop is return");
 
     /* Return land completes */
-    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
+    pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
     expect(done == 1, "completed on return");
     expect(pay == 1000, "paid 1000");
     expect(pilot.cargo[0] == 0, "cargo unloaded");
@@ -134,7 +134,7 @@ int main(void)
     def.can_abort = 1;
     def.pay_val = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].escort_required == 1, "ShipGoal escort");
+    expect(slot >= 0, "ShipGoal escort accepted");
     expect(log.active[slot].kills_needed == 0, "escort not kill quota");
     log.active[slot].def.can_abort = 1;
     (void)nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
@@ -150,7 +150,6 @@ int main(void)
     def.can_abort = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0 && log.active[slot].kills_needed == 4, "ShipGoal destroy quota");
-    expect(log.active[slot].escort_required == 0, "destroy not escort");
 
     /* Parse CanAbort/TimeLimit/ShipGoal from synthetic blob */
     {
@@ -194,7 +193,7 @@ int main(void)
         lg.active[slot2].visited_travel = 1;
         nov_bits_clear(&pilot.bits, 350);
         nov_bits_clear(&pilot.bits, 6666);
-        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "story complete");
         expect(nov_bits_test(&pilot.bits, 350) == 1, "OnSuccess set b350");
         expect(nov_bits_test(&pilot.bits, 6666) == 1, "OnSuccess set b6666");
@@ -220,7 +219,7 @@ int main(void)
         slot2 = nov_misn_accept(&lg, &d, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(slot2 >= 0, "accept dump gear");
         lg.active[slot2].visited_travel = 1;
-        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "dump gear complete");
         expect(nov_pilot_owned(&pilot, 209) == 0, "OnSuccess D209 removed outfit");
     }
@@ -265,9 +264,8 @@ int main(void)
                 d.pay_val = 1;
                 d.can_abort = 1;
                 if (li == 3) {
-                    /* Failure path: escort lost. */
-                    d.ship_goal = NOV_MISN_GOAL_ESCORT;
-                    d.ship_count = 1;
+                    /* Failure path: run the clock out on it. */
+                    d.time_limit = 5;
                 }
 
                 if (oi == 0) {
@@ -302,15 +300,17 @@ int main(void)
                     int done2 = 0;
                     lg.active[slot2].visited_travel = 1;
                     lg.active[slot2].return_spob = 128;
-                    (void)nov_misn_on_land(&lg, &pilot, 0, &mw, &done2);
+                    (void)nov_misn_on_land(&lg, &pilot, &mw, &done2);
                     expect(done2 == 1, "matrix OnSuccess completed");
                 } else if (li == 2) {
                     expect(nov_misn_abort(&lg, slot2, &pilot, &mw) == 1,
                            "matrix OnAbort abort ok");
                 } else {
-                    expect(lg.active[slot2].escort_required == 1,
-                           "matrix OnFailure escort flag");
-                    nov_misn_update_combat_goals(&lg, 0, 0, &pilot, &mw);
+                    int failed = 0;
+
+                    expect(lg.active[slot2].deadline_day > 0,
+                           "matrix OnFailure has a deadline");
+                    (void)nov_misn_on_day_pass(&lg, 6, &pilot, &mw, &failed);
                     expect(lg.active[slot2].used == 0,
                            "matrix OnFailure cleared slot");
                 }
@@ -477,7 +477,7 @@ int main(void)
                     if (slot2 >= 0) {
                         lg.active[slot2].visited_travel = 1;
                         lg.active[slot2].return_spob = 128;
-                        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal}, &done2);
+                        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal}, &done2);
                         expect(done2 >= 1, "CE 129 completed on land");
                         expect(nov_bits_test(&pilot.bits, 351) == 1,
                                "CE 129 OnSuccess set b351 via on_land");
@@ -521,8 +521,7 @@ int main(void)
                         d.pay_val = 1;
                         d.can_abort = 1;
                         if (path == 2) {
-                            d.ship_goal = NOV_MISN_GOAL_ESCORT;
-                            d.ship_count = 1;
+                            d.time_limit = 5;
                         }
                         if (path == 0) {
                             snprintf(d.on_accept, sizeof(d.on_accept), "S797");
@@ -555,12 +554,14 @@ int main(void)
                         } else if (path == 2) {
                             nov_i16 orig_id = d.id;
                             int orig_alive = 0;
-                            nov_misn_update_combat_goals(
-                                &lg, 0, 0, &pilot,
+                            int failed = 0;
+                            (void)nov_misn_on_day_pass(
+                                &lg, 6, &pilot,
                                 &(nov_misn_world){.store = &store,
                                                   .syst_id = 130,
                                                   .spob_id = 128,
-                                                  .cal = &cal});
+                                                  .cal = &cal},
+                                &failed);
                             /* S may reuse the freed slot; only orig id must go. */
                             for (si = 0; si < NOV_MISN_ACTIVE_MAX; si++) {
                                 if (lg.active[si].used &&

@@ -141,7 +141,13 @@ typedef struct nov_misn {
     char on_ship_done[256];/* set  @0x660 */
 } nov_misn;
 
-enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 8 };
+/*
+ * Sixteen active missions, as the PE has: its goal tick makes sixteen
+ * calls to FUN_00443c60 (frame slot 10) and the pilot file reserves
+ * sixteen 0x8e6-byte mission images at +0x295e. We held eight, so a
+ * player deep in a storyline would be refused a mission Nova accepts.
+ */
+enum { NOV_MISN_OFFER_MAX = 32, NOV_MISN_ACTIVE_MAX = 16 };
 
 typedef struct nov_misn_offer {
     nov_misn def;
@@ -164,11 +170,17 @@ typedef struct nov_misn_active {
     int     kills_needed;    /* ShipCount bounty; 0 = none */
     int     combat_goal_done; /* 1 when kill/disable/board quota met */
     int     ship_done_fired;  /* OnShipDone applied (once, at goal met) */
-    int     escort_required; /* 1 if escort mission goal */
     int     special_quota;   /* ShipCount for DISABLE/BOARD goals; 0 none */
     int     special_prog;    /* boarded specials (BOARD/RESCUE); DISABLE scans traffic */
     int     specials_spawned; /* 1 after special ships placed this system visit */
     int     specials_seen;   /* CHASE: a live special was in-system this visit */
+    /*
+     * Running totals over this mission's own specials, the PE's mission
+     * record +0x2a and +0x26. Destroyed is drained from the traffic
+     * ledger each tick; disabled is counted live.
+     */
+    int     specials_destroyed;
+    int     specials_disabled;
     nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
     /*
      * The mission ship's name and subtitle, rolled once here as the PE
@@ -423,7 +435,6 @@ int nov_misn_auto_abort_all(nov_misn_log *log,
  */
 int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
-                     int escort_fleet_count, /* hired escorts; 0 fails escort goals */
                      const nov_misn_world *world,
                      int *out_completed);
 
@@ -444,15 +455,13 @@ void nov_misn_fail_scanned(nov_misn_log *log,
 void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
 
 /*
- * Pass the current player kill count and whether any escort is still
- * alive. Updates kill-goal progress; fails escort missions when
- * escort_alive is 0. `world` carries the context OnFailure's Sxxx needs.
+ * Pass the current player kill count. Updates kill-goal progress;
+ * `world` carries the context OnFailure's Sxxx needs.
  *
  * PE: FUN_00443c60 — close, the PE tests every ShipGoal as ships die.
  */
 void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int player_kills,
-                                  int escort_alive,
                                   nov_pilot *pilot,
                                   const nov_misn_world *world);
 
@@ -469,7 +478,7 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
  * PE: FUN_00443c60 — close, the PE checks on state change, not per frame.
  */
 void nov_misn_update_special_goals(nov_misn_log *log,
-                                   const struct nov_traffic *traffic,
+                                   struct nov_traffic *traffic,
                                    nov_pilot *pilot,
                                    const nov_misn_world *world);
 

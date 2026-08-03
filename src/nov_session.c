@@ -524,7 +524,6 @@ void enter_landed(const nov_stellar *st,
                   port_state *port,
                   const nov_store *store,
                   SDL_Renderer *ren,
-                  int escort_fleet_count,
                   float *ambient)
 {
     /* The nineteen it used to take, unpacked from the two it takes now. */
@@ -645,7 +644,7 @@ void enter_landed(const nov_stellar *st,
         mw.ranks = &ranks;
         mw.legal = &g_sim.legal;
         mw.legal_map = &legal_map;
-        int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
+        int pay = nov_misn_on_land(missions, pilot, &mw,
                                    &ncomp);
         /* pay already applied to pilot->credits inside nov_misn_on_land */
         if (pay > 0) {

@@ -316,6 +316,14 @@ static void resolve_player_kill(nov_traffic *t,
                                            60.0f);
         }
     }
+    /*
+     * A mission special that dies is its mission's business (PE mission
+     * record +0x2a). The combat path cannot reach the mission log, so
+     * the loss is left here for nov_misn_update_special_goals to drain.
+     */
+    if (n->role == 2 && n->misn_slot >= 0 && n->misn_slot < NOV_MISN_SLOTS) {
+        t->misn_kills[n->misn_slot]++;
+    }
     traffic_forget_slot(t, (int)(n - t->npcs));
     n->alive = 0;
     nov_sprite_free(&n->sprite);

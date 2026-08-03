@@ -1180,7 +1180,6 @@ int nov_misn_accept(nov_misn_log *log,
     a->kills_at_accept = 0; /* caller may set via nov_misn_set_kill_baseline */
     a->kills_needed = 0;
     a->combat_goal_done = 0;
-    a->escort_required = 0;
     a->special_quota = 0;
     a->special_prog = 0;
     a->specials_spawned = 0;
@@ -1200,14 +1199,11 @@ int nov_misn_accept(nov_misn_log *log,
      *  6 Chase   → all specials destroyed or driven to jump out
      * Name "Escort" remains a fallback for hand-built test defs.
      */
-    if (def->ship_goal == NOV_MISN_GOAL_ESCORT) {
-        a->escort_required = 1;
-    } else if (def->name[0] != '\0' &&
-               (strstr(def->name, "Escort") != NULL ||
-                strstr(def->name, "escort") != NULL)) {
-        a->escort_required = 1;
-    }
-    if (!a->escort_required && def->ship_count > 0 &&
+    /*
+     * ShipGoal 3 is "keep the mission's own ships from getting killed",
+     * decided in nov_misn_update_special_goals against those ships.
+     */
+    if (def->ship_count > 0 &&
         (def->ship_goal == NOV_MISN_GOAL_DESTROY ||
          def->ship_goal == NOV_MISN_GOAL_NONE ||
          def->ship_goal < 0) &&
@@ -1645,7 +1641,6 @@ void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills)
  */
 void nov_misn_update_combat_goals(nov_misn_log *log,
                                   int player_kills,
-                                  int escort_alive,
                                   nov_pilot *pilot,
                                   const nov_misn_world *world)
 {
@@ -1656,10 +1651,6 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         nov_misn_active *a = &log->active[i];
         if (!a->used) {
-            continue;
-        }
-        if (a->escort_required && escort_alive == 0) {
-            fail_mission(log, i, pilot, "escort lost", world);
             continue;
         }
         if (a->kills_needed > 0) {
@@ -1676,7 +1667,7 @@ void nov_misn_update_combat_goals(nov_misn_log *log,
  * the PE checks them as each ship changes state rather than per frame.
  */
 void nov_misn_update_special_goals(nov_misn_log *log,
-                                   const nov_traffic *traffic,
+                                   nov_traffic *traffic,
                                    nov_pilot *pilot,
                                    const nov_misn_world *world)
 {
@@ -1688,9 +1679,22 @@ void nov_misn_update_special_goals(nov_misn_log *log,
     if (log == NULL || traffic == NULL) {
         return;
     }
+    /*
+     * Drain the combat path's ledger of dead specials into their own
+     * missions first (PE record +0x2a). Draining before the goal walk
+     * means a ship that dies this frame counts this frame.
+     */
+    for (i = 0; i < NOV_MISN_SLOTS && i < NOV_MISN_ACTIVE_MAX; i++) {
+        if (traffic->misn_kills[i] > 0) {
+            if (log->active[i].used) {
+                log->active[i].specials_destroyed += traffic->misn_kills[i];
+            }
+            traffic->misn_kills[i] = 0;
+        }
+    }
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         nov_misn_active *a = &log->active[i];
-        if (!a->used || a->combat_goal_done) {
+        if (!a->used) {
             continue;
         }
         /*
@@ -1709,6 +1713,31 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                     disabled_n++;
                 }
             }
+        }
+        if (disabled_n > a->specials_disabled) {
+            a->specials_disabled = disabled_n;
+        }
+        /*
+         * ShipGoal 3, escort the mission's own ships: the PE fails the
+         * mission the moment one of them is disabled or destroyed, and
+         * otherwise holds the goal met while at least one is still
+         * flying. It never looks at the player's hired escorts — we
+         * used to, and to the mission's *name* when the goal was
+         * missing, so half these missions were decided by a substring.
+         */
+        if (a->def.ship_goal == NOV_MISN_GOAL_ESCORT) {
+            if (a->specials_destroyed > 0 || a->specials_disabled > 0) {
+                fail_mission(log, i, pilot, "escort lost", world);
+                continue;
+            }
+            if (a->specials_spawned && alive_n > 0) {
+                a->combat_goal_done = 1;
+                apply_ship_done(log, i, pilot, world);
+            }
+            continue;
+        }
+        if (a->combat_goal_done) {
+            continue;
         }
         if (a->def.ship_goal == NOV_MISN_GOAL_DISABLE && a->special_quota > 0) {
             if (disabled_n >= a->special_quota) {
@@ -1870,7 +1899,6 @@ int nov_misn_on_day_pass(nov_misn_log *log,
  */
 int nov_misn_on_land(nov_misn_log *log,
                      nov_pilot *pilot,
-                     int escort_fleet_count,
                      const nov_misn_world *world,
                      int *out_completed)
 {
@@ -1945,15 +1973,6 @@ int nov_misn_on_land(nov_misn_log *log,
         }
         if (a->special_quota > 0 && !a->combat_goal_done) {
             continue; /* DISABLE/BOARD/OBSERVE/RESCUE/CHASE not yet met */
-        }
-        if (a->escort_required) {
-            /* Campaign escort goals need a hired wingman still on the roster. */
-            if (escort_fleet_count <= 0) {
-                continue;
-            }
-            if (!a->visited_travel) {
-                continue;
-            }
         }
         /* Complete on return (or travel if no return). */
         if (a->return_spob > 0 && spob_id != a->return_spob) {

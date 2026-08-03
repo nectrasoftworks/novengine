@@ -124,8 +124,7 @@ int main(void)
         nov_traffic_init(&traffic);
         nov_misn_log_init(&log);
         eslot = nov_misn_accept(&log, &edef, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
-        expect(eslot >= 0 && log.active[eslot].escort_required == 1,
-               "accept escort specials");
+        expect(eslot >= 0, "accept escort specials");
         n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);
         expect(n >= 1, "spawn escort specials");
         for (i = 0; i < NOV_MAX_NPCS; i++) {
@@ -135,6 +134,14 @@ int main(void)
             }
         }
         expect(friendly >= 1, "escort specials FRIENDLY");
+        /* Every one of them belongs to the mission that spawned it. */
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
+                expect(traffic.npcs[i].misn_slot == eslot,
+                       "special carries its owning slot");
+                break;
+            }
+        }
     }
 
     /*

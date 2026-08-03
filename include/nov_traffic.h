@@ -287,6 +287,10 @@ typedef struct nov_crime_event {
     int     crime; /* nov_legal_crime */
 } nov_crime_event;
 
+/* Mission slots, mirroring NOV_MISN_ACTIVE_MAX without the include. */
+enum { NOV_MISN_SLOTS = 16 };
+
+
 typedef struct nov_traffic {
     nov_npc npcs[NOV_MAX_NPCS];
     nov_fx  fx[NOV_MAX_FX];
@@ -329,6 +333,13 @@ typedef struct nov_traffic {
      * nov_traffic_init on system entry clears it).
      */
     int     player_scanned;
+    /*
+     * Mission specials destroyed since the mission layer last looked,
+     * indexed by owning slot. The PE keeps this count in the mission
+     * record itself (+0x2a); we cannot write there from the combat
+     * path, so the kill is left here and drained each tick.
+     */
+    int            misn_kills[NOV_MISN_SLOTS];
 } nov_traffic;
 
 /* Spawn a floating cargo pickup; returns the slot or −1. */

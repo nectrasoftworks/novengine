@@ -159,7 +159,13 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
         m->kills_at_accept = a->kills_at_accept;
         m->kills_needed = a->kills_needed;
         m->combat_goal_done = a->combat_goal_done;
-        m->escort_required = a->escort_required;
+        m->escort_required = 0; /* v10 and older wire slot, now unused */
+        snprintf(m->ship_name, sizeof(m->ship_name), "%.63s", a->ship_name);
+        snprintf(m->ship_subtitle, sizeof(m->ship_subtitle), "%.63s",
+                 a->ship_subtitle);
+        m->specials_destroyed = a->specials_destroyed;
+        m->specials_disabled = a->specials_disabled;
+        m->date_post_inc = a->date_post_inc;
         m->special_quota = a->special_quota;
         m->special_prog = a->special_prog;
         m->specials_spawned = a->specials_spawned;
@@ -249,7 +255,12 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
         a->kills_at_accept = m->kills_at_accept;
         a->kills_needed = m->kills_needed;
         a->combat_goal_done = m->combat_goal_done;
-        a->escort_required = m->escort_required;
+        snprintf(a->ship_name, sizeof(a->ship_name), "%.63s", m->ship_name);
+        snprintf(a->ship_subtitle, sizeof(a->ship_subtitle), "%.63s",
+                 m->ship_subtitle);
+        a->specials_destroyed = m->specials_destroyed;
+        a->specials_disabled = m->specials_disabled;
+        a->date_post_inc = m->date_post_inc;
         a->special_quota = m->special_quota;
         a->special_prog = m->special_prog;
         a->specials_spawned = m->specials_spawned;
@@ -672,6 +683,16 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_u16(f, (unsigned)s->reinf_slot[i]);
         wr_u16(f, (unsigned)s->reinf_left[i]);
     }
+    /* v11 tail: mission ship names and the specials each mission has lost. */
+    for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_save_misn *m = &s->missions[i];
+
+        fwrite(m->ship_name, 1, 64, f);
+        fwrite(m->ship_subtitle, 1, 64, f);
+        wr_i32(f, m->specials_destroyed);
+        wr_i32(f, m->specials_disabled);
+        wr_i32(f, m->date_post_inc);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -959,6 +980,22 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->reinf_slot[i] = (nov_i16)slot;
             s->reinf_left[i] = (nov_i16)left;
+        }
+    }
+    if (ver >= 11) {
+        for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_save_misn *m = &s->missions[i];
+
+            if (fread(m->ship_name, 1, 64, f) != 64 ||
+                fread(m->ship_subtitle, 1, 64, f) != 64 ||
+                !rd_i32(f, &m->specials_destroyed) ||
+                !rd_i32(f, &m->specials_disabled) ||
+                !rd_i32(f, &m->date_post_inc)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            m->ship_name[63] = '\0';
+            m->ship_subtitle[63] = '\0';
         }
     }
     fclose(f);

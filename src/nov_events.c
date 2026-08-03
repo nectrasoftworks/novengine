@@ -2852,7 +2852,7 @@ nov_map_borders_restart(&map);
                 nov_pilot_spob_mark_visited(&g_sim.pilot,
                                             g_sim.land_tgt->spob.id);
                 enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
-                                 g_sim.escorts.count, &ambient_timer);
+                                 &ambient_timer);
                 nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                      &g_port.hub_sel);
             } else if (near == NULL) {
@@ -3969,9 +3969,6 @@ mw.legal_map = &legal_map;
                         printf("  bounty: destroy %d ships\n",
                                a->kills_needed);
                     }
-                    if (a->escort_required) {
-                        printf("  escort goal: keep wingman alive\n");
-                    }
                     /*
                      * Retire the offer: it is now in the log, and the
                      * board should not keep advertising it. Without this
@@ -4013,7 +4010,7 @@ mw.legal_map = &legal_map;
                     g_sim.player.body.vy = 0.0f;
                     g_player_acc.land_dwell = 0.0f;
                     enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
-                                 g_sim.escorts.count, &ambient_timer);
+                                 &ambient_timer);
                     nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                          &g_port.hub_sel);
                 }

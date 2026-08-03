@@ -151,8 +151,7 @@ int main(void)
         elog.active[0].deadline_day = -1;
         elog.active[0].def.pickup_mode = NOV_MISN_PICK_TRAVEL;
         elog.active[0].def.dropoff_mode = NOV_MISN_DROP_RETURN;
-        (void)nov_misn_on_land(
-            &elog, &ep, 0,
+        (void)nov_misn_on_land(&elog, &ep,
             &(nov_misn_world){
                 .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal},
             NULL);

@@ -1041,47 +1041,37 @@ void space_tick(float dt, int win_w, int win_h)
         }
     }
     {
-        int ei;
-        /* 0 = no living wingman (also when none hired). */
-        int escort_alive = 0;
-        for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
-            if (g_sim.traffic.npcs[ei].alive &&
-                g_sim.traffic.npcs[ei].role == 1) {
-                escort_alive = 1;
-                break;
-            }
+        nov_misn_world mw;
+        /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new
+         * kill (MVP). */
+        if (g_sim.traffic.kill_count > g_sim.pilot.combat_rating) {
+            int dk =
+                g_sim.traffic.kill_count - g_sim.pilot.combat_rating;
+            g_sim.pilot.combat_rating = g_sim.traffic.kill_count;
+            g_sim.pilot.legal += dk;
         }
-        {
-            nov_misn_world mw;
-            /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new
-             * kill (MVP). */
-            if (g_sim.traffic.kill_count > g_sim.pilot.combat_rating) {
-                int dk =
-                    g_sim.traffic.kill_count - g_sim.pilot.combat_rating;
-                g_sim.pilot.combat_rating = g_sim.traffic.kill_count;
-                g_sim.pilot.legal += dk;
-            }
-            /* Keep the lifetime strength sum with the g_sim.pilot, not the
-             * pool. */
-            if (g_sim.traffic.rating_points > g_sim.pilot.rating_points) {
-                g_sim.pilot.rating_points = g_sim.traffic.rating_points;
-            }
-            nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
-                                &g_sim.cal);
-            mw.ranks = &ranks;
-    mw.legal = &g_sim.legal;
-    mw.legal_map = &legal_map;
-    /*
-     * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one per
-     * mission slot, each checking that slot's ship goal and logging
-     * "mission ship goal complete". frame-order.md had it down as tiny
-     * with no counterpart; it is the goal tick, and this is ours.
-     */
-    nov_misn_update_combat_goals(&g_sim.missions, g_sim.traffic.kill_count,
-                                 escort_alive, &g_sim.pilot, &mw);
-    nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
-                                  &g_sim.pilot, &mw);
+        /* Keep the lifetime strength sum with the g_sim.pilot, not the
+         * pool. */
+        if (g_sim.traffic.rating_points > g_sim.pilot.rating_points) {
+            g_sim.pilot.rating_points = g_sim.traffic.rating_points;
         }
+        nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
+                            &g_sim.cal);
+        mw.ranks = &ranks;
+        mw.legal = &g_sim.legal;
+        mw.legal_map = &legal_map;
+        /*
+         * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one
+         * per mission slot, each checking that slot's ship goal and
+         * logging "mission ship goal complete". frame-order.md had it
+         * down as tiny with no counterpart; it is the goal tick, and
+         * this is ours.
+         */
+        nov_misn_update_combat_goals(&g_sim.missions,
+                                     g_sim.traffic.kill_count, &g_sim.pilot,
+                                     &mw);
+        nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
+                                      &g_sim.pilot, &mw);
     }
 }
 

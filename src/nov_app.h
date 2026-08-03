@@ -608,7 +608,7 @@ void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids,
 void print_desc_preview(const char *label, const char *text);
 void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
-                  int escort_fleet_count, float *ambient);
+                  float *ambient);
 void leave_landed(sim_state *sim, port_state *port, int *mode);
 void shop_offers_on_enter(int loc, int ret_screen, unsigned seed,
                           const nov_store *store, const nov_stellar *st,

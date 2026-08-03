@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 10 };
+enum { NOV_SAVE_VERSION = 11 };
 
 /*
  * Active mission progress for multi-session play.
@@ -42,10 +42,25 @@ typedef struct nov_save_misn {
     int     kills_at_accept;
     int     kills_needed;
     int     combat_goal_done;
+    /*
+     * Dead since the escort goal was moved onto the mission's own
+     * ships; kept so v10 and older pilot files still line up. Always
+     * written as zero.
+     */
     int     escort_required;
     int     special_quota;
     int     special_prog;
     int     specials_spawned;
+    /*
+     * v11 tail. The ship name has to survive a save or the mission's
+     * story ship is renamed on reload, and the two counters are what
+     * the escort goal fails on.
+     */
+    char    ship_name[64];
+    char    ship_subtitle[64];
+    int     specials_destroyed;
+    int     specials_disabled;
+    int     date_post_inc;
 } nov_save_misn;
 
 typedef struct nov_save_blob {

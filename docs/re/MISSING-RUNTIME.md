@@ -57,10 +57,17 @@ the mïsn resource. Reading it settled three things the engine had wrong:
    days), 609 and 610 (14), 659 (185, the Auroran training) and 608
    (`-1`, which the Bible's "greater than zero" makes inert).
 
-**Still to reverse:** the per-slot counters `+0x26`…`+0x2e`. `FUN_00443c60`
-reads them but the engine derives disable and chase progress by scanning
-live traffic each tick instead, which agrees on the outcome but not on
-ships that die offscreen. `FUN_0041d6e0` (the mission-ship spawn tick,
+`FUN_00443c60` is the goal tick, and it settled the escort goal too:
+ShipGoal 3 watches the mission's **own** ships, failing the mission the
+moment `+0x26` (disabled) or `+0x2a` (destroyed) goes above zero and
+holding the goal met while one is still flying. The engine had been
+watching the player's hired wingmen, and falling back to a substring
+search of the mission's *name* when the goal field was missing.
+
+**Still to reverse:** `+0x2c` and `+0x2e`, the still-owed and jumped-out
+counts. We track destroyed and disabled now, but derive chase progress by
+scanning live traffic each tick, which agrees on the outcome and not on
+ships that leave offscreen. `FUN_0041d6e0` (the mission-ship spawn tick,
 frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) are the writers.
 
 ## escort slots — `DAT_005914b8`, stride `0x14`
