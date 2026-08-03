@@ -5,6 +5,7 @@
 #include "nov_bits.h"
 #include "nov_port.h"
 #include "nov_shan.h"
+#include "nov_rules.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_store.h"
@@ -460,6 +461,64 @@ int main(void)
         }
         expect("CE hulls swept", seen > 200);
         expect("every CE hull's InherentAI is 1-4", out_of_band == 0);
+    }
+
+    /*
+     * Eject (PE 004510b9). The hull stays where it was, disabled, with
+     * the shields and armour it had left; the player flies off in ship
+     * 895, which CE names "Escape Pod".
+     */
+    {
+        nov_pilot ep;
+        nov_ship_class ehull;
+        static nov_traffic etr;
+        nov_i16 pod = 0;
+        const nov_res_ref *podref;
+
+        podref = nov_store_find(&store, &t_ship, NOV_SHIP_ESCAPE_POD);
+        expect("ship 895 exists", podref != NULL);
+        if (podref != NULL) {
+            expect("and CE calls it the Escape Pod",
+                   strcmp(podref->name, "Escape Pod") == 0);
+        }
+
+        memset(&ehull, 0, sizeof(ehull));
+        nov_pilot_init(&ep, &ehull, 0);
+        memset(&etr, 0, sizeof(etr));
+        nov_traffic_init(&etr);
+
+        ep.has_escape_pod = 0;
+        expect("no pod, no eject",
+               player_eject(&ep, &etr, &store, 10.0f, 20.0f, 1.0f, 2.0f, 90.0f,
+                            141, 50.0f, 60.0f, &pod) == 0);
+        expect("and no hull comes back", pod == -1);
+
+        ep.has_escape_pod = 1;
+        expect("with a pod aboard you eject",
+               player_eject(&ep, &etr, &store, 10.0f, 20.0f, 1.0f, 2.0f, 90.0f,
+                            141, 50.0f, 60.0f, &pod) == 1);
+        expect("into the Escape Pod", pod == NOV_SHIP_ESCAPE_POD);
+        {
+            int k;
+            int found = 0;
+
+            for (k = 0; k < NOV_MAX_NPCS; k++) {
+                const nov_npc *n = &etr.npcs[k];
+
+                if (!n->alive || n->ship_id != 141) {
+                    continue;
+                }
+                found = 1;
+                expect("the hull is left disabled", n->disabled == 1);
+                expect("where it was", n->body.x == 10.0f && n->body.y == 20.0f);
+                expect("still moving", n->body.vx == 1.0f && n->body.vy == 2.0f);
+                expect("with what it had left",
+                       n->shields == 50.0f && n->armor == 60.0f);
+                break;
+            }
+            expect("a derelict is left behind", found == 1);
+        }
+        nov_traffic_free(&etr);
     }
 
     nov_store_free(&store);

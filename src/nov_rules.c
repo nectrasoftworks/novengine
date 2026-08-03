@@ -371,6 +371,62 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 }
 
 /*
+ * Eject. The hull stays where it was, disabled, carrying the shields
+ * and armour it had left — you can go back and board your own ship —
+ * and you fly away in ship 895, which CE calls "Escape Pod".
+ *
+ * The PE leaves the owned-outfit table alone: it lives on the pilot,
+ * not the hull, so ejecting does not itself take your outfits. It also
+ * has a carrier arm (FUN_00464520/00464590, "captains of carrier class
+ * ships can use one of their on board fighters as an escape pod") which
+ * needs bay contents we do not track.
+ *
+ * PE: FUN_004510b9 — close, its derelict spawn and the `+0x76 = 0x2ff`
+ * hull swap; the carrier arm is the subset left out.
+ */
+int player_eject(nov_pilot *pilot,
+                 nov_traffic *traffic,
+                 const nov_store *store,
+                 float px,
+                 float py,
+                 float pvx,
+                 float pvy,
+                 float pheading,
+                 nov_i16 hull_id,
+                 float shields,
+                 float armour,
+                 nov_i16 *out_new_hull)
+{
+    int slot;
+
+    if (out_new_hull != NULL) {
+        *out_new_hull = -1;
+    }
+    if (pilot == NULL || !pilot->has_escape_pod) {
+        return 0;
+    }
+    if (traffic != NULL && store != NULL && hull_id >= 128) {
+        slot = nov_traffic_spawn_ship(traffic, store, hull_id, px, py,
+                                      pheading);
+        if (slot >= 0) {
+            nov_npc *n = &traffic->npcs[slot];
+
+            n->body.vx = pvx;
+            n->body.vy = pvy;
+            n->shields = shields;
+            n->armor = armour;
+            n->disabled = 1;
+            n->fof = NOV_FOF_NEUTRAL;
+        }
+    }
+    (void)player_escape_pod(pilot, store);
+    if (out_new_hull != NULL) {
+        *out_new_hull = NOV_SHIP_ESCAPE_POD;
+    }
+    return 1;
+}
+
+/*
  * PE TryLandOrDock (00457580) landing permission: the player may land
  * when the current system's legal record reaches the spöb's MinStatus,
  * with -32767 meaning "always" and +32767 "never". A spöb that is the

@@ -74,6 +74,12 @@ typedef enum nov_key_action {
      * aborts those missions.
      */
     NOV_KEY_JETTISON,
+    /*
+     * PE slot 27 (DAT_00591508, 004510b9): eject in the escape pod.
+     * You leave the hull behind, disabled, exactly where it was, and
+     * fly away in ship 895 — the one CE calls "Escape Pod".
+     */
+    NOV_KEY_EJECT,
     NOV_KEY_COUNT
 } nov_key_action;
 

@@ -3014,6 +3014,38 @@ nov_map_borders_restart(&map);
             }
         }
         break;
+    case SDLK_x:
+        /*
+         * Eject (PE key slot 27, 004510b9). The hull stays where it is,
+         * disabled, with the shields and armour it had left — you can
+         * go back and board your own ship — and you fly off in ship
+         * 895, "Escape Pod".
+         */
+        if (mode == MODE_SPACE) {
+            nov_i16 pod = -1;
+
+            if (!player_eject(&g_sim.pilot, &g_sim.traffic, &store,
+                              g_sim.player.body.x, g_sim.player.body.y,
+                              g_sim.player.body.vx, g_sim.player.body.vy,
+                              g_sim.player.body.heading_deg, g_sim.player.id,
+                              g_sim.vitals.shields, g_sim.vitals.armor,
+                              &pod)) {
+                nov_message_post("You have no escape pod.");
+            } else {
+                g_sim.player.id = pod;
+                if (nov_port_rebuild_ship(&g_sim.player.cls, &store, pod,
+                                          &g_sim.pilot) == NOV_OK) {
+                    nov_combat_free(&g_sim.combat);
+                    nov_combat_init(&g_sim.combat);
+                    (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                               &g_sim.player.cls);
+                    nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+                    sync_status_bar_intf();
+                }
+                nov_message_post("You eject in your escape pod.");
+            }
+        }
+        break;
     case SDLK_k:
         /*
          * Jettison (PE key slot 26, 00451907): dump the hold overboard.
@@ -4314,11 +4346,6 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
     case SDLK_SPACE:
         if (mode == MODE_SPACE) {
             g_player_acc.fire_primary = 1;
-        }
-        break;
-    case SDLK_x:
-        if (mode == MODE_SPACE) {
-            g_player_acc.fire_secondary = 1;
         }
         break;
     default:

@@ -73,6 +73,29 @@ float snd_duration(const nov_store *store, nov_i16 id);
 int player_escape_pod(const nov_pilot *pil, const nov_store *store);
 
 /*
+ * Eject: the hull stays where it was, disabled and carrying whatever
+ * shields and armour it had left, and the player flies off in ship 895
+ * — the one CE calls "Escape Pod". Returns 0 when there is no pod
+ * aboard; *out_new_hull is the ship id the player should now fly.
+ *
+ * The owned outfits are deliberately untouched: the PE keeps them on
+ * the pilot rather than the hull, and its eject path never looks at
+ * them.
+ */
+int player_eject(nov_pilot *pilot,
+                 struct nov_traffic *traffic,
+                 const nov_store *store,
+                 float px,
+                 float py,
+                 float pvx,
+                 float pvy,
+                 float pheading,
+                 nov_i16 hull_id,
+                 float shields,
+                 float armour,
+                 nov_i16 *out_new_hull);
+
+/*
  * Bible MinStatus (PE TryLandOrDock 00457580): may the player land here?
  * A mission's travel or return stellar overrides the requirement, as does
  * a rank carrying NOV_RANK_F_IGNORE_MINSTATUS. 32767 means never, -32767

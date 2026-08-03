@@ -16,6 +16,12 @@ typedef struct nov_ship_weapon_slot {
     nov_i16 ammo;    /* load; -1 = N/A or unlimited */
 } nov_ship_weapon_slot;
 
+/*
+ * The hull the escape pod puts you in — PE 00451313 writes class index
+ * 0x2ff, and CE names ship 895 "Escape Pod".
+ */
+#define NOV_SHIP_ESCAPE_POD 895
+
 typedef struct nov_ship_class {
     nov_i16 id;
     char    name[256];
