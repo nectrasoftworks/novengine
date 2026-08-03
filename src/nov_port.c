@@ -1969,11 +1969,15 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
  */
 int nov_port_trade_in_value(const nov_ship_class *current)
 {
-    /* PE 00469100: hull trade-in = round(cost * 0.25) (_DAT_005757f0). */
+    /*
+     * PE 00469100: cost * 0.25 (_DAT_005757f0), truncated. Every
+     * float-to-int in this binary truncates toward zero, so a hull
+     * costing 999999 allows 249999, not 250000.
+     */
     if (current == NULL || current->cost <= 0) {
         return 0;
     }
-    return (int)((float)current->cost * 0.25f + 0.5f);
+    return (int)((float)current->cost * 0.25f);
 }
 
 /*
@@ -2018,11 +2022,15 @@ static int outf_price_for_weap(const nov_store *store,
 }
 
 /*
- * Hull plus everything installed, at half what it cost.
+ * Hull plus everything installed, at half what each is worth today.
  *
- * PE: FUN_00469100 [TradeInValue] — close, PE skips outfits marked
- * permanent and re-prices each one with OutfitPrice; we use the price
- * recorded at purchase.
+ * PE: FUN_00469100 [TradeInValue] — match. A quarter of the hull's Cost,
+ * then half of every owned outfit's *current* value: the PE re-prices
+ * each one through OutfitPrice against the hull it is bolted to, so a
+ * mass-proportional outfit (Flags 0x0200) is worth what it would cost
+ * on this ship rather than what you paid on the last one. Outfits the
+ * Bible marks unsellable (Flags 0x0008) are skipped, and the running
+ * total is truncated at each step.
  */
 int nov_port_trade_in_full(const nov_ship_class *current,
                            const nov_pilot *pilot,
@@ -2030,16 +2038,56 @@ int nov_port_trade_in_full(const nov_ship_class *current,
 {
     int trade;
     int i;
-    (void)store;
+    nov_type t;
+    nov_i16 mass_field = current != NULL ? current->mass : 0;
+
     trade = nov_port_trade_in_value(current);
-    /* Inventory includes stock weapons when seeded via nov_pilot_seed_stock. */
-    if (pilot != NULL) {
+    if (pilot == NULL) {
+        return trade;
+    }
+    if (store == NULL || nov_type_parse("outf", &t) != NOV_OK) {
+        /*
+         * No resources to re-price against — fall back to what was paid.
+         * Only the synthetic fixtures land here.
+         */
         for (i = 0; i < pilot->inv_count; i++) {
             int c = (int)pilot->inv[i].count;
             int p = (int)pilot->inv[i].unit_price;
+
             if (c > 0 && p > 0) {
-                trade += (int)((float)p * (float)c * 0.5f + 0.5f);
+                trade = (int)((float)trade + (float)p * (float)c * 0.5f);
             }
+        }
+        return trade;
+    }
+    /* Inventory includes stock weapons when seeded via nov_pilot_seed_stock. */
+    for (i = 0; i < pilot->inv_count; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+        int c = (int)pilot->inv[i].count;
+        int p;
+
+        if (c <= 0) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, pilot->inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, pilot->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((item.flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
+            continue;
+        }
+        p = (int)nov_outf_price(&item, mass_field);
+        if (p > 0) {
+            trade = (int)((float)trade + (float)p * (float)c * 0.5f);
         }
     }
     return trade;
@@ -2050,14 +2098,15 @@ int nov_port_trade_in_full(const nov_ship_class *current,
  *
  * PE: FUN_0048ea70 [OutfitShopDialog] — close, PE halves the shelf price
  * it just ran through AdjustPrice; we halve the price recorded at
- * purchase.
+ * purchase. The halving truncates, as every float-to-int here does: an
+ * outfit priced 999 refunds 499.
  */
 int nov_port_sell_refund(nov_i32 unit_price)
 {
     if (unit_price <= 0) {
         return 0;
     }
-    return (int)((float)unit_price * 0.5f + 0.5f);
+    return (int)((float)unit_price * 0.5f);
 }
 
 /*

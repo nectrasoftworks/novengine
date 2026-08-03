@@ -805,6 +805,152 @@ int main(void)
         }
     }
 
+    /*
+     * Trade-in (PE 00469100): a quarter of the hull's Cost plus half of
+     * every owned outfit's *current* value, all truncated. The PE
+     * re-prices each outfit through OutfitPrice against the hull it is
+     * bolted to, so a mass-proportional one is worth what it would cost
+     * on this ship, not what was paid on the last. Unsellable outfits
+     * (Flags 0x0008) are skipped.
+     */
+    {
+        nov_ship_class hull;
+        nov_pilot tp;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.cost = 999999;
+        hull.mass = 30;
+        nov_pilot_init(&tp, &hull, 0);
+
+        expect(nov_port_trade_in_value(&hull) == 249999,
+               "the hull term truncates rather than rounding");
+        hull.cost = 100000;
+        expect(nov_port_trade_in_value(&hull) == 25000, "a round cost is round");
+        expect(nov_port_trade_in_value(NULL) == 0, "no hull, no allowance");
+
+        /* The refund halves and truncates too. */
+        expect(nov_port_sell_refund(999) == 499, "999 refunds 499, not 500");
+        expect(nov_port_sell_refund(1000) == 500, "1000 refunds 500");
+        expect(nov_port_sell_refund(0) == 0 && nov_port_sell_refund(-5) == 0,
+               "nothing refunds nothing");
+
+        /*
+         * Without a store to re-price against, the recorded price
+         * stands — the path the synthetic fixtures take.
+         */
+        tp.inv_count = 1;
+        tp.inv[0].id = 200;
+        tp.inv[0].count = 3;
+        tp.inv[0].unit_price = 333;
+        expect(nov_port_trade_in_full(&hull, &tp, NULL) == 25000 + 499,
+               "three at 333 add half of 999, truncated");
+    }
+
+    /* The same against CE data, where the outfits can be re-priced. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type ot;
+            const nov_res_ref *ref;
+            const nov_u8 *b;
+            nov_u32 bl = 0;
+            nov_outf it;
+            nov_i16 found = -1;
+            int id;
+
+            (void)nov_type_parse("outf", &ot);
+            /* Any mass-proportional outfit: its value follows the hull. */
+            for (id = 128; id < 640 && found < 0; id++) {
+                ref = nov_store_find(&st, &ot, (nov_i16)id);
+                if (ref == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, ref, &bl);
+                if (b == NULL || nov_outf_parse(&it, (nov_i16)id, ref->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if ((it.flags & NOV_OUTF_FLAG_PRICE_X_SHIP) != 0 &&
+                    (it.flags & NOV_OUTF_FLAG_CANT_SELL) == 0 && it.cost > 0) {
+                    found = (nov_i16)id;
+                }
+            }
+            if (found >= 0) {
+                nov_ship_class light;
+                nov_ship_class heavy;
+                nov_pilot lp;
+                int a;
+                int bt;
+
+                memset(&light, 0, sizeof(light));
+                light.cost = 40000;
+                light.mass = 10;
+                heavy = light;
+                heavy.mass = 90;
+
+                nov_pilot_init(&lp, &light, 0);
+                lp.inv_count = 1;
+                lp.inv[0].id = found;
+                lp.inv[0].count = 1;
+                lp.inv[0].unit_price = 1; /* deliberately wrong */
+
+                a = nov_port_trade_in_full(&light, &lp, &st);
+                bt = nov_port_trade_in_full(&heavy, &lp, &st);
+                expect(bt > a,
+                       "a mass-proportional outfit is worth more on a "
+                       "heavier hull");
+                expect(a > nov_port_trade_in_value(&light),
+                       "and the recorded price of 1 credit is ignored");
+            } else {
+                printf("skip: no mass-proportional CE outfit\n");
+            }
+
+            /* An unsellable outfit adds nothing. */
+            {
+                nov_ship_class h2;
+                nov_pilot p2;
+                nov_i16 nosell = -1;
+
+                for (id = 128; id < 640 && nosell < 0; id++) {
+                    ref = nov_store_find(&st, &ot, (nov_i16)id);
+                    if (ref == NULL) {
+                        continue;
+                    }
+                    b = nov_store_data(&st, ref, &bl);
+                    if (b == NULL ||
+                        nov_outf_parse(&it, (nov_i16)id, ref->name, b,
+                                       (size_t)bl) != NOV_OK) {
+                        continue;
+                    }
+                    if ((it.flags & NOV_OUTF_FLAG_CANT_SELL) != 0 &&
+                        it.cost > 0) {
+                        nosell = (nov_i16)id;
+                    }
+                }
+                if (nosell >= 0) {
+                    memset(&h2, 0, sizeof(h2));
+                    h2.cost = 40000;
+                    h2.mass = 20;
+                    nov_pilot_init(&p2, &h2, 0);
+                    p2.inv_count = 1;
+                    p2.inv[0].id = nosell;
+                    p2.inv[0].count = 1;
+                    p2.inv[0].unit_price = 50000;
+                    expect(nov_port_trade_in_full(&h2, &p2, &st) ==
+                               nov_port_trade_in_value(&h2),
+                           "an unsellable outfit is worth nothing at trade-in");
+                } else {
+                    printf("skip: no unsellable CE outfit\n");
+                }
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: trade-in against CE data\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;
