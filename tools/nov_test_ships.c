@@ -6,6 +6,9 @@
 #include "nov_port.h"
 #include "nov_shan.h"
 #include "nov_rules.h"
+#include "nov_mapinfo.h"
+#include "nov_galaxy.h"
+#include "nov_trade.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_store.h"
@@ -519,6 +522,46 @@ int main(void)
             expect("a derelict is left behind", found == 1);
         }
         nov_traffic_free(&etr);
+    }
+
+    /*
+     * The map's Goods Traded and Services rows (PE 004a51f0's panel,
+     * its FUN_00468210 / FUN_004682d0 filters): the union over every
+     * landable stellar in the system.
+     */
+    {
+        nov_galaxy gal;
+
+        nov_galaxy_init(&gal);
+        if (nov_galaxy_load(&gal, &store) == NOV_OK) {
+            unsigned goods = nov_mapinfo_goods(&store, gal.spob_syst, 130);
+            unsigned svc = nov_mapinfo_services(&store, gal.spob_syst, 130);
+            int c;
+            int n_goods = 0;
+
+            for (c = 0; c < NOV_CARGO_TYPES; c++) {
+                if (goods & (1u << c)) {
+                    n_goods++;
+                }
+            }
+            /* Sol is the busiest system in the scenario. */
+            expect("Sol trades several commodities", n_goods >= 4);
+            expect("and offers all three shops",
+                   (svc & NOV_MAPINFO_TRADING) != 0 &&
+                       (svc & NOV_MAPINFO_OUTFITTING) != 0 &&
+                       (svc & NOV_MAPINFO_SHIPYARD) != 0);
+
+            /* A system id nothing belongs to answers with nothing. */
+            expect("an empty system trades nothing",
+                   nov_mapinfo_goods(&store, gal.spob_syst, 2000) == 0);
+            expect("and offers nothing",
+                   nov_mapinfo_services(&store, gal.spob_syst, 2000) == 0);
+            expect("no map, no answer",
+                   nov_mapinfo_goods(&store, NULL, 130) == 0);
+            nov_galaxy_free(&gal);
+        } else {
+            printf("skip: galaxy would not load\n");
+        }
     }
 
     nov_store_free(&store);

@@ -6,6 +6,10 @@
 #include "nov_app.h"
 #include "nov_cicn.h"
 
+#include "nov_legal.h"
+#include "nov_mapinfo.h"
+#include "nov_strl.h"
+#include "nov_trade.h"
 #include "nov_font.h"
 #include "nov_dominate.h"
 
@@ -262,8 +266,7 @@ void hyper_dests_build(hyper_dests *hd,
  *
  * PE: FUN_004a51f0 [MapDraw] + FUN_004a8100 [MapDrawSpace] — subset. The
  * draw order, transform, dot rule, border raster and gate arrows are the
- * PE's; still missing are the info panels' Goods Traded / Services /
- * Legal Status rows and the progressive border refinement.
+ * PE's; still missing is the progressive border refinement.
  */
 void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,
@@ -277,7 +280,8 @@ void draw_galaxy_full(SDL_Renderer *ren,
                              const nov_legal *lg,
                              int (*dominated_here)(nov_i16 syst_id),
                              const nov_govt_table *gt,
-                             const nov_misn_log *missions)
+                             const nov_misn_log *missions,
+                             const nov_store *store)
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -777,6 +781,7 @@ void draw_galaxy_full(SDL_Renderer *ren,
          */
         if (ms->selected >= 0) {
             int si = nov_galaxy_find(gal, ms->selected);
+            int known = si >= 0 && gal->sys[si].visited;
             nov_i16 gov = si >= 0 ? gal->sys[si].govt : (nov_i16)-1;
             const nov_govt *gv =
                 gt != NULL && gov >= 128 ? nov_govt_get(gt, gov) : NULL;
@@ -788,13 +793,92 @@ void draw_galaxy_full(SDL_Renderer *ren,
             nov_font_draw(ren, panel.x + 6, ty,
                           gv != NULL ? gv->name : "Independent", 1);
             ty += 18;
+
             /*
-             * The PE also lists Legal Status here, from STR# 134 ("No
-             * Record" … "Public Enemy"). Which entry a given record
-             * score maps to is a threshold table nobody has reversed
-             * yet, so the row is left out rather than guessed.
+             * Legal Status, from STR# 134 — the eighteen-entry ladder
+             * the PE names a record with, indexed the same way.
              */
-            (void)lg;
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Legal Status", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            {
+                char st[64];
+                int rec = lg != NULL ? (int)nov_legal_get(lg, ms->selected) : 0;
+                int idx = nov_legal_status_index(rec, 0, 0, 0, 0);
+
+                st[0] = '\0';
+                if (store == NULL ||
+                    nov_strl_get_one(store, 134, idx + 1, st, sizeof(st)) !=
+                        NOV_OK ||
+                    st[0] == '\0') {
+                    snprintf(st, sizeof(st), "%d", rec);
+                }
+                nov_font_draw(ren, panel.x + 6, ty, st, 1);
+            }
+            ty += 18;
+
+            /*
+             * Goods Traded and Services, the two rows the PE gates on
+             * the second knowledge tier (sÿst +0x90 >= 2, docs/re/map.md
+             * §10.2). We keep one visited flag rather than two tiers, so
+             * a visited system shows them and an unvisited one says
+             * <Unknown> — the tier split is the remaining gap.
+             */
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Goods Traded", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            if (!known) {
+                nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
+                ty += 12;
+            } else {
+                unsigned goods =
+                    nov_mapinfo_goods(store, gal->spob_syst, ms->selected);
+                int c;
+                int shown = 0;
+
+                for (c = 0; c < NOV_CARGO_TYPES; c++) {
+                    if ((goods & (1u << c)) == 0) {
+                        continue;
+                    }
+                    nov_font_draw(ren, panel.x + 6, ty, nov_trade_name(c), 1);
+                    ty += 12;
+                    shown++;
+                }
+                if (shown == 0) {
+                    nov_font_draw(ren, panel.x + 6, ty, "None", 1);
+                    ty += 12;
+                }
+            }
+            ty += 6;
+
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Services", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            if (!known) {
+                nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
+            } else {
+                unsigned svc =
+                    nov_mapinfo_services(store, gal->spob_syst, ms->selected);
+                static const char *const k_svc[3] = {"Trading", "Outfitting",
+                                                     "Shipyard"};
+                int b;
+                int shown = 0;
+
+                for (b = 0; b < 3; b++) {
+                    if ((svc & (1u << b)) == 0) {
+                        continue;
+                    }
+                    nov_font_draw(ren, panel.x + 6, ty, k_svc[b], 1);
+                    ty += 12;
+                    shown++;
+                }
+                if (shown == 0) {
+                    nov_font_draw(ren, panel.x + 6, ty, "None Available", 1);
+                }
+            }
         }
     }
 
