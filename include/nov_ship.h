@@ -169,6 +169,14 @@ typedef struct nov_ship_class {
 #define NOV_SHIP_FLAG_ARMOR_DISP 0x0100
 /* Bible Flags: "Don't show armor or shield state on status display". */
 #define NOV_SHIP_FLAG_HIDE_STATUS 0x0200
+/*
+ * Bible shïp Flags: "Ship's turrets have a blind spot to the front /
+ * sides / rear". The hull's blind spots and the weapon's own are ORed
+ * together — either one refuses the shot (PE FUN_0046b360).
+ */
+#define NOV_SHIP_FLAG_BLIND_FRONT 0x1000
+#define NOV_SHIP_FLAG_BLIND_SIDES 0x2000
+#define NOV_SHIP_FLAG_BLIND_REAR  0x4000
 
 /* Bible shïp Flags2 0x0040: the hull is inherently inertialess. */
 #define NOV_SHIP_FLAG2_INERTIALESS 0x0040u

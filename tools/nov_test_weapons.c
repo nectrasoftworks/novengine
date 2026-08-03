@@ -3,6 +3,7 @@
  * AmmoType, PE HandleShot dispatch). Drives shipped nov_weap.
  */
 #include "nov_combat.h"
+#include "nov_ship.h"
 #include "nov_store.h"
 #include "nov_weap.h"
 
@@ -573,6 +574,59 @@ int main(void)
         } else {
             printf("(skip CE submunition checks: EV Nova absent)\n");
         }
+    }
+
+    /*
+     * Turret blind spots (PE FUN_0046b360). The circle is cut into three
+     * by the absolute angle between the hull's heading and the bearing
+     * to the target: front under 46 degrees, sides under 136, rear at
+     * 136 and beyond. Each sector has its own bit, and the weapon's
+     * Flags and the hull's shïp Flags are ORed — either one blinds the
+     * turret there.
+     */
+    {
+        /* Nose up, target dead ahead. */
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_FRONT, 0u, 0.0f,
+                                     0.0f) == 1,
+               "a front-blind turret will not shoot straight ahead");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_FRONT, 0u, 0.0f,
+                                     90.0f) == 0,
+               "but it will shoot abeam");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_SIDES, 0u, 0.0f,
+                                     90.0f) == 1,
+               "and a side-blind one will not");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_REAR, 0u, 0.0f,
+                                     180.0f) == 1,
+               "a rear-blind turret will not shoot astern");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_REAR, 0u, 0.0f,
+                                     -180.0f) == 1,
+               "from either side of dead astern");
+
+        /* The boundaries, which the PE puts at 46 and 136. */
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_FRONT, 0u, 0.0f,
+                                     45.0f) == 1,
+               "forty-five degrees is still the front sector");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_FRONT, 0u, 0.0f,
+                                     46.0f) == 0,
+               "and forty-six is not");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_SIDES, 0u, 0.0f,
+                                     135.0f) == 1,
+               "a hundred and thirty-five is still the side sector");
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_SIDES, 0u, 0.0f,
+                                     136.0f) == 0,
+               "and a hundred and thirty-six is the rear");
+
+        /* The hull blinds the turret just as the weapon does. */
+        expect(nov_weap_turret_blind(0u, NOV_SHIP_FLAG_BLIND_REAR, 0.0f,
+                                     170.0f) == 1,
+               "the hull's own blind spot refuses the shot too");
+        expect(nov_weap_turret_blind(0u, 0u, 0.0f, 170.0f) == 0,
+               "and with neither, nothing is refused");
+
+        /* Bearings are relative to the hull, not to the world. */
+        expect(nov_weap_turret_blind(NOV_WEAP_FLAG_BLIND_REAR, 0u, 90.0f,
+                                     270.0f) == 1,
+               "a turret pointing east is blind to the west");
     }
 
     /*

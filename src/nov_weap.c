@@ -322,6 +322,32 @@ static float delta_deg(float from, float to)
     return d;
 }
 
+/* PE: FUN_0046b360 — match. */
+int nov_weap_turret_blind(unsigned weap_flags,
+                          unsigned ship_flags,
+                          float hull_heading_deg,
+                          float target_bearing_deg)
+{
+    float d = delta_deg(hull_heading_deg, target_bearing_deg);
+    unsigned bit;
+
+    if (d < 0.0f) {
+        d = -d;
+    }
+    /*
+     * The PE rounds the hull heading to a whole degree before taking the
+     * difference, and compares the integer result against 46 and 136.
+     */
+    if (d < 46.0f) {
+        bit = NOV_WEAP_FLAG_BLIND_FRONT; /* 0x1000, same value both sides */
+    } else if (d < 136.0f) {
+        bit = NOV_WEAP_FLAG_BLIND_SIDES;
+    } else {
+        bit = NOV_WEAP_FLAG_BLIND_REAR;
+    }
+    return ((weap_flags & bit) != 0u || (ship_flags & bit) != 0u) ? 1 : 0;
+}
+
 /*
  * PE: Bible wëap Guidance — match, the per-mode aim (full turrets bear on
  * the target, 7 and 8 clamp to their ±45° quadrant, the rest fire along

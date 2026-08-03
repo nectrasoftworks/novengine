@@ -258,6 +258,26 @@ int nov_weap_asteroid_damage(int mass_damage,
                              int is_beam);
 
 /*
+ * Is a turret's target sitting in a blind spot, so the shot is refused?
+ *
+ * The PE cuts the circle into three sectors by the absolute angle
+ * between the hull's heading and the bearing to the target: front below
+ * 46 degrees, sides below 136, rear at 136 and above. Each sector has
+ * its own bit, and the weapon's Flags and the hull's shïp Flags are ORed
+ * — either one blinds the turret there.
+ *
+ * Only the full turret modes reach this (Guidance 3 and 4); the
+ * quadrant turrets have their own +/-45 test and everything else fires
+ * along the hull.
+ *
+ * PE: FUN_0046b360 — match.
+ */
+int nov_weap_turret_blind(unsigned weap_flags,
+                          unsigned ship_flags,
+                          float hull_heading_deg,
+                          float target_bearing_deg);
+
+/*
  * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit
  * planet-type ships or destroyable stellars". PE 00437e20 tests this
  * before letting a shot touch a stellar's Strength — CE ships no such

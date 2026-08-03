@@ -592,6 +592,23 @@ int nov_combat_fire_aimed(nov_combat *c,
     volley = (wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u ? mounts : 1;
 
     /*
+     * A full turret will not shoot into its own blind spot. The hull's
+     * shïp Flags and the weapon's own are ORed, either one refusing, and
+     * the sectors are the PE's: front under 46 degrees off the nose,
+     * sides under 136, rear beyond that. Only Guidance 3 and 4 reach it
+     * — the quadrant turrets have their own test and everything else
+     * fires along the hull.
+     */
+    if (has_target && ship != NULL &&
+        (wr->def.guidance == NOV_GUIDE_TURRET ||
+         wr->def.guidance == NOV_GUIDE_TURRET_BEAM) &&
+        nov_weap_turret_blind((unsigned)wr->def.flags,
+                              (unsigned)ship->flags, heading_deg,
+                              target_bearing_deg)) {
+        return 0;
+    }
+
+    /*
      * Turret modes aim off the hull (Bible Guidance 3/4/7/8/9/10); plain
      * guns and rockets fire along the hull heading.
      */
