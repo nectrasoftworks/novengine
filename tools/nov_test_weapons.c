@@ -524,6 +524,12 @@ int main(void)
                "half the radius still takes three quarters");
         expect(nov_weap_blast_ion(100, 70.0f * 70.0f, 100) == 51,
                "and seven tenths of it takes about half");
+        /*
+         * TRUNCATED, not rounded (PE 0046f467): 71/100 of the radius
+         * scales to 49.59, and the PE awards 49, never 50.
+         */
+        expect(nov_weap_blast_ion(100, 71.0f * 71.0f, 100) == 49,
+               "the fraction is dropped, not rounded up");
         expect(nov_weap_blast_ion(100, 100.0f * 100.0f, 100) == 0,
                "the rim takes nothing — the circle is open");
         expect(nov_weap_blast_ion(100, 101.0f * 101.0f, 100) == 0,

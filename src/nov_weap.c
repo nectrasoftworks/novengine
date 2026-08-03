@@ -591,13 +591,15 @@ nov_i16 nov_weap_sound_id(const nov_weap *w)
  * Three arms, in the PE's order. Beyond the radius is zero; exactly at
  * the centre the PE's `else if (0 < dist2)` guard fails and the base
  * damage passes through untouched; everything between is scaled and
- * rounded. At exactly the radius the scale is zero, so the rim does
- * nothing — the blast circle is open, not closed.
+ * TRUNCATED — the FIST/FSUBP idiom at 0046f467, not a round, with the
+ * scale computed at the FPU's 53-bit precision off float inputs. At
+ * exactly the radius the scale is zero, so the rim does nothing — the
+ * blast circle is open, not closed.
  */
 int nov_weap_blast_ion(int base, float dist2, int blast_radius)
 {
     float r2;
-    float scaled;
+    double scaled;
 
     if (blast_radius <= 0) {
         return 0;
@@ -609,11 +611,11 @@ int nov_weap_blast_ion(int base, float dist2, int blast_radius)
     if (dist2 <= 0.0f) {
         return base;
     }
-    scaled = (float)base * (1.0f - dist2 / r2);
-    if (scaled <= 0.0f) {
+    scaled = (double)base * (1.0 - (double)dist2 / (double)r2);
+    if (scaled <= 0.0) {
         return 0;
     }
-    return (int)(scaled + 0.5f);
+    return (int)scaled;
 }
 
 /*
