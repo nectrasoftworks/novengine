@@ -347,17 +347,82 @@ int nov_pilot_sees_cloaked(const nov_pilot *p, int kind, int scanned_marker)
 }
 
 /*
- * PE: FUN_0046ca60 — match.
+ * Does this ship carry a ModType-30 device with ModVal bit 8?
  *
- * The player-only guard is the PE's first test, before it looks at a
- * single outfit, so an NPC carrying the same device gets nothing.
+ * `+0x86` SELECTS BETWEEN TWO SCANS; it does not reject NPCs. The player
+ * walks their owned outfits and the answer is cached in DAT_007356c0;
+ * anyone else walks their hull class's eight default-outfit slots:
+ *
+ *   else {
+ *     for (i = 0; i < 8; i++)
+ *       if (0 < class[+0x24 + i*2])                 // a count
+ *         for (k = 0; k < 4; k++)
+ *           if (outf[class[+0x14 + i*2]].modType[k] == 0x1e &&
+ *               (outf[...].modVal[k] & 8) != 0) return 1;
+ *   }
+ *
+ * Reading the first test as a player-only guard meant an NPC hull whose
+ * class lists such an outfit had the capability in the original and not
+ * here. `cls` and `store` may be NULL, in which case an NPC answers 0.
+ *
+ * PE: FUN_0046ca60 — match.
  */
-int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player)
+int nov_pilot_cloak_scan_bit3(const nov_pilot *p,
+                              int is_player,
+                              const nov_ship_class *cls,
+                              const nov_store *store)
 {
-    if (!is_player || p == NULL) {
+    int i;
+
+    if (is_player) {
+        if (p == NULL) {
+            return 0;
+        }
+        return ((p->cloak_scan & NOV_PE_CLOAKSCAN_BIT3) != 0) ? 1 : 0;
+    }
+    if (cls == NULL || store == NULL) {
         return 0;
     }
-    return ((p->cloak_scan & NOV_PE_CLOAKSCAN_BIT3) != 0) ? 1 : 0;
+    for (i = 0; i < 8; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf o;
+        int k;
+
+        if (cls->default_outf_count[i] <= 0 || cls->default_outf_id[i] < 128) {
+            continue;
+        }
+        (void)nov_type_parse("outf", &t);
+        ref = nov_store_find(store, &t, cls->default_outf_id[i]);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&o, cls->default_outf_id[i], ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        /*
+         * Each slot is tested for type AND bit together; a first
+         * ModType-30 slot without bit 8 does not shadow a later slot
+         * that has it, so nov_outf_find_mod's first-match walk is not
+         * equivalent here.
+         */
+        if (o.mod_type == NOV_MOD_CLOAK_SCAN &&
+            (o.mod_val & NOV_PE_CLOAKSCAN_BIT3) != 0) {
+            return 1;
+        }
+        for (k = 0; k < 3; k++) {
+            if (o.mod_type2[k] == NOV_MOD_CLOAK_SCAN &&
+                (o.mod_val2[k] & NOV_PE_CLOAKSCAN_BIT3) != 0) {
+                return 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /*
@@ -995,10 +1060,16 @@ int nov_pilot_count_weapon_mounts(const nov_pilot *p,
                                (size_t)len) != NOV_OK) {
                 continue;
             }
+            /*
+             * Independent bits, not an either/or: the PE adds to the
+             * gun tally on 0x1 and the turret tally on 0x2, so an
+             * outfit flagged both occupies one of each.
+             */
+            if ((item.flags & NOV_OUTF_FLAG_GUN) != 0) {
+                guns += c;
+            }
             if ((item.flags & NOV_OUTF_FLAG_TURRET) != 0) {
                 turrets += c;
-            } else if ((item.flags & NOV_OUTF_FLAG_GUN) != 0) {
-                guns += c;
             }
         }
     }
@@ -1216,16 +1287,26 @@ int nov_port_outfit_at_max(const nov_store *store,
 
     /*
      * ModType 27 multiplies Max by the summed count of owned raisers
-     * pointing at this item (any of their four slots).
+     * pointing at this item. The PE sums over all four mod slots
+     * without breaking, so one outfit raising two different items
+     * counts for both, and one naming this item twice counts twice.
      */
     mult = 0;
     for (i = 0; i < pilot->inv_count; i++) {
         nov_outf o;
-        nov_i16 v;
+        int k;
 
-        if (inv_outf(pilot, store, i, &o) &&
-            nov_outf_find_mod(&o, NOV_MOD_RAISE_MAX, &v) && v == item->id) {
+        if (!inv_outf(pilot, store, i, &o)) {
+            continue;
+        }
+        if (o.mod_type == NOV_MOD_RAISE_MAX && o.mod_val == item->id) {
             mult += (int)pilot->inv[i].count;
+        }
+        for (k = 0; k < 3; k++) {
+            if (o.mod_type2[k] == NOV_MOD_RAISE_MAX &&
+                o.mod_val2[k] == item->id) {
+                mult += (int)pilot->inv[i].count;
+            }
         }
     }
     if (mult < 1) {
@@ -1241,16 +1322,40 @@ int nov_port_outfit_at_max(const nov_store *store,
 
     /*
      * Gun/turret ceilings for flagged items: hull mounts plus ModType
-     * 45/46. The PE adds each owned raiser type's ModVal once, not per
-     * copy — mirrored by nov_port_weapon_mount_fits reading the rebuilt
-     * max_gun_mod/max_tur_mod sums, which is the stats rebuild's own
-     * arithmetic; the divergence only shows with several copies of a
-     * mount-raiser aboard, which the raisers' own Max forbids in stock
-     * data.
+     * 45/46. Two sequential arms, not a choice — an item flagged both
+     * must clear both. Each arm lowers the reported max to its cap
+     * before deciding, which is what FUN_0048ea70's option-buy prefill
+     * reads; skipping that made shift-buy prefill more guns than the
+     * hull mounts and abort the batch partway. The PE adds each owned
+     * raiser type's ModVal once, not per copy — max_gun_mod/max_tur_mod
+     * are the stats rebuild's own sums, which do the same.
      */
-    if ((item->flags & (NOV_OUTF_FLAG_GUN | NOV_OUTF_FLAG_TURRET)) != 0 &&
-        !nov_port_weapon_mount_fits(cls, pilot, store, item)) {
-        return 1;
+    if (cls != NULL &&
+        (item->flags & (NOV_OUTF_FLAG_GUN | NOV_OUTF_FLAG_TURRET)) != 0) {
+        int guns = 0;
+        int turrets = 0;
+
+        (void)nov_pilot_count_weapon_mounts(pilot, store, &guns, &turrets);
+        if ((item->flags & NOV_OUTF_FLAG_GUN) != 0) {
+            int cap = (int)cls->max_gun + pilot->max_gun_mod;
+
+            if (limit_out != NULL && cap < *limit_out) {
+                *limit_out = cap;
+            }
+            if (cap < 1 || cap <= guns) {
+                return 1;
+            }
+        }
+        if ((item->flags & NOV_OUTF_FLAG_TURRET) != 0) {
+            int cap = (int)cls->max_tur + pilot->max_tur_mod;
+
+            if (limit_out != NULL && cap < *limit_out) {
+                *limit_out = cap;
+            }
+            if (cap < 1 || cap <= turrets) {
+                return 1;
+            }
+        }
     }
     return 0;
 }

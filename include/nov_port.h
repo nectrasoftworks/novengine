@@ -343,7 +343,11 @@ enum {
  */
 #define NOV_PE_CLOAKSCAN_BIT3 0x8
 
-int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
+struct nov_ship_class;
+int nov_pilot_cloak_scan_bit3(const nov_pilot *p,
+                              int is_player,
+                              const struct nov_ship_class *cls,
+                              const struct nov_store *store);
 
 /*
  * Combat-rating name index for a rating-point total. STR# 138 entry

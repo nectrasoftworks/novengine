@@ -272,6 +272,21 @@ int main(void)
                "the tech discount needs a price above 99");
         expect(nov_rank_adjust_price(1000, 1.0f, 7, 9) == 1000,
                "tech 6 and above is exempt");
+        /*
+         * The PE truncates after each multiply (double 0.01, 53-bit
+         * intermediates) where a round would land a rung higher: 1082
+         * at 97% is 1049.53…, truncated 1049, bucketed 1040 — a round
+         * gave 1050.
+         */
+        expect(nov_rank_adjust_price(1082, 1.0f, 4, 5) == 1040,
+               "the discount truncates before the bucket");
+        /*
+         * Once the product passes 2^24 a single-precision chain rounds
+         * it up across the integer the PE truncates to: 185567 at 97%
+         * is 179999.99…, truncated 179999, bucketed 179000.
+         */
+        expect(nov_rank_adjust_price(185567, 1.0f, 4, 5) == 179000,
+               "the truncation is done in double, not float");
         /* Quantisation bands. */
         expect(nov_rank_adjust_price(1234, 1.0f, 0, 0) == 1230,
                "prices above 100 round down to 10s");
