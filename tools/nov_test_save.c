@@ -537,6 +537,119 @@ int main(void)
         remove(opath);
     }
 
+    /*
+     * Truncated and byte-swapped files. Neither should do anything but
+     * be refused: every read is checked, so a short file runs out and
+     * says so, and a swapped one fails on the magic or the version.
+     */
+    {
+        const char *tpath = "/tmp/nov_test_truncated.npil";
+        nov_save_blob whole;
+        nov_save_blob got;
+        long full_len;
+        long cut;
+        int refused = 0;
+        int tried = 0;
+
+        memset(&whole, 0, sizeof(whole));
+        whole.credits = 700;
+        whole.ship_id = 130;
+        whole.syst_id = 140;
+        whole.day = 12;
+        whole.fuel = 300;
+        whole.cargo[1] = 4;
+        nov_escort_init(&whole.escorts);
+        whole.inv_count = 2;
+        whole.inv[0].id = 201;
+        whole.inv[0].count = 1;
+        whole.inv[1].id = 202;
+        whole.inv[1].count = 3;
+        whole.junk_count = 1;
+        whole.junk_slot[0] = 7;
+        whole.junk_tons[0] = 2;
+        expect(nov_save_write(tpath, &whole) == NOV_OK, "wrote a whole pilot");
+
+        {
+            FILE *fh = fopen(tpath, "rb");
+            expect(fh != NULL, "opened it to measure");
+            if (fh != NULL) {
+                fseek(fh, 0, SEEK_END);
+                full_len = ftell(fh);
+                fclose(fh);
+            } else {
+                full_len = 0;
+            }
+        }
+        expect(full_len > 64, "and it has some size to cut into");
+
+        /*
+         * Cut it off at a spread of points. Every one must be refused
+         * cleanly — no crash, no partially-filled blob passed off as
+         * good.
+         */
+        for (cut = 8; cut < full_len; cut += full_len / 7 + 1) {
+            unsigned char *buf = (unsigned char *)malloc((size_t)cut);
+            FILE *fh;
+
+            if (buf == NULL) {
+                continue;
+            }
+            fh = fopen(tpath, "rb");
+            if (fh != NULL) {
+                size_t n = fread(buf, 1, (size_t)cut, fh);
+                fclose(fh);
+                fh = fopen("/tmp/nov_test_cut.npil", "wb");
+                if (fh != NULL) {
+                    fwrite(buf, 1, n, fh);
+                    fclose(fh);
+                    tried++;
+                    if (nov_save_read("/tmp/nov_test_cut.npil", &got) !=
+                        NOV_OK) {
+                        refused++;
+                    }
+                }
+            }
+            free(buf);
+        }
+        expect(tried > 3, "several truncations tried");
+        expect(refused == tried, "and every one was refused");
+        remove("/tmp/nov_test_cut.npil");
+
+        /* A byte-swapped file is not a NOVP file. */
+        {
+            FILE *fh = fopen("/tmp/nov_test_swapped.npil", "wb");
+
+            if (fh != NULL) {
+                /* "NOVP" with each pair swapped, then a swapped version. */
+                fwrite("ONPV", 1, 4, fh);
+                fputc(0x00, fh);
+                fputc((int)NOV_SAVE_VERSION, fh);
+                fclose(fh);
+                expect(nov_save_read("/tmp/nov_test_swapped.npil", &got) !=
+                           NOV_OK,
+                       "a byte-swapped header is refused");
+                remove("/tmp/nov_test_swapped.npil");
+            }
+        }
+
+        /* A version from the future is refused rather than guessed at. */
+        {
+            FILE *fh = fopen("/tmp/nov_test_future.npil", "wb");
+
+            if (fh != NULL) {
+                fwrite("NOVP", 1, 4, fh);
+                fputc((int)(NOV_SAVE_VERSION + 40) & 0xff, fh);
+                fputc(0x00, fh);
+                fclose(fh);
+                expect(nov_save_read("/tmp/nov_test_future.npil", &got) !=
+                           NOV_OK,
+                       "a version we do not know is refused");
+                remove("/tmp/nov_test_future.npil");
+            }
+        }
+        remove(tpath);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;
