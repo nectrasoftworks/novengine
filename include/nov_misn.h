@@ -495,6 +495,64 @@ int nov_misn_pool_select(const nov_misn_pool *p,
                          nov_misn_offer *out,
                          int max_out);
 
+/*
+ * The bar and the shop screens do not show a list of jobs to browse.
+ * The PE offers **one** mission at a time, on a timer, and remembers
+ * what you turned down:
+ *
+ *   - entering a location arms a deadline at `now + 15` ticks;
+ *   - each idle pass past the deadline offers the first eligible
+ *     mission at that location, highest DispWeight first;
+ *   - refusing marks its id so it is not offered again here;
+ *   - accepting removes it from the list outright;
+ *   - either way the deadline re-arms to `rnd(30) + now + 30`.
+ *
+ * The refusal map is cleared on arriving at a different AvailLoc —
+ * except the spaceport (3), where the PE skips the clear, so a job
+ * turned down in the bar is still turned down when the main port
+ * screen comes to offer it.
+ *
+ * PE: FUN_00448670 [MisnOfferOne] and the bar dialog's filter proc at
+ * 0047cdb0 — match.
+ */
+enum {
+    NOV_MISN_OFFER_FIRST_TICKS = 15, /* after entering a location */
+    NOV_MISN_OFFER_GAP_TICKS = 30,   /* plus rnd(30), between offers */
+    NOV_MISN_OFFER_LOC_KEEPS = 3     /* the spaceport keeps the map */
+};
+
+typedef struct nov_misn_offer_state {
+    unsigned char refused[NOV_MISN_POOL_MAX]; /* by mission id - 128 */
+    int           last_loc;                   /* the map's AvailLoc, or -1 */
+} nov_misn_offer_state;
+
+void nov_misn_offer_state_init(nov_misn_offer_state *s);
+
+/*
+ * Arrive at a location. Clears the refusal map when the location has
+ * changed, unless the new one is the spaceport.
+ *
+ * PE: FUN_00448670 — match, its head.
+ */
+void nov_misn_offer_enter(nov_misn_offer_state *s, int avail_loc);
+
+/*
+ * The pool index of the next mission to offer here, or -1 when there is
+ * nothing left. Highest DispWeight first, since that is the list's own
+ * order.
+ *
+ * PE: FUN_00448670 — match, its scan.
+ */
+int nov_misn_offer_next(const nov_misn_pool *pool,
+                        const nov_misn_offer_state *s,
+                        int avail_loc);
+
+/* Refused here: do not offer it again until the location changes. */
+void nov_misn_offer_mark_refused(nov_misn_offer_state *s, nov_i16 misn_id);
+
+/* Accepted: take it out of the list. */
+void nov_misn_pool_remove(nov_misn_pool *p, nov_i16 misn_id);
+
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
                           const nov_store *store,

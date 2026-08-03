@@ -673,28 +673,25 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             /*
              * PE FUN_0047c8e0: only in-frame items 1/2/3/5 are the
              * bar chrome. Item 6 (mission) is outside the DLOG and
-             * drawn disabled — we map desc-well click → mission.
+             * drawn disabled. Item 6 is the mission offer, and nothing
+             * clicks it: the dialog's filter proc raises it from a null
+             * event once the approach timer expires (0047cdb0).
              * Items 8–10 (info/map/g_sim.escorts) are out-of-frame handlers.
              */
             int hit;
-            SDL_Rect desc_r;
             {
                 int vw = 0, vh = 0;
                 SDL_GetWindowSize(win, &vw, &vh);
                 vw = nov_status_view_w(&sbar, vw);
                 nov_port_dlg_layout(&pui.bar, vw, vh);
-                nov_port_dlg_item_rect(&pui.bar, NOV_BAR_DESC, &desc_r);
             }
             hit = nov_port_dlg_hit(&pui.bar, mx, my);
-            /* Desc well = bar person / mission (PE item 6 path). */
-            if (g_port.offer_count > 0 && desc_r.w > 0 &&
-                mx >= desc_r.x && mx < desc_r.x + desc_r.w &&
-                my >= desc_r.y && my < desc_r.y + desc_r.h) {
-                pui.offer_return = LAND_BAR;
-                g_port.screen = LAND_OFFER;
-                printf("Bar mission: %s\n",
-                       g_port.offers[g_port.offer_sel].def.name);
-            } else if (hit == NOV_BAR_DONE &&
+            /*
+             * The desc well is not a mission button in the PE — the
+             * offer arrives on its own timer, from the filter proc.
+             * Clicking here just does nothing.
+             */
+            if (hit == NOV_BAR_DONE &&
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_BAR_GAMBLE &&
@@ -827,7 +824,20 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                             &g_sim.missions,
                             &g_port.offers[g_port.offer_sel],
                             &g_sim.pilot, &mw);
+                        nov_misn_pool_remove(
+                            &misn_pool,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    } else {
+                        /*
+                         * Turned down here, so not offered here again
+                         * until you go somewhere else (PE's
+                         * DAT_00773eed).
+                         */
+                        nov_misn_offer_mark_refused(
+                            &g_port.offer_state,
+                            g_port.offers[g_port.offer_sel].def.id);
                     }
+                    g_port.offer_count = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -2303,7 +2313,20 @@ static void game_keydown(SDL_Event ev)
                             &g_sim.missions,
                             &g_port.offers[g_port.offer_sel],
                             &g_sim.pilot, &mw);
+                        nov_misn_pool_remove(
+                            &misn_pool,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    } else {
+                        /*
+                         * Turned down here, so not offered here again
+                         * until you go somewhere else (PE's
+                         * DAT_00773eed).
+                         */
+                        nov_misn_offer_mark_refused(
+                            &g_port.offer_state,
+                            g_port.offers[g_port.offer_sel].def.id);
                     }
+                    g_port.offer_count = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -4066,14 +4089,13 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                      * picks up anything its OnAccept unlocked.
                      */
                     misn_pool_refresh(&store, &g_sim, g_sim.landed);
-                    g_port.offer_count = nov_misn_pool_select(
-                        &misn_pool, g_port.offer_loc, g_port.offers,
-                        NOV_MISN_OFFER_MAX);
-                    if (g_port.offer_sel >= g_port.offer_count) {
-                        g_port.offer_sel = g_port.offer_count > 0
-                                             ? g_port.offer_count - 1
-                                             : 0;
-                    }
+                    /*
+                     * The offer is over either way — one at a time
+                     * means the screen goes back to empty until the
+                     * next approach is due.
+                     */
+                    g_port.offer_count = 0;
+                    g_port.offer_sel = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return

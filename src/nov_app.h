@@ -450,6 +450,13 @@ const nov_stellar *nov_stellar_target(void);
 typedef struct port_state {
     int                   screen;   /* LAND_* */
     SDL_Texture          *tex;      /* the landscape behind the chrome */
+    /*
+     * The one-at-a-time mission offer: which jobs have been turned down
+     * at this location, and when the next one is due. The PE runs the
+     * same two pieces of state (DAT_00773eed and DAT_00776af4).
+     */
+    nov_misn_offer_state  offer_state;
+    unsigned              offer_due_ms;
     int                   hub_ids[HUB_MAX];
     /* 1 when the stellar offers that service; the rest draw greyed. */
     int                   hub_on[HUB_MAX];
@@ -626,6 +633,12 @@ void install_scriptfx(void);
 
 void misn_pool_refresh(const nov_store *store, sim_state *sim,
                        const nov_stellar *st);
+
+/* Arrive somewhere that offers missions; start the approach timer. */
+void port_arm_offer(port_state *port, int avail_loc);
+
+/* One idle pass: put an offer on screen if one is due. */
+int port_tick_offer(port_state *port, int avail_loc);
 
 void shop_offers_on_enter(int loc, int ret_screen,
                           const nov_store *store, const nov_stellar *st,

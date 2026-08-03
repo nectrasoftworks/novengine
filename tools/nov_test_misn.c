@@ -1564,6 +1564,70 @@ int main(void)
         }
     }
 
+    /*
+     * Bar missions are offered one at a time, and a refusal sticks.
+     * The PE walks its list for the first eligible entry at this
+     * location that has not already been turned down here, offers that
+     * one, and marks it on refusal (FUN_00448670).
+     */
+    {
+        static nov_misn_pool pool;
+        nov_misn_offer_state st;
+        int a;
+        int b;
+
+        memset(&pool, 0, sizeof(pool));
+        pool.count = 3;
+        pool.entry[0].def.id = 300;
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+        pool.entry[1].def.id = 301;
+        pool.entry[1].def.avail_loc = NOV_MISN_LOC_COMPUTER;
+        pool.entry[2].def.id = 302;
+        pool.entry[2].def.avail_loc = NOV_MISN_LOC_BAR;
+
+        nov_misn_offer_state_init(&st);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+
+        a = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR);
+        expect(a == 0, "the first bar job comes first");
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_COMPUTER) == 1,
+               "and the computer gets its own");
+
+        /* Turn the first one down: the next approach brings the other. */
+        nov_misn_offer_mark_refused(&st, 300);
+        b = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR);
+        expect(b == 2, "a refused job is not offered again here");
+        nov_misn_offer_mark_refused(&st, 302);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR) == -1,
+               "and when both are refused nobody comes over");
+
+        /* Walking somewhere else forgets it... */
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_OUTFIT);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR) == 0,
+               "leaving and coming back offers it again");
+
+        /*
+         * ...but arriving at the spaceport does not clear it. The PE
+         * skips the clear when the new location is AvailLoc 3, so a job
+         * turned down in the bar is still turned down when the main
+         * port screen comes to offer it.
+         */
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_SPACEPORT;
+        nov_misn_offer_mark_refused(&st, 300);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_SPACEPORT);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_SPACEPORT) == -1,
+               "the spaceport remembers what the bar was told");
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+
+        /* Accepting takes it out of the list for good. */
+        nov_misn_pool_remove(&pool, 300);
+        expect(pool.count == 2 && pool.entry[0].def.id == 301,
+               "an accepted job leaves the list");
+        nov_misn_pool_remove(&pool, 999);
+        expect(pool.count == 2, "and removing one that is not there is safe");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

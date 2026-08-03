@@ -826,6 +826,55 @@ void misn_pool_refresh(const nov_store *store, sim_state *sim,
 }
 
 /*
+ * Arrive at a location that offers missions: forget nothing you have
+ * not been made to forget, and start the clock on the next approach.
+ *
+ * The PE arms the deadline at `now + 15` ticks on entering the bar
+ * (0047c938) and at `rnd(30) + now + 30` after each offer (004488ec).
+ * Ticks are the Mac's sixtieths of a second.
+ *
+ * PE: FUN_0047c8e0 / FUN_00448670 — match.
+ */
+void port_arm_offer(port_state *port, int avail_loc)
+{
+    if (port == NULL) {
+        return;
+    }
+    nov_misn_offer_enter(&port->offer_state, avail_loc);
+    port->offer_due_ms =
+        SDL_GetTicks() + NOV_MISN_OFFER_FIRST_TICKS * 1000u / 60u;
+}
+
+/*
+ * Somebody comes over. Returns 1 when an offer was put on screen.
+ *
+ * PE: FUN_00448670 [MisnOfferOne] — match, its scan, its MisnAvail
+ * re-test and its re-arm; the PE's re-test is FUN_00441b40 with
+ * param_2 = 1, which also refreshes the cached AvailBits byte.
+ */
+int port_tick_offer(port_state *port, int avail_loc)
+{
+    int idx;
+
+    if (port == NULL || SDL_GetTicks() < port->offer_due_ms) {
+        return 0;
+    }
+    /* Re-arm first: an empty list must not spin on the deadline. */
+    port->offer_due_ms = SDL_GetTicks() +
+                         (unsigned)(nov_rnd(NOV_MISN_OFFER_GAP_TICKS) +
+                                    NOV_MISN_OFFER_GAP_TICKS) *
+                             1000u / 60u;
+    idx = nov_misn_offer_next(&misn_pool, &port->offer_state, avail_loc);
+    if (idx < 0) {
+        return 0;
+    }
+    port->offers[0] = misn_pool.entry[idx];
+    port->offer_count = 1;
+    port->offer_sel = 0;
+    return 1;
+}
+
+/*
  * PE 00448670(loc): each port dialog runs the offer chain for its own
  * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
  * and a qualifying mission pops its offer dialog over the shop. Without
@@ -1047,12 +1096,15 @@ void activate_hub_service(int svc,
             NOV_OK) {
             print_desc_preview("  ", d.text);
         }
+        /*
+         * Nobody hands you a menu of jobs. The PE arms a timer on the
+         * way in and somebody comes over when it expires; the list is
+         * only ever consulted one entry at a time.
+         */
         *misn_offer_loc = NOV_MISN_LOC_BAR;
-        *misn_offer_count =
-            nov_misn_pool_select(&misn_pool, NOV_MISN_LOC_BAR, misn_offers,
-                                 NOV_MISN_OFFER_MAX);
+        *misn_offer_count = 0;
         *misn_offer_sel = 0;
-        printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
+        port_arm_offer(port, NOV_MISN_LOC_BAR);
         return;
     }
     if (svc == HUB_MISSIONS) {

@@ -906,6 +906,101 @@ void nov_misn_pool_rebuild(nov_misn_pool *p,
 }
 
 /*
+ * PE: FUN_00448670 — match; see nov_misn.h.
+ */
+void nov_misn_offer_state_init(nov_misn_offer_state *s)
+{
+    if (s == NULL) {
+        return;
+    }
+    memset(s->refused, 0, sizeof(s->refused));
+    s->last_loc = -1;
+}
+
+/*
+ * PE: FUN_00448670 — match, its head.
+ */
+void nov_misn_offer_enter(nov_misn_offer_state *s, int avail_loc)
+{
+    if (s == NULL) {
+        return;
+    }
+    if (avail_loc != s->last_loc) {
+        /*
+         * The spaceport is the exception: arriving there keeps the map,
+         * so a job turned down in the bar is not handed straight back
+         * by the main port screen.
+         */
+        if (avail_loc != NOV_MISN_OFFER_LOC_KEEPS) {
+            memset(s->refused, 0, sizeof(s->refused));
+        }
+        s->last_loc = avail_loc;
+    }
+}
+
+/*
+ * PE: FUN_00448670 — match, its scan.
+ */
+int nov_misn_offer_next(const nov_misn_pool *pool,
+                        const nov_misn_offer_state *s,
+                        int avail_loc)
+{
+    int i;
+
+    if (pool == NULL) {
+        return -1;
+    }
+    for (i = 0; i < pool->count; i++) {
+        int id = (int)pool->entry[i].def.id - 128;
+
+        if (pool->entry[i].def.avail_loc != (nov_i16)avail_loc) {
+            continue;
+        }
+        if (s != NULL && id >= 0 && id < NOV_MISN_POOL_MAX &&
+            s->refused[id]) {
+            continue;
+        }
+        return i;
+    }
+    return -1;
+}
+
+/*
+ * PE: FUN_00448670 — match, its DAT_00773eed write.
+ */
+void nov_misn_offer_mark_refused(nov_misn_offer_state *s, nov_i16 misn_id)
+{
+    int id = (int)misn_id - 128;
+
+    if (s == NULL || id < 0 || id >= NOV_MISN_POOL_MAX) {
+        return;
+    }
+    s->refused[id] = 1;
+}
+
+/*
+ * PE: FUN_00448670 — match, the tail shift that closes the gap.
+ */
+void nov_misn_pool_remove(nov_misn_pool *p, nov_i16 misn_id)
+{
+    int i;
+
+    if (p == NULL) {
+        return;
+    }
+    for (i = 0; i < p->count; i++) {
+        if (p->entry[i].def.id != misn_id) {
+            continue;
+        }
+        for (; i + 1 < p->count; i++) {
+            p->entry[i] = p->entry[i + 1];
+        }
+        p->count--;
+        return;
+    }
+}
+
+/*
  * One port surface's slice of the list. Kept as the old entry point for
  * the fixtures and for any caller that wants a single AvailLoc without
  * standing up a pool.

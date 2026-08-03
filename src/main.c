@@ -50,6 +50,7 @@
 #include "nov_world.h"
 
 #include "nov_app.h"
+#include "nov_log.h"
 #include "nov_notify.h"
 #include "nov_app_state.h"
 
@@ -744,6 +745,20 @@ int main(int argc, char **argv)
          * restarted whenever it has stopped; a timed one replays every
          * 8-16 s. A negative timer means this stellar has no ambient.
          */
+        /*
+         * Somebody comes over with a job. The PE's bar dialog fires its
+         * item 6 from the filter proc's null events once the deadline
+         * passes (0047cdb0), which is why sitting in a bar produces
+         * offers rather than a menu of them.
+         */
+        if (mode == MODE_LANDED && g_port.screen == LAND_BAR &&
+            g_sim.landed != NULL &&
+            port_tick_offer(&g_port, NOV_MISN_LOC_BAR)) {
+            pui.offer_return = LAND_BAR;
+            g_port.screen = LAND_OFFER;
+            nov_log("Bar mission: %s\n", g_port.offers[0].def.name);
+        }
+
         if (mode == MODE_LANDED && g_sim.landed != NULL &&
             g_sim.landed->spob.cust_snd_id >= 128 && ambient_timer >= 0.0f) {
             char tag[32];
