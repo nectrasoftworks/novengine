@@ -161,7 +161,9 @@ int nov_char_parse(nov_char *out,
 /*
  * Load one chär by resource id.
  *
- * PE: FUN_004cd290 — match, the chär resource fetch.
+ * PE: none — the PE has no fetch-a-chär-by-id at all: FUN_004cd4b0 and
+ * FUN_004cd3b0 both fetch by resource NAME (FUN_004ce300), and
+ * FUN_004cd290 is the default-chär scan nov_char_default mirrors.
  */
 int nov_char_load(nov_char *out, const nov_store *store, nov_i16 id)
 {
@@ -188,8 +190,10 @@ int nov_char_load(nov_char *out, const nov_store *store, nov_i16 id)
 }
 
 /*
- * The template a new pilot starts from: the lowest-numbered chär with
- * the default flag, else the lowest-numbered chär at all.
+ * The template a new pilot starts from: the FIRST chär by catalog index
+ * with the default flag (FUN_004cd290 iterates the type 1-based and
+ * stops at the first record with Flags bit 0), else the first at all.
+ * "Lowest id" only restates that because the catalog is id-ordered.
  *
  * PE: FUN_00489d70 [NewPilot] — subset, PE lists every chär in a popup
  * and only preselects the flagged one; we take it without asking.

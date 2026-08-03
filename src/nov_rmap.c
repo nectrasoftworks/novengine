@@ -271,22 +271,28 @@ int nov_rmap_parse(nov_rmap *map, const nov_u8 *data, size_t size)
     if (size < 8u) {
         return NOV_ERR_FORMAT;
     }
+    /*
+     * The leading word is the type-table OFFSET, not a constant: the PE
+     * computes the table as map_base + BE32(map[0]). EVNEW writes 8 on
+     * every shipped archive, so the two only diverge on maps something
+     * else produced.
+     */
     constant = nov_read_be32(data + 0);
     type_count = nov_read_be32(data + 4);
-    if (constant != 8u) {
-        /* EVNEW writes 8; still try if type_count looks sane. */
+    if (constant < 8u || (size_t)constant >= size) {
         if (type_count == 0u || type_count > 4096u) {
             return NOV_ERR_FORMAT;
         }
+        constant = 8u;
     }
     if (type_count == 0u) {
         return NOV_OK;
     }
-    if (size < 8u + (size_t)type_count * 12u) {
+    if (size < (size_t)constant + (size_t)type_count * 12u) {
         return NOV_ERR_FORMAT;
     }
 
-    off = 8;
+    off = constant;
     for (t = 0; t < type_count; t++) {
         nov_type typ;
         nov_u32 entries_offset;

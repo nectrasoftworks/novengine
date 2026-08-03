@@ -31,6 +31,10 @@ int nov_pers_parse(nov_pers *out,
     out->id = id;
     out->link_syst = nov_read_be16s(data + 0x00);
     out->govt = nov_read_be16s(data + 0x02);
+    /* The loader bounds it: outside 128..383 is no government at all. */
+    if (out->govt < 0x80 || out->govt > 0x17f) {
+        out->govt = -1;
+    }
     out->ai_type = nov_read_be16s(data + 0x04);
     out->aggression = nov_read_be16s(data + 0x06);
     out->coward = nov_read_be16s(data + 0x08);

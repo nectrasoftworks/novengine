@@ -165,8 +165,14 @@ int main(void)
                "other commodities keep the level price");
         expect(nov_oops_price_override(&t, 201, NOV_CARGO_FOOD, 60) == 60,
                "other stellars keep the level price");
-        expect(nov_oops_price_override(&t, 200, NOV_CARGO_FOOD, 0) == 0,
-               "an untraded commodity stays untraded");
+        /*
+         * No untraded early-out: the PE overrides a running disaster's
+         * commodity whether or not this stellar trades it, so a zero
+         * price gets the disaster figure too.
+         */
+        expect(nov_oops_price_override(&t, 200, NOV_CARGO_FOOD, 0) ==
+                   75 - 15,
+               "a disaster prices even an untraded commodity");
         t.def[3].price_delta = -74;
         expect(nov_oops_price_override(&t, 200, NOV_CARGO_FOOD, 60) == 5,
                "the five-credit floor holds");

@@ -57,7 +57,10 @@ int nov_oops_parse(nov_oops *out,
 }
 
 /*
- * PE: FUN_00424f90 [OopsDayTick] — match, its idle-record reset arm.
+ * PE: FUN_00424f90 [OopsDayTick] — close, its idle-record reset arm.
+ * One arm is not modelled: an idle record with the byte at +0x20d set
+ * and a NEGATIVE Duration gets days_left = 2 — the field behind that
+ * byte is unidentified, so the arm waits on it.
  */
 void nov_oops_table_init(nov_oops_table *t)
 {
@@ -202,9 +205,10 @@ int nov_oops_price_override(const nov_oops_table *t,
     const nov_oops *d;
     int p;
 
-    if (price <= 0) {
-        return price; /* not traded here; the PE row stays dark */
-    }
+    /*
+     * No zero-price early-out: the PE applies a running disaster's
+     * override whether or not the row trades here.
+     */
     d = nov_oops_active_at(t, spob_id, commodity);
     if (d == NULL) {
         return price;

@@ -69,6 +69,43 @@ int nov_legal_map_load(nov_legal_map *m, const nov_store *store)
         m->count++;
     }
     /*
+     * The PE REPAIRS one-way hyperlinks as it loads: a link with no
+     * reciprocal is written into the target's first free slot
+     * ("assuming implicit reciprocal link"). The flood fill walks this
+     * mirror, so it repairs the same way.
+     */
+    for (id = 128; id < NOV_LEGAL_MAX_SYST; id++) {
+        int j;
+
+        if (m->syst[id].govt < -1) {
+            continue;
+        }
+        for (j = 0; j < 16; j++) {
+            nov_i16 to = m->syst[id].links[j];
+            int k;
+            int found = 0;
+            int freeslot = -1;
+
+            if (to < 128 || to >= NOV_LEGAL_MAX_SYST || to == id ||
+                m->syst[to].govt < -1) {
+                continue;
+            }
+            for (k = 0; k < 16; k++) {
+                if (m->syst[to].links[k] == id) {
+                    found = 1;
+                    break;
+                }
+                if (freeslot < 0 && m->syst[to].links[k] < 128) {
+                    freeslot = k;
+                }
+            }
+            if (!found && freeslot >= 0) {
+                m->syst[to].links[freeslot] = (nov_i16)id;
+            }
+        }
+    }
+
+    /*
      * Duplicate-position groups (loader scan 004beb49..004bef75, and the
      * grouping nov_galaxy.c documents): systems at one galaxy x,y are
      * chained, and the legal flood fill lands on every member.
