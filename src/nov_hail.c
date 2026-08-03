@@ -58,30 +58,35 @@ void nov_hail_try(const nov_hail_in *in, nov_hail_out *out)
         return;
     }
     /*
-     * Government silence, checked for everything except the player's
-     * own escorts (PE 00454910; Bible gövt Flags 0x0400 / Flags2
-     * 0x0008, both inherited through a ship type's inherent govt).
+     * Government silence tests ONLY Flags 0x0400 (Flags2 0x0008 is not
+     * part of this gate — it belongs to the assist path), and tests it
+     * on TWO governments: the ship's own and its hull type's inherent
+     * one. Either being no-comm silences the channel, except for the
+     * player's own escorts.
      */
     if (!in->target_is_player_escort &&
         (((in->target_govt_flags & NOV_GOVT_NO_COMM) != 0u) ||
-         ((in->target_govt_flags2 & NOV_GOVT2_NO_GREET) != 0u))) {
+         ((in->target_hull_govt_flags & NOV_GOVT_NO_COMM) != 0u))) {
         out->result = NOV_HAIL_NO_RESPONSE;
         return;
     }
 
     out->result = NOV_HAIL_OK;
     /*
-     * Response class (comm dialog 0047e470): a ship actively attacking
-     * taunts; friendly governments are helpful, and a well-regarded
-     * pilot gets the deferential variants; everyone else is curt.
+     * The reply class is keyed on AiType (comm dialog 0047e470), not on
+     * FOF or respect. A ship attacking the player, or a parented ship
+     * that is not hostile, asks what you want; AiType 5 gives the
+     * deferential variant and AiType 6 the plain helpful one; everyone
+     * else opens the channel with the unconditional greeting. The taunt
+     * class is not reachable on this path.
      */
-    if (in->target_hostile) {
-        out->msg = NOV_HAIL_MSG_TAUNT;
-    } else if (in->target_fof == NOV_FOF_FRIENDLY) {
-        out->msg = in->player_respected ? NOV_HAIL_MSG_HELP_SIR
-                                        : NOV_HAIL_MSG_HELP;
-    } else if (in->target_fof == NOV_FOF_HOSTILE) {
+    if (in->target_hostile ||
+        (in->target_is_player_escort && in->target_fof != NOV_FOF_HOSTILE)) {
         out->msg = NOV_HAIL_MSG_WHAT_WANT;
+    } else if (in->target_ai_type == 5) {
+        out->msg = NOV_HAIL_MSG_HELP_SIR;
+    } else if (in->target_ai_type == 6) {
+        out->msg = NOV_HAIL_MSG_HELP;
     } else {
         out->msg = NOV_HAIL_MSG_CHANNEL_OPEN;
     }
@@ -164,16 +169,24 @@ int nov_hail_assist(const nov_hail_assist_in *in)
     if (in->target_disabled) {
         return NOV_HAIL_MSG_NO_RESPONSE;
     }
-    /* Bible: "not talkative" governments refuse outright. */
-    if (in->target_not_talkative) {
-        return NOV_HAIL_MSG_CANT_HELP;
+    /*
+     * A Flags2 0x0008 government produces NO message at all — the PE's
+     * arm has no else, so the channel just stays quiet.
+     */
+    if (in->target_no_greet) {
+        return NOV_HAIL_MSG_NO_RESPONSE;
     }
     if (in->target_hostile) {
         return NOV_HAIL_MSG_DREAMS;
     }
-    /* PE IsBusy: a ship on an errand brushes you off. */
+    /*
+     * A busy ship brushes you off: [0x10] "I'm busy" below AiType 5,
+     * [0x16] "Sorry sir, I can't help you" at 5 and above
+     * (if (+0x88 < 5) 0x10 else 0x16).
+     */
     if (in->target_busy) {
-        return NOV_HAIL_MSG_BUSY;
+        return in->target_ai_type >= 5 ? NOV_HAIL_MSG_CANT_HELP
+                                       : NOV_HAIL_MSG_BUSY;
     }
     if (!in->player_in_trouble) {
         return NOV_HAIL_MSG_NO_TROUBLE;
@@ -279,22 +292,53 @@ int nov_hail_bribe_demand(int base_credits, float mood)
  *
  * PE: FUN_0047f9c0 [AskForPayment] — close, its three return codes.
  */
+nov_hail_bribe_result nov_hail_bribe_resolve(int bribable,
+                                             int accept,
+                                             int haggle_roll,
+                                             int *demand,
+                                             int player_credits)
+{
+    int d;
+
+    if (demand == NULL) {
+        return NOV_HAIL_BRIBE_REFUSED;
+    }
+    if (!bribable) {
+        return NOV_HAIL_BRIBE_REFUSED;
+    }
+    d = *demand;
+    if (!accept) {
+        /*
+         * The haggle: rnd(100) <= 35 succeeds (36%), discounting the
+         * demand by a quarter re-rounded to hundreds and closing the
+         * deal at the lower price. Anything else is a walk-away.
+         */
+        if (haggle_roll <= 35) {
+            d = ((int)((float)d * 0.75f) / 100) * 100;
+            if (d < 100) {
+                d = 100;
+            }
+            *demand = d;
+        } else {
+            return NOV_HAIL_BRIBE_INSULTED;
+        }
+    }
+    if (player_credits < d) {
+        return NOV_HAIL_BRIBE_TOO_POOR;
+    }
+    return NOV_HAIL_BRIBE_PAID;
+}
+
+/* PE: superseded by nov_hail_bribe_resolve; kept for the accept path. */
 nov_hail_bribe_result nov_hail_bribe(int bribable,
                                      int offer,
                                      int demand,
                                      int player_credits)
 {
-    if (!bribable) {
-        return NOV_HAIL_BRIBE_REFUSED;
-    }
-    /* PE treats "no offer" as cancelling out of the amount dialog. */
-    if (offer <= 0 || offer > player_credits) {
-        return NOV_HAIL_BRIBE_CANCEL;
-    }
-    if (offer >= demand) {
-        return NOV_HAIL_BRIBE_PAID;
-    }
-    return NOV_HAIL_BRIBE_INSULTED;
+    int d = demand;
+
+    (void)offer;
+    return nov_hail_bribe_resolve(bribable, 1, 0, &d, player_credits);
 }
 
 /*
@@ -309,7 +353,7 @@ int nov_hail_bribe_msg(nov_hail_bribe_result r)
         return NOV_HAIL_MSG_PLEASURE;
     case NOV_HAIL_BRIBE_INSULTED:
         return NOV_HAIL_MSG_INSULTED;
-    case NOV_HAIL_BRIBE_CANCEL:
+    case NOV_HAIL_BRIBE_TOO_POOR:
         return NOV_HAIL_MSG_BROKE;
     default:
         break;
@@ -371,10 +415,16 @@ int nov_hail_info(int target_disabled,
  *
  * PE: FUN_0047e470 [CommDialog] — subset, two of its three terms.
  */
-int nov_hail_is_own_escort(int is_player_escort, int ai_type)
+int nov_hail_is_own_escort(int is_player_escort, int ai_type,
+                           int mission_linked)
 {
-    /* PE tests parent is the player (+0x9a == 0) and AiType 6. */
-    return is_player_escort && ai_type == NOV_AITYPE_PLAYER_ESCORT;
+    /*
+     * Parent is the player (+0x9a == 0), AiType 6, and NOT tied to a
+     * live mission (+0xc8d2 == -1): a mission-supplied escort is not
+     * yours to dismiss, so it takes the ordinary comm dialog.
+     */
+    return is_player_escort && ai_type == NOV_AITYPE_PLAYER_ESCORT &&
+           !mission_linked;
 }
 
 /*

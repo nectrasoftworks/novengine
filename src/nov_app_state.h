@@ -102,6 +102,7 @@ extern float ambient_timer;
 extern int running;
 extern nov_map_state map;
 extern int g_assist_refusals;
+extern int g_bribe_extra;
 
 /*
  * PE SpritePtInMask hit-test over the six main-screen buttons, shared

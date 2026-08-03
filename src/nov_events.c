@@ -3380,11 +3380,23 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 hin.target_is_player_escort = (tn->role == 1);
                 hin.target_govt_flags =
                     tg != NULL ? tg->flags : 0u;
+                {
+                    /* The hull type's inherent govt, for the two-govt
+                     * no-comm test (class +0x9f6 → gövt Flags). */
+                    nov_i16 ig = tn->cls.inherent_govt;
+                    const nov_govt *ihg =
+                        ig >= 0 ? nov_govt_get(&govts, (nov_i16)(ig + 128))
+                                : NULL;
+
+                    hin.target_hull_govt_flags =
+                        ihg != NULL ? ihg->flags : 0u;
+                }
                 hin.target_govt_flags2 =
                     tg != NULL ? tg->flags2 : 0u;
                 hin.target_hostile =
                     tn->ai_state == NOV_AI_ENGAGE;
                 hin.target_fof = tn->fof;
+                hin.target_ai_type = tn->ai_type;
                 hin.player_respected =
                     g_sim.pilot.combat_rating > 100 && g_sim.pilot.legal >= 0;
             }
@@ -3436,7 +3448,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     if (hin.target_hostile) {
                         g_port.comm_middle = NOV_BTN_BEG_MERCY;
                     } else if (nov_hail_is_own_escort(tn->role == 1,
-                                                      tn->ai_type)) {
+                                                      tn->ai_type, 0)) {
                         g_port.comm_middle = NOV_BTN_RELEASE;
                     } else {
                         g_port.comm_middle = NOV_BTN_REQUEST_ASSIST;
@@ -3450,7 +3462,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                  */
                 if ((SDL_GetModState() & KMOD_ALT) != 0) {
                     if (nov_hail_is_own_escort(tn->role == 1,
-                                               tn->ai_type)) {
+                                               tn->ai_type, 0)) {
                         printf("%s awaits orders. Press D to "
                                "dismiss it.\n", tn->name);
                         g_port.escort_hail_npc = ti;
@@ -3488,16 +3500,21 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     int bribable = nov_hail_bribable(
                         tn->gov, hin.target_govt_flags,
                         tn->ai_type, tn->is_hector);
-                    int demand = nov_hail_bribe_demand(
-                        500 + tn->cls.cost / 100, mood);
-                    /* Offer what PE's amount dialog would
-                     * default to: the demanded sum if the
-                     * g_sim.player can cover it. */
-                    int offer = g_sim.pilot.credits >= demand
-                                    ? demand
-                                    : 0;
-                    nov_hail_bribe_result br = nov_hail_bribe(
-                        bribable, offer, demand,
+                    /*
+                     * The demand is the shared player-wealth figure
+                     * (PE DAT_007d17e4), plus 1000 for every earlier
+                     * insult this session — not a per-ship price.
+                     */
+                    int demand = nov_hail_assist_price(
+                                     g_sim.pilot.credits, mood,
+                                     (hin.target_govt_flags &
+                                      NOV_GOVT_GREEDY_BRIBE) != 0u,
+                                     rand(), 0) +
+                                 g_bribe_extra;
+                    /* Headless: accept when affordable, else haggle. */
+                    int accept = g_sim.pilot.credits >= demand;
+                    nov_hail_bribe_result br = nov_hail_bribe_resolve(
+                        bribable, accept, rand() % 100, &demand,
                         g_sim.pilot.credits);
                     if (bribable) {
                         printf("%s demands %d credits.\n",
@@ -3514,6 +3531,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         /* PE: pay, it turns AiType 1 and
                          * g_sim.hyper-outs. */
                         g_sim.pilot.credits -= demand;
+                        g_bribe_extra = 0;
                         g_sim.traffic.npcs[ti].ai_type =
                             NOV_AITYPE_WIMPY_TRADER;
                         g_sim.traffic.npcs[ti].ai_order =
@@ -3523,11 +3541,13 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         g_sim.traffic.npcs[ti].took_damage = 0;
                     } else if (br ==
                                NOV_HAIL_BRIBE_INSULTED) {
-                        /* PE FUN_00410700: it attacks. */
+                        /* PE FUN_00410700: it attacks, and the next
+                         * demand rises 1000 for good. */
                         g_sim.traffic.npcs[ti].ai_state =
                             NOV_AI_ENGAGE;
                         g_sim.traffic.npcs[ti].fof =
                             NOV_FOF_HOSTILE;
+                        g_bribe_extra += 1000;
                     }
                     (void)nov_sound_play("comm");
                     break;
@@ -3545,8 +3565,10 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     int assist_free;
                     memset(&ain, 0, sizeof(ain));
                     ain.target_disabled = tn->disabled;
-                    ain.target_not_talkative =
-                        (hin.target_govt_flags2 & 0x0009u) != 0u;
+                    /* Flags2 0x0008 answers with silence, not a refusal. */
+                    ain.target_no_greet =
+                        (hin.target_govt_flags2 & 0x0008u) != 0u;
+                    ain.target_ai_type = tn->ai_type;
                     ain.target_hostile = hin.target_hostile;
                     /* PE: low fuel (with a real tank) or
                      * a disabled g_sim.player — not hull damage. */
@@ -3585,7 +3607,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                          NOV_GOVT2_ROADSIDE_ASSIST) != 0u;
                     if (assist_always) {
                         ain.accepts = 1;
-                        ain.target_not_talkative = 0;
+                        ain.target_no_greet = 0;
                         ain.target_busy = 0;
                     }
                     amsg = nov_hail_assist(&ain);

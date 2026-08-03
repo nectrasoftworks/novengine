@@ -97,8 +97,12 @@ int main(void)
                                "spawned escort flies as AiType 6");
                         expect(nov_hail_is_own_escort(
                                    traffic.npcs[k].role == 1,
-                                   traffic.npcs[k].ai_type) == 1,
+                                   traffic.npcs[k].ai_type, 0) == 1,
                                "the comm menu recognises it as yours");
+                        expect(nov_hail_is_own_escort(
+                                   traffic.npcs[k].role == 1,
+                                   traffic.npcs[k].ai_type, 1) == 0,
+                               "but a mission-linked one is not dismissable");
                         break;
                     }
                 }

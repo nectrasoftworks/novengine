@@ -91,6 +91,13 @@ typedef struct nov_hail_assist_in {
     int player_credits;
     float mood;
     int accepts;            /* the ship's own willingness roll */
+    /*
+     * The busy-ship reply is [0x10] "I'm busy" below AiType 5 and
+     * [0x16] "can't help you" at 5 and above; and a Flags2 0x0008
+     * government produces NO message at all (that arm has no else).
+     */
+    int target_ai_type;
+    int target_no_greet;    /* gövt Flags2 0x0008 */
 } nov_hail_assist_in;
 
 /* Returns the STR# 3000 message class for the exchange. */
@@ -129,8 +136,9 @@ int nov_hail_bribable(nov_i16 govt,
 typedef enum nov_hail_bribe_result {
     NOV_HAIL_BRIBE_PAID = 0,     /* 0x14 "A pleasure doing business…" */
     NOV_HAIL_BRIBE_INSULTED = 1, /* 0x1e "How dare you! Prepare to die!" */
-    NOV_HAIL_BRIBE_CANCEL = 2,   /* 0x0c "…come back when you have money." */
-    NOV_HAIL_BRIBE_REFUSED = 3   /* 0x13 "In your dreams, pal." */
+    NOV_HAIL_BRIBE_TOO_POOR = 2, /* 0x0c "…come back when you have money." */
+    NOV_HAIL_BRIBE_REFUSED = 3,  /* 0x13 "In your dreams, pal." */
+    NOV_HAIL_BRIBE_CANCEL = NOV_HAIL_BRIBE_TOO_POOR /* legacy alias */
 } nov_hail_bribe_result;
 
 /*
@@ -142,6 +150,21 @@ typedef enum nov_hail_bribe_result {
  * PE: none — see nov_hail.c; the PE has no caller-supplied base here.
  */
 int nov_hail_bribe_demand(int base_credits, float mood);
+/*
+ * Resolve a bribe (PE FUN_0047f9c0). `accept` is 1 when the player
+ * takes the standing demand outright; 0 is the haggle. A haggle
+ * succeeds on `haggle_roll <= 35` (36%), discounting `*demand` by a
+ * quarter, re-rounded to hundreds. The outcomes: TOO_POOR when credits
+ * cannot cover the (possibly discounted) demand, PAID on an accepted
+ * deal, INSULTED on a failed haggle or a walk-away — which sets the
+ * ship on the player and permanently raises the next demand by 1000
+ * (the caller applies both).
+ */
+nov_hail_bribe_result nov_hail_bribe_resolve(int bribable,
+                                             int accept,
+                                             int haggle_roll,
+                                             int *demand,
+                                             int player_credits);
 nov_hail_bribe_result nov_hail_bribe(int bribable,
                                      int offer,
                                      int demand,
@@ -191,7 +214,8 @@ int nov_hail_info(int target_disabled,
  *
  * PE: FUN_0047e470 [CommDialog] — match.
  */
-int nov_hail_is_own_escort(int is_player_escort, int ai_type);
+int nov_hail_is_own_escort(int is_player_escort, int ai_type,
+                           int mission_linked);
 
 /* Outcome of trying to hail. */
 typedef enum nov_hail_result {
@@ -222,11 +246,18 @@ typedef struct nov_hail_in {
     int target_is_player_escort;
     /* gövt Flags 0x0400 "Can't hail ships of this govt" (Bible). */
     nov_u16 target_govt_flags;
-    /* gövt Flags2 0x0008: no greetings when hailed (Bible). */
+    /*
+     * The hull's INHERENT government's Flags (class +0x9f6 → gövt +0x30):
+     * the PE tests Flags 0x0400 on BOTH this and the ship's own govt, so
+     * a hull whose type is no-comm is silent whatever it is flying under.
+     */
+    nov_u16 target_hull_govt_flags;
+    /* gövt Flags2 0x0008: kept for the assist path, not the hail gate. */
     nov_u16 target_govt_flags2;
     /* Response selection. */
     int target_hostile;     /* attacking the player right now */
     int target_fof;         /* NOV_FOF_* */
+    int target_ai_type;     /* the reply class is keyed on this */
     int player_respected;   /* high standing → the "sir" variants */
 } nov_hail_in;
 

@@ -147,6 +147,13 @@ nov_map_state map;
 int g_assist_refusals;
 
 /*
+ * The bribe escalation (PE DAT_007d17e4's permanent +1000 per insult):
+ * every walked-away bribe raises the next demand for the rest of the
+ * session.
+ */
+int g_bribe_extra;
+
+/*
  * Which system holds the stellar the player has dominated, for the map's
  * green ring. The pilot only records the spöb id, so the map answers this
  * through a lookup the main loop keeps current.
