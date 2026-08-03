@@ -367,6 +367,35 @@ int main(void)
                     dx == 0.0f && dy == 0.0f));
         }
 
+        /*
+         * InherentGovt bands (loader 004c14b9..004c157a, Bible): 128
+         * fills both slots, 1128 is ATTRIBUTES-only — the band 192 of
+         * the 288 shipped hulls sit in — and 2128 combat-only.
+         */
+        {
+            nov_u8 sb2[0x4a];
+            nov_ship_class sc2;
+
+            memset(sb2, 0, sizeof(sb2));
+            sb2[0x48] = 0x04; sb2[0x49] = 0xb0; /* 1200: attrs 72 */
+            expect("1128-band shïp parses",
+                   nov_ship_parse(&sc2, 300, "b", sb2, sizeof(sb2)) ==
+                       NOV_OK);
+            expect("1128 band is the ATTRIBUTES govt",
+                   sc2.inherent_govt == 72 &&
+                       sc2.inherent_combat_govt == -1);
+            sb2[0x48] = 0x08; sb2[0x49] = 0x98; /* 2200: combat 72 */
+            (void)nov_ship_parse(&sc2, 300, "b", sb2, sizeof(sb2));
+            expect("2128 band is the COMBAT govt",
+                   sc2.inherent_combat_govt == 72 &&
+                       sc2.inherent_govt == -1);
+            sb2[0x48] = 0x00; sb2[0x49] = 0x86; /* 134: both */
+            (void)nov_ship_parse(&sc2, 300, "b", sb2, sizeof(sb2));
+            expect("the plain band fills both",
+                   sc2.inherent_govt == 6 &&
+                       sc2.inherent_combat_govt == 6);
+        }
+
         /* Verified CE shän flag usage (scan of every shän resource). */
         {
             static nov_store fs;

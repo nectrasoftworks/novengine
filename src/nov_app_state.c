@@ -284,19 +284,17 @@ void post_arrival_message(const nov_store *st,
  * 128.
  *
  * Note the order: the PE tries +0x9f6, the ATTRIBUTES government,
- * before +0x9f4, the combat one. This reads inherent_combat_govt first
- * — and gets the right answer anyway, because nov_ship_parse fills
- * those two fields the other way round as well (#89). Two inversions
- * cancelling is not the same as being right, and fixing either one
- * alone will break the HUD skin.
+ * before +0x9f4, the combat one — which is inherent_govt then
+ * inherent_combat_govt now that the parser fills the bands the
+ * loader's way round.
  */
 void sync_status_bar_intf(void)
 {
     nov_i16 want = 128;
-    nov_i16 g = g_sim.player.cls.inherent_combat_govt;
+    nov_i16 g = g_sim.player.cls.inherent_govt;
 
     if (g < 0) {
-        g = g_sim.player.cls.inherent_govt;
+        g = g_sim.player.cls.inherent_combat_govt;
     }
     if (g >= 0) {
         const nov_govt *gv = nov_govt_get(&govts, (nov_i16)(g + 128));

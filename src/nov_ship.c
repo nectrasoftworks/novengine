@@ -286,9 +286,13 @@ int nov_ship_parse(nov_ship_class *out,
         out->appear_on[i] = '\0';
     }
     /*
-     * InherentGovt @ +0x48, split into the two govt slots the PE keeps.
-     * The three ranges are the scenario's way of saying "this hull reads
-     * as Federation for attributes, for combat, or for both".
+     * InherentGovt @ +0x48, split into the two govt slots the PE keeps
+     * at class +0x9f4 (combat) and +0x9f6 (attributes). The Bible pins
+     * the bands: 128 fills both, 1128-1383 is "an inherent ATTRIBUTES
+     * govt but no inherent combat govt" (the loader writes -1 into
+     * +0x9f4 there), and 2128-2383 the reverse. 192 of the 288 shipped
+     * hulls sit in the 1128 band, so getting these two crossed
+     * mislabels three quarters of the table.
      */
     out->inherent_govt = -1;
     out->inherent_combat_govt = -1;
@@ -299,9 +303,9 @@ int nov_ship_parse(nov_ship_class *out,
             out->inherent_govt = (nov_i16)(v - 128);
             out->inherent_combat_govt = out->inherent_govt;
         } else if (v >= 1128 && v <= 1383) {
-            out->inherent_combat_govt = (nov_i16)(v - 1128);
+            out->inherent_govt = (nov_i16)(v - 1128);
         } else if (v >= 2128 && v <= 2383) {
-            out->inherent_govt = (nov_i16)(v - 2128);
+            out->inherent_combat_govt = (nov_i16)(v - 2128);
         }
     }
     /*
