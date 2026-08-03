@@ -312,6 +312,13 @@ int nov_misn_parse(nov_misn *out,
 #define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
 #define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
 /*
+ * Fail this mission if the cargo is scanned. Without it, FUN_00401800
+ * confiscates and fines and the mission survives — only 75 of the 791
+ * shipped missions set it (disk +0x50), so failing every scanned
+ * mission destroys 716 that the original merely taxes.
+ */
+#define NOV_MISN_FLAG_FAIL_IF_SCANNED 0x0020u
+/*
  * Bible: "Mission is invisible and won't appear in the mission info
  * dialog. (be careful with this!)" — 88 CE missions set it, including
  * ones a player really does accept, like Derelict Decoy and Refuel
@@ -732,7 +739,7 @@ int nov_misn_on_land(nov_misn_log *log,
 int nov_misn_contraband_slot(const nov_misn_log *log, nov_u16 govt_scan_mask);
 
 /* Confiscate + fail after a police scan caught that slot's cargo. */
-void nov_misn_fail_scanned(nov_misn_log *log,
+int nov_misn_fail_scanned(nov_misn_log *log,
                            int slot,
                            nov_pilot *pilot,
                            const nov_misn_world *world);

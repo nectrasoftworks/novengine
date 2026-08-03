@@ -2575,19 +2575,33 @@ static void apply_ship_done(nov_misn_log *log,
 }
 
 /*
- * A police scan caught this mission's cargo: PE 00401800 confiscates
- * it and fails the mission (STR# 2002 286, "Your ship has been
- * scanned - mission failed."), running OnFailure and the CompGovt
- * penalty like any other failure.
+ * A police scan caught this mission's cargo.
+ *
+ * Only a mission carrying Flags 0x0020 actually fails. FUN_00401800's
+ * two arms are `if (((misn.flags & 0x20) == 0) || (log[+3] != 0))` —
+ * confiscate, fine, keep the mission — versus the else, which marks the
+ * mission failed and calls FUN_00440bf0. Seventy-five of the 791 shipped
+ * missions set the bit, so failing every scanned mission destroyed 716
+ * that the original merely taxes.
+ *
+ * Returns 1 if the mission was failed.
  *
  * PE: FUN_00401800 — subset, the mission-failure arm of the police scan.
  */
-void nov_misn_fail_scanned(nov_misn_log *log,
-                           int slot,
-                           nov_pilot *pilot,
-                           const nov_misn_world *world)
+int nov_misn_fail_scanned(nov_misn_log *log,
+                          int slot,
+                          nov_pilot *pilot,
+                          const nov_misn_world *world)
 {
+    if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX ||
+        !log->active[slot].used) {
+        return 0;
+    }
+    if ((log->active[slot].def.flags & NOV_MISN_FLAG_FAIL_IF_SCANNED) == 0u) {
+        return 0; /* confiscated and fined, but the mission stands */
+    }
     fail_mission(log, slot, pilot, "cargo scanned", world);
+    return 1;
 }
 
 

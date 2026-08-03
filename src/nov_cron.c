@@ -453,12 +453,18 @@ nov_i16 nov_cron_news_str(const nov_cron_table *t,
                  (govts != NULL &&
                   nov_govt_allied(govts, govt, c->news_govt[k])))) {
                 /*
-                 * Local news wins outright, even when its STR# is unset —
-                 * that is how a scenario silences one government while
-                 * everyone else reports the story.
+                 * A local entry with no STR# contributes NOTHING — it
+                 * does not silence anything. FUN_0047d600 only records a
+                 * candidate on `0 < GovtNewsStr`, and its picker loops
+                 * `while (sVar3 < 1)`, so a blank entry is skipped and
+                 * the remaining cröns are still scanned. Returning -1
+                 * here let one crön with a blank headline suppress every
+                 * other active crön's news, which the original cannot do.
                  */
-                return c->govt_news_str[k] > 0 ? c->govt_news_str[k]
-                                               : (nov_i16)-1;
+                if (c->govt_news_str[k] > 0) {
+                    return c->govt_news_str[k];
+                }
+                break; /* this crön has nothing to say to us; try the next */
             }
         }
         if (independent < 0 && c->ind_news_str > 0) {

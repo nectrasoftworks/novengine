@@ -230,8 +230,12 @@ void space_tick(float dt, int win_w, int win_h)
                 mw.legal = &g_sim.legal;
                 mw.legal_map = &legal_map;
                 mw.govts = &govts;
-                nov_misn_fail_scanned(&g_sim.missions, slot, &g_sim.pilot,
-                                      &mw);
+                /*
+                 * Only a mission flagged 0x0020 fails here; the rest are
+                 * confiscated and fined and carry on.
+                 */
+                (void)nov_misn_fail_scanned(&g_sim.missions, slot,
+                                            &g_sim.pilot, &mw);
                 nov_traffic_push_crime(&g_sim.traffic, sn->gov,
                                        NOV_CRIME_SMUGGLE);
                 if (fine > 0) {

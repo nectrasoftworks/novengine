@@ -104,6 +104,22 @@ typedef struct nov_ship_class {
     nov_i16 inherent_combat_govt; /* -1 unset */
     /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
     char availability[256];
+    /*
+     * AppearOn, disk +0x16b — a SECOND and quite separate control-bit
+     * test. Availability gates whether the shipyard will sell you one;
+     * AppearOn gates whether the class exists in the universe at all.
+     * The PE copies it to class +0x2ea, evaluates it into the byte at
+     * +0xa41 (00448514), and reads that byte to zero the class's spawn
+     * weight (00426380) and twice more inside the düde ship-type
+     * weighting (0046b4fb, 0046b53d).
+     *
+     * 135 of the 288 shipped classes set it, against 87 for Availability,
+     * and the two carry different expressions on the same hull — the Fed
+     * Destroyer sells on `b78 & P30` and appears on `!b333`. It gates the
+     * whole Rebel navy, every cloaked Polaris variant, and the seven
+     * "you already bought one" pirate hulls that test b8888.
+     */
+    char appear_on[256];
     /* Bible BuyRandom: 0 = never for sale. -1 = unset (treat as 100). */
     /*
      * Bible BuyRandom / HireRandom, disk +0x388 / +0x38a (the PE loader
@@ -220,6 +236,24 @@ nov_i32 nov_ship_escort_sell_value(const nov_ship_class *cls);
 
 /* Armor fraction at which ship is disabled (boardable). */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls);
+
+/*
+ * Does this class exist in the universe right now?
+ *
+ * Evaluates AppearOn. The PE caches the answer per class in the byte at
+ * +0xa41, recomputed whenever control bits change (00448514), and reads
+ * it to zero the class's spawn weight (00426380) and inside the düde
+ * ship-type weighting (0046b4fb, 0046b53d). A blank expression is true.
+ *
+ * NOT YET CONSULTED BY THE SPAWNER — the traffic path has no bits to
+ * hand it. Until it is, 135 shipped classes that the original hides
+ * behind a story bit can appear for a brand-new pilot.
+ *
+ * PE: FUN_00448090 @00448514 — subset, the evaluation; the PE caches the
+ * result and we would recompute.
+ */
+struct nov_bits;
+int nov_ship_appears(const nov_ship_class *cls, const struct nov_bits *bits);
 
 /* Parse blob from resource.map entry (uses ref name if provided). */
 int nov_ship_parse(nov_ship_class *out,

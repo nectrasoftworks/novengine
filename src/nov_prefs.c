@@ -39,8 +39,15 @@ void nov_prefs_init(nov_prefs *p)
     p->qt_movies = 1;
     p->ambient_snd = 1;
     p->hyper_fx = 1;
-    p->volume = 4;     /* STR# 136 idx 5 "Normal" */
-    p->brightness = NOV_PREFS_BRIGHT_MAX;
+    /*
+     * The factory values are in the binary after all — FUN_004b4320,
+     * 224 bytes before the key-binding initialiser, sets every one of
+     * these. Volume is `DAT_005914e2 = 5` and brightness
+     * `DAT_005914e4 = 3`, not the 4 and the maximum guessed here. A
+     * fresh install was quieter and brighter than the original's.
+     */
+    p->volume = 5;
+    p->brightness = 3;
     nov_keys_defaults(&p->keys);
 }
 

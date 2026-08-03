@@ -920,7 +920,14 @@ void demand_tribute(nov_stellar *ws,
     (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
                           NOV_CRIME_KILL);
 
-    r = nov_dom_demand(&ws->dom, sp, pil->combat_rating, wave_out, &launch);
+    /*
+     * Rating POINTS, not kills. 00480fa3 reads DAT_00735444 — the
+     * strength-weighted accumulator — which is the same global the
+     * AvailRating gate at 00441ec8 reads. Passing the kill count made
+     * domination need 12800 kills instead of 12800 rating points, which
+     * is unreachable in practice.
+     */
+    r = nov_dom_demand(&ws->dom, sp, pil->rating_points, wave_out, &launch);
     /*
      * The thinned (or, on release, restored) fleet count is persistent —
      * PE spöb +0x466 lives on the resident table and in the pilot file.

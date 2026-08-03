@@ -228,7 +228,8 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                     }
                 }
                 g_sim.pilot.bits = plt.bits;
-                g_sim.pilot.combat_rating = plt.rating;
+                /* 004cc1ab writes this to the rating accumulator. */
+                g_sim.pilot.rating_points = plt.rating;
                 {
                     int vi;
                     for (vi = 0; vi < 0x800; vi++) {

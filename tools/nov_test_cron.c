@@ -216,8 +216,17 @@ int main(void)
         (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
         expect(t.st[0].phase == NOV_CRON_ACTIVE, "the news cron is active");
         expect(nov_cron_news_str(&t, 150, NULL) == 9100, "its government sees local news");
-        expect(nov_cron_news_str(&t, 151, NULL) == -1,
-               "a local entry with no string silences that government");
+        /*
+         * A local entry with no STR# contributes nothing — it does NOT
+         * silence anything. FUN_0047d600 records a candidate only on
+         * `0 < GovtNewsStr` and its picker loops `while (sVar3 < 1)`, so
+         * the blank entry is skipped and the scan carries on. Government
+         * 151 therefore falls through to the independent line, and one
+         * crön with a blank headline can no longer suppress every other
+         * active crön's news.
+         */
+        expect(nov_cron_news_str(&t, 151, NULL) == 9000,
+               "a local entry with no string falls through, not silences");
         expect(nov_cron_news_str(&t, 199, NULL) == 9000,
                "everyone else gets the independent line");
 

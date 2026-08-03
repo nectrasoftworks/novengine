@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 14 };
+enum { NOV_SAVE_VERSION = 15 };
 
 /*
  * Active mission progress for multi-session play.
@@ -98,6 +98,13 @@ typedef struct nov_save_blob {
     /* v2 pilot meta (AvailRecord / AvailRating gates). */
     int         legal;
     int         combat_rating;
+    /*
+     * Rating POINTS — the strength-weighted accumulator the PE keeps at
+     * DAT_00735444, which gates AvailRating and planetary domination.
+     * combat_rating beside it is the plain kill count. Not saving this
+     * meant every reload reset the player's standing to nothing.
+     */
+    int         rating_points;
     int         dominated_any;
     nov_i16     dominated_spob;
     /* v2 active missions */

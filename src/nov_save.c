@@ -77,6 +77,7 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     }
     blob->legal = p->legal;
     blob->combat_rating = p->combat_rating;
+    blob->rating_points = p->rating_points;
     blob->dominated_any = p->dominated_any;
     blob->dominated_spob = p->dominated_spob;
     memcpy(blob->visited, p->visited, sizeof(blob->visited));
@@ -97,6 +98,7 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     }
     p->legal = blob->legal;
     p->combat_rating = blob->combat_rating;
+    p->rating_points = blob->rating_points;
     p->dominated_any = blob->dominated_any;
     p->dominated_spob = blob->dominated_spob;
     memcpy(p->visited, blob->visited, sizeof(p->visited));
@@ -746,6 +748,8 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     wr_i32(f, s->dead);
     /* v14 tail: the people this pilot has finished with. */
     fwrite(s->pers_retired, 1, sizeof(s->pers_retired), f);
+    /* v15 tail: rating points, which are not the kill count. */
+    wr_i32(f, s->rating_points);
     fclose(f);
     return NOV_OK;
 }
@@ -1086,6 +1090,12 @@ int nov_save_read(const char *path, nov_save_blob *s)
     if (ver >= 14) {
         if (fread(s->pers_retired, 1, sizeof(s->pers_retired), f) !=
             sizeof(s->pers_retired)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 15) {
+        if (!rd_i32(f, &s->rating_points)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }

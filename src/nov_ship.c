@@ -1,5 +1,7 @@
 #include "nov_ship.h"
 
+#include "nov_bits.h"
+
 #include "nov_endian.h"
 
 #include <stdio.h>
@@ -266,6 +268,23 @@ int nov_ship_parse(nov_ship_class *out,
         }
         out->availability[i] = '\0';
     }
+    /* AppearOn @ +0x16b — the spawn gate, not the shop gate. */
+    out->appear_on[0] = '\0';
+    if (size > 0x16bu) {
+        size_t rem = size - 0x16bu;
+        size_t i;
+
+        if (rem > 255u) {
+            rem = 255u;
+        }
+        for (i = 0; i < rem; i++) {
+            if (data[0x16bu + i] == 0) {
+                break;
+            }
+            out->appear_on[i] = (char)data[0x16bu + i];
+        }
+        out->appear_on[i] = '\0';
+    }
     /*
      * InherentGovt @ +0x48, split into the two govt slots the PE keeps.
      * The three ranges are the scenario's way of saying "this hull reads
@@ -448,3 +467,16 @@ int nov_ship_jump_days(int mass, int hyper_speed_mod)
     return days < 1 ? 1 : days;
 }
 
+/*
+ * PE: FUN_00448090 @00448514 — subset; see nov_ship.h.
+ */
+int nov_ship_appears(const nov_ship_class *cls, const struct nov_bits *bits)
+{
+    if (cls == NULL) {
+        return 0;
+    }
+    if (cls->appear_on[0] == '\0') {
+        return 1; /* blank is always true */
+    }
+    return nov_bits_eval((const nov_bits *)bits, cls->appear_on) ? 1 : 0;
+}

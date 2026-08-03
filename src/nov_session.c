@@ -347,7 +347,14 @@ void apply_char_start(const nov_char *c,
         return;
     }
     pilot->credits = c->cash;
-    pilot->combat_rating = c->kills;
+    /*
+     * chär +0x1e goes to DAT_00735444, the rating accumulator
+     * (004cd55c) — not to the kill counter. Landing it in combat_rating
+     * left rating_points at zero, so every rating-gated mission and the
+     * STR# 138 rating word were wrong from the first frame.
+     */
+    pilot->rating_points = c->kills;
+    pilot->combat_rating = 0;
 
     /* Resource ids are 128-based; chär stores already-rebased indices. */
     if (game_ship_load(player, store, (nov_i16)(128 + c->ship_index)) !=
