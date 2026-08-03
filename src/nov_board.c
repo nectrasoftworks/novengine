@@ -77,10 +77,24 @@ int nov_board_risk_triggers(float danger, unsigned roll)
 }
 
 /*
- * Capture chance in percent: crew and marines against the victim's crew,
- * a bonus for overwhelming strength, ±5 jitter, capped at 75.
+ * Capture chance in percent.
  *
- * PE: FUN_00484230 [BoardScan] — match, its tail.
+ * STRENGTH decides the odds and CREW decides the bonus, which is the
+ * opposite way round from how it reads. The percentage is the boarder's
+ * total strength over ten times the victim's Strength; the flat +10 goes
+ * to a boarder whose total CREW is more than five times the victim's
+ * Crew. Marines (ModType 25) are strength, not crew.
+ *
+ * Every constant is the PE's, read out of the binary: the escort
+ * fraction 0.1 at 0x00575920, the divisor 10.0 at 0x00575928, the ×100
+ * at 0x005758f8, the ±5 jitter and the 1..75 clamp.
+ *
+ * PE: FUN_00484230 [BoardScan] — close, its tail. Two parts of the PE's
+ * accumulation are the caller's here and are not applied: only escorts
+ * whose hull AiType is above 2 count towards the totals — a freighter
+ * wingman is no help boarding — and a ModType 25 outfit with a NEGATIVE
+ * ModVal adds its magnitude straight to the percentage instead of to
+ * strength. Both are on the tracker.
  */
 int nov_board_capture_pct(const nov_board_in *in)
 {
@@ -88,6 +102,7 @@ int nov_board_capture_pct(const nov_board_in *in)
     float strength;
     float pct;
     int target_crew;
+    float target_strength;
     unsigned st;
 
     if (in == NULL || in->target == NULL) {
@@ -100,15 +115,19 @@ int nov_board_capture_pct(const nov_board_in *in)
     if (target_crew <= 0) {
         return 0; /* Bible: Crew 0 cannot be captured */
     }
+    target_strength = (float)in->target->strength;
+    if (target_strength <= 0.0f) {
+        return 0;
+    }
 
-    crew = (float)in->player_crew + (float)in->player_marines +
+    crew = (float)in->player_crew +
            (float)in->escort_crew * NOV_BOARD_ESCORT_FRAC;
-    strength = (float)in->player_strength +
+    strength = (float)in->player_strength + (float)in->player_marines +
                (float)in->escort_strength * NOV_BOARD_ESCORT_FRAC;
 
-    pct = (crew / ((float)target_crew * NOV_BOARD_CREW_FACTOR)) * 100.0f;
-    /* PE bonus when the boarder massively outguns the victim. */
-    if (strength > (float)in->target->strength * 5.0f) {
+    pct = (strength / (target_strength * NOV_BOARD_CREW_FACTOR)) * 100.0f;
+    /* The flat bonus goes on crew, not strength. */
+    if (crew > (float)target_crew * 5.0f) {
         pct += 10.0f;
     }
     /* PE jitter: +5 − random(11). */

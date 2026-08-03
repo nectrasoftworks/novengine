@@ -32,6 +32,11 @@ extern "C" {
 /* Escorts lend 10 % of their crew and strength (DAT_00575920). */
 #define NOV_BOARD_ESCORT_FRAC   0.1f
 /* Capture odds divisor (DAT_00575928) and cap (PE 0x4b). */
+/*
+ * The divisor under the victim's STRENGTH, not its crew: the PE's
+ * 10.0 at 0x00575928. The name is a leftover from when this was read as
+ * a crew ratio.
+ */
 #define NOV_BOARD_CREW_FACTOR   10.0f
 #define NOV_BOARD_CAPTURE_MAX   75
 
