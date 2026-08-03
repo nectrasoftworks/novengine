@@ -5,6 +5,7 @@
  * meant in the loop: done with this event. App layer only.
  */
 #include "nov_app.h"
+#include "nov_rnd.h"
 #include "nov_app_state.h"
 
 #include "nov_bits.h"
@@ -52,50 +53,76 @@ static void hub_step(int dir)
 }
 
 /*
- * Complete a capture: take the prize, and keep the old hull as an
- * escort only when the player said so.
+ * The end of a successful capture, the way BoardDialog 00482940 ends
+ * it. The DEFAULT is that the captured ship becomes your escort — the
+ * PE stamps escort AI state, parent 0, government -1 and përs -1 onto
+ * the prize and you keep flying what you arrived in. Only when the
+ * prompt (FUN_00497eb0, reachable only with a hull Strength above
+ * zero) said otherwise does FUN_00423fa0 move you across: the prize
+ * takes a default name of its class plus three random digits 1-9, and
+ * your old hull becomes the escort — unless no ship slot is free, in
+ * which case the PE posts STR# 2002 305 and the transfer simply does
+ * not happen.
  *
- * PE: FUN_00482940 [BoardDialog] — close, its capture arm, with two
- * differences found by reading it and both logged.
- *
- * The PE rolls rnd(10) on a SUCCESSFUL capture and destroys the prize
- * outright when it comes up zero — the victim's crew scuttling the ship
- * rather than surrender it. One capture in ten ends with nothing. We
- * have no such roll.
- *
- * And its two arms are the other way round from ours. The PE's default
- * is that the CAPTURED ship becomes your escort — it stamps escort AI
- * state, parent 0, government -1 and përs -1 onto the target — and you
- * keep flying what you flew in on. Only when the prompt at FUN_00497eb0
- * says so, and only when your own hull has a Strength to begin with,
- * does it name the prize and move you into it. We make the OLD ship the
- * escort and put the player in the prize unconditionally, which is the
- * second case and not the first.
+ * PE: FUN_00482940 [BoardDialog] — match, its capture arm.
  */
-static void capture_finish(int keep_old)
+static void capture_finish(int take_prize)
 {
     char msg[160];
     nov_i16 prize = g_port.capture_prize;
     int bi = g_port.capture_npc;
 
-    if (keep_old) {
+    if (!take_prize) {
+        /* The prize joins the fleet; you stay where you are. */
         int cr = g_sim.pilot.credits;
-        int slot = nov_escort_hire(&g_sim.escorts, &store, g_sim.player.id, 0,
-                                   &cr);
+        int slot = nov_escort_hire(&g_sim.escorts, &store, prize, 0, &cr);
 
         if (slot >= 0) {
             g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
             g_sim.escorts.slots[slot].hire_cost = 0;
-        } else {
-            /* STR# 2002 [305]. */
+            if (bi >= 0 && bi < NOV_MAX_NPCS) {
+                snprintf(msg, sizeof(msg), "Captured %s as an escort.",
+                         g_sim.traffic.npcs[bi].name);
+                nov_message_post(msg);
+                nov_traffic_despawn(&g_sim.traffic, bi);
+            }
+        }
+        g_port.capture_ask = 0;
+        g_port.capture_npc = -1;
+        g_port.board_npc = -1;
+        return;
+    }
+
+    /* Moving across. The old hull becomes the escort, or nothing moves. */
+    {
+        int cr = g_sim.pilot.credits;
+        int slot = nov_escort_hire(&g_sim.escorts, &store, g_sim.player.id, 0,
+                                   &cr);
+
+        if (slot < 0) {
+            /* STR# 2002 [305] — and the PE does NOT transfer. */
             nov_message_post("You were unable to retain your old ship "
                              "as an escort.");
+            g_port.capture_ask = 0;
+            g_port.capture_npc = -1;
+            g_port.board_npc = -1;
+            return;
         }
+        g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
+        g_sim.escorts.slots[slot].hire_cost = 0;
     }
     if (bi >= 0 && bi < NOV_MAX_NPCS) {
         snprintf(msg, sizeof(msg), "Captured %s.",
                  g_sim.traffic.npcs[bi].name);
         nov_message_post(msg);
+        /*
+         * The PE offers a rename with "<class name> NNN" prefilled, the
+         * digits each rnd(9)+1 so a zero never appears. We stamp the
+         * default; there is no text-entry surface out here yet.
+         */
+        snprintf(g_sim.pilot.ship_name, sizeof(g_sim.pilot.ship_name),
+                 "%s %d%d%d", g_sim.traffic.npcs[bi].cls.name,
+                 nov_rnd(9) + 1, nov_rnd(9) + 1, nov_rnd(9) + 1);
     }
     g_sim.player.id = prize;
     /*
@@ -2120,30 +2147,43 @@ static void plunder_action(int item)
         }
         if ((int)(roll % 100u) < lt->capture_pct) {
             /*
-             * PE FUN_00423fa0: capturing a ship puts you IN it. Your old
-             * hull becomes the escort — it is copied into a free ship
-             * slot at your position, heading and velocity, with its
-             * target and parent cleared — and the captured hull becomes
-             * yours. We had it the other way round, adding the prize to
-             * the roster and leaving the player where they were.
-             *
-             * When no slot is free the PE says so with STR# 2002 305,
-             * "You were unable to retain your old ship as an escort",
-             * and the capture still happens: you lose the old ship, not
-             * the new one.
+             * One capture in ten ends with nothing: on a SUCCESSFUL
+             * roll the PE rolls rnd(10) and, on zero, zeroes the
+             * prize's shields, armour and fuel and posts STR# 2002 113
+             * — the crew scuttling the ship rather than surrender it.
              */
+            if (nov_rnd(10) == 0) {
+                nov_npc *pn = &g_sim.traffic.npcs[bi];
+                char line[160];
+
+                pn->shields = 0.0f;
+                pn->armor = 0.0f;
+                line[0] = '\0';
+                (void)nov_strl_get_one(&store, 2002, 113, line,
+                                       sizeof(line));
+                if (line[0] == '\0') {
+                    snprintf(line, sizeof(line),
+                             "The ship's crew destroys their ship rather "
+                             "than let you have it.");
+                }
+                nov_message_post(line);
+                g_port.board_npc = -1;
+                return;
+            }
             g_port.capture_prize = g_sim.traffic.npcs[bi].ship_id;
             g_port.capture_npc = bi;
             /*
-             * Whether the old hull can even be kept: the roster must
-             * have room (00468920) and the hull must have a crew to fly
-             * it (its class Crew > 0). Only then does the PE ask.
+             * Which ship you end up flying is the PLAYER's choice, not
+             * an automatic swap (PE 00482940 → FUN_00497eb0): the
+             * default is that the PRIZE becomes your escort and you
+             * keep flying what you arrived in. Only when your own hull
+             * has a Strength above zero does the PE even ask about
+             * moving across.
              */
-            if (nov_escort_can_hire(&g_sim.escorts) &&
-                g_sim.player.cls.crew > 0) {
+            if (g_sim.player.cls.strength > 0) {
                 g_port.capture_ask = 1;
                 build_confirm_dialog(&trade_qty_dlg,
-                                     "Keep your old ship as an escort?");
+                                     "Transfer to the captured ship?");
             } else {
                 capture_finish(0);
             }
