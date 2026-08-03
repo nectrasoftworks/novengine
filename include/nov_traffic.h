@@ -216,6 +216,15 @@ typedef struct nov_npc {
 int nov_npc_cloaked(const nov_npc *n);
 
 /*
+ * The cloak level test itself, for anyone who keeps the level and
+ * direction but is not an NPC.
+ *
+ * PE: FUN_0046c7a0 [IsCloaked] — match.
+ */
+int nov_cloak_level_hides(float level, int dir);
+
+
+/*
  * Floating pickups (PE table DAT_005914a8, stride 0x28, 0x40 slots:
  * +0x04 position, +0x14 lifetime, +0x24 live flag). A destroyed ship
  * spills part of its hold; ships in the Scoop state fly to the
@@ -278,7 +287,37 @@ typedef struct nov_player_vitals {
     int   max_fuel;
     int   alive;
     int   deaths;
+    /*
+     * Cloaking, the same 0..32 level and direction NPCs carry. The drains
+     * are the two nibbles of the ModType 17 outfit's ModVal: fuel per
+     * second and shield per second. A ship with fewer shields in hand
+     * than the shield drain cannot cloak at all (HandleShip 004342b1).
+     */
+    int   has_cloak;
+    float cloak;
+    int   cloak_dir;
+    int   cloak_fuel_drain;
+    int   cloak_shield_drain;
+    int   cloak_want;   /* the pilot has asked for it */
+    int   cloak_fuel_tenths; /* fractional fuel carried between frames */
 } nov_player_vitals;
+
+/*
+ * Advance the player's cloak one step and pay for it.
+ *
+ * The level runs 0..32 at 32 a second in whichever direction the pilot
+ * asked for, and while it hides them the two drains come off shields and
+ * fuel at their own per-second rates. A ship that cannot pay stops
+ * cloaking rather than going without: HandleShip refuses to engage when
+ * the shield drain is more than the shields in hand.
+ *
+ * PE: HandleShip 00434260 — close, its cloak block; the PE's own level
+ * advance is inside HandleShip's larger state machine.
+ */
+void nov_player_cloak_step(nov_player_vitals *v, float dt);
+
+/* Is the player hidden right now? PE: FUN_0046c7a0 — match. */
+int nov_player_cloaked(const nov_player_vitals *v);
 
 /* Fuel consumed per hyperspace jump (Nova convention). */
 #define NOV_FUEL_PER_JUMP 100

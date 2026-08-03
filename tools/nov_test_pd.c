@@ -5,6 +5,7 @@
 #include "nov_pd.h"
 #include "nov_ship.h"
 #include "nov_store.h"
+#include "nov_traffic.h"
 #include "nov_weap.h"
 
 #include <math.h>
@@ -426,6 +427,99 @@ int main(void)
 
         nov_combat_free(&b);
         nov_combat_free(&a);
+    }
+
+    /*
+     * Cloaking, and the reason it belongs next to the weapons: PE
+     * FUN_00468990 refuses every weapon that is not marked Flags2 0x4000
+     * while the ship is hidden. Four CE weapons carry the bit.
+     */
+    {
+        nov_combat c;
+        nov_ship_class hull;
+        int n;
+
+        memset(&hull, 0, sizeof hull);
+        hull.weapons[0].weap_id = 1;
+        hull.weapons[0].count = 1;
+        nov_combat_init(&c);
+        c.weapons[0].loaded = 1;
+        c.weapons[0].ammo = -1;
+        c.weapons[0].def.id = 1;
+        c.weapons[0].def.lifetime = 30;
+        c.weapons[0].def.speed = 100;
+        c.weapons[0].def.guidance = -1;
+        c.weapons[0].def.exit_type = -1;
+
+        n = nov_combat_fire_aimed(&c, &hull, NULL, 0, 0.0f, 0.0f, 0.0f, 0.0f,
+                                  0.0f, NOV_TEAM_PLAYER, 0.0f, 0);
+        expect(n == 1, "an uncloaked ship fires normally");
+
+        nov_combat_set_cloaked(&c, 1);
+        c.weapons[0].cooldown = 0.0f;
+        expect(nov_combat_fire_aimed(&c, &hull, NULL, 0, 0.0f, 0.0f, 0.0f,
+                                     0.0f, 0.0f, NOV_TEAM_PLAYER, 0.0f,
+                                     0) == 0,
+               "a cloaked one cannot fire at all");
+
+        c.weapons[0].def.flags2 = NOV_WEAP2_FIRE_CLOAKED;
+        expect(nov_combat_fire_aimed(&c, &hull, NULL, 0, 0.0f, 0.0f, 0.0f,
+                                     0.0f, 0.0f, NOV_TEAM_PLAYER, 0.0f,
+                                     0) == 1,
+               "unless the weapon is one that may be fired cloaked");
+        nov_combat_free(&c);
+    }
+
+    /*
+     * The cloak level itself. It runs 0..32 and hides the ship late on
+     * the way in and early on the way out — >24 while engaging, >8 while
+     * fading, >=16 otherwise — so decloaking to shoot costs real time.
+     */
+    {
+        nov_player_vitals v;
+
+        expect(nov_cloak_level_hides(32.0f, 1) == 1, "fully up hides");
+        expect(nov_cloak_level_hides(20.0f, 1) == 1,
+               "and so does twenty on the way in, by the >=16 rule");
+        expect(nov_cloak_level_hides(12.0f, 1) == 0,
+               "but twelve on the way in does not");
+        expect(nov_cloak_level_hides(12.0f, -1) == 1,
+               "while twelve on the way out still does");
+        expect(nov_cloak_level_hides(4.0f, -1) == 0, "and four does not");
+
+        /* The drains, and the refusal to engage without the shields. */
+        memset(&v, 0, sizeof v);
+        v.has_cloak = 1;
+        v.cloak_want = 1;
+        v.cloak = 32.0f;
+        v.cloak_shield_drain = 2;
+        v.shields = 10.0f;
+        v.fuel = 300;
+        nov_player_cloak_step(&v, 1.0f);
+        expect(v.shields == 8.0f, "a shield cloak costs its nibble a second");
+
+        v.shields = 1.0f;
+        v.cloak_want = 1;
+        nov_player_cloak_step(&v, 0.1f);
+        expect(v.cloak_want == 0 && v.cloak_dir == -1,
+               "and gives up when the shields will not cover it");
+
+        memset(&v, 0, sizeof v);
+        v.has_cloak = 1;
+        v.cloak_want = 1;
+        v.cloak = 32.0f;
+        v.cloak_fuel_drain = 4;
+        v.fuel = 10;
+        nov_player_cloak_step(&v, 1.0f);
+        expect(v.fuel == 6, "a fuel cloak costs its nibble a second too");
+
+        /* No device, no cloak, whatever the pilot asks for. */
+        memset(&v, 0, sizeof v);
+        v.cloak_want = 1;
+        v.cloak = 32.0f;
+        nov_player_cloak_step(&v, 1.0f);
+        expect(nov_player_cloaked(&v) == 0 && v.cloak == 0.0f,
+               "without a device there is nothing to engage");
     }
 
     printf("\nnov_test_pd: %s\n", fails ? "FAIL" : "ALL PASS");

@@ -655,17 +655,24 @@ int main(void)
     /*
      * Cloak ModVal nibbles. Two PE functions read two different nibbles
      * of the same field, so a value with distinct nibbles is the only
-     * way to tell them apart: 0x321 gives 2 and 3 respectively.
+     * way to tell them apart: 0x321 gives 2 and 3 respectively. Which
+     * one is which is settled at HandleShip 00434260, where the >>4
+     * nibble comes off the ship's fuel at +0x38 and the >>8 nibble is
+     * compared against and taken off its shields at +0x54 — and the
+     * Bible's bit layout agrees, 0x0010 being one unit of fuel per
+     * second and 0x0100 one unit of shield.
      */
     {
-        expect(nov_outf_cloak_nibble_lo(0x321) == 2,
-               "FUN_00464db0 takes the >>4 nibble");
-        expect(nov_outf_cloak_fuel_drain(0x321) == 3,
-               "FUN_00465090 takes the >>8 nibble, and that is the drain");
-        expect(nov_outf_cloak_fuel_drain(0x0ff) == 0,
-               "a ModVal below 0x100 drains nothing");
-        expect(nov_outf_cloak_nibble_lo(0xfff) == 0xf &&
-                   nov_outf_cloak_fuel_drain(0xfff) == 0xf,
+        expect(nov_outf_cloak_fuel_drain(0x321) == 2,
+               "the >>4 nibble is fuel per second");
+        expect(nov_outf_cloak_shield_drain(0x321) == 3,
+               "and the >>8 nibble is shields per second");
+        expect(nov_outf_cloak_shield_drain(0x0ff) == 0,
+               "a ModVal below 0x100 costs no shields");
+        expect(nov_outf_cloak_fuel_drain(0x00f) == 0,
+               "and one below 0x10 costs no fuel");
+        expect(nov_outf_cloak_fuel_drain(0xfff) == 0xf &&
+                   nov_outf_cloak_shield_drain(0xfff) == 0xf,
                "both nibbles saturate at 15");
     }
 

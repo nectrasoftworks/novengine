@@ -163,6 +163,8 @@ typedef struct nov_combat {
     nov_weapon_runtime  weapons[NOV_SHIP_MAX_WEAPONS];
     int                 primary;   /* index into ship weapons[] */
     int                 secondary;
+    /* The owner is hidden, so most weapons will not fire. */
+    int                 cloaked;
 } nov_combat;
 
 void nov_combat_init(nov_combat *c);
@@ -211,6 +213,14 @@ void nov_combat_step(nov_combat *c, float dt);
  * PE: FUN_0041fd30 — close, PE's shot spawner; the inaccuracy roll is
  * deterministic here.
  */
+/*
+ * Set on a combat pool while its owner is hidden. The fire predicate
+ * FUN_00468990 refuses any weapon that does not carry Flags2 0x4000
+ * while the ship is cloaked, so a cloaked ship is silent unless it is
+ * carrying something meant to be fired that way.
+ */
+void nov_combat_set_cloaked(nov_combat *c, int cloaked);
+
 int nov_combat_fire_aimed(nov_combat *c,
                           const nov_ship_class *ship,
                           const nov_shan *shan,

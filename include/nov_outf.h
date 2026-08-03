@@ -220,19 +220,23 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field);
  * A cloaking device's ModVal is nibble-packed, and TWO different PE
  * functions read TWO different nibbles out of it:
  *
- *   (ModVal >> 4) & 0xf   FUN_00464db0, verified at 00464df9
- *   (ModVal >> 8) & 0xf   FUN_00465090
+ *   (ModVal >> 4) & 0xf   FUN_00464db0 — units of FUEL per second
+ *   (ModVal >> 8) & 0xf   FUN_00465090 — units of SHIELD per second
  *
- * The second is the one that drains fuel. HandleShip calls FUN_00465090
- * at 0043428f, refuses to cloak when the ship has less fuel than it
- * returns, and otherwise subtracts it scaled by 0.0333 per frame. Our
- * own notes had the >>4 nibble labelled "fuel drain"; that is the other
- * one, and what it feeds is still open — see docs/re/MISSING-RUNTIME.md.
+ * Which way round they go was an open question in our notes, and it is
+ * settled at HandleShip 00434260: the first value is subtracted from the
+ * ship's fuel at +0x38, and FUN_00465090's return is compared against
+ * and subtracted from the ship's SHIELDS at +0x54 — a ship with fewer
+ * shields than the drain simply cannot cloak. Both are scaled by the
+ * double 1/30 at 0x00575470 and the frame delta, so the nibble is the
+ * number of units per second, which is exactly how the Bible lays the
+ * bits out: 0x0010 one unit of fuel per second through 0x0080 eight,
+ * and 0x0100 one unit of shield per second through 0x0800 eight.
  *
  * PE: FUN_00465090 / FUN_00464db0 — match, one nibble each.
  */
 int nov_outf_cloak_fuel_drain(nov_i16 mod_val);
-int nov_outf_cloak_nibble_lo(nov_i16 mod_val);
+int nov_outf_cloak_shield_drain(nov_i16 mod_val);
 
 #ifdef __cplusplus
 }

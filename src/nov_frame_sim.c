@@ -997,6 +997,19 @@ void space_tick(float dt, int win_w, int win_h)
             }
         }
         /*
+         * Whoever is hidden cannot shoot, so the pools learn about it
+         * before anything this frame asks them to fire.
+         */
+        nov_combat_set_cloaked(&g_sim.combat,
+                               nov_player_cloaked(&g_sim.vitals));
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+
+            nov_combat_set_cloaked(&pn->combat,
+                                   pn->alive ? nov_npc_cloaked(pn) : 0);
+        }
+
+        /*
          * The ships point defence may shoot at when nothing is incoming.
          * Built once and shared: the hostility answer differs per
          * defender only in that a ship is never hostile to itself, which
@@ -1023,7 +1036,8 @@ void space_tick(float dt, int win_w, int win_h)
             if (nov_pd_run(&g_sim.combat, &g_sim.player.cls,
                            NOV_TEAM_PLAYER, g_sim.player.body.x,
                            g_sim.player.body.y,
-                           g_sim.player.body.heading_deg, 0, pools, np,
+                           g_sim.player.body.heading_deg,
+                           nov_player_cloaked(&g_sim.vitals), pools, np,
                            pdships, ns, &pdslot, &pdbear) == 1 &&
                 pdslot >= 0) {
                 (void)nov_combat_fire_aimed(

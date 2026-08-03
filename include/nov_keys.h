@@ -80,6 +80,13 @@ typedef enum nov_key_action {
      * fly away in ship 895 — the one CE calls "Escape Pod".
      */
     NOV_KEY_EJECT,
+    /*
+     * Toggle the cloaking device. HandleShip 00434260 runs the level up
+     * and down and charges the two ModVal nibbles for it; the fire
+     * predicate FUN_00468990 then refuses every weapon that is not
+     * marked Flags2 0x4000 while it is up.
+     */
+    NOV_KEY_CLOAK,
     NOV_KEY_COUNT
 } nov_key_action;
 

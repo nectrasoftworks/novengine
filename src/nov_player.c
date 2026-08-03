@@ -221,6 +221,17 @@ void update_player(player_frame *pf)
                 (player->cls.deionize > 0 ? (int)player->cls.deionize : 100) +
                 pilot->ion_dissipate;
             vitals->ion = nov_ion_decay(vitals->ion, vitals->deionize, dt);
+            /*
+             * The cloak, from whichever ModType 17 device is aboard.
+             * Refreshed each frame for the same reason the ion figures
+             * are: a refit takes effect at once.
+             */
+            vitals->has_cloak = pilot->cloak_mod_val != 0;
+            vitals->cloak_fuel_drain =
+                nov_outf_cloak_fuel_drain((nov_i16)pilot->cloak_mod_val);
+            vitals->cloak_shield_drain =
+                nov_outf_cloak_shield_drain((nov_i16)pilot->cloak_mod_val);
+            nov_player_cloak_step(vitals, dt);
             /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top.
              */
             nov_body_step_boost(&player->body, &player->cls, dt,

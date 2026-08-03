@@ -560,6 +560,24 @@ static float angle_delta(float from_deg, float to_deg)
 }
 
 /*
+ * PE: FUN_0046c7a0 [IsCloaked] — match.
+ *
+ * >24 while engaging, >8 while fading out, >=16 otherwise. The asymmetry
+ * is the point: a ship is hidden late on the way in and early on the way
+ * out, so decloaking to shoot costs real time.
+ */
+int nov_cloak_level_hides(float level, int dir)
+{
+    if (level > 24.0f && dir >= 0) {
+        return 1;
+    }
+    if (level > 8.0f && dir < 0) {
+        return 1;
+    }
+    return level >= 16.0f;
+}
+
+/*
  * PE: FUN_0046c7a0 — match.
  */
 int nov_npc_cloaked(const nov_npc *n)
@@ -567,14 +585,71 @@ int nov_npc_cloaked(const nov_npc *n)
     if (n == NULL || !n->has_cloak) {
         return 0;
     }
-    /* >24 while engaging, >8 while fading out, >=16 else. */
-    if (n->cloak > 24.0f && n->cloak_dir >= 0) {
-        return 1;
+    return nov_cloak_level_hides(n->cloak, n->cloak_dir);
+}
+
+/* PE: FUN_0046c7a0 — match. */
+int nov_player_cloaked(const nov_player_vitals *v)
+{
+    if (v == NULL || !v->has_cloak) {
+        return 0;
     }
-    if (n->cloak > 8.0f && n->cloak_dir < 0) {
-        return 1;
+    return nov_cloak_level_hides(v->cloak, v->cloak_dir);
+}
+
+/* PE: HandleShip 00434260 — close, its cloak block. */
+void nov_player_cloak_step(nov_player_vitals *v, float dt)
+{
+    int want;
+
+    if (v == NULL || !v->has_cloak || dt <= 0.0f) {
+        if (v != NULL && !v->has_cloak) {
+            v->cloak = 0.0f;
+            v->cloak_dir = -1;
+        }
+        return;
     }
-    return n->cloak >= 16.0f;
+    want = v->cloak_want;
+    /*
+     * A shield-draining cloak needs the shields in hand before it will
+     * engage — the PE compares the drain against the shields and gives
+     * up when it is short, which is what makes a shield cloak useless in
+     * the middle of a fight.
+     */
+    if (want && v->cloak_shield_drain > 0 &&
+        v->shields < (float)v->cloak_shield_drain) {
+        want = 0;
+    }
+    if (want && v->cloak_fuel_drain > 0 && v->fuel <= 0) {
+        want = 0;
+    }
+    v->cloak_want = want;
+    v->cloak_dir = want ? 1 : -1;
+    v->cloak += (want ? 1.0f : -1.0f) * dt * 32.0f;
+    if (v->cloak > 32.0f) {
+        v->cloak = 32.0f;
+    }
+    if (v->cloak < 0.0f) {
+        v->cloak = 0.0f;
+    }
+    if (!nov_player_cloaked(v)) {
+        return;
+    }
+    if (v->cloak_shield_drain > 0) {
+        v->shields -= (float)v->cloak_shield_drain * dt;
+        if (v->shields < 0.0f) {
+            v->shields = 0.0f;
+        }
+    }
+    if (v->cloak_fuel_drain > 0) {
+        /* Fuel is a whole number, so the fraction is carried over. */
+        v->cloak_fuel_tenths +=
+            (int)((float)v->cloak_fuel_drain * dt * 10.0f + 0.5f);
+        while (v->cloak_fuel_tenths >= 10 && v->fuel > 0) {
+            v->fuel--;
+            v->cloak_fuel_tenths -= 10;
+        }
+    }
 }
 
 /*

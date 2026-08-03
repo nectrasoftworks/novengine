@@ -2464,6 +2464,22 @@ nov_map_borders_restart(&map);
             nov_map_route_clear(&map);
             printf("Route cleared.\n");
         }
+        /*
+         * The cloaking device. HandleShip 00434260 runs the level up and
+         * down and charges the two ModVal nibbles for it; while it is up
+         * the fire predicate FUN_00468990 refuses every weapon that is
+         * not marked Flags2 0x4000.
+         */
+        if (mode == MODE_SPACE) {
+            if (!g_sim.vitals.has_cloak) {
+                nov_message_post("You have no cloaking device.");
+            } else {
+                g_sim.vitals.cloak_want = !g_sim.vitals.cloak_want;
+                nov_message_post(g_sim.vitals.cloak_want
+                                     ? "Cloaking device engaged."
+                                     : "Cloaking device disengaged.");
+            }
+        }
         break;
     case SDLK_f:
         if (mode == MODE_MAP && !map_find_open) {

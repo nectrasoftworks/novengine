@@ -263,19 +263,19 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
 }
 
 /*
- * PE: FUN_00465090 — match: the ModVal nibble HandleShip drains fuel by.
+ * PE: FUN_00464db0 — match: units of fuel per second, HandleShip 00434260.
  */
 int nov_outf_cloak_fuel_drain(nov_i16 mod_val)
 {
-    return (mod_val >> 8) & 0xf;
+    return (mod_val >> 4) & 0xf;
 }
 
 /*
- * PE: FUN_00464db0 — match: the neighbouring nibble, whose consumer is
- * not yet traced. Kept separate rather than folded into the one above,
- * because they are genuinely different values from the same field.
+ * PE: FUN_00465090 — match: units of shield per second, and the figure a
+ * ship must have in hand before it may cloak at all (HandleShip 004342b1
+ * compares it against the shields and gives up when it is short).
  */
-int nov_outf_cloak_nibble_lo(nov_i16 mod_val)
+int nov_outf_cloak_shield_drain(nov_i16 mod_val)
 {
-    return (mod_val >> 4) & 0xf;
+    return (mod_val >> 8) & 0xf;
 }

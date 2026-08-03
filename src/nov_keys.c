@@ -46,14 +46,15 @@ static const int k_defaults[NOV_KEY_COUNT] = {
     'a',          /* turn toward the target */
     'w',          /* next secondary weapon (PE slot 14, DAT_005914e6) */
     'k',          /* jettison cargo (PE slot 26, DAT_00591504) */
-    'x'           /* eject in the escape pod (PE slot 27, DAT_00591508) */
+    'x',          /* eject in the escape pod (PE slot 27, DAT_00591508) */
+    'c'           /* cloaking device */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
     "thrust", "reverse", "left",   "right",   "fire",   "second",
     "burner", "land",    "hyper",  "jump",    "map",    "hail",
     "board",  "tgtnext", "tgtnear", "tgtclear", "destcycle", "turnto",
-    "secondnext", "jettison", "eject"
+    "secondnext", "jettison", "eject", "cloak"
 };
 
 /*
@@ -64,7 +65,7 @@ static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
     "Up",    "Down", "Left", "Right", "Space", "LCtrl",
     "Z",     "L",    "H",    "J",     "M",     "Y",
     "B",     "`",    "R",    "N",     "\\",    "A",
-    "W",     "K",    "X"
+    "W",     "K",    "X",    "C"
 };
 
 /*

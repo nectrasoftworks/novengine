@@ -1792,6 +1792,7 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
         pilot->marines = 0;
         pilot->murk_mod = 0;
         pilot->cloak_scan = 0;
+        pilot->cloak_mod_val = 0;
         pilot->multi_jump = 0;
         pilot->jam[0] = 0;
         pilot->jam[1] = 0;
@@ -1891,6 +1892,12 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 break;
             case NOV_MOD_CLOAK_SCAN:
                 pilot->cloak_scan |= item.mod_val;
+                break;
+            case NOV_MOD_CLOAK:
+                /* The nibbles do not add; the best device wins. */
+                if (item.mod_val > pilot->cloak_mod_val) {
+                    pilot->cloak_mod_val = item.mod_val;
+                }
                 break;
             case NOV_MOD_MULTI_JUMP:
                 pilot->multi_jump += item.mod_val * c;

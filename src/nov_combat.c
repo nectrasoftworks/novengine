@@ -533,6 +533,14 @@ int nov_combat_fire(nov_combat *c,
                                  ship_vx, ship_vy, team, 0.0f, 0);
 }
 
+/* PE: FUN_00468990 — subset, the cloak arm of the fire predicate. */
+void nov_combat_set_cloaked(nov_combat *c, int cloaked)
+{
+    if (c != NULL) {
+        c->cloaked = cloaked ? 1 : 0;
+    }
+}
+
 /*
  * PE: FUN_0041fd30 — close, PE's shot spawner: slot allocation, the
  * ExitType range check and the exit-point cycling match; the inaccuracy
@@ -592,6 +600,16 @@ int nov_combat_fire_aimed(nov_combat *c,
      */
     mounts = slot->count > 0 ? (int)slot->count : 1;
     volley = (wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u ? mounts : 1;
+
+    /*
+     * PE FUN_00468990, the fire predicate: a cloaked ship is refused any
+     * weapon that does not carry Flags2 0x4000, "weapon can be fired
+     * while cloaked". Four CE weapons carry it.
+     */
+    if (c->cloaked &&
+        (wr->def.flags2 & NOV_WEAP2_FIRE_CLOAKED) == 0u) {
+        return 0;
+    }
 
     /*
      * A full turret will not shoot into its own blind spot. The hull's

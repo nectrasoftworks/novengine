@@ -134,6 +134,14 @@ typedef struct nov_pilot {
     int         has_mining_scoop;  /* 31 */
     int         has_repair_sys;    /* 49 */
     int         has_inertial_damp; /* 38 */
+    /*
+     * ModType 17, the cloaking device. The ModVal is kept whole because
+     * both of its nibbles matter — fuel per second and shields per
+     * second — and the Bible's other bits (faster fading, visible on
+     * radar, drops shields on activation, deactivates on damage, area
+     * cloak) live in the same word.
+     */
+    int         cloak_mod_val;
     int         map_jumps;         /* 16: jumps of galaxy revealed */
     int         hyper_speed_mod;   /* 22: +/- days per jump */
     int         interference_mod;  /* 24 */
