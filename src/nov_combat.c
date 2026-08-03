@@ -308,12 +308,33 @@ void nov_combat_step(nov_combat *c, float dt)
         if (!s->alive) {
             continue;
         }
+        /*
+         * A shot held over for its detonation is collected here whether
+         * or not anybody made use of it, so a flak burst out of anyone's
+         * reach cannot sit in the pool forever.
+         */
+        if (s->expired) {
+            s->alive = 0;
+            s->expired = 0;
+            continue;
+        }
         s->x += s->vx * dt;
         s->y += s->vy * dt;
         s->life_left -= dt;
         s->age_s += dt;
         if (s->life_left <= 0.0f) {
-            s->alive = 0;
+            /*
+             * PE HandleShot 00435830: at the end of the lifespan, a
+             * weapon carrying Flags 0x8000 puts up its explosion and
+             * runs the whole blast sweep where it died — which is what
+             * makes a flak weapon a flak weapon. Everything else simply
+             * stops existing.
+             */
+            if ((s->weap_flags & NOV_WEAP_FLAG_DETONATE_END) != 0u) {
+                s->expired = 1;
+            } else {
+                s->alive = 0;
+            }
         }
     }
 }
@@ -560,6 +581,7 @@ int nov_combat_fire_aimed(nov_combat *c,
         s->weap_flags = wr->def.flags;
         s->decay = wr->def.decay;
         s->age_s = 0.0f;
+        s->expired = 0;
         s->planet_type = nov_weap_is_planet_type(&wr->def);
         s->ionization = wr->def.ionization;
         s->seeker_flags = wr->def.seeker;

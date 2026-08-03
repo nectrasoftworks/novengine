@@ -476,6 +476,16 @@ static int apply_player_team_pool(nov_traffic *t,
         if (!s->alive || s->team != NOV_TEAM_PLAYER) {
             continue;
         }
+        /* Flak: it ran out of life, so it goes off where it stands. */
+        if (s->expired) {
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type);
+            apply_blast(t, store, s, NULL, NULL, blast_player, player_x,
+                        player_y, owner_is_player);
+            s->alive = 0;
+            s->expired = 0;
+            continue;
+        }
         for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
             nov_npc *n = &t->npcs[ni];
             float dx;
@@ -689,6 +699,19 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             float spd;
 
             if (!s->alive || s->team != NOV_TEAM_ENEMY) {
+                continue;
+            }
+            /* Their flak goes off on its timer too, and we may be in it. */
+            if (s->expired) {
+                (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                                  s->explode_type);
+                apply_blast(t, store, s, NULL, owner, player, player_x,
+                            player_y, 0);
+                s->alive = 0;
+                s->expired = 0;
+                if (!player->alive) {
+                    return 1;
+                }
                 continue;
             }
             dx = s->x - player_x;

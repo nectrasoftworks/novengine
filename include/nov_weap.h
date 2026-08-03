@@ -226,10 +226,16 @@ int nov_weap_is_secondary(const nov_weap *w);
  *
  * Bible Decay: "-1 or 0 ignored; 1 and up: remove one point of mass &
  * energy damage every time this number of frames goes by (1 frame =
- * 1/30 sec.)". The same figure comes off both damage numbers, and the
- * PE clamps each at zero rather than letting a long shot heal anybody.
+ * 1/30 sec.)". The same figure comes off both damage numbers at impact
+ * (FUN_00437780's shot +0x32 subtraction), and the PE clamps each at
+ * zero rather than letting a long shot heal anybody.
  *
- * PE: FUN_00437780 — match, its shot +0x32 subtraction.
+ * The period is Decay + 1 frames. HandleShot adds the frame delta to an
+ * accumulator, fires when the accumulator is strictly greater than
+ * Decay, and only then resets it, so the frame that trips it is one past
+ * the count. The Bible rounds that off; the code does not.
+ *
+ * PE: HandleShot 00435830 — match, its Decay accumulator.
  */
 int nov_weap_decay_loss(int decay_frames, float age_s);
 

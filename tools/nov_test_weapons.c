@@ -317,21 +317,25 @@ int main(void)
         }
     }
 
-    /* Decay, in flight (PE FUN_00437780's shot +0x32). */
+    /*
+     * Decay, in flight. HandleShot 00435830 accumulates the frame delta
+     * and fires when the accumulator is strictly greater than Decay, so
+     * a period is Decay + 1 frames — 31 for the railguns' 30, not 30.
+     */
     {
         expect(nov_weap_decay_loss(0, 10.0f) == 0, "Decay 0 is ignored");
         expect(nov_weap_decay_loss(-1, 10.0f) == 0, "and so is -1");
-        /* 30 frames is one second at the sim's 30 Hz. */
         expect(nov_weap_decay_loss(30, 0.0f) == 0,
                "nothing is lost at the muzzle");
-        expect(nov_weap_decay_loss(30, 0.9f) == 0,
-               "nor before the first full period has gone by");
-        expect(nov_weap_decay_loss(30, 1.0f) == 1,
-               "one point after one period");
-        expect(nov_weap_decay_loss(30, 2.5f) == 2,
-               "two after two and a half — periods, not fractions");
-        expect(nov_weap_decay_loss(1, 1.0f) == 30,
-               "a Decay of 1 sheds a point every frame");
+        /* 30 frames is one second at the sim's 30 Hz; the period is 31. */
+        expect(nov_weap_decay_loss(30, 1.0f) == 0,
+               "and not at thirty frames, because the period is thirty-one");
+        expect(nov_weap_decay_loss(30, 31.0f / 30.0f) == 1,
+               "one point at thirty-one");
+        expect(nov_weap_decay_loss(30, 62.0f / 30.0f) == 2,
+               "two at sixty-two — periods, not fractions");
+        expect(nov_weap_decay_loss(1, 1.0f) == 15,
+               "a Decay of 1 sheds a point every other frame");
     }
 
     /*

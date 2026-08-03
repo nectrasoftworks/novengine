@@ -389,6 +389,81 @@ int main(void)
     }
 
     /*
+     * Flak. Bible wëap Flags 0x8000, "shot detonates at the end of its
+     * lifespan": HandleShot 00435830 puts up the explosion and runs the
+     * whole blast sweep where the shot died. Without the bit the shot
+     * simply stops existing, however large its BlastRadius.
+     */
+    {
+        nov_traffic bt;
+        nov_combat bc;
+        nov_ship_class bship;
+
+        nov_traffic_init(&bt);
+        nov_combat_init(&bc);
+        memset(&bship, 0, sizeof bship);
+
+        bt.npcs[0].alive = 1;
+        bt.npcs[0].cls = bship;
+        bt.npcs[0].body.x = 40.0f;
+        bt.npcs[0].body.y = 0.0f;
+        bt.npcs[0].radius = 5.0f;
+        bt.npcs[0].armor = 100.0f;
+        bt.npcs[0].max_armor = 100.0f;
+
+        /* A shot that has just run out, sitting 40 away from the NPC. */
+        bc.shots[0].alive = 1;
+        bc.shots[0].team = NOV_TEAM_PLAYER;
+        bc.shots[0].x = 0.0f;
+        bc.shots[0].y = 0.0f;
+        bc.shots[0].mass_damage = 25.0f;
+        bc.shots[0].blast_radius = 60;
+        bc.shots[0].explode_type = -1;
+        bc.shots[0].expired = 1;
+        bc.shot_count = 1;
+
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, NULL, 0.0f, 0.0f);
+        expect(bt.npcs[0].armor == 75.0f,
+               "a flak burst catches what stands near where it died");
+        expect(!bc.shots[0].alive, "and the shot is spent");
+
+        /*
+         * And the shot only reaches that state through the flag: a
+         * plain shot with the same blast radius is cleared by the step
+         * with nothing to show for it.
+         */
+        {
+            nov_combat pc;
+            nov_combat_init(&pc);
+            pc.shots[0].alive = 1;
+            pc.shots[0].team = NOV_TEAM_PLAYER;
+            pc.shots[0].blast_radius = 60;
+            pc.shots[0].life_left = 0.01f;
+            pc.shots[0].weap_flags = 0u;
+            pc.shot_count = 1;
+            nov_combat_step(&pc, 0.05f);
+            expect(!pc.shots[0].alive && !pc.shots[0].expired,
+                   "an ordinary shot just stops at the end of its life");
+
+            pc.shots[0].alive = 1;
+            pc.shots[0].life_left = 0.01f;
+            pc.shots[0].weap_flags = NOV_WEAP_FLAG_DETONATE_END;
+            nov_combat_step(&pc, 0.05f);
+            expect(pc.shots[0].alive && pc.shots[0].expired,
+                   "a flak shot is held over to be set off");
+
+            /* And it is collected next step even if nobody used it. */
+            nov_combat_step(&pc, 0.05f);
+            expect(!pc.shots[0].alive,
+                   "an unclaimed flak burst does not linger in the pool");
+            nov_combat_free(&pc);
+        }
+
+        nov_combat_free(&bc);
+        nov_traffic_free(&bt);
+    }
+
+    /*
      * Negative Impact is a tractor (CE wëap 171, "Flower of Spring"). The
      * pull is exercised above; what was broken is upstream of it — the
      * fire path clamped Impact at zero, so no weapon could ever produce a

@@ -250,7 +250,7 @@ int nov_weap_is_secondary(const nov_weap *w)
     return (w->flags & NOV_WEAP_FLAG_SECOND_TRIG) != 0u;
 }
 
-/* PE: FUN_00437780 — match, its shot +0x32 subtraction. */
+/* PE: HandleShot 00435830 — match, its Decay accumulator. */
 int nov_weap_decay_loss(int decay_frames, float age_s)
 {
     float frames;
@@ -259,7 +259,13 @@ int nov_weap_decay_loss(int decay_frames, float age_s)
         return 0;
     }
     frames = age_s * NOV_TICK_HZ;
-    return (int)(frames / (float)decay_frames);
+    /*
+     * The PE adds the frame delta to an accumulator, fires when the
+     * accumulator is strictly GREATER than Decay, and only then resets
+     * it. So a period is Decay + 1 frames, not Decay — the Bible rounds
+     * that off and the code does not.
+     */
+    return (int)(frames / (float)(decay_frames + 1));
 }
 
 /*

@@ -34,6 +34,13 @@ typedef struct nov_shot {
      * is read straight back out of the weapon record.
      */
     nov_i16   decay;   /* frames per point lost; <= 0 never decays */
+    /*
+     * Flags 0x8000, "shot detonates at the end of its lifespan". The
+     * shot outlives its own timer by one step so the hit pass can set
+     * off the blast where it died; whoever consumes it clears it, and
+     * the next step clears it regardless so nothing can linger.
+     */
+    int       expired;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;
