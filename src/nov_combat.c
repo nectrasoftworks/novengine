@@ -333,6 +333,7 @@ void nov_combat_step(nov_combat *c, float dt)
     if (c == NULL || dt <= 0.0f) {
         return;
     }
+    c->frame_no++;
     for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
         if (c->weapons[i].cooldown > 0.0f) {
             c->weapons[i].cooldown -= dt;
@@ -355,6 +356,42 @@ void nov_combat_step(nov_combat *c, float dt)
             s->alive = 0;
             s->expired = 0;
             continue;
+        }
+        /*
+         * A confused seeker does not fly straight: the 999 arm of
+         * FUN_00431530 swerves it — heading plus or minus the weapon's
+         * turn rate each frame, the side flipping with the global frame
+         * counter's phase (DAT_00597992 % 300 < 150) — and while
+         * confused it rolls a 1-in-1000 chance per frame of turning on
+         * whoever fired it (Seeker 0x8000).
+         */
+        if (s->confused && s->beam_len == 0) {
+            float spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+
+            if (c->frame_no % 300 < 150) {
+                s->heading_deg -= s->turn_deg;
+            } else {
+                s->heading_deg += s->turn_deg;
+            }
+            while (s->heading_deg < 0.0f) {
+                s->heading_deg += 360.0f;
+            }
+            while (s->heading_deg >= 360.0f) {
+                s->heading_deg -= 360.0f;
+            }
+            if (spd > 0.0f) {
+                float rad = s->heading_deg * (float)(3.14159265358979 / 180.0);
+
+                s->vx = sinf(rad) * spd;
+                s->vy = -cosf(rad) * spd;
+            }
+            if ((s->seeker_flags & NOV_SEEK_ATTACK_PARENT) != 0u &&
+                nov_rnd(1000) == 0) {
+                s->confused = 0;
+                s->seeking = 1;
+                s->team = (s->team == NOV_TEAM_PLAYER) ? NOV_TEAM_ENEMY
+                                                       : NOV_TEAM_PLAYER;
+            }
         }
         s->x += s->vx * dt;
         s->y += s->vy * dt;
@@ -467,6 +504,7 @@ static void stamp_shot(nov_shot *s,
                                  : nov_rnd((int)def->jam_vuln[k] + 1);
         }
     }
+    s->turn_deg = (float)def->turn_rate * 0.1f;
     /*
      * PE shot+0x34: a random frame of the 36-frame set unless wëap
      * Flags 0x0004 pins the start, so shots do not animate in lockstep.
@@ -965,8 +1003,12 @@ int nov_combat_apply_jamming(nov_combat *c,
 }
 
 /*
- * PE: Bible wëap Seeker 0x0008 ("confused by sensor interference") —
- * match.
+ * PE: FUN_0041fd30 — match, its spawn-time confusion roll: one
+ * rnd(100), once per shot, against the system's Interference. The PE
+ * takes it at the spawner; we take it on the shot's first pass through
+ * here, which is the same one roll a frame later. Re-rolling every
+ * frame confused essentially every seeker within moments instead of
+ * roughly Interference percent of them.
  */
 int nov_combat_apply_interference(nov_combat *c,
                                   int effective_interference,
@@ -975,16 +1017,20 @@ int nov_combat_apply_interference(nov_combat *c,
     int i;
     int hit = 0;
 
-    if (c == NULL || effective_interference <= 0) {
+    if (c == NULL) {
         return 0;
     }
     for (i = 0; i < NOV_MAX_SHOTS; i++) {
         nov_shot *s = &c->shots[i];
 
-        if (!s->alive || !s->seeking) {
+        if (!s->alive || !s->seeking || s->interf_rolled) {
             continue;
         }
         if ((s->seeker_flags & NOV_SEEK_CONFUSED_INTERF) == 0u) {
+            continue;
+        }
+        s->interf_rolled = 1;
+        if (effective_interference <= 0) {
             continue;
         }
         if (roll100 != NULL && roll100() >= effective_interference) {
@@ -992,9 +1038,10 @@ int nov_combat_apply_interference(nov_combat *c,
         }
         s->seeking = 0;
         /*
-         * PE shot +0x30: a confused missile stops homing AND drops off
-         * point defence's list. It is no longer coming for anybody, so
-         * nobody spends a round on it.
+         * PE shot +0x30 = 999: a confused missile stops homing AND
+         * drops off point defence's list — it is no longer coming for
+         * anybody. What it does instead is the swerve in
+         * nov_combat_step.
          */
         s->confused = 1;
         hit++;

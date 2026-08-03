@@ -78,6 +78,14 @@ typedef struct nov_shot {
      * home, and point defence will not spend a round on it.
      */
     int       confused;
+    /*
+     * Interference confusion is decided ONCE against the system's
+     * value (PE spawner 0041fd30 stamps shot+0x30 = 999 at birth); this
+     * marks that the one roll has been taken.
+     */
+    int       interf_rolled;
+    /* wëap turn rate x 0.1, degrees per frame — the swerve speed. */
+    float     turn_deg;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;
@@ -121,11 +129,11 @@ typedef struct nov_shot {
     int       prox_radius;
     int       blast_radius;
     /*
-     * Guided-weapon tracking. The wëap record carries no turn-rate field
-     * (the Bible's list goes straight from Guidance to Speed), so a
-     * seeker steers directly at its target each frame; what defeats it is
-     * jamming, which is why JamVuln exists and is "ignored if the weapon
-     * is not a guided weapon".
+     * Guided-weapon tracking. The wëap record DOES carry a turn rate
+     * (disk +0x6a, PE weap+0x58); our seeker still steers directly at
+     * its target each frame, a documented divergence. What defeats it
+     * is jamming, which is why JamVuln exists and is "ignored if the
+     * weapon is not a guided weapon".
      *
      * `seeking` is cleared when the shot is jammed into losing its lock;
      * NOV_JAM_TURN_AWAY flips it to fly directly away instead.
@@ -177,6 +185,8 @@ typedef struct nov_combat {
     int                 secondary;
     /* The owner is hidden, so most weapons will not fire. */
     int                 cloaked;
+    /* Frame counter (PE DAT_00597992): the confused swerve's metronome. */
+    int                 frame_no;
 } nov_combat;
 
 void nov_combat_init(nov_combat *c);
@@ -309,8 +319,10 @@ int nov_combat_apply_jamming(nov_combat *c,
 
 /*
  * Bible Seeker 0x0008, "confused by sensor interference": a seeker so
- * flagged loses its lock in a system with static, rolled against the
- * effective Interference. Returns how many shots were confused.
+ * flagged is rolled ONCE against the effective Interference — the PE
+ * decides it at spawn — and a confused shot swerves through the sky
+ * rather than flying straight. Call every frame; each shot only ever
+ * takes one roll. Returns how many shots were newly confused.
  *
  * PE: Bible wëap Seeker 0x0008 — match.
  */

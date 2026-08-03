@@ -135,6 +135,10 @@ int nov_weap_parse(nov_weap *out,
             out->falloff = 16;
         }
     }
+    /* Turn rate, disk +0x6a → PE weap +0x58 as raw x 0.1 deg/frame. */
+    if (size >= 0x6cu) {
+        out->turn_rate = nov_read_be16s(data + 0x6a);
+    }
     /* Bible MaxAmmo: disk +0x6c → PE weap +0x1e (loader 004bfe14). */
     if (size >= 0x6eu) {
         out->max_ammo = nov_read_be16s(data + 0x6c);

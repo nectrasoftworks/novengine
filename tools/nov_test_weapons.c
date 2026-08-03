@@ -59,6 +59,9 @@ static int rnd_max(int n)
     return n > 0 ? n - 1 : 0;
 }
 
+static int r100_lo(void) { return 0; }
+static int r100_hi(void) { return 99; }
+
 int main(void)
 {
     nov_weap w;
@@ -206,6 +209,73 @@ int main(void)
                "fuel weapon still fires");
         expect(nov_combat_get_ammo(&c, 0) == -1,
                "fuel weapons keep unlimited rounds");
+        nov_combat_free(&c);
+    }
+
+    /*
+     * Sensor interference (PE FUN_0041fd30): confusion is decided by
+     * ONE roll per shot against the system's Interference — not
+     * re-rolled every frame — and a confused shot swerves through the
+     * sky rather than flying straight.
+     */
+    {
+        nov_combat c;
+        nov_ship_class hull;
+        nov_shot *sh = NULL;
+        int si;
+        float h0;
+
+        nov_rnd_set(rnd_max);
+        nov_combat_init(&c);
+        memset(&hull, 0, sizeof(hull));
+        hull.weapons[0].weap_id = 210;
+        hull.weapons[0].count = 1;
+        c.weapons[0].loaded = 1;
+        mk(&c.weapons[0].def, NOV_GUIDE_HOMING, -1);
+        c.weapons[0].def.seeker = NOV_SEEK_CONFUSED_INTERF;
+        c.weapons[0].def.turn_rate = 20; /* x 0.1 = 2 degrees a frame */
+        c.weapons[0].ammo = -1;
+
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "the seeker fires into the static");
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            if (c.shots[si].alive) {
+                sh = &c.shots[si];
+                break;
+            }
+        }
+        expect(sh != NULL && sh->turn_deg == 2.0f,
+               "the shot carries its weapon's turn rate");
+        expect(nov_combat_apply_interference(&c, 50, r100_hi) == 0,
+               "a roll of 99 shrugs off interference 50");
+        expect(nov_combat_apply_interference(&c, 100, r100_lo) == 0 &&
+                   sh != NULL && sh->seeking,
+               "and the roll is taken once — static cannot re-ask");
+
+        nov_combat_clear_shots(&c);
+        c.weapons[0].cooldown = 0.0f;
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "a second seeker follows");
+        sh = NULL;
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            if (c.shots[si].alive) {
+                sh = &c.shots[si];
+                break;
+            }
+        }
+        expect(nov_combat_apply_interference(&c, 50, r100_lo) == 1 &&
+                   sh != NULL && sh->confused && !sh->seeking,
+               "a roll under the interference confuses this one");
+
+        /* The confused shot swerves: 2 degrees a frame, phase-flipped. */
+        h0 = sh != NULL ? sh->heading_deg : 0.0f;
+        nov_combat_step(&c, 1.0f / 30.0f);
+        expect(sh != NULL &&
+                   fabsf(sh->heading_deg - (h0 - 2.0f + 360.0f)) < 0.01f,
+               "a confused seeker swerves rather than flying straight");
+        nov_rnd_set(NULL);
         nov_combat_free(&c);
     }
 

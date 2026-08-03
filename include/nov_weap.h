@@ -107,6 +107,12 @@ typedef struct nov_weap {
      * (IsOutfitAtMax 004656a0). 0 or −1 means the oütf resource's Max
      * field governs instead.
      */
+    /*
+     * Guided turn rate, disk +0x6a: the loader stores it x 0.1 at PE
+     * weap+0x58 (the double at 0x00575e58), degrees per frame. It
+     * steers the homing arc and the confused-seeker swerve.
+     */
+    nov_i16 turn_rate;
     nov_i16 max_ammo;
     /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
