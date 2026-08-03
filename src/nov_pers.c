@@ -88,6 +88,8 @@ int nov_pers_parse(nov_pers *out,
  * syst+8, which holds a 0-BASED INDEX, so offset -1 means independent —
  * and that is the whole reason the first band starts at 9999 rather than
  * at 10000. Reading it as a plain id lost the independent case.
+ *
+ * PE: FUN_004235c0 — match, its `sVar3 - 10000` against syst+8.
  */
 static nov_i16 band_govt(int v, int base)
 {
