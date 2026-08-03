@@ -89,6 +89,7 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_oops(blob, &oopses);
     nov_save_pack_junk(blob, pilot);
     nov_save_pack_defense(blob, pilot);
+    nov_save_pack_dead(blob, pilot);
     nov_save_pack_reinf(blob, pilot);
 }
 
@@ -669,6 +670,8 @@ void enter_landed(const nov_stellar *st,
                               .hull = &sim->player.cls,
                               .spob_govt = st != NULL ? st->spob.government
                                                       : (nov_i16)-1,
+                              .spob_id = st != NULL ? st->spob.id
+                                                    : (nov_i16)-1,
                               .govts = &govts,
                               .syst_links = sim->world.syst.hyperlinks,
                               .syst_link_count = NOV_SYST_MAX_HYPER,
@@ -826,6 +829,7 @@ void misn_pool_refresh(const nov_store *store, sim_state *sim,
                           .spob_syst = galaxy.spob_syst,
                           .hull = &sim->player.cls,
                           .spob_govt = st->spob.government,
+                          .spob_id = st->spob.id,
                           .govts = &govts,
                           .syst_links = sim->world.syst.hyperlinks,
                           .syst_link_count = NOV_SYST_MAX_HYPER,
@@ -868,11 +872,12 @@ int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
     if (port == NULL || sim == NULL || SDL_GetTicks() < port->offer_due_ms) {
         return 0;
     }
-    /* Re-arm first: an empty list must not spin on the deadline. */
-    port->offer_due_ms = SDL_GetTicks() +
-                         (unsigned)(nov_rnd(NOV_MISN_OFFER_GAP_TICKS) +
-                                    NOV_MISN_OFFER_GAP_TICKS) *
-                             1000u / 60u;
+    /*
+     * The deadline re-arms only when an offer actually fires
+     * (FUN_00448670 writes DAT_00776af4 on the return-1 path alone):
+     * a tick that finds nothing offerable retries next frame, and
+     * burns no RNG draw the PE would not.
+     */
     {
         nov_u32 contrib[2];
 
@@ -889,11 +894,18 @@ int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
                               .spob_govt = sim->landed != NULL
                                                ? sim->landed->spob.government
                                                : (nov_i16)-1,
+                              .spob_id = sim->landed != NULL
+                                             ? sim->landed->spob.id
+                                             : (nov_i16)-1,
                               .govts = &govts});
     }
     if (idx < 0) {
         return 0;
     }
+    port->offer_due_ms = SDL_GetTicks() +
+                         (unsigned)(nov_rnd(NOV_MISN_OFFER_GAP_TICKS) +
+                                    NOV_MISN_OFFER_GAP_TICKS) *
+                             1000u / 60u;
     port->offers[0] = misn_pool.entry[idx];
     port->offer_count = 1;
     port->offer_sel = 0;
@@ -1668,6 +1680,7 @@ void apply_save_blob(const nov_save_blob *blob,
     nov_save_unpack_oops(blob, &oopses);
     nov_save_unpack_junk(blob, pilot);
     nov_save_unpack_defense(blob, pilot);
+    nov_save_unpack_dead(blob, pilot);
     nov_save_unpack_reinf(blob, pilot);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);

@@ -650,6 +650,12 @@ void space_tick(float dt, int win_w, int win_h)
                     int ci;
 
                     nov_log("%s destroyed.\n", ws->spob.name);
+                    /* The galaxy-wide life map keeps it dead elsewhere. */
+                    nov_pilot_set_spob_dead(
+                        &g_sim.pilot, ws->spob.id,
+                        ws->spob.dead_time < 0
+                            ? (nov_i16)-1
+                            : (nov_i16)(ws->spob.dead_time + 1));
                     if (ws->spob.on_destroy[0] != '\0') {
                         (void)nov_bits_apply(&g_sim.pilot.bits,
                                              ws->spob.on_destroy);

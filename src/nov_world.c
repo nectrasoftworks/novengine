@@ -673,6 +673,28 @@ int nov_world_load_system(nov_world *w,
             st->armour = -1;
             st->regen_days = spob.dead_time;
         }
+        /*
+         * The pilot's galaxy-wide life map overrides the authored
+         * state: a world destroyed (or regenerated) from another
+         * system arrives here in the state the script left it in.
+         */
+        if (pilot != NULL) {
+            nov_i16 dead = nov_pilot_spob_dead(pilot, spob.id);
+
+            if (dead == -2) {
+                st->destroyed = 0;
+                st->regen_days = -1;
+                st->armour = spob.strength;
+            } else if (dead == -1) {
+                st->destroyed = 1;
+                st->armour = -1;
+                st->regen_days = -1; /* never comes back; tick pins it */
+            } else if (dead > 0) {
+                st->destroyed = 1;
+                st->armour = -1;
+                st->regen_days = dead - 1;
+            }
+        }
         n++;
     }
     w->stellar_count = n;

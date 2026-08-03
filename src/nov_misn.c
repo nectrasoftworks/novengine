@@ -1029,7 +1029,7 @@ int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who)
     if (pilot != NULL) {
         if (!nov_misn_avail_record_ok(m->avail_record, pilot->legal,
                                       nov_pilot_spob_dominated(pilot,
-                                                               who->spob_govt),
+                                                               who->spob_id),
                                       nov_pilot_dominates_any(pilot))) {
             return 0;
         }

@@ -36,6 +36,7 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits)
 
         for (i = 0; i < 0x800; i++) {
             p->def_left[i] = -1; /* authored DefCount governs */
+            p->spob_dead[i] = 0; /* no record: authored state governs */
         }
     }
     nov_bits_clear_all(&p->bits);
@@ -65,6 +66,30 @@ void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left)
         return;
     }
     p->def_left[slot] = left;
+}
+
+/*
+ * PE: none — accessors over the galaxy-wide life state the PE keeps in
+ * its resident spöb table (runtime +0x47c countdown, +0x3c armour).
+ */
+nov_i16 nov_pilot_spob_dead(const nov_pilot *p, nov_i16 spob_id)
+{
+    int slot = (int)spob_id - 128;
+
+    if (p == NULL || slot < 0 || slot >= 0x800) {
+        return 0;
+    }
+    return p->spob_dead[slot];
+}
+
+void nov_pilot_set_spob_dead(nov_pilot *p, nov_i16 spob_id, nov_i16 state)
+{
+    int slot = (int)spob_id - 128;
+
+    if (p == NULL || slot < 0 || slot >= 0x800) {
+        return;
+    }
+    p->spob_dead[slot] = state;
 }
 
 /*

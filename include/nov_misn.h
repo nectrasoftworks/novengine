@@ -392,6 +392,8 @@ typedef struct nov_misn_avail {
     /* What AvailStel's government and adjacency bands need. */
     const struct nov_ship_class *hull; /* what the player is flying */
     nov_i16                      spob_govt;
+    /* The stellar itself, for the -32000 dominated-here sentinel. */
+    nov_i16                      spob_id;
     const struct nov_govt_table *govts;
     const nov_i16               *syst_links;
     int                          syst_link_count;

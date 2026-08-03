@@ -756,6 +756,55 @@ void run_cron_day(nov_cron_table *ct,
             nov_log("%s has regenerated.\n",
                     world->stellars[regen[i]].spob.name);
         }
+        /* Loaded stellars write their state back to the life map. */
+        for (i = 0; i < world->stellar_count; i++) {
+            const nov_stellar *st = &world->stellars[i];
+
+            if (!st->valid) {
+                continue;
+            }
+            nov_pilot_set_spob_dead(
+                pilot, st->spob.id,
+                !st->destroyed
+                    ? (nov_i16)-2
+                    : (st->spob.dead_time < 0
+                           ? (nov_i16)-1
+                           : (nov_i16)(st->regen_days + 1)));
+        }
+    }
+    /*
+     * The PE's day tick walks the GLOBAL spöb table: a world destroyed
+     * in another system counts its DeadTime down too, and comes back
+     * without the player watching. Its OnRegen string is skipped out of
+     * sight — the loaded-system pass above runs it when present.
+     */
+    {
+        int i;
+
+        for (i = 0; i < 0x800; i++) {
+            int in_world = 0;
+            int k;
+
+            if (pilot->spob_dead[i] <= 0) {
+                continue;
+            }
+            if (world != NULL) {
+                for (k = 0; k < world->stellar_count; k++) {
+                    if (world->stellars[k].valid &&
+                        world->stellars[k].spob.id == (nov_i16)(i + 128)) {
+                        in_world = 1;
+                        break;
+                    }
+                }
+            }
+            if (in_world) {
+                continue; /* the loaded pass already ticked it */
+            }
+            pilot->spob_dead[i]--;
+            if (pilot->spob_dead[i] == 0) {
+                pilot->spob_dead[i] = -2; /* regenerated, off-screen */
+            }
+        }
     }
     if (ct != NULL && ct->count != 0) {
         nov_cron_contribute(ct, &lo, &hi);

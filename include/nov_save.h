@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 15 };
+enum { NOV_SAVE_VERSION = 16 };
 
 /*
  * Active mission progress for multi-session play.
@@ -166,6 +166,14 @@ typedef struct nov_save_blob {
     nov_i16     reinf_slot[64];
     nov_i16     reinf_left[64];
     int         reinf_count;
+    /*
+     * v16: galaxy-wide stellar life state, sparse — spöb slot (id-128)
+     * and the pilot map's encoding (-2 alive-override, -1 dead forever,
+     * >0 days to regeneration).
+     */
+    nov_i16     dead_slot[64];
+    nov_i16     dead_state[64];
+    int         dead_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
@@ -182,6 +190,9 @@ void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot);
 
 /* Copy the thinned defense fleets into / out of the blob (v9 tail). */
 void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot);
+/* Copy the galaxy-wide stellar life map into / out of the blob (v16). */
+void nov_save_pack_dead(nov_save_blob *blob, const struct nov_pilot *pilot);
+void nov_save_unpack_dead(const nov_save_blob *blob, struct nov_pilot *pilot);
 void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot);
 
 /* Copy the reinforcement countdowns into / out of the blob (v10 tail). */

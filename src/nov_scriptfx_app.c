@@ -144,15 +144,49 @@ static void scriptfx_rename_ship(nov_i16 str_id)
 static void scriptfx_destroy_spob(nov_i16 spob_id)
 {
     int i;
+    int seen = 0;
 
     for (i = 0; i < g_sim.world.stellar_count; i++) {
         nov_stellar *st = &g_sim.world.stellars[i];
 
-        if (st->valid && st->spob.id == spob_id && !st->destroyed) {
-            st->armour = 0;
-            st->destroyed = 1;
-            st->regen_days = st->spob.dead_time < 0 ? 1 : st->spob.dead_time;
+        if (st->valid && st->spob.id == spob_id) {
+            seen = 1;
+            if (!st->destroyed) {
+                st->armour = 0;
+                st->destroyed = 1;
+                st->regen_days =
+                    st->spob.dead_time < 0 ? 1 : st->spob.dead_time;
+            }
+            nov_pilot_set_spob_dead(
+                &g_sim.pilot, spob_id,
+                st->spob.dead_time < 0
+                    ? (nov_i16)-1
+                    : (nov_i16)(st->regen_days + 1));
         }
+    }
+    /*
+     * The PE indexes the GLOBAL spöb table, so a stellar outside the
+     * loaded system dies too; the pilot's life map carries it until
+     * that system is next entered.
+     */
+    if (!seen) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_spob sp;
+
+        if (nov_type_parse("spob", &t) != NOV_OK ||
+            (ref = nov_store_find(&store, &t, spob_id)) == NULL ||
+            (blob = nov_store_data(&store, ref, &len)) == NULL ||
+            nov_spob_parse(&sp, spob_id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            return;
+        }
+        nov_pilot_set_spob_dead(&g_sim.pilot, spob_id,
+                                sp.dead_time < 0
+                                    ? (nov_i16)-1
+                                    : (nov_i16)(sp.dead_time + 1));
     }
 }
 
@@ -173,6 +207,8 @@ static void scriptfx_regen_spob(nov_i16 spob_id)
             st->armour = st->spob.strength;
         }
     }
+    /* Galaxy-wide, as the PE's global-table write is. */
+    nov_pilot_set_spob_dead(&g_sim.pilot, spob_id, (nov_i16)-2);
 }
 
 /*

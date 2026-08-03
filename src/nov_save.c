@@ -497,6 +497,46 @@ void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot)
 }
 
 /*
+ * PE: none — v16 tail plumbing: the stellar life map the PE keeps as
+ * live armour/countdown columns of its resident spöb table.
+ */
+void nov_save_pack_dead(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->dead_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800 && blob->dead_count < 64; i++) {
+        if (pilot->spob_dead[i] != 0) {
+            blob->dead_slot[blob->dead_count] = (nov_i16)i;
+            blob->dead_state[blob->dead_count] = pilot->spob_dead[i];
+            blob->dead_count++;
+        }
+    }
+}
+
+void nov_save_unpack_dead(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800; i++) {
+        pilot->spob_dead[i] = 0;
+    }
+    for (i = 0; i < blob->dead_count && i < 64; i++) {
+        int slot = blob->dead_slot[i];
+
+        if (slot >= 0 && slot < 0x800) {
+            pilot->spob_dead[slot] = blob->dead_state[i];
+        }
+    }
+}
+
+/*
  * PE: none — NOVP tail plumbing (see nov_save_pack_defense).
  */
 void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot)
@@ -750,6 +790,12 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     fwrite(s->pers_retired, 1, sizeof(s->pers_retired), f);
     /* v15 tail: rating points, which are not the kill count. */
     wr_i32(f, s->rating_points);
+    /* v16 tail: galaxy-wide stellar life state, sparse. */
+    wr_u16(f, (unsigned)s->dead_count);
+    for (i = 0; i < s->dead_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->dead_slot[i]);
+        wr_u16(f, (unsigned)s->dead_state[i]);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -1098,6 +1144,26 @@ int nov_save_read(const char *path, nov_save_blob *s)
         if (!rd_i32(f, &s->rating_points)) {
             fclose(f);
             return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 16) {
+        unsigned dn = 0;
+
+        if (!rd_u16(f, &dn)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->dead_count = (int)dn > 64 ? 64 : (int)dn;
+        for (i = 0; i < s->dead_count; i++) {
+            unsigned a = 0;
+            unsigned b = 0;
+
+            if (!rd_u16(f, &a) || !rd_u16(f, &b)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->dead_slot[i] = (nov_i16)a;
+            s->dead_state[i] = (nov_i16)b;
         }
     }
     fclose(f);

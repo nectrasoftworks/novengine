@@ -89,6 +89,15 @@ typedef struct nov_pilot {
      */
     nov_i16     def_left[0x800];
     /*
+     * Galaxy-wide stellar life state, mirroring the PE's global spöb
+     * table so a set-expression (Yxxx/Uxxx) can reach a world outside
+     * the loaded system: 0 = no record (authored state governs), -2 =
+     * known alive (overrides Flags2 START_DEAD), -1 = destroyed and
+     * never coming back, and a positive value is destroyed with that
+     * many day-ticks to regeneration. Indexed by spöb id - 128.
+     */
+    nov_i16     spob_dead[0x800];
+    /*
      * Per-system reinforcement regeneration countdown in DAYS (PE sÿst
      * runtime +0xc4, decremented by the day tick 00466cb0). A call sets
      * it to the system's ReinfIntrval; the fleet cannot be called again
@@ -236,6 +245,8 @@ void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id);
  * when the authored DefCount still governs (PE spöb +0x466).
  */
 nov_i16 nov_pilot_def_left(const nov_pilot *p, nov_i16 spob_id);
+nov_i16 nov_pilot_spob_dead(const nov_pilot *p, nov_i16 spob_id);
+void nov_pilot_set_spob_dead(nov_pilot *p, nov_i16 spob_id, nov_i16 state);
 void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left);
 
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */
