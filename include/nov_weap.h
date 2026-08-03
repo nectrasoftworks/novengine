@@ -41,6 +41,14 @@ typedef struct nov_weap {
      */
     nov_i16 decay;
     /*
+     * Bible Durability, disk +0x5a → PE weapon record +0x6e: "for guided
+     * weapons, this is how many point defense hits a shot from this
+     * weapon can take before it is destroyed. Set to 0 for weapons that
+     * are immediately destroyed by any PD hits." No CE guided weapon
+     * sets it, so in the stock game every missile dies to the first hit.
+     */
+    nov_i16 durability;
+    /*
      * Submunitions, disk +0x3e..+0x44. The offsets were located from the
      * shipped data rather than the Bible's field order: at 0x3e the
      * Polaron Multi-Torp. reads as 5 x weap 148 "Polaron Torp." with a

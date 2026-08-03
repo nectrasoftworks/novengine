@@ -153,20 +153,20 @@ int nov_pd_run(nov_combat *defender,
     }
 
     /*
-     * The PD beam's rule from FUN_0042f270: MassDamage plus half the
-     * EnergyDamage off the shot's health, and it is gone at or below
-     * zero. A missile with no durability of its own dies to one hit.
+     * LAB_00438630, the collision callback a Guidance 9 shot is
+     * registered with: "100% of mass damage plus 50% of energy damage",
+     * in the Bible's own words under Durability. Note the order — the
+     * PE takes the damage off a shot whose Durability is still above
+     * zero and lets it fly on regardless, and destroys it on the NEXT
+     * hit. So a Durability of one is two hits, not one, and a Durability
+     * of zero is one hit, which is every guided weapon CE ships.
      */
     dmg = (int)w->mass_damage + (int)w->energy_damage / 2;
-    if (best->health < 1) {
+    if (best->health > 0) {
+        best->health -= dmg;
+    } else {
         best->alive = 0;
         best->expired = 0;
-    } else {
-        best->health -= dmg;
-        if (best->health < 1) {
-            best->alive = 0;
-            best->expired = 0;
-        }
     }
 
     /*

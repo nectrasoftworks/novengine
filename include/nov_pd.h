@@ -70,13 +70,14 @@ int nov_pd_pick_weapon(const nov_combat *c, int cloaked);
  * defender's own. Returns 1 if a shot was engaged.
  *
  * PE: FUN_0043a310 — close. The selection, the reach, the blind-spot
- * refusal and the reload are the PE's. What happens to the missile is
- * modelled on the PD beam's rule from FUN_0042f270 — MassDamage plus
- * half the EnergyDamage off the shot's health, destroyed at or below
- * zero — because the PD turret's own projectile is spawned by the PE and
- * resolved somewhere this reading has not found. A shot with no
- * durability of its own dies to one hit, which is what CE's two point
- * defence weapons do to every missile in the game.
+ * refusal and the reload are the PE's, and so is what happens to the
+ * missile: LAB_00438630 is the collision callback a Guidance 9 shot is
+ * registered with, and it takes "100% of mass damage plus 50% of energy
+ * damage" off the target's Durability, exactly as the Bible says under
+ * that field. What is elided is the projectile in between. The PE fires
+ * a real round and lets the sprite layer bring the two together; we
+ * settle it at the moment of firing, so the interception is instant
+ * rather than taking the round's flight time.
  */
 int nov_pd_run(nov_combat *defender,
                const nov_ship_class *hull,

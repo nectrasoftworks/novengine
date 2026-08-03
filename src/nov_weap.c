@@ -95,6 +95,11 @@ int nov_weap_parse(nov_weap *out,
             out->jam_vuln[k] = v;
         }
     }
+    /* Bible Durability @0x5a → PE weapon record +0x6e (spawner 0041fd30). */
+    if (size >= 0x5cu) {
+        nov_i16 dur = nov_read_be16s(data + 0x5a);
+        out->durability = dur > 0 ? dur : 0;
+    }
     if (size >= 0x5au) {
         nov_i16 et = nov_read_be16s(data + 0x58);
         out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;

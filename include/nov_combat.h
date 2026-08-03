@@ -56,10 +56,12 @@ typedef struct nov_shot {
     /* Flags2, for the asteroid multiplier and the cloak rule. */
     nov_u16   weap_flags2;
     /*
-     * How much punishment the shot itself will take before it is gone
-     * (PE shot +0x40). Point defence subtracts from it; below one the
-     * shot is destroyed, and a shot that starts at zero — which is every
-     * shot CE fires — dies to the first hit.
+     * Bible Durability, carried on the shot (PE shot +0x40, filled from
+     * the weapon record's +0x6e by the spawner). Point defence subtracts
+     * from it, and destroys the shot on the first hit that finds it
+     * already at zero or below. Every guided weapon CE ships has a
+     * Durability of zero, so every missile in the stock game dies to one
+     * hit.
      */
     int       health;
     float     age_s;   /* seconds in flight */

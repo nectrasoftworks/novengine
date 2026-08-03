@@ -383,6 +383,7 @@ static void stamp_shot(nov_shot *s,
     s->weap_flags = def->flags;
     s->disable_only = (def->flags2 & NOV_WEAP2_DISABLE_ONLY) != 0u;
     s->weap_flags2 = def->flags2;
+    s->health = def->durability > 0 ? (int)def->durability : 0;
     s->decay = def->decay;
     s->age_s = 0.0f;
     s->expired = 0;

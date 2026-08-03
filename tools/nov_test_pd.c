@@ -180,16 +180,62 @@ int main(void)
                "a rear-blind turret will not engage astern");
         expect(inc.shots[0].alive, "and that missile gets through");
 
-        /* A tough missile takes more than one pass. */
+        /*
+         * Durability. The PE takes the damage off a shot whose
+         * Durability is still above zero and lets it fly on regardless,
+         * destroying it on the NEXT hit — so a Durability of one is two
+         * hits, not one. Damage is mass plus half the energy: 1 + 4/2.
+         */
         def.weapons[0].def.flags = 0u;
         def.weapons[0].cooldown = 0.0f;
         mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
         inc.shots[0].x = 50.0f;
-        inc.shots[0].health = 10; /* mass 1 + energy 4 / 2 = 3 a hit */
+        inc.shots[0].health = 10;
         (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f, 0,
                          pools, 2);
         expect(inc.shots[0].alive && inc.shots[0].health == 7,
-               "a durable shot takes the damage and flies on");
+               "a durable shot takes mass plus half the energy and flies on");
+
+        /* Four hits take it to -2, and the fifth is the one that kills. */
+        {
+            int guard;
+            for (guard = 0; guard < 4 && inc.shots[0].alive; guard++) {
+                def.weapons[0].cooldown = 0.0f;
+                (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f,
+                                 90.0f, 0, pools, 2);
+            }
+            expect(!inc.shots[0].alive,
+                   "and goes down once its Durability is spent");
+        }
+
+        /* Durability rides on the shot from the weapon that fired it. */
+        {
+            nov_weap dw;
+            nov_shot ds;
+            nov_combat dc;
+            nov_ship_class dh;
+
+            memset(&dw, 0, sizeof dw);
+            memset(&dh, 0, sizeof dh);
+            dh.weapons[0].weap_id = 1;
+            dh.weapons[0].count = 1;
+            nov_combat_init(&dc);
+            dc.weapons[0].loaded = 1;
+            dc.weapons[0].ammo = -1;
+            dc.weapons[0].def.id = 1;
+            dc.weapons[0].def.durability = 6;
+            dc.weapons[0].def.lifetime = 30;
+            dc.weapons[0].def.speed = 100;
+            dc.weapons[0].def.guidance = NOV_GUIDE_HOMING;
+            dc.weapons[0].def.exit_type = -1;
+            (void)nov_combat_fire_aimed(&dc, &dh, NULL, 0, 0.0f, 0.0f, 0.0f,
+                                        0.0f, 0.0f, NOV_TEAM_ENEMY, 0.0f, 0);
+            ds = dc.shots[0];
+            expect(ds.alive && ds.health == 6,
+                   "a shot carries its weapon's Durability");
+            nov_combat_free(&dc);
+            (void)dw;
+        }
 
         nov_combat_free(&inc);
         nov_combat_free(&def);
