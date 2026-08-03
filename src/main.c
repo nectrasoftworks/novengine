@@ -151,6 +151,11 @@ int main(int argc, char **argv)
      * the like were reaching stdout and nowhere the player could see.
      */
     nov_notify_set(nov_message_post);
+    /*
+     * And somewhere to act. Five set-expression operators change the
+     * ship, the system or a stellar, which core cannot reach on its own.
+     */
+    install_scriptfx();
     nov_galaxy_init(&galaxy);
     /* The first system counts as an arrival: roll every mission once. */
     nov_misn_reroll_availability(&misn_rolls);

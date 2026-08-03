@@ -621,6 +621,9 @@ void leave_landed(sim_state *sim, port_state *port, int *mode);
  * Rebuild the available-mission list after a mission changes state —
  * the PE's second and last rebuild trigger.
  */
+/* Install the world-side set-expression effects (C/E/H, M/N, T, Y/U). */
+void install_scriptfx(void);
+
 void misn_pool_refresh(const nov_store *store, sim_state *sim,
                        const nov_stellar *st);
 

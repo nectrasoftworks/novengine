@@ -227,6 +227,73 @@ int main(void)
         expect(!nov_bits_msg_expands(NULL), "NULL is safe");
     }
 
+    /*
+     * The five operators that reach past the pilot. They used to fall
+     * into the VM's default arm and vanish, which left the Vell-os and
+     * Pirate 009 chains unreachable: those missions grant their hull
+     * with H, and AvailShipType then requires it.
+     */
+    {
+        nov_bits fxb;
+        nov_bits_ctx c;
+
+        nov_bits_clear_all(&fxb);
+
+        /* H: the shape mission 197 uses to hand over a Vell-os Dart. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "b422 H381 T25040 G207", &c);
+        expect(c.ship_change == 381, "H381 asks for hull 381");
+        expect(c.ship_change_mode == 'H', "and says which flavour");
+        expect(c.rename_str == 25040, "T25040 renames from that STR#");
+        expect(c.n_grant_outf == 1 && c.grant_outf[0] == 207,
+               "the outfit grant still lands");
+        expect(nov_bits_test(&fxb, 422), "and so does the bit");
+
+        /* C and E are the same operator with different rack handling. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "C165", &c);
+        expect(c.ship_change == 165 && c.ship_change_mode == 'C',
+               "C keeps the rack");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "e165", &c);
+        expect(c.ship_change == 165 && c.ship_change_mode == 'E',
+               "E is case-insensitive, as the PE's toupper makes it");
+
+        /* Out of range is dropped, not clamped — the PE just skips it. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "H127 H896", &c);
+        expect(c.ship_change == -1, "a hull id outside 128..895 is ignored");
+
+        /* M/N move the player; the mode says how. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "M472", &c);
+        expect(c.move_syst == 472 && c.move_syst_mode == 'M',
+               "M472 is the endgame teleport");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "N300", &c);
+        expect(c.move_syst == 300 && c.move_syst_mode == 'N',
+               "N keeps your coordinates");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "M127", &c);
+        expect(c.move_syst == -1, "and a bad system id is ignored");
+
+        /* Y and U are lists: a script may touch several stellars. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "Y200 Y201 U202", &c);
+        expect(c.n_destroy_spob == 2 && c.destroy_spob[0] == 200 &&
+                   c.destroy_spob[1] == 201,
+               "two stellars destroyed");
+        expect(c.n_regen_spob == 1 && c.regen_spob[0] == 202,
+               "and one put back");
+
+        /* Nothing set means nothing asked for. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "b1 b2", &c);
+        expect(c.ship_change == -1 && c.move_syst == -1 &&
+                   c.rename_str == -1 && c.n_destroy_spob == 0,
+               "a plain bit expression asks for none of it");
+    }
+
     if (fails == 0) {
         printf("nov_test_bits: ALL PASS\n");
         return 0;

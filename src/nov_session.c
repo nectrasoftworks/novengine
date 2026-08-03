@@ -4,6 +4,8 @@
  * respawn set, and the save-blob pack/apply pair — carved out of
  * main.c. App layer only.
  */
+#include "nov_notify.h"
+#include "nov_rnd.h"
 #include "nov_app.h"
 
 /*
@@ -17,7 +19,6 @@ extern nov_galaxy galaxy;
 extern nov_govt_table govts;
 extern nov_misn_rolls misn_rolls;
 extern nov_misn_pool misn_pool;
-#include "nov_rnd.h"
 
 #include "nov_bits.h"
 #include "nov_char.h"

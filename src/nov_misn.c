@@ -2,6 +2,7 @@
 #include "nov_bits.h"
 #include "nov_govt.h"
 #include "nov_notify.h"
+#include "nov_scriptfx.h"
 #include "nov_ship.h"
 
 #include "nov_endian.h"
@@ -1459,6 +1460,42 @@ static void process_set_fx(nov_misn_log *log,
         return;
     }
     s_set_fx_depth++;
+
+    /*
+     * The operators that reach past the pilot into the live world. The
+     * PE runs them inline; we hand them to whatever the app installed,
+     * and do nothing when that is nothing.
+     */
+    {
+        const nov_scriptfx *fx = nov_scriptfx_get();
+
+        if (fx != NULL) {
+            if (ctx->ship_change >= 0 && fx->change_ship != NULL) {
+                fx->change_ship((nov_i16)ctx->ship_change,
+                                ctx->ship_change_mode);
+            }
+            if (ctx->rename_str >= 0 && fx->rename_ship != NULL) {
+                fx->rename_ship((nov_i16)ctx->rename_str);
+            }
+            for (i = 0; i < ctx->n_destroy_spob; i++) {
+                if (fx->destroy_spob != NULL) {
+                    fx->destroy_spob((nov_i16)ctx->destroy_spob[i]);
+                }
+            }
+            for (i = 0; i < ctx->n_regen_spob; i++) {
+                if (fx->regen_spob != NULL) {
+                    fx->regen_spob((nov_i16)ctx->regen_spob[i]);
+                }
+            }
+            /*
+             * The move goes last: it rebuilds system state, and the
+             * others want the system they were written against.
+             */
+            if (ctx->move_syst >= 0 && fx->move_player != NULL) {
+                fx->move_player((nov_i16)ctx->move_syst, ctx->move_syst_mode);
+            }
+        }
+    }
 
     if (pilot != NULL) {
         for (i = 0; i < ctx->n_grant_outf; i++) {

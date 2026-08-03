@@ -61,6 +61,48 @@ typedef struct nov_bits_ctx {
     int n_show_msg;
 
     /*
+     * Cxxx / Exxx / Hxxx: change the player's ship to hull xxx. The
+     * three differ only in what happens to the outfit rack, which is
+     * why the mode rides alongside the id:
+     *
+     *   'C'  keep every outfit, add none of the hull's own
+     *   'E'  keep every outfit, and add the hull's defaults
+     *   'H'  keep only the persistent ones, and add the hull's defaults
+     *
+     * H's test is the PE's `flags & 0x24` — Bible 0x0004 (persistent
+     * across a ship change) or 0x0020 (persistent across a scripted
+     * one), which is nov_pilot_keep_persistent's by_mission case.
+     *
+     * PE: FUN_00449370 cases 'C', 'E', 'H'.
+     */
+    int ship_change;      /* hull id, or -1 for none this pass */
+    char ship_change_mode; /* 'C', 'E' or 'H' */
+
+    /*
+     * Mxxx / Nxxx: move the player to system xxx. M puts them on the
+     * first stellar with velocity zeroed; N keeps their coordinates
+     * relative to the system centre.
+     *
+     * PE: FUN_00449370 cases 'M', 'N'.
+     */
+    int move_syst;      /* system id, or -1 */
+    char move_syst_mode; /* 'M' or 'N' */
+
+    /*
+     * Txxx: rename the player's ship from a random line of STR# xxx,
+     * with the old name substituted for every '*'.
+     *
+     * PE: FUN_00449370 case 'T'.
+     */
+    int rename_str; /* STR# id, or -1 */
+
+    /* Yxxx destroy stellar / Uxxx regenerate it. */
+    int destroy_spob[NOV_BITS_FX_MAX];
+    int n_destroy_spob;
+    int regen_spob[NOV_BITS_FX_MAX];
+    int n_regen_spob;
+
+    /*
      * Which mission slot the expression is being applied on behalf of,
      * 0..15, or -1 for none. This is FUN_00448050's second argument:
      * that entry point stashes it in DAT_00776b00, runs the evaluator,

@@ -82,6 +82,7 @@ set(NOV_CORE_SOURCES
   src/nov_log.c
   src/nov_notify.c
   src/nov_mapinfo.c
+  src/nov_scriptfx.c
   src/nov_rnd.c
   src/nov_rules.c
   src/nov_starfield.c
@@ -306,6 +307,7 @@ add_library(novapp STATIC
   src/nov_app_state.c
   src/nov_draw.c
   src/nov_mapui.c
+  src/nov_scriptfx_app.c
   src/nov_dlgui.c
   src/nov_session.c
   src/nov_events.c

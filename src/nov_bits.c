@@ -88,6 +88,10 @@ void nov_bits_ctx_init(nov_bits_ctx *ctx)
     memset(ctx, 0, sizeof(*ctx));
     ctx->gender = 1;
     ctx->paid = 1;
+    /* Zero is a real hull and a real system, so "none" has to be said. */
+    ctx->ship_change = -1;
+    ctx->move_syst = -1;
+    ctx->rename_str = -1;
     /*
      * No mission in scope. The PE's own default is the same: FUN_00448050
      * writes DAT_00776b00 back to -1 the moment its evaluator returns, so
@@ -554,8 +558,36 @@ static int apply_one(nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         case 'q': /* show message string */
             (void)push_fx(ctx->show_msg, &ctx->n_show_msg, bit);
             break;
+        /*
+         * The PE clamps each of these to its own range and simply drops
+         * anything outside, so an out-of-range id is a no-op rather than
+         * an error (FUN_00449370).
+         */
+        case 'c': /* keep every outfit, add none */
+        case 'e': /* keep every outfit, add the hull's defaults */
+        case 'h': /* keep the persistent ones, add the hull's defaults */
+            if (bit >= 128 && bit <= 895) {
+                ctx->ship_change = bit;
+                ctx->ship_change_mode = (char)toupper((unsigned char)op);
+            }
+            break;
+        case 'm': /* move, landing on the first stellar */
+        case 'n': /* move, keeping the relative position */
+            if (bit >= 128 && bit < 128 + 0x800) {
+                ctx->move_syst = bit;
+                ctx->move_syst_mode = (char)toupper((unsigned char)op);
+            }
+            break;
+        case 't': /* rename the ship from a STR# */
+            ctx->rename_str = bit;
+            break;
+        case 'y': /* destroy a stellar */
+            (void)push_fx(ctx->destroy_spob, &ctx->n_destroy_spob, bit);
+            break;
+        case 'u': /* regenerate one */
+            (void)push_fx(ctx->regen_spob, &ctx->n_regen_spob, bit);
+            break;
         default:
-            /* C/E/H ship change, M/N move, Y/U stellar, T title — sink */
             break;
         }
         return 0;
