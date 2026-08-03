@@ -191,7 +191,8 @@ int main(void)
         }
         expect(player_team_shots > 0, "escort fired player-team shot at hostile");
 
-        hits = nov_traffic_apply_hits(&t, &empty_player, NULL);
+        hits = nov_traffic_apply_hits(&t, &empty_player, NULL, NULL, 0.0f,
+                                      0.0f);
         expect(hits > 0, "apply_hits registers escort shot on hostile");
         expect(t.npcs[1].alive == 1 || t.npcs[1].armor < armor_before,
                "hostile took damage or died from escort");

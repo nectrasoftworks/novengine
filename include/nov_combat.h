@@ -33,6 +33,13 @@ typedef struct nov_shot {
     float     impact;       /* knockback magnitude (Bible Impact) */
     int       shield_pierce; /* weap flag 0x20: mass damage bypasses shields */
     /*
+     * The rest of the weapon's Flags word, carried on the shot because
+     * that is where they are asked about: whether its blast spares the
+     * player (0x0100), whether point defence can shoot it (0x0080), and
+     * whether it detonates when its lifespan runs out (0x8000).
+     */
+    nov_u16   weap_flags;
+    /*
      * wëap Flags2 0x0400. PE 00437e20 only lets a planet-type shot touch
      * a stellar's Strength, so a normal gun cannot destroy a world.
      */

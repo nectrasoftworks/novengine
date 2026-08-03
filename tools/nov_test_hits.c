@@ -4,6 +4,7 @@
  */
 #include "nov_combat.h"
 #include "nov_traffic.h"
+#include "nov_weap.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -56,7 +57,7 @@ int main(void)
     pc.shots[0].explode_type = -1;
     pc.shot_count = 1;
 
-    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    hits = nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f);
     expect(hits == 1, "AABB corner (15,15) vs R=20 hits");
     expect(t.npcs[0].shields == 40.0f, "energy damages shields first");
     /* PE 004192d0: mass damage blocked until shields <= 0. */
@@ -75,7 +76,7 @@ int main(void)
     pc.shots[0].y = 18.0f;
     pc.shots[0].energy_damage = 0.0f;
     pc.shots[0].mass_damage = 1.0f;
-    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    hits = nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f);
     expect(hits == 1, "PE AABB hits at (18,18) R=20 (circle would miss)");
     expect(t.npcs[0].armor == 99.0f, "mass hits armor once shields down");
 
@@ -88,7 +89,7 @@ int main(void)
     pc.shots[0].y = 0.0f;
     pc.shots[0].energy_damage = 40.0f;
     pc.shots[0].mass_damage = 0.0f;
-    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    hits = nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f);
     expect(hits == 1, "overkill energy hit lands");
     expect(t.npcs[0].shields == -5.0f,
            "shields floor at -max*0.1 (PE _DAT_00575208)");
@@ -103,7 +104,7 @@ int main(void)
     pc.shots[0].energy_damage = 10.0f;
     pc.shots[0].mass_damage = 4.0f;
     pc.shots[0].shield_pierce = 1; /* weap flag 0x20 */
-    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    hits = nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f);
     expect(hits == 1, "pierce hit lands");
     expect(t.npcs[0].armor == 95.0f, "flag 0x20 mass passes through shields");
     expect(t.npcs[0].shields == 50.0f, "flag 0x20 skips shields entirely");
@@ -114,7 +115,7 @@ int main(void)
     pc.shots[0].alive = 1;
     pc.shots[0].x = 25.0f;
     pc.shots[0].y = 0.0f;
-    hits = nov_traffic_apply_hits(&t, &pc, NULL);
+    hits = nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f);
     expect(hits == 0, "outside AABB misses");
     expect(t.npcs[0].armor == 100.0f, "armor unchanged on miss");
     expect(pc.shots[0].alive == 1, "miss keeps shot alive");
@@ -296,11 +297,92 @@ int main(void)
         bc.shots[0].explode_type = -1;
         bc.shot_count = 1;
 
-        (void)nov_traffic_apply_hits(&bt, &bc, NULL);
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, NULL, 0.0f, 0.0f);
         expect(!bt.npcs[0].alive, "the ship the shot landed on dies");
         expect(!bt.npcs[1].alive, "and so does the one caught in the blast");
         expect(bt.kill_count == 2, "both count as kills");
         expect(bt.rating_points == 10, "and both add their Strength");
+
+        nov_combat_free(&bc);
+        nov_traffic_free(&bt);
+    }
+
+    /*
+     * A blast reaches back at the player, and only at the player. PE
+     * FUN_00437780 skips the ship that fired unless that ship is entry 0
+     * — the pilot — and the weapon lacks Flags 0x0100 "blast doesn't hurt
+     * the player". Fifteen stock weapons lack it, every stock missile
+     * among them, so hugging a target while firing an IR Missile costs
+     * you armor.
+     */
+    {
+        nov_traffic bt;
+        nov_combat bc;
+        nov_player_vitals pv;
+        nov_ship_class bship;
+
+        nov_traffic_init(&bt);
+        nov_combat_init(&bc);
+        memset(&bship, 0, sizeof bship);
+        memset(&pv, 0, sizeof pv);
+        pv.alive = 1;
+        pv.shields = 0.0f;
+        pv.max_shields = 50.0f;
+        pv.armor = 100.0f;
+        pv.max_armor = 100.0f;
+        pv.ionize_max = 100;
+
+        /* One bystander to take the direct hit, 200 away from us. */
+        bt.npcs[0].alive = 1;
+        bt.npcs[0].cls = bship;
+        bt.npcs[0].body.x = 0.0f;
+        bt.npcs[0].body.y = 0.0f;
+        bt.npcs[0].radius = 20.0f;
+        bt.npcs[0].armor = 1000.0f;
+        bt.npcs[0].max_armor = 1000.0f;
+
+        bc.shots[0].alive = 1;
+        bc.shots[0].team = NOV_TEAM_PLAYER;
+        bc.shots[0].x = 0.0f;
+        bc.shots[0].y = 0.0f;
+        bc.shots[0].mass_damage = 20.0f;
+        bc.shots[0].blast_radius = 60;
+        bc.shots[0].explode_type = -1;
+        bc.shots[0].weap_flags = 0u;
+        bc.shot_count = 1;
+
+        /* 40 away on each axis: inside the square box the PE tests. */
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, &pv, 40.0f, 40.0f);
+        expect(pv.armor == 80.0f,
+               "our own blast takes our armor when 0x0100 is clear");
+
+        /* The same shot with the bit set leaves us alone. */
+        pv.armor = 100.0f;
+        bt.npcs[0].alive = 1;
+        bc.shots[0].alive = 1;
+        bc.shots[0].weap_flags = NOV_WEAP_FLAG_BLAST_SPARES_PLAYER;
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, &pv, 40.0f, 40.0f);
+        expect(pv.armor == 100.0f,
+               "and spares us when the weapon carries it");
+
+        /*
+         * The damage inside the box is flat — no falloff. At 59 out on
+         * one axis we are a hair inside a 60 blast and still take all of
+         * it, which a radius-scaled curve would not give us.
+         */
+        pv.armor = 100.0f;
+        bt.npcs[0].alive = 1;
+        bc.shots[0].alive = 1;
+        bc.shots[0].weap_flags = 0u;
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, &pv, 59.0f, 0.0f);
+        expect(pv.armor == 80.0f, "blast damage does not fall off");
+
+        /* Past the box edge on one axis and it misses entirely. */
+        pv.armor = 100.0f;
+        bt.npcs[0].alive = 1;
+        bc.shots[0].alive = 1;
+        (void)nov_traffic_apply_hits(&bt, &bc, NULL, &pv, 61.0f, 0.0f);
+        expect(pv.armor == 100.0f, "and stops dead at the edge of the box");
 
         nov_combat_free(&bc);
         nov_traffic_free(&bt);

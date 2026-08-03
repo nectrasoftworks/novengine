@@ -423,7 +423,7 @@ nov_i16 nov_weap_sound_id(const nov_weap *w)
  * rounded. At exactly the radius the scale is zero, so the rim does
  * nothing — the blast circle is open, not closed.
  */
-int nov_weap_blast_damage(int base, float dist2, int blast_radius)
+int nov_weap_blast_ion(int base, float dist2, int blast_radius)
 {
     float r2;
     float scaled;

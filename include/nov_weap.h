@@ -103,7 +103,32 @@ typedef struct nov_weap {
 
 /* Bible wëap Flags 0x0020: weapon passes through shields (PE ApplyShotDamage
  * 004192d0 param_11 — mass damage straight to armor, energy skipped). */
+/*
+ * Bible wëap Flags, all sixteen. The ones that change a fight are used
+ * below; the graphic and smoke bits are named so nobody has to go back
+ * to the Bible to find out what a hex constant meant.
+ */
+#define NOV_WEAP_FLAG_SPIN          0x0001u /* spin the graphic continuously */
+#define NOV_WEAP_FLAG_SECOND_TRIG   0x0002u /* fired by the secondary trigger */
+#define NOV_WEAP_FLAG_ANIM_FIRST    0x0004u /* cycling: always start on frame 0 */
+#define NOV_WEAP_FLAG_SKIP_FAST     0x0008u /* guided: don't fire at turn > 3 */
+#define NOV_WEAP_FLAG_LOOP_SOUND    0x0010u /* sound loops instead of retriggering */
 #define NOV_WEAP_FLAG_PASS_SHIELDS 0x0020u
+#define NOV_WEAP_FLAG_SIMULTANEOUS  0x0040u /* a whole bank fires at once */
+#define NOV_WEAP_FLAG_NO_PD         0x0080u /* point defence can't target it */
+/*
+ * "Weapon's blast doesn't hurt the player". The PE reads it only when
+ * the firer is the player and the blast is sweeping over the firer:
+ * NPCs are never caught by their own blast, whatever this bit says.
+ */
+#define NOV_WEAP_FLAG_BLAST_SPARES_PLAYER 0x0100u
+#define NOV_WEAP_FLAG_SMOKE_SMALL   0x0200u
+#define NOV_WEAP_FLAG_SMOKE_BIG     0x0400u
+#define NOV_WEAP_FLAG_SMOKE_LONG    0x0800u
+#define NOV_WEAP_FLAG_BLIND_FRONT   0x1000u /* turret blind spot, front */
+#define NOV_WEAP_FLAG_BLIND_SIDES   0x2000u
+#define NOV_WEAP_FLAG_BLIND_REAR    0x4000u
+#define NOV_WEAP_FLAG_DETONATE_END  0x8000u /* flak: burst at end of lifespan */
 
 int nov_weap_parse(nov_weap *out,
                    nov_i16 id,
@@ -197,24 +222,24 @@ int nov_weap_is_planet_type(const nov_weap *w);
 int nov_weap_is_guided(const nov_weap *w);
 
 /*
- * Blast damage at squared distance `dist2` from the centre, for a weapon
- * whose BlastRadius is `blast_radius`.
+ * Ionization delivered by a blast at squared distance `dist2` from the
+ * centre, for a weapon whose BlastRadius is `blast_radius`.
  *
  * The falloff is linear in the SQUARED ratio, not in distance:
  *
- *     damage = base * (1 - dist2 / radius2)
+ *     ion = base * (1 - dist2 / radius2)
  *
  * which falls off far more sharply near the rim than a linear-in-distance
  * ramp would. Beyond the radius it is zero, and exactly at the centre the
  * PE skips the scaling entirely rather than multiplying by one.
  *
- * The test is circular — dist2 against radius squared — so a target
- * diagonally outside the blast circle but inside its bounding box takes
- * nothing.
+ * The test is circular — dist2 against radius squared. Note that this is
+ * the ionization curve only: the mass and energy damage a blast deals is
+ * flat inside the square box its caller tests, with no falloff at all.
  *
  * PE: FUN_0046f3f0 — match.
  */
-int nov_weap_blast_damage(int base, float dist2, int blast_radius);
+int nov_weap_blast_ion(int base, float dist2, int blast_radius);
 
 /*
  * May a shot of `w` split at expiry, given how many splits led to it?

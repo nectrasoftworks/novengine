@@ -535,7 +535,7 @@ int main(void)
                     pc2.shots[0].mass_damage = 50;
                     pc2.shots[0].energy_damage = 50;
                     pc2.shots[0].explode_type = -1;
-                    (void)nov_traffic_apply_hits(&ht, &pc2, NULL);
+                    (void)nov_traffic_apply_hits(&ht, &pc2, NULL, NULL, 0.0f, 0.0f);
                     expect(ht.kill_count == 0,
                            "killing Hector earns no kill credit");
                     expect(ht.crime_count == 0,

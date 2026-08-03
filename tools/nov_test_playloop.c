@@ -122,7 +122,7 @@ int main(void)
         pc.shots[0].energy_damage = 10.0f;
         pc.shots[0].mass_damage = 5.0f;
         pc.shots[0].explode_type = -1;
-        expect(nov_traffic_apply_hits(&t, &pc, NULL) == 1, "play: hit");
+        expect(nov_traffic_apply_hits(&t, &pc, NULL, NULL, 0.0f, 0.0f) == 1, "play: hit");
         expect(t.npcs[0].shields == 10.0f, "play: energy→shields");
         /* PE: mass held off until shields down. */
         expect(t.npcs[0].armor == 50.0f, "play: mass gated by shields");

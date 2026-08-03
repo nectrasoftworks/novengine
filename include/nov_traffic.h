@@ -992,7 +992,10 @@ int nov_traffic_target_valid(const nov_traffic *t, int index);
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
-                           const nov_store *store);
+                           const nov_store *store,
+                           nov_player_vitals *player,
+                           float player_x,
+                           float player_y);
 
 /*
  * Enemy shots vs player vitals. Returns 1 if player was destroyed this frame.
@@ -1008,6 +1011,7 @@ int nov_traffic_apply_hits(nov_traffic *t,
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
+                                         const nov_npc *owner,
                                          const char *killer_name,
                                          int killer_is_hector,
                                          int killer_hector_mult,

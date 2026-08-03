@@ -967,7 +967,9 @@ void space_tick(float dt, int win_w, int win_h)
             }
         }
     }
-    (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store);
+    (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store,
+                                 &g_sim.vitals, g_sim.player.body.x,
+                                 g_sim.player.body.y);
     /*
      * PE ApplyShotDamage → FUN_00466fc0: kills and disables the
      * g_sim.player causes update the per-system g_sim.legal record, which
@@ -1014,7 +1016,8 @@ void space_tick(float dt, int win_w, int win_h)
                 }
                 nov_combat_step(&ws->combat, dt);
                 if (nov_traffic_apply_combat_hits_player(
-                        &g_sim.traffic, &ws->combat, ws->spob.name, 0, 1, 0,
+                        &g_sim.traffic, &ws->combat, NULL, ws->spob.name, 0,
+                        1, 0,
                         &g_sim.vitals, g_sim.player.body.x,
                         g_sim.player.body.y, &g_sim.player.body.vx,
                         &g_sim.player.body.vy, (float)g_sim.player.cls.mass,

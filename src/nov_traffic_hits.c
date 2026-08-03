@@ -339,6 +339,111 @@ static void resolve_player_kill(nov_traffic *t,
     }
 }
 
+/* PE: FUN_0043b710 — match, squared distance between two points. */
+static float dist2_to(const nov_shot *s, float x, float y)
+{
+    float dx = x - s->x;
+    float dy = y - s->y;
+    return dx * dx + dy * dy;
+}
+
+/*
+ * The blast sweep, shared by every path that can end a shot.
+ *
+ * PE FUN_00437780 runs it over the one global ship array, so the player
+ * is simply entry 0 of the sweep; we hold the player outside the NPC
+ * table, which is why they arrive here as a separate argument. Three
+ * details of that loop are easy to get backwards, so they are spelled
+ * out:
+ *
+ *   - the reach test is the square box ABS(dx) <= R && ABS(dy) <= R, and
+ *     the mass/energy damage inside it is FLAT. The falloff belongs to
+ *     ionization alone (FUN_0046f3f0, called right after the damage).
+ *   - the damage call passes its "this is an attack" argument as zero, so
+ *     nobody caught in a blast decides who to blame for it. Only the ship
+ *     the shot actually struck holds a grudge.
+ *   - a ship is never caught by its own blast — with one exception. The
+ *     PE's skip is `target == owner && (Flags & 0x0100 || owner != 0)`,
+ *     and owner 0 is the player. So the player, and only the player, eats
+ *     their own blast unless the weapon carries "blast doesn't hurt the
+ *     player". Fifteen stock weapons lack that bit, every stock missile
+ *     among them.
+ *
+ * `direct_npc` is the ship the shot struck, already damaged and skipped;
+ * pass NULL when it was the player who was struck, and pass `pv` NULL in
+ * that same case so the direct victim is not hit twice.
+ *
+ * PE: FUN_00437780 — match, its BlastRadius loop.
+ */
+static void apply_blast(nov_traffic *t,
+                        const nov_store *store,
+                        const nov_shot *s,
+                        const nov_npc *direct_npc,
+                        const nov_npc *owner_npc,
+                        nov_player_vitals *pv,
+                        float px,
+                        float py,
+                        int owner_is_player)
+{
+    float r;
+    int bi;
+
+    if (s->blast_radius <= 0) {
+        return;
+    }
+    r = (float)s->blast_radius;
+
+    for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
+        nov_npc *bn = &t->npcs[bi];
+
+        if (!bn->alive || bn == direct_npc || bn == owner_npc) {
+            continue;
+        }
+        /* Same friendly-fire policy the direct hits use. */
+        if (bn->role == 1) {
+            continue;
+        }
+        if (fabsf(bn->body.x - s->x) > r || fabsf(bn->body.y - s->y) > r) {
+            continue;
+        }
+        bn->ion = nov_ion_add(bn->ion,
+                              nov_weap_blast_ion((int)s->ionization,
+                                                 dist2_to(s, bn->body.x,
+                                                          bn->body.y),
+                                                 s->blast_radius),
+                              (int)bn->cls.ionize_max);
+        nov_damage_apply(&bn->shields, &bn->armor, bn->max_shields,
+                         (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
+                         s->shield_pierce, 0);
+        resolve_player_kill(t, store, bn);
+    }
+
+    if (pv == NULL || !pv->alive) {
+        return;
+    }
+    if (owner_is_player &&
+        (s->weap_flags & NOV_WEAP_FLAG_BLAST_SPARES_PLAYER) != 0u) {
+        return;
+    }
+    if (fabsf(px - s->x) > r || fabsf(py - s->y) > r) {
+        return;
+    }
+    pv->ion = nov_ion_add(pv->ion,
+                          nov_weap_blast_ion((int)s->ionization,
+                                             dist2_to(s, px, py),
+                                             s->blast_radius),
+                          pv->ionize_max);
+    nov_damage_apply(&pv->shields, &pv->armor, pv->max_shields,
+                     (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
+                     s->shield_pierce, 0);
+    if (pv->armor <= 0.0f) {
+        printf("*** You were destroyed by a weapon blast ***\n");
+        (void)spawn_boom_id(t, store, px, py, 133);
+        pv->alive = 0;
+        pv->deaths++;
+    }
+}
+
 /*
  * Resolve NOV_TEAM_PLAYER shots from one combat pool vs traffic NPCs.
  * Bible damage order: energy→shields then mass→armor (GHIDRA-BIBLE).
@@ -352,7 +457,11 @@ static void resolve_player_kill(nov_traffic *t,
  */
 static int apply_player_team_pool(nov_traffic *t,
                                   nov_combat *combat,
-                                  const nov_store *store)
+                                  const nov_store *store,
+                                  nov_player_vitals *blast_player,
+                                  float player_x,
+                                  float player_y,
+                                  int owner_is_player)
 {
     int hits = 0;
     int si;
@@ -483,47 +592,8 @@ static int apply_player_team_pool(nov_traffic *t,
              * effect". Everything else inside it takes the same damage —
              * the ship that was hit directly has already had its share.
              */
-            if (s->blast_radius > 0) {
-                int bi;
-
-                for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
-                    nov_npc *bn = &t->npcs[bi];
-                    float bdx;
-                    float bdy;
-                    float bd2;
-                    int bmass;
-                    int benergy;
-
-                    if (!bn->alive || bn == n || bn->role == 1) {
-                        continue;
-                    }
-                    bdx = bn->body.x - s->x;
-                    bdy = bn->body.y - s->y;
-                    bd2 = bdx * bdx + bdy * bdy;
-                    /*
-                     * PE FUN_0046f3f0: a circular test and a falloff, not
-                     * a box and a flat hit. Both halves matter — the
-                     * corners of the old bounding box were taking full
-                     * damage from a blast they were outside of.
-                     */
-                    bmass = nov_weap_blast_damage((int)s->mass_damage, bd2,
-                                                  s->blast_radius);
-                    benergy = nov_weap_blast_damage((int)s->energy_damage, bd2,
-                                                    s->blast_radius);
-                    if (bmass <= 0 && benergy <= 0) {
-                        continue;
-                    }
-                    bn->ion = nov_ion_add(bn->ion, s->ionization,
-                                          (int)bn->cls.ionize_max);
-                    nov_damage_apply(&bn->shields, &bn->armor,
-                                     bn->max_shields, (nov_i16)benergy,
-                                     (nov_i16)bmass, s->shield_pierce, 0);
-                    /* Blast victims hold the same grudge as direct hits. */
-                    bn->took_damage = 1;
-                    /* And can die of it, which they previously could not. */
-                    resolve_player_kill(t, store, bn);
-                }
-            }
+            apply_blast(t, store, s, n, NULL, blast_player,
+                        player_x, player_y, owner_is_player);
 
             s->alive = 0;
             hits++;
@@ -541,7 +611,10 @@ static int apply_player_team_pool(nov_traffic *t,
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
-                           const nov_store *store)
+                           const nov_store *store,
+                           nov_player_vitals *player,
+                           float player_x,
+                           float player_y)
 {
     int hits = 0;
     int ei;
@@ -550,7 +623,13 @@ int nov_traffic_apply_hits(nov_traffic *t,
         return 0;
     }
 
-    hits += apply_player_team_pool(t, player_combat, store);
+    /*
+     * The pilot's own pool is the one case where the blast can reach back
+     * at whoever fired it — PE FUN_00437780 exempts every ship but the
+     * player from its own blast.
+     */
+    hits += apply_player_team_pool(t, player_combat, store, player,
+                                   player_x, player_y, 1);
 
     /* Wingman combat pools fire NOV_TEAM_PLAYER — must resolve here. */
     for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
@@ -558,7 +637,8 @@ int nov_traffic_apply_hits(nov_traffic *t,
         if (!esc->alive || esc->role != 1) {
             continue;
         }
-        hits += apply_player_team_pool(t, &esc->combat, store);
+        hits += apply_player_team_pool(t, &esc->combat, store, player,
+                                       player_x, player_y, 0);
     }
     return hits;
 }
@@ -575,6 +655,7 @@ int nov_traffic_apply_hits(nov_traffic *t,
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
+                                         const nov_npc *owner,
                                          const char *killer_name,
                                          int killer_is_hector,
                                          int killer_hector_mult,
@@ -666,6 +747,13 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
                                               s->explode_type);
+            /*
+             * The shot went off on the player, so the player is the one
+             * ship the sweep must not touch again — everyone else
+             * standing next to us takes it.
+             */
+            apply_blast(t, store, s, NULL, owner, NULL, player_x, player_y,
+                        0);
             s->alive = 0;
 
             if (player->armor <= 0.0f) {
@@ -719,7 +807,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             continue; /* the same flag, in the other direction */
         }
         if (nov_traffic_apply_combat_hits_player(
-                t, &n->combat, n->name, n->is_hector, n->hector_mult,
+                t, &n->combat, n, n->name, n->is_hector, n->hector_mult,
                 n->booty != 0u && !n->is_hector, player, player_x,
                 player_y, player_vx, player_vy, player_mass_tons,
                 player_max_speed, store)) {
