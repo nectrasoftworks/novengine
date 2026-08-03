@@ -43,9 +43,12 @@ int nov_dude_parse(nov_dude *out,
             out->ship_count++;
         }
     }
-    if (size >= 0x4au) {
-        out->flags = (nov_u16)nov_read_be16(data + 0x48);
-    }
+    /*
+     * Booty and Flags are one word. The Bible's Flags table is the booty
+     * bits plus 0x0100; there is no second flags field, and reading one
+     * where it would have gone made fourteen düde classes untouchable.
+     */
+    out->flags = out->booty;
     out->loaded = 1;
     return NOV_OK;
 }

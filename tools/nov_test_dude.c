@@ -38,22 +38,26 @@ int main(void)
         memset(blob, 0, sizeof(blob));
         put16(blob, 0x00, 3);       /* AIType warship */
         put16(blob, 0x02, 129);     /* Govt */
-        put16(blob, 0x04, 0x0041);  /* Booty: food + money */
+        /*
+         * Booty and Flags are the same word. The Bible lists them
+         * separately but its Flags table is the booty bits verbatim
+         * plus 0x0100, and the record has no second flags field.
+         */
+        put16(blob, 0x04, 0x0141);  /* food + money, and no player hits */
         put16(blob, 0x06, -32768);  /* InfoTypes 0x8000 */
         put16(blob, 0x08, 200);     /* ShipType[0] */
         put16(blob, 0x0a, 201);     /* ShipType[1] */
         put16(blob, 0x0c, -1);      /* unused */
         put16(blob, 0x28, 30);      /* Probability[0] */
         put16(blob, 0x2a, 70);      /* Probability[1] */
-        put16(blob, 0x48, 0x0100);  /* Flags: no player hits */
 
         expect(nov_dude_parse(&d, 150, "Testers", blob, sizeof(blob)) == NOV_OK,
                "parse synthetic dude");
         expect(d.ai_type == 3, "AIType");
         expect(d.govt == 129, "Govt");
-        expect(d.booty == 0x0041u, "Booty flags");
+        expect(d.booty == 0x0141u, "Booty flags");
         expect(d.info_types == 0x8000u, "InfoTypes");
-        expect(d.flags == 0x0100u, "Flags");
+        expect(d.flags == d.booty, "Flags is the same word as Booty");
         expect(d.ship_count == 2, "two usable ship types");
         expect((d.booty & NOV_DUDE_BOOTY_MONEY) != 0u, "money booty bit");
         expect((d.flags & NOV_DUDE_FLAG_NO_PLAYER_HIT) != 0u,
@@ -135,6 +139,54 @@ int main(void)
         }
     } else {
         printf("(skip CE data checks: EV Nova/Nova Files absent)\n");
+    }
+
+    /*
+     * And against the shipped data: no CE düde is untouchable. The bit
+     * is for AuxShip mission escorts and no CE mission has aux ships.
+     * Reading a separate Flags word at +0x48 used to pick up an
+     * unrelated quad and mark fourteen classes immune, the Lone
+     * Federation Ship and five small interceptors among them — ships
+     * the player could neither shoot nor be shot by.
+     */
+    {
+        static nov_store ds;
+
+        if (nov_store_load_game_dir(&ds, "EV Nova") == NOV_OK) {
+            nov_type dt;
+            int immune = 0;
+            int seen = 0;
+            int id;
+
+            if (nov_type_parse("dude", &dt) == NOV_OK) {
+                for (id = 128; id < 640; id++) {
+                    const nov_res_ref *ref = nov_store_find(&ds, &dt,
+                                                            (nov_i16)id);
+                    const nov_u8 *blob;
+                    nov_u32 len = 0;
+                    nov_dude cd;
+
+                    if (ref == NULL) {
+                        continue;
+                    }
+                    blob = nov_store_data(&ds, ref, &len);
+                    if (blob == NULL ||
+                        nov_dude_parse(&cd, (nov_i16)id, ref->name, blob,
+                                       (size_t)len) != NOV_OK) {
+                        continue;
+                    }
+                    seen++;
+                    if ((cd.flags & NOV_DUDE_FLAG_NO_PLAYER_HIT) != 0u) {
+                        immune++;
+                    }
+                }
+            }
+            expect(seen > 100, "CE's düde classes load");
+            expect(immune == 0, "and not one of them is untouchable");
+            nov_store_free(&ds);
+        } else {
+            printf("(skip CE düde immunity check: EV Nova absent)\n");
+        }
     }
 
     printf("\nnov_test_dude: %s\n", fails ? "FAIL" : "ALL PASS");
