@@ -665,12 +665,19 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
      * The PE's own rate has been looked for and not found, so save the
      * next reader the search: the level lives at ship +0x64 and is read
      * by IsCloaked (FUN_0046c7a0) and by Decloak (FUN_00468190), but it
-     * is not written by any of HandleShip, FUN_00428340 (the per-ship
-     * frame update), FUN_0042d890 (stellar defence fire), FUN_004680d0
-     * (Cloak), FUN_00468190 (Decloak) or FUN_00411d00 (the NPC cloak
-     * policy). Cloak and Decloak only set the direction at +0xc8d8.
-     * What is left is the sprite layer, which is where a fade would
-     * naturally be integrated and which is a placeholder here.
+     * is not written by anything in the frame. FUN_00419210 is the
+     * frame's whole per-object sweep and every one of its passes has
+     * been read: HandleShip, FUN_00428340 (per ship), the HandleShot
+     * walk, then FUN_0042cd10 (stellar sprites), FUN_0042e160 (effects),
+     * FUN_0042c660 (explosions), FUN_0042c1b0 (debris), FUN_0042d890
+     * (stellar defence fire) and the rest. None touches +0x64. Neither
+     * do FUN_004680d0 (Cloak) or FUN_00468190 (Decloak), which set only
+     * the direction at +0xc8d8, nor FUN_00411d00, which decides whether
+     * to cloak and never how fast.
+     *
+     * What is left is the sprite layer itself — SpriteWorld — which is
+     * where a fade would naturally be integrated and which is a
+     * placeholder in this port.
      *
      * Until that rate is known, wëap ModVal 0x0001 "faster fading"
      * cannot be implemented without inventing a multiplier, and both
