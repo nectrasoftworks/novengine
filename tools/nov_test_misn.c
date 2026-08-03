@@ -1059,6 +1059,42 @@ int main(void)
         expect(nov_misn_is_running(&lg, 803) == 0, "803 is not");
 
         /*
+         * A mission is not offered when its destination is the system
+         * you are standing in — unless AvailStel pins it to one stellar,
+         * in which case it was placed there on purpose.
+         */
+        {
+            nov_i16 map[0x800];
+            int k;
+
+            for (k = 0; k < 0x800; k++) {
+                map[k] = -1;
+            }
+            map[200] = 42; /* stellar 200 sits in system 42 */
+            map[201] = 43;
+
+            memset(&d, 0, sizeof(d));
+            d.id = 805;
+            d.avail_stel = -1;
+            d.travel_stel = 200;
+            d.return_stel = -1;
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 1,
+                   "a delivery to the next system over is offered");
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 42) == 0,
+                   "one to the system you are in is not");
+            d.travel_stel = -1;
+            d.return_stel = 201;
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 0,
+                   "the return leg counts the same way");
+            d.avail_stel = 300; /* pinned to one stellar */
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 1,
+                   "a mission pinned to a stellar is exempt");
+            d.avail_stel = -1;
+            expect(nov_misn_offer_dest_elsewhere(&d, NULL, 43) == 1,
+                   "and without a map the rule stands down");
+        }
+
+        /*
          * Flags 0x2000 / 0x4000 gate on the hull's InherentAI (Bible:
          * 1 and 2 carry cargo, 3 and 4 fight). Ten CE missions refuse a
          * cargo hull; none refuses a warship, but the flag is there.

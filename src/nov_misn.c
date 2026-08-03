@@ -622,6 +622,42 @@ int nov_misn_offer_ship_ok(const nov_misn *m, nov_i16 inherent_ai)
 }
 
 /*
+ * PE: FUN_00441b40 — close, its two destination-system tests. The PE
+ * runs each system through FUN_0046b9b0 first, which swaps in the
+ * sÿst's alias at +0xba when it has one; no CE system does, so the
+ * identity we use agrees on the shipped data.
+ */
+int nov_misn_offer_dest_elsewhere(const nov_misn *m,
+                                  const nov_i16 *spob_syst,
+                                  nov_i16 syst_id)
+{
+    int k;
+    nov_i16 stel[2];
+
+    if (m == NULL || spob_syst == NULL || syst_id < 0) {
+        return 1;
+    }
+    /* A mission pinned to one stellar is placed on purpose. */
+    if (m->avail_stel >= 128 && m->avail_stel <= 2175) {
+        return 1;
+    }
+    stel[0] = m->travel_stel;
+    stel[1] = m->return_stel;
+    for (k = 0; k < 2; k++) {
+        nov_i16 sy;
+
+        if (stel[k] < 128 || stel[k] > 2175) {
+            continue; /* a band, not a stellar; resolved later */
+        }
+        sy = spob_syst[stel[k]];
+        if (sy >= 0 && sy == syst_id) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+/*
  * PE: FUN_00441b40 — match, the sixteen-slot walk that ends it.
  */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
@@ -739,6 +775,10 @@ int nov_misn_build_offers(nov_misn_offer *out,
             continue;
         }
         if (who != NULL && !nov_misn_offer_ship_ok(&m, hull_ai)) {
+            continue;
+        }
+        if (who != NULL &&
+            !nov_misn_offer_dest_elsewhere(&m, who->spob_syst, who->syst_id)) {
             continue;
         }
         if (nov_misn_is_running(log, m.id)) {

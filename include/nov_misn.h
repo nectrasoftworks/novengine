@@ -327,6 +327,13 @@ typedef struct nov_misn_avail {
     const nov_misn_log *log;     /* missions already running */
     int                 fuel;    /* jump fuel, for Flags 0x0008 */
     nov_i16             hull_ai; /* the player hull's InherentAI, 0 = unknown */
+    /*
+     * spöb id -> containing system, 0x800 entries (nov_galaxy's own
+     * map). With it the offer list can apply the PE's rule that a
+     * mission's destination must not be the system you are standing in.
+     */
+    const nov_i16      *spob_syst;
+    nov_i16             syst_id; /* the system you are standing in */
 } nov_misn_avail;
 
 /* Flags 0x0008: not offered below 100 units of fuel. 1 = offer it. */
@@ -348,6 +355,18 @@ int nov_misn_offer_affordable(const nov_misn *m, const nov_pilot *pilot);
  * (3 or 4). 1 = offer it.
  */
 int nov_misn_offer_ship_ok(const nov_misn *m, nov_i16 inherent_ai);
+
+/*
+ * 1 when the mission's TravelStel and ReturnStel are both somewhere
+ * other than `syst_id`. A mission whose AvailStel names a concrete
+ * stellar is exempt — that one is placed deliberately.
+ *
+ * spob_syst is nov_galaxy's spöb -> system map (0x800 entries); NULL
+ * skips the rule.
+ */
+int nov_misn_offer_dest_elsewhere(const nov_misn *m,
+                                  const nov_i16 *spob_syst,
+                                  nov_i16 syst_id);
 
 /* 1 when this mission id already occupies a slot. */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);

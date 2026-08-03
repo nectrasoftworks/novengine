@@ -5,6 +5,15 @@
  * main.c. App layer only.
  */
 #include "nov_app.h"
+
+/*
+ * The galaxy map is owned by the app layer (nov_app_state.c). Only the
+ * spöb -> system table is wanted here, to keep the offer list from
+ * advertising a delivery to the system you are standing in; pulling in
+ * nov_app_state.h would drag every other global with it and shadow half
+ * this file's parameters.
+ */
+extern nov_galaxy galaxy;
 #include "nov_rnd.h"
 
 #include "nov_bits.h"
@@ -635,7 +644,9 @@ void enter_landed(const nov_stellar *st,
                               .contrib = contrib,
                               .log = missions,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
-                              .hull_ai = sim->player.cls.inherent_ai});
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .syst_id = sim->world.syst.id});
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
             printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
@@ -794,7 +805,9 @@ void shop_offers_on_enter(int loc,
                                        .log = &sim->missions,
                                        .fuel = sim->vitals.fuel,
                                        .hull_ai =
-                                           sim->player.cls.inherent_ai});
+                                           sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .syst_id = sim->world.syst.id});
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -997,7 +1010,9 @@ void activate_hub_service(int svc,
                               .contrib = contrib,
                               .log = missions,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
-                              .hull_ai = sim->player.cls.inherent_ai});
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .syst_id = sim->world.syst.id});
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
@@ -1017,7 +1032,9 @@ void activate_hub_service(int svc,
                               .contrib = contrib,
                               .log = missions,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
-                              .hull_ai = sim->player.cls.inherent_ai});
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .syst_id = sim->world.syst.id});
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
@@ -1031,7 +1048,9 @@ void activate_hub_service(int svc,
                     .contrib = contrib,
                     .log = missions,
                     .fuel = vitals != NULL ? vitals->fuel : 0,
-                    .hull_ai = sim->player.cls.inherent_ai});
+                    .hull_ai = sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .syst_id = sim->world.syst.id});
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;
