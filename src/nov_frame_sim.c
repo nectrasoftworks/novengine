@@ -1067,9 +1067,6 @@ void space_tick(float dt, int win_w, int win_h)
          * down as tiny with no counterpart; it is the goal tick, and
          * this is ours.
          */
-        nov_misn_update_combat_goals(&g_sim.missions,
-                                     g_sim.traffic.kill_count, &g_sim.pilot,
-                                     &mw);
         nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
                                       &g_sim.pilot, &mw);
     }

@@ -35,29 +35,90 @@ int main(void)
     nov_calendar_init(&cal);
     nov_misn_log_init(&log);
 
-    memset(&def, 0, sizeof(def));
-    snprintf(def.name, sizeof(def.name), "Bounty Hunt");
-    def.id = 300;
-    def.ship_count = 3;
-    def.cargo_qty = -1;
-    def.travel_stel = -1;
-    def.return_stel = 128;
-    def.pay_val = 5000;
-    def.can_abort = 1;
+    /*
+     * ShipGoal 0 counts the mission's own ships, not the player's kill
+     * total. The PE tests its destroyed count (+0x26) against ShipCount
+     * — passing traffic you shoot on the way has nothing to do with it.
+     */
+    {
+        nov_traffic traffic;
 
-    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0, "accept bounty");
-    expect(log.active[slot].kills_needed == 3, "kills needed 3");
-    nov_misn_set_kill_baseline(&log, slot, 10);
-    nov_misn_update_combat_goals(&log, 12, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(log.active[slot].combat_goal_done == 0, "not enough kills yet");
-    nov_misn_update_combat_goals(&log, 13, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(log.active[slot].combat_goal_done == 1, "kills goal met");
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Bounty Hunt");
+        def.id = 300;
+        def.ship_goal = NOV_MISN_GOAL_DESTROY;
+        def.ship_count = 3;
+        def.cargo_qty = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 5000;
+        def.can_abort = 1;
+
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 3,
+               "accept bounty for three");
+
+        nov_traffic_init(&traffic);
+        traffic.kill_count = 40; /* a busy afternoon shooting pirates */
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0,
+               "other people's ships do not count");
+
+        traffic.misn_kills[slot] = 2;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0, "two of three");
+        traffic.misn_kills[slot] = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 1, "three of three");
+        nov_traffic_free(&traffic);
+    }
     {
         int done = 0;
         int pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
         expect(done == 1 && pay == 5000, "bounty completes on return");
     }
+
+    /*
+     * A mission with no ShipGoal asks nothing of its ships. 243 CE
+     * missions spawn ships with goal -1 — ambushes, decoys, escorts
+     * that turn on you — and every one of them can be handed in whether
+     * you fought or ran.
+     */
+    {
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Delivery, With Company");
+        def.id = 303;
+        def.ship_goal = -1;
+        def.ship_count = 4;
+        def.cargo_qty = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 700;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 0,
+               "a goal-less mission asks for no kills");
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(&log, &pilot,
+                                       &(nov_misn_world){.store = NULL,
+                                                         .syst_id = 0,
+                                                         .spob_id = 128,
+                                                         .cal = &cal},
+                                       &done);
+            expect(done == 1 && pay == 700, "and hands in without a fight");
+        }
+    }
+    nov_misn_log_init(&log);
 
     /*
      * ShipGoal 3 escorts the mission's OWN ships — Bible: "keep them
@@ -373,7 +434,7 @@ int main(void)
         snprintf(def.name, sizeof(def.name), "Rescue Raczak");
         def.id = 313;
         def.ship_goal = NOV_MISN_GOAL_RESCUE;
-        def.ship_count = 2;
+        def.ship_count = 1; /* every CE rescue asks for exactly one */
         def.travel_stel = -1;
         def.return_stel = 128;
         def.pay_val = 500;
@@ -384,7 +445,7 @@ int main(void)
                                                  .spob_id = 128,
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 1,
-               "rescue quota is 1 whatever ShipCount");
+               "rescue quota follows ShipCount, as board does");
         nov_misn_note_boarded(&log, &pilot, 0, -1, NULL);
         expect(log.active[slot].special_prog == 0,
                "rescue: boarding traffic does nothing");

@@ -33,9 +33,9 @@ Fields seen so far, all found while reversing something else:
 | `+0x55` | flags; bit `0x400` suppresses the "cargo lost" message, `0x10` makes the load re-arm on reload | `FUN_0041f330`, `FUN_004ca120` |
 | `+0x67`, `+0x69` | a counter the pilot load clears and re-arms to rnd(70)+70 | `FUN_004ca120` |
 | `+0x20` | **DatePostInc** — days the calendar jumps on completion or auto-abort (disk `0x65e`) | `FUN_0043f8c0` |
-| `+0x26` | specials disabled so far | `FUN_00443c60` |
+| `+0x26` | specials destroyed so far | `FUN_00443c60` |
 | `+0x28` | specials boarded so far | `FUN_00443c60` |
-| `+0x2a` | specials destroyed so far | `FUN_00443c60` |
+| `+0x2a` | specials disabled so far | `FUN_00443c60` |
 | `+0x2c` | specials still owed a spawn | `FUN_0043f8c0`, `FUN_00443c60` |
 | `+0x2e` | specials that jumped out | `FUN_00443c60` |
 | `+0x30` | ShipCount, the goal target | `FUN_0043f8c0` |
@@ -57,12 +57,20 @@ the mïsn resource. Reading it settled three things the engine had wrong:
    days), 609 and 610 (14), 659 (185, the Auroran training) and 608
    (`-1`, which the Bible's "greater than zero" makes inert).
 
-`FUN_00443c60` is the goal tick, and it settled the escort goal too:
-ShipGoal 3 watches the mission's **own** ships, failing the mission the
-moment `+0x26` (disabled) or `+0x2a` (destroyed) goes above zero and
-holding the goal met while one is still flying. The engine had been
-watching the player's hired wingmen, and falling back to a substring
-search of the mission's *name* when the goal field was missing.
+`FUN_00443c60` is the goal tick, and it decides every ShipGoal against
+the mission's **own** counters, never the player's kill total:
+
+| Goal | Test |
+|------|------|
+| 0 destroy | `ShipCount <= +0x26` |
+| 1 disable | `ShipCount <= +0x2a`, and `+0x26 > 0` **fails** it outright |
+| 2 board / 5 rescue | `ShipCount <= +0x28` |
+| 3 escort | fails on `+0x26` or `+0x2a` above zero, else met while one is alive |
+| 6 chase | `ShipCount <= +0x2e + +0x26` |
+| −1 none | met on sight; the mission asks nothing of its ships |
+
+Every comparison is `<=`, so a goal with ShipCount 0 is met the moment it
+is looked at — there is no floor of one.
 
 **Still to reverse:** `+0x2c` and `+0x2e`, the still-owed and jumped-out
 counts. We track destroyed and disabled now, but derive chase progress by

@@ -3952,8 +3952,6 @@ mw.legal_map = &legal_map;
                            "space).\n");
                 } else {
                     nov_misn_active *a = &g_sim.missions.active[slot];
-                    nov_misn_set_kill_baseline(&g_sim.missions, slot,
-                                               g_sim.traffic.kill_count);
                     printf("Accepted: %s\n", m->name);
                     show_mission_brief(m);
                     printf("  travel spob %d  return spob %d  "
@@ -3965,9 +3963,9 @@ mw.legal_map = &legal_map;
                                a->cargo_qty, a->cargo_type,
                                a->cargo_picked);
                     }
-                    if (a->kills_needed > 0) {
-                        printf("  bounty: destroy %d ships\n",
-                               a->kills_needed);
+                    if (a->special_quota > 0) {
+                        printf("  ship goal %d over %d of its ships\n",
+                               (int)a->def.ship_goal, a->special_quota);
                     }
                     /*
                      * Retire the offer: it is now in the log, and the

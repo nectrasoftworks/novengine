@@ -166,8 +166,6 @@ typedef struct nov_misn_active {
     int     cargo_picked;   /* 1 after pickup */
     int     cargo_dropped;  /* 1 after dropoff */
     int     deadline_day;   /* absolute game day; -1 none */
-    int     kills_at_accept; /* player kill counter snapshot */
-    int     kills_needed;    /* ShipCount bounty; 0 = none */
     int     combat_goal_done; /* 1 when kill/disable/board quota met */
     int     ship_done_fired;  /* OnShipDone applied (once, at goal met) */
     int     special_quota;   /* ShipCount for DISABLE/BOARD goals; 0 none */
@@ -452,18 +450,6 @@ void nov_misn_fail_scanned(nov_misn_log *log,
                            nov_pilot *pilot,
                            const nov_misn_world *world);
 
-void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills);
-
-/*
- * Pass the current player kill count. Updates kill-goal progress;
- * `world` carries the context OnFailure's Sxxx needs.
- *
- * PE: FUN_00443c60 — close, the PE tests every ShipGoal as ships die.
- */
-void nov_misn_update_combat_goals(nov_misn_log *log,
-                                  int player_kills,
-                                  nov_pilot *pilot,
-                                  const nov_misn_world *world);
 
 /*
  * Per-frame special-ship goal progress over the live traffic:

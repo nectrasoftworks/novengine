@@ -75,7 +75,7 @@ int main(void)
 
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept bounty");
-    expect(log.active[slot].kills_needed == 1, "kill quota 1");
+    expect(log.active[slot].special_quota == 1, "destroy quota 1");
     expect(log.active[slot].specials_spawned == 0, "not yet spawned");
 
     n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 1000.0f, 1000.0f);

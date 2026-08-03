@@ -156,8 +156,8 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
         m->cargo_picked = a->cargo_picked;
         m->cargo_dropped = a->cargo_dropped;
         m->deadline_day = a->deadline_day;
-        m->kills_at_accept = a->kills_at_accept;
-        m->kills_needed = a->kills_needed;
+        m->kills_at_accept = 0; /* v10 and older wire slot, now unused */
+        m->kills_needed = 0; /* v10 and older wire slot, now unused */
         m->combat_goal_done = a->combat_goal_done;
         m->escort_required = 0; /* v10 and older wire slot, now unused */
         snprintf(m->ship_name, sizeof(m->ship_name), "%.63s", a->ship_name);
@@ -252,8 +252,6 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
         a->cargo_picked = m->cargo_picked;
         a->cargo_dropped = m->cargo_dropped;
         a->deadline_day = m->deadline_day;
-        a->kills_at_accept = m->kills_at_accept;
-        a->kills_needed = m->kills_needed;
         a->combat_goal_done = m->combat_goal_done;
         snprintf(a->ship_name, sizeof(a->ship_name), "%.63s", m->ship_name);
         snprintf(a->ship_subtitle, sizeof(a->ship_subtitle), "%.63s",

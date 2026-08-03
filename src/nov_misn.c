@@ -1177,8 +1177,6 @@ int nov_misn_accept(nov_misn_log *log,
     a->cargo_picked = 0;
     a->cargo_dropped = 0;
     a->deadline_day = -1;
-    a->kills_at_accept = 0; /* caller may set via nov_misn_set_kill_baseline */
-    a->kills_needed = 0;
     a->combat_goal_done = 0;
     a->special_quota = 0;
     a->special_prog = 0;
@@ -1197,41 +1195,41 @@ int nov_misn_accept(nov_misn_log *log,
      *              modeled, so presence stands in for "onscreen")
      *  5 Rescue  → specials start disabled; board one
      *  6 Chase   → all specials destroyed or driven to jump out
-     * Name "Escort" remains a fallback for hand-built test defs.
+     * All of them are decided in nov_misn_update_special_goals against
+     * the mission's own ships, never the player's kill total or hired
+     * escorts.
      */
     /*
-     * ShipGoal 3 is "keep the mission's own ships from getting killed",
-     * decided in nov_misn_update_special_goals against those ships.
+     * A mission with no ShipGoal asks nothing of its ships — 243 of the
+     * CE missions that spawn ships are goal -1 ambushes, decoys and
+     * escorts-that-turn, and the PE lets every one of them be handed in
+     * whether you fought or ran. We used to invent a "destroy them all"
+     * quota for those, so a third of the campaign could not be finished
+     * without a fight it never asked for.
      */
-    if (def->ship_count > 0 &&
-        (def->ship_goal == NOV_MISN_GOAL_DESTROY ||
-         def->ship_goal == NOV_MISN_GOAL_NONE ||
-         def->ship_goal < 0) &&
-        !mission_needs_cargo(a) && def->cargo_qty <= 0) {
-        /* Bounty-style destroy quota (docs/re/mission-goals.md). */
-        a->kills_needed = (int)def->ship_count;
-        if (a->kills_needed > 20) {
-            a->kills_needed = 20;
-        }
-    }
-    if (def->ship_goal == NOV_MISN_GOAL_DISABLE ||
+    if (def->ship_goal == NOV_MISN_GOAL_DESTROY ||
+        def->ship_goal == NOV_MISN_GOAL_DISABLE ||
         def->ship_goal == NOV_MISN_GOAL_BOARD ||
         def->ship_goal == NOV_MISN_GOAL_OBSERVE ||
         def->ship_goal == NOV_MISN_GOAL_RESCUE ||
         def->ship_goal == NOV_MISN_GOAL_CHASE) {
+        /*
+         * ShipCount as written. The PE compares it with `<=` against
+         * the count it has reached, so a goal with ShipCount 0 is met
+         * the moment it is looked at — no floor of one.
+         */
         a->special_quota = (int)def->ship_count;
-        if (a->special_quota < 1) {
-            a->special_quota = 1;
-        }
         if (a->special_quota > 20) {
-            a->special_quota = 20;
+            a->special_quota = 20; /* our pool, not the PE's */
+        }
+        if (a->special_quota < 0) {
+            a->special_quota = 0;
         }
         /*
-         * However many specials spawn, an observation is met by
-         * presence and a rescue by boarding a single ship.
+         * However many specials spawn, an observation is met by having
+         * them in the system with you.
          */
-        if (def->ship_goal == NOV_MISN_GOAL_OBSERVE ||
-            def->ship_goal == NOV_MISN_GOAL_RESCUE) {
+        if (def->ship_goal == NOV_MISN_GOAL_OBSERVE && a->special_quota > 0) {
             a->special_quota = 1;
         }
     }
@@ -1621,46 +1619,6 @@ void nov_misn_fail_scanned(nov_misn_log *log,
 }
 
 
-/*
- * PE: none — the PE counts a mission's ship kills in its own slot record;
- * the snapshot-and-compare is ours.
- */
-void nov_misn_set_kill_baseline(nov_misn_log *log, int slot, int kills)
-{
-    if (log == NULL || slot < 0 || slot >= NOV_MISN_ACTIVE_MAX) {
-        return;
-    }
-    if (log->active[slot].used) {
-        log->active[slot].kills_at_accept = kills;
-    }
-}
-
-/*
- * PE: FUN_00443c60 — close, the kill quota and the escort-lost failure;
- * the PE tests every ShipGoal in one place as ships die.
- */
-void nov_misn_update_combat_goals(nov_misn_log *log,
-                                  int player_kills,
-                                  nov_pilot *pilot,
-                                  const nov_misn_world *world)
-{
-    int i;
-    if (log == NULL) {
-        return;
-    }
-    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
-        nov_misn_active *a = &log->active[i];
-        if (!a->used) {
-            continue;
-        }
-        if (a->kills_needed > 0) {
-            if (player_kills - a->kills_at_accept >= a->kills_needed) {
-                a->combat_goal_done = 1;
-                apply_ship_done(log, i, pilot, world);
-            }
-        }
-    }
-}
 
 /*
  * PE: FUN_00443c60 — close, the disable, board, observe and chase goals;
@@ -1739,7 +1697,31 @@ void nov_misn_update_special_goals(nov_misn_log *log,
         if (a->combat_goal_done) {
             continue;
         }
-        if (a->def.ship_goal == NOV_MISN_GOAL_DISABLE && a->special_quota > 0) {
+        /*
+         * ShipGoal 0: the mission's own ships, all of them. The PE
+         * tests its destroyed count against ShipCount and never looks
+         * at the player's kill total, so shooting passing traffic does
+         * nothing for a bounty.
+         */
+        if (a->def.ship_goal == NOV_MISN_GOAL_DESTROY && a->special_quota > 0) {
+            if (a->specials_destroyed >= a->special_quota) {
+                a->combat_goal_done = 1;
+                a->special_prog = a->specials_destroyed;
+                printf("Mission \"%s\": destroy goal met (%d/%d)\n",
+                       a->def.name, a->specials_destroyed, a->special_quota);
+                apply_ship_done(log, i, pilot, world);
+            }
+        } else if (a->def.ship_goal == NOV_MISN_GOAL_DISABLE &&
+                   a->special_quota > 0) {
+            /*
+             * Disable means disable. The PE fails the mission outright
+             * once its destroyed count goes above zero — you were told
+             * not to kill them.
+             */
+            if (a->specials_destroyed > 0) {
+                fail_mission(log, i, pilot, "special destroyed", world);
+                continue;
+            }
             if (disabled_n >= a->special_quota) {
                 a->combat_goal_done = 1;
                 a->special_prog = disabled_n;
@@ -1770,11 +1752,19 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                    a->special_quota > 0) {
             /*
              * Bible ShipGoal 6: the specials must all be destroyed or
-             * driven to hyper out. specials_seen keeps a system entry
-             * where the spawn failed (pool pressure) from counting as
-             * an empty battlefield.
+             * driven to hyper out. The PE adds its destroyed and
+             * jumped-out counts and compares the sum to ShipCount; we
+             * have the first and stand in for the second with "none of
+             * them is here any more". specials_seen keeps a system
+             * entry where the spawn failed (pool pressure) from
+             * counting as an empty battlefield.
              */
-            if (alive_n > 0) {
+            if (a->specials_destroyed >= a->special_quota) {
+                a->combat_goal_done = 1;
+                a->special_prog = a->specials_destroyed;
+                printf("Mission \"%s\": chase complete\n", a->def.name);
+                apply_ship_done(log, i, pilot, world);
+            } else if (alive_n > 0) {
                 a->specials_seen = 1;
             } else if (a->specials_spawned && a->specials_seen) {
                 a->combat_goal_done = 1;
@@ -1966,9 +1956,6 @@ int nov_misn_on_land(nov_misn_log *log,
             continue;
         }
         if (!cargo_goal_satisfied(a)) {
-            continue;
-        }
-        if (a->kills_needed > 0 && !a->combat_goal_done) {
             continue;
         }
         if (a->special_quota > 0 && !a->combat_goal_done) {

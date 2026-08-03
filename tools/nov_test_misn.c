@@ -135,7 +135,6 @@ int main(void)
     def.pay_val = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "ShipGoal escort accepted");
-    expect(log.active[slot].kills_needed == 0, "escort not kill quota");
     log.active[slot].def.can_abort = 1;
     (void)nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
 
@@ -149,7 +148,8 @@ int main(void)
     def.cargo_qty = -1;
     def.can_abort = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].kills_needed == 4, "ShipGoal destroy quota");
+    expect(slot >= 0 && log.active[slot].special_quota == 4,
+           "ShipGoal destroy quota");
 
     /* Parse CanAbort/TimeLimit/ShipGoal from synthetic blob */
     {

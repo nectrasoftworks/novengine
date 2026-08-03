@@ -39,6 +39,11 @@ typedef struct nov_save_misn {
     int     cargo_picked;
     int     cargo_dropped;
     int     deadline_day;
+    /*
+     * Dead since the destroy goal was moved onto the mission's own
+     * ships; kept so v10 and older pilot files still line up. Always
+     * written as zero.
+     */
     int     kills_at_accept;
     int     kills_needed;
     int     combat_goal_done;
