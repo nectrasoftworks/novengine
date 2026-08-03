@@ -713,20 +713,60 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
 }
 
 /*
- * PE NPCs derive afterburner (+0xbd, FUN_0046b260) and cloak
- * (FUN_00467e80 NPC branch) from the class default outfits.
+ * The cloak an NPC flies comes from its class default outfits; the
+ * afterburner does NOT — FUN_0046b260 reads shïp Flags2 alone:
  *
- * PE: FUN_0046b260 — close, the afterburner flag ship+0xbd; the cloak
- * nibbles come from GetCloakFuelDrain 00464db0 and only the two outfits
- * the engine simulates are resolved.
+ *   0x0400 refuses outright;
+ *   0x0040 always grants;
+ *   0x0020 grants when rnd(1344) + 256 <= rating / shuttle-Strength,
+ *          the rating being the player's accumulator (rating_points).
+ *
+ * So late-game traffic — as the accumulator climbs past 256 x the
+ * shuttle's Strength — starts outrunning the player, which reading it
+ * off a ModType-15 default outfit never did.
+ *
+ * PE: FUN_0046b260 — match, the afterburner arm; the cloak nibbles are
+ * GetCloakFuelDrain 00464db0.
  */
-static void resolve_default_outfits(nov_npc *n, const nov_store *store)
+static void resolve_default_outfits(nov_traffic *t, nov_npc *n,
+                                    const nov_store *store)
 {
     int i;
     nov_type t_outf;
+    unsigned f2;
+
     if (n == NULL || store == NULL) {
         return;
     }
+    f2 = n->cls.flags2;
+    if ((f2 & 0x0400u) != 0u) {
+        n->has_afterburner = 0;
+    } else if ((f2 & 0x0040u) != 0u) {
+        n->has_afterburner = 1;
+    } else if ((f2 & 0x0020u) != 0u && t != NULL) {
+        /* shipclass[0] is the Shuttle (id 128); its Strength gates it. */
+        int base = 1;
+        nov_type t_ship;
+        const nov_res_ref *sref;
+
+        if (nov_type_parse("ship", &t_ship) == NOV_OK &&
+            (sref = nov_store_find(store, &t_ship, 128)) != NULL) {
+            const nov_u8 *sb;
+            nov_u32 sl = 0;
+            nov_ship_class shuttle;
+
+            sb = nov_store_data(store, sref, &sl);
+            if (sb != NULL &&
+                nov_ship_parse(&shuttle, 128, sref->name, sb, (size_t)sl) ==
+                    NOV_OK &&
+                shuttle.strength > 0) {
+                base = shuttle.strength;
+            }
+        }
+        n->has_afterburner =
+            nov_rnd(0x540) + 0x100 <= t->rating_points / base ? 1 : 0;
+    }
+
     (void)nov_type_parse("outf", &t_outf);
     for (i = 0; i < 8; i++) {
         const nov_res_ref *ref;
@@ -747,9 +787,7 @@ static void resolve_default_outfits(nov_npc *n, const nov_store *store)
                            (size_t)len) != NOV_OK) {
             continue;
         }
-        if (item.mod_type == NOV_MOD_AFTERBURNER) {
-            n->has_afterburner = 1;
-        } else if (item.mod_type == NOV_MOD_CLOAK) {
+        if (item.mod_type == NOV_MOD_CLOAK) {
             n->has_cloak = 1;
             n->cloak_fuel_drain = (item.mod_val >> 4) & 0xf;
             n->cloak_shield_drain = (item.mod_val >> 8) & 0xf;
@@ -853,7 +891,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->dest_spob = -1;
     n->board_victim = -1;
     n->cloak_dir = -1;
-    resolve_default_outfits(n, store);
+    resolve_default_outfits(t, n, store);
     /*
      * PE FUN_004254b0: ship+0x40 = FUN_0046b870(class) — per-ship speed
      * factor uniform in [1−V/100, 1+V/100], V = shïp Skill (1..50).
@@ -903,9 +941,12 @@ int nov_traffic_spawn_special(nov_traffic *t,
 }
 
 /*
- * PE: FUN_00421fd0 — close, the stellar defender launch: stationary on
- * the stellar, marked with it and set on the player (FUN_00410700). The
- * hull comes from the dëde's first ship rather than a weighted pick.
+ * PE: FUN_00421fd0 — match, the stellar defender launch: it comes off
+ * the stellar at FULL SPEED on its OWN random heading (GetMaxSpeed then
+ * add_polar(rnd(360), maxSpeed)), marked with the stellar and set on
+ * the player. The caller's heading only orients the hull; the velocity
+ * is the defender's own. The hull is the dëde's first ship rather than
+ * a weighted pick.
  */
 int nov_traffic_launch_defender(nov_traffic *t,
                                 const nov_store *store,
@@ -934,11 +975,22 @@ int nov_traffic_launch_defender(nov_traffic *t,
     {
         nov_npc *n = &t->npcs[slot];
 
+        float ms = 0.0f;
+        float rad;
+        int rh = nov_rnd(360);
+
+        const nov_govt *dg =
+            govt >= 128 ? nov_govt_get(t->govts, govt) : NULL;
+
         n->def_stellar = spob_id;
         n->gov = govt;
-        /* PE launches them stationary, pointed out from the stellar. */
-        n->body.vx = 0.0f;
-        n->body.vy = 0.0f;
+        n->no_disable = dg != NULL && (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+        /* Full speed on the defender's own random heading (0042216d). */
+        nov_ship_motion_params(&n->cls, &ms, NULL, NULL);
+        rad = (float)rh * (float)(M_PI / 180.0);
+        n->body.vx = ms * (float)sin((double)rad);
+        n->body.vy = -ms * (float)cos((double)rad);
+        n->body.heading_deg = (float)rh;
         n->ai_state = NOV_AI_ENGAGE;
         n->ai_order = NOV_AIO_DEFRET;
     }
@@ -1134,8 +1186,12 @@ int nov_traffic_take_pickup(nov_traffic *t, int idx)
 }
 
 /*
- * PE: FUN_0041cf40 [MisnShipSpawn] — close, the mission ship-swap: the
- * hull comes from the mission's dëde and the original stops existing.
+ * PE: FUN_0041cf40 [MisnShipSpawn] — close. It has NO victim: it
+ * allocates a fresh slot, honours a mission's pinned ShipType, and
+ * otherwise walks the dëde twice (enabled hulls first). It despawns
+ * nothing. Our `victim` argument is the engine's own accounting — the
+ * ship being replaced in a mission's roster — and the caller decides
+ * its fate; we no longer destroy a live NPC the original leaves flying.
  * PE keeps the mïsn runtime linkage this does not.
  */
 int nov_traffic_swap_mission_ship(nov_traffic *t,
@@ -1177,11 +1233,21 @@ int nov_traffic_swap_mission_ship(nov_traffic *t,
     fresh->body.vy = old->body.vy;
     fresh->body.heading_deg = old->body.heading_deg;
     fresh->gov = dude.govt;
+    {
+        const nov_govt *dg =
+            dude.govt >= 128 ? nov_govt_get(t->govts, dude.govt) : NULL;
+
+        fresh->no_disable =
+            dg != NULL && (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+    }
     if (dude.ai_type > 0) {
         fresh->ai_type = dude.ai_type;
     }
-    /* The original ship simply stops existing (PE clears +0xb8). */
-    nov_traffic_despawn(t, victim);
+    /*
+     * The original keeps flying — FUN_0041cf40 despawns nobody. The
+     * caller that wanted a slot returned gets the fresh one; whether
+     * the victim leaves is the mission's business, not the spawner's.
+     */
     return idx;
 }
 
@@ -1580,6 +1646,8 @@ int nov_traffic_spawn_system(nov_traffic *t,
                                 NOV_OK) {
                                 t->npcs[k].speed_mult *=
                                     nov_govt_speed_mult(&g);
+                                t->npcs[k].no_disable =
+                                    (g.flags & NOV_GOVT_NO_RECORD) != 0u;
                             }
                         }
                         if (dude.ai_type > 0) {

@@ -393,7 +393,8 @@ float nov_ship_disable_armor_frac(const nov_ship_class *cls)
     if (cls != NULL && (cls->flags & NOV_SHIP_FLAG_DISAB_10) != 0) {
         return 0.10f;
     }
-    return 0.33f;
+    /* The PE's default is a third exactly (0x00575808 = 1/3), not 0.33. */
+    return 1.0f / 3.0f;
 }
 
 /*

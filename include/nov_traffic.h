@@ -118,6 +118,8 @@ typedef struct nov_npc {
     float          dest_y;
     int            has_dest;
     int            untouchable;   /* dëde flag 0x0100: no hits with player */
+    /* gövt Flags 0x0800: this government's ships cannot be disabled. */
+    int            no_disable;
     /*
      * Captain Hector (PE përs slot 0x3ff, FUN_0046ac50): flag-gated
      * shareware enforcer. hector_mult scales his shot damage ×2/3/5 by

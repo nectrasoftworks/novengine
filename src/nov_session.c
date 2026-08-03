@@ -1360,6 +1360,16 @@ void respawn_mission_specials(nov_misn_log *missions,
                              (int)sizeof(n->name) - 1, pr.name);
                     if (pr.govt >= 128) {
                         n->gov = pr.govt;
+                        {
+                            const nov_govt *dg =
+                                pr.govt >= 128
+                                    ? nov_govt_get(&govts, pr.govt)
+                                    : NULL;
+
+                            n->no_disable =
+                                dg != NULL &&
+                                (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+                        }
                     }
                     /*
                      * AI type and aggression come straight off the

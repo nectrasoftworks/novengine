@@ -576,8 +576,13 @@ int main(void)
                         &st4, &sw, victim, dude_id, NOV_FOF_HOSTILE);
                     expect(ns >= 0, "mission ship-swap spawns a hull");
                     if (ns >= 0) {
-                        expect(!st4.npcs[victim].alive || ns == victim,
-                               "the original hull is removed");
+                        /*
+                         * The spawner despawns nobody (PE FUN_0041cf40):
+                         * the original stays flying, and retiring it is
+                         * the caller's decision.
+                         */
+                        expect(st4.npcs[victim].alive && ns != victim,
+                               "the original hull keeps flying");
                         expect(st4.npcs[ns].body.vx > 32.9f &&
                                    st4.npcs[ns].body.vx < 33.1f,
                                "the new ship inherits velocity");
@@ -592,6 +597,34 @@ int main(void)
             nov_traffic_free(&st4);
             nov_store_free(&sw);
         }
+    }
+
+    /*
+     * Disabled has three arms before the armour fraction (PE
+     * FUN_004687b0): an undisableable government, a stellar defender,
+     * and only then a third of MaxArmor.
+     */
+    {
+        nov_npc dn;
+
+        memset(&dn, 0, sizeof(dn));
+        dn.alive = 1;
+        dn.max_armor = 300.0f;
+        dn.armor = 50.0f; /* well under a third */
+        dn.def_stellar = -1;
+        expect(nov_npc_is_disabled(&dn) == 1,
+               "a battered ordinary ship is disabled at a third armour");
+        dn.no_disable = 1;
+        expect(nov_npc_is_disabled(&dn) == 0,
+               "an undisableable government's ship never is");
+        dn.no_disable = 0;
+        dn.def_stellar = 200;
+        expect(nov_npc_is_disabled(&dn) == 0,
+               "nor is a stellar's own defender");
+        dn.def_stellar = -1;
+        dn.armor = 120.0f; /* above a third of 300 */
+        expect(nov_npc_is_disabled(&dn) == 0,
+               "and above a third it flies on");
     }
 
     if (fails == 0) {

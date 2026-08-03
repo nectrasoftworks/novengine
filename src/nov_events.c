@@ -3843,6 +3843,13 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                             ? NOV_FOF_HOSTILE
                                             : NOV_FOF_FRIENDLY);
                                 if (ns >= 0) {
+                                    /*
+                                     * This përs path really does replace
+                                     * its hull, so the caller retires the
+                                     * old one — the spawner itself no
+                                     * longer despawns (PE FUN_0041cf40).
+                                     */
+                                    nov_traffic_despawn(&g_sim.traffic, ti);
                                     printf("%s's ship is "
                                            "replaced by the "
                                            "mission ship.\n",

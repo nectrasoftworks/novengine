@@ -164,9 +164,17 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
 }
 
 /*
- * PE: FUN_0040faa0 — close, PE's is-hostile test over gövt flags and
- * relations; PE answers per query while this collapses the answer into a
- * three-way FOF the renderer and the AI both read.
+ * The player-facing friend-or-foe standing, derived from government
+ * relations, the legal record and rank respect.
+ *
+ * PE: none for THIS rule. FUN_0040faa0 — the anchor this once claimed —
+ * is not a government test at all: its body asks "is that ship
+ * currently targeting me or one of my escorts, with an AI order outside
+ * {5,7,9,10,11,12,15,18}", and touches the government only through one
+ * byte at govt+0x84. The PE has no single standing-FOF function; it
+ * answers hostility per query from live target links. This is the
+ * engine's own colour rule, kept because the renderer and the AI both
+ * want one three-way answer.
  */
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               const nov_rank_table *ranks,
