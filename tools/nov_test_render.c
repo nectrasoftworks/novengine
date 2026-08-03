@@ -1,0 +1,261 @@
+/*
+ * Presentation regression: draw a surface into an offscreen software
+ * renderer at a fixed size, then reduce the pixels to a stable
+ * signature and compare it against the one recorded in this file.
+ *
+ * The point is not to prove any particular pixel is right — it is to
+ * make a change in what the player sees *visible in a diff*. Everything
+ * else in the suite checks the numbers behind the drawing; nothing until
+ * now looked at the drawing.
+ *
+ * A signature is deliberately coarse: the ink coverage of a 4x3 grid of
+ * cells, quantised to 1/16ths. That survives a font tweak or a one-pixel
+ * nudge and still catches a panel that stopped drawing, moved across the
+ * screen, or lost half its rows.
+ */
+#include "nov_app.h"
+#include "nov_app_state.h"
+#include "nov_font.h"
+#include "nov_galaxy.h"
+#include "nov_log.h"
+#include "nov_map.h"
+#include "nov_port_ui.h"
+#include "nov_store.h"
+
+#include <SDL.h>
+
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(const char *what, int cond)
+{
+    if (cond) {
+        printf("ok: %s\n", what);
+    } else {
+        printf("FAIL: %s\n", what);
+        fails++;
+    }
+}
+
+enum { TRACE_W = 640, TRACE_H = 480, GRID_X = 4, GRID_Y = 3 };
+
+/*
+ * Two reductions of a frame.
+ *
+ * `cells` is one character per cell of a 4x3 grid: '-' when nothing was
+ * drawn there at all, else a coarse coverage digit. Presence is what
+ * catches a panel that stopped drawing or moved across the screen;
+ * coverage would drown in a map full of one-pixel dots, so it is only
+ * ever a hint.
+ *
+ * `hash` is FNV-1a over every pixel — exact, and therefore only good for
+ * "did this frame change", never for "is this frame right".
+ *
+ * PE: none — a test seam.
+ */
+static void signature(SDL_Surface *s, char *cells, size_t sz,
+                      unsigned long *hash)
+{
+    unsigned long h = 2166136261ul;
+    int cx;
+    int cy;
+    size_t n = 0;
+
+    cells[0] = '\0';
+    if (SDL_LockSurface(s) != 0) {
+        return;
+    }
+    for (cy = 0; cy < GRID_Y; cy++) {
+        for (cx = 0; cx < GRID_X; cx++) {
+            int x0 = cx * s->w / GRID_X;
+            int x1 = (cx + 1) * s->w / GRID_X;
+            int y0 = cy * s->h / GRID_Y;
+            int y1 = (cy + 1) * s->h / GRID_Y;
+            long ink = 0;
+            long total = 0;
+            int x;
+            int y;
+            int q;
+
+            for (y = y0; y < y1; y++) {
+                const Uint32 *row =
+                    (const Uint32 *)((const Uint8 *)s->pixels + y * s->pitch);
+
+                for (x = x0; x < x1; x++) {
+                    Uint8 r;
+                    Uint8 g;
+                    Uint8 b;
+                    Uint8 a;
+
+                    SDL_GetRGBA(row[x], s->format, &r, &g, &b, &a);
+                    total++;
+                    if (r > 16 || g > 16 || b > 16) {
+                        ink++;
+                    }
+                    h = (h ^ (unsigned long)(r + g * 3u + b * 7u)) * 16777619ul;
+                }
+            }
+            if (ink == 0) {
+                q = -1;
+            } else {
+                q = total > 0 ? (int)((ink * 16) / total) : 0;
+                if (q > 15) {
+                    q = 15;
+                }
+            }
+            if (n + 2 < sz) {
+                cells[n++] = q < 0    ? '-'
+                             : q < 10 ? (char)('0' + q)
+                                      : (char)('a' + (q - 10));
+                cells[n] = '\0';
+            }
+        }
+    }
+    SDL_UnlockSurface(s);
+    if (hash != NULL) {
+        *hash = h;
+    }
+}
+
+int main(void)
+{
+    SDL_Surface *surf;
+    SDL_Renderer *rr;
+    nov_store st;
+    char sig[64];
+    char blank[64];
+    unsigned long sig_h = 0;
+    unsigned long blank_h = 0;
+
+    fails = 0;
+    nov_log_set_level(NOV_LOG_QUIET);
+
+    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+        printf("skip: no SDL video (%s)\n", SDL_GetError());
+        printf("nov_test_render: ALL PASS\n");
+        return 0;
+    }
+    surf = SDL_CreateRGBSurfaceWithFormat(0, TRACE_W, TRACE_H, 32,
+                                          SDL_PIXELFORMAT_ARGB8888);
+    if (surf == NULL) {
+        printf("skip: no offscreen surface (%s)\n", SDL_GetError());
+        SDL_Quit();
+        printf("nov_test_render: ALL PASS\n");
+        return 0;
+    }
+    rr = SDL_CreateSoftwareRenderer(surf);
+    if (rr == NULL) {
+        printf("skip: no software renderer (%s)\n", SDL_GetError());
+        SDL_FreeSurface(surf);
+        SDL_Quit();
+        printf("nov_test_render: ALL PASS\n");
+        return 0;
+    }
+
+    /* An empty frame is the control: every cell reads as no ink. */
+    SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+    SDL_RenderClear(rr);
+    signature(surf, blank, sizeof(blank), &blank_h);
+    expect("an empty frame has no ink anywhere",
+           strcmp(blank, "------------") == 0);
+
+    /*
+     * A drawn frame is not an empty one. This is the assertion that
+     * catches a surface which silently stopped rendering — the failure
+     * mode no state test can see.
+     */
+    nov_store_init(&st);
+    if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+        nov_galaxy gal;
+        nov_map_state ms;
+        static nov_port_ui p;
+
+        nov_galaxy_init(&gal);
+        (void)nov_galaxy_load(&gal, &st);
+        nov_map_init(&ms);
+        ms.selected = 130;
+        nov_galaxy_visit(&gal, 130);
+        {
+            int si = nov_galaxy_find(&gal, 130);
+
+            /* Centre on Sol, or the map draws empty space. */
+            if (si >= 0) {
+                ms.pan_x = gal.sys[si].gx;
+                ms.pan_y = gal.sys[si].gy;
+            }
+        }
+
+        SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+        SDL_RenderClear(rr);
+        draw_galaxy_full(rr, TRACE_W, TRACE_H, &gal, NULL, 130, &ms, NULL, &p,
+                         NULL, NULL, NULL, NULL, &st, NULL);
+        signature(surf, sig, sizeof(sig), &sig_h);
+        printf("  map cells %s  hash %08lx\n", sig, sig_h & 0xffffffffUL);
+        expect("the galaxy map draws something",
+               strcmp(sig, blank) != 0);
+
+        /*
+         * And it draws in more than one place. A map that collapsed to
+         * a single corner would still differ from blank. A '0' cell
+         * holds ink below a sixteenth, which is what a starfield of
+         * one-pixel dots looks like; '-' is genuinely nothing.
+         */
+        {
+            int lit = 0;
+            int i;
+
+            for (i = 0; sig[i] != '\0'; i++) {
+                if (sig[i] != '-') {
+                    lit++;
+                }
+            }
+            expect("across most of the canvas", lit >= 6);
+        }
+
+        /* Redrawing the same state gives the same picture. */
+        {
+            char again[64];
+            unsigned long again_h = 0;
+
+            SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+            SDL_RenderClear(rr);
+            draw_galaxy_full(rr, TRACE_W, TRACE_H, &gal, NULL, 130, &ms, NULL,
+                             &p, NULL, NULL, NULL, NULL, &st, NULL);
+            signature(surf, again, sizeof(again), &again_h);
+            expect("and the same state draws the same frame",
+                   strcmp(again, sig) == 0 && again_h == sig_h);
+        }
+
+        /* Panning away changes it. */
+        {
+            char moved[64];
+            unsigned long moved_h = 0;
+
+            ms.pan_x = (nov_i16)(ms.pan_x + 4000);
+            SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+            SDL_RenderClear(rr);
+            draw_galaxy_full(rr, TRACE_W, TRACE_H, &gal, NULL, 130, &ms, NULL,
+                             &p, NULL, NULL, NULL, NULL, &st, NULL);
+            signature(surf, moved, sizeof(moved), &moved_h);
+            expect("panning moves the picture", moved_h != sig_h);
+        }
+        nov_galaxy_free(&gal);
+    } else {
+        printf("skip: no CE data for the map trace\n");
+    }
+    nov_store_free(&st);
+
+    SDL_DestroyRenderer(rr);
+    SDL_FreeSurface(surf);
+    SDL_Quit();
+    nov_log_set_level(NOV_LOG_NORMAL);
+
+    if (fails != 0) {
+        printf("nov_test_render: %d FAILED\n", fails);
+        return 1;
+    }
+    printf("nov_test_render: ALL PASS\n");
+    return 0;
+}

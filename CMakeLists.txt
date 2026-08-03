@@ -334,6 +334,11 @@ target_link_libraries(novengine PRIVATE novapp novcore SDL2::SDL2)
 add_executable(nov-test-app tools/nov_test_app.c)
 target_link_libraries(nov-test-app PRIVATE novapp)
 
+# Presentation regression: draws into an offscreen software renderer and
+# compares a coarse ink signature, so a surface that stops drawing fails.
+add_executable(nov-test-render tools/nov_test_render.c)
+target_link_libraries(nov-test-render PRIVATE novapp)
+
 # On some Homebrew installs the imported target is SDL2::SDL2, on others
 # only the legacy SDL2_LIBRARIES variables exist.
 if(NOT TARGET SDL2::SDL2)
