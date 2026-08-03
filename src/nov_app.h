@@ -617,6 +617,13 @@ void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
                   float *ambient);
 void leave_landed(sim_state *sim, port_state *port, int *mode);
+/*
+ * Rebuild the available-mission list after a mission changes state —
+ * the PE's second and last rebuild trigger.
+ */
+void misn_pool_refresh(const nov_store *store, sim_state *sim,
+                       const nov_stellar *st);
+
 void shop_offers_on_enter(int loc, int ret_screen,
                           const nov_store *store, const nov_stellar *st,
                           sim_state *sim, port_state *port,

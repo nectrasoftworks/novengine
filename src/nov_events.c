@@ -4060,25 +4060,19 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                (int)a->def.ship_goal, a->special_quota);
                     }
                     /*
-                     * Retire the offer: it is now in the log, and the
-                     * board should not keep advertising it. Without this
-                     * the same offer could be accepted over and over,
-                     * loading its cargo and spawning its ships each time.
+                     * A mission changed state, which is the PE's second
+                     * rebuild trigger. Rebuilding drops the accepted one
+                     * (it is running now, so MisnAvail refuses it) and
+                     * picks up anything its OnAccept unlocked.
                      */
-                    {
-                        int oi;
-                        for (oi = g_port.offer_sel;
-                             oi + 1 < g_port.offer_count; oi++) {
-                            g_port.offers[oi] = g_port.offers[oi + 1];
-                        }
-                        if (g_port.offer_count > 0) {
-                            g_port.offer_count--;
-                        }
-                        if (g_port.offer_sel >= g_port.offer_count) {
-                            g_port.offer_sel = g_port.offer_count > 0
-                                                 ? g_port.offer_count - 1
-                                                 : 0;
-                        }
+                    misn_pool_refresh(&store, &g_sim, g_sim.landed);
+                    g_port.offer_count = nov_misn_pool_select(
+                        &misn_pool, g_port.offer_loc, g_port.offers,
+                        NOV_MISN_OFFER_MAX);
+                    if (g_port.offer_sel >= g_port.offer_count) {
+                        g_port.offer_sel = g_port.offer_count > 0
+                                             ? g_port.offer_count - 1
+                                             : 0;
                     }
                 }
                 g_port.screen = pui.offer_return != 0

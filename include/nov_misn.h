@@ -454,6 +454,47 @@ int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);
  * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
  * galaxy-wide list and offers from it one at a time.
  */
+/*
+ * The available-mission list. The PE keeps exactly one, rebuilt by
+ * MisnRebuildAvailable at two moments — landing or docking
+ * (TryLandOrDock, 00458822) and the tail of the mission arrival handler
+ * (FUN_00443780, 004438c0) — and every port surface reads from it,
+ * filtering by its own AvailLoc. It is not rebuilt per screen: rebuild
+ * timing is what decides whether a mission that became available while
+ * you were standing in the bar shows up before you leave.
+ *
+ * The PE holds two ordered id lists of 1000, split by AvailLoc 0
+ * (mission computer) against everything else; the split is an artefact
+ * of its DAT_00774308 flag and the contents are the same either way, so
+ * this holds one list and filters on read.
+ *
+ * PE: FUN_0043cf00 [MisnRebuildAvailable] — match.
+ */
+enum { NOV_MISN_POOL_MAX = 1000 };
+
+typedef struct nov_misn_pool {
+    nov_misn_offer entry[NOV_MISN_POOL_MAX];
+    int            count;
+    nov_i16        spob_id; /* the stellar it was built for, or -1 */
+} nov_misn_pool;
+
+void nov_misn_pool_init(nov_misn_pool *p);
+
+/* Rebuild the whole list for one stellar. */
+void nov_misn_pool_rebuild(nov_misn_pool *p,
+                           const nov_store *store,
+                           nov_i16 spob_id,
+                           const nov_misn_avail *who);
+
+/*
+ * Copy the entries whose AvailLoc matches, in the list's own order.
+ * Returns how many were written.
+ */
+int nov_misn_pool_select(const nov_misn_pool *p,
+                         int avail_loc,
+                         nov_misn_offer *out,
+                         int max_out);
+
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
                           const nov_store *store,

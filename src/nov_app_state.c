@@ -306,6 +306,13 @@ nov_govt_table govts;
  * they are deliberately not saved.
  */
 nov_misn_rolls misn_rolls;
+/*
+ * The one available-mission list. Rebuilt on landing and when a mission
+ * changes state, exactly as the PE rebuilds its own; every port surface
+ * reads its own AvailLoc out of it rather than sweeping the resources
+ * again (nov_misn.h, FUN_0043cf00).
+ */
+nov_misn_pool misn_pool;
 
 /*
  * Legal records and the system topology they propagate over — PE keeps

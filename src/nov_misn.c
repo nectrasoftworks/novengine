@@ -842,12 +842,99 @@ static int resolve_cargo_qty(const nov_misn *def, unsigned seed);
  * priority-sorted available list for the whole galaxy and hands out a
  * single offer at a time (FUN_00448670); we filter a fresh list per port.
  */
+/* Defined below; the pool and the per-surface list share it. */
+static int build_offer_list(nov_misn_offer *out,
+                            int max_out,
+                            const nov_store *store,
+                            nov_i16 spob_id,
+                            int avail_loc,
+                            const nov_misn_avail *who);
+
+/*
+ * PE: FUN_0043cf00 — match; see nov_misn.h.
+ */
+void nov_misn_pool_init(nov_misn_pool *p)
+{
+    if (p == NULL) {
+        return;
+    }
+    p->count = 0;
+    p->spob_id = -1;
+}
+
+/*
+ * PE: FUN_0043cf00 — match; see nov_misn.h.
+ */
+int nov_misn_pool_select(const nov_misn_pool *p,
+                         int avail_loc,
+                         nov_misn_offer *out,
+                         int max_out)
+{
+    int i;
+    int n = 0;
+
+    if (p == NULL || out == NULL || max_out <= 0) {
+        return 0;
+    }
+    for (i = 0; i < p->count && n < max_out; i++) {
+        if (p->entry[i].def.avail_loc != (nov_i16)avail_loc) {
+            continue;
+        }
+        out[n++] = p->entry[i];
+    }
+    return n;
+}
+
+/*
+ * PE: FUN_0043cf00 — match, its sweep over every mission id, the
+ * per-entry resolve (FUN_0043d240) and the DispWeight sort. The PE
+ * splits the result into two lists by AvailLoc; we keep one and filter
+ * on read, which is the same set either way.
+ */
+void nov_misn_pool_rebuild(nov_misn_pool *p,
+                           const nov_store *store,
+                           nov_i16 spob_id,
+                           const nov_misn_avail *who)
+{
+    if (p == NULL) {
+        return;
+    }
+    p->count = build_offer_list(p->entry, NOV_MISN_POOL_MAX, store, spob_id,
+                                -1, who);
+    p->spob_id = spob_id;
+}
+
+/*
+ * One port surface's slice of the list. Kept as the old entry point for
+ * the fixtures and for any caller that wants a single AvailLoc without
+ * standing up a pool.
+ *
+ * PE: FUN_0043cf00 — subset, a rebuild followed by one list's read.
+ */
 int nov_misn_build_offers(nov_misn_offer *out,
                           int max_out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
                           const nov_misn_avail *who)
+{
+    return build_offer_list(out, max_out, store, spob_id, avail_loc, who);
+}
+
+/*
+ * Walk every mission id, keep the ones MisnAvail allows here, resolve
+ * each one's destinations and cargo, and order the result by DispWeight.
+ * `avail_loc` of -1 keeps every location, which is what the pool wants.
+ *
+ * PE: FUN_00441b40 [MisnAvail] + FUN_0043d240 + the DispWeight sort at
+ * the end of FUN_0043cf00.
+ */
+static int build_offer_list(nov_misn_offer *out,
+                            int max_out,
+                            const nov_store *store,
+                            nov_i16 spob_id,
+                            int avail_loc,
+                            const nov_misn_avail *who)
 {
     nov_type t;
     int id;
@@ -891,7 +978,7 @@ int nov_misn_build_offers(nov_misn_offer *out,
                 NOV_OK) {
             continue;
         }
-        if (m.avail_loc != (nov_i16)avail_loc) {
+        if (avail_loc >= 0 && m.avail_loc != (nov_i16)avail_loc) {
             continue;
         }
         if (!nov_misn_avail_stel_ok(

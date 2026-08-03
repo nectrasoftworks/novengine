@@ -16,6 +16,7 @@
 extern nov_galaxy galaxy;
 extern nov_govt_table govts;
 extern nov_misn_rolls misn_rolls;
+extern nov_misn_pool misn_pool;
 #include "nov_rnd.h"
 
 #include "nov_bits.h"
@@ -641,9 +642,14 @@ void enter_landed(const nov_stellar *st,
 
         player_contrib_mask(store, sim, contrib);
         *misn_offer_loc = NOV_MISN_LOC_SPACEPORT;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
-            NOV_MISN_LOC_SPACEPORT,
+        /*
+         * The PE rebuilds its whole available list here, in
+         * TryLandOrDock, and every screen you open afterwards reads
+         * that one list. Rebuilding per screen instead is the thing
+         * that would let a mission appear halfway through a visit.
+         */
+        nov_misn_pool_rebuild(
+            &misn_pool, store, st->spob.id,
             &(nov_misn_avail){.bits = &pilot->bits,
                               .pilot = pilot,
                               .contrib = contrib,
@@ -659,6 +665,10 @@ void enter_landed(const nov_stellar *st,
                               .syst_link_count = NOV_SYST_MAX_HYPER,
                               .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
+        *misn_offer_count = nov_misn_pool_select(&misn_pool,
+                                                 NOV_MISN_LOC_SPACEPORT,
+                                                 misn_offers,
+                                                 NOV_MISN_OFFER_MAX);
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
             printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
@@ -779,6 +789,42 @@ void leave_landed(sim_state *sim, port_state *port, int *mode)
 
 
 /*
+ * Rebuild the available list after a mission has changed state. The PE
+ * does this from the tail of its mission arrival handler (FUN_00443780
+ * at 004438c0), which is the second and last place it rebuilds — an
+ * accepted mission leaves the board, and one its OnAccept unlocked
+ * joins it, without waiting for the next landing.
+ *
+ * PE: FUN_0043cf00 — match, called from that site.
+ */
+void misn_pool_refresh(const nov_store *store, sim_state *sim,
+                       const nov_stellar *st)
+{
+    nov_u32 contrib[2];
+
+    if (store == NULL || sim == NULL || st == NULL) {
+        return;
+    }
+    player_contrib_mask(store, sim, contrib);
+    nov_misn_pool_rebuild(
+        &misn_pool, store, st->spob.id,
+        &(nov_misn_avail){.bits = &sim->pilot.bits,
+                          .pilot = &sim->pilot,
+                          .contrib = contrib,
+                          .log = &sim->missions,
+                          .fuel = sim->vitals.fuel,
+                          .hull_ai = sim->player.cls.inherent_ai,
+                          .spob_syst = galaxy.spob_syst,
+                          .hull = &sim->player.cls,
+                          .spob_govt = st->spob.government,
+                          .govts = &govts,
+                          .syst_links = sim->world.syst.hyperlinks,
+                          .syst_link_count = NOV_SYST_MAX_HYPER,
+                          .rolls = &misn_rolls,
+                          .syst_id = sim->world.syst.id});
+}
+
+/*
  * PE 00448670(loc): each port dialog runs the offer chain for its own
  * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
  * and a qualifying mission pops its offer dialog over the shop. Without
@@ -801,32 +847,20 @@ void shop_offers_on_enter(int loc,
     int *sel = &port->offer_sel;
     int *offer_loc = &port->offer_loc;
     int *land_screen = &port->screen;
-    nov_u32 contrib[2];
 
+    (void)store;
+    (void)st;
     if (offers == NULL || count == NULL || pilot == NULL) {
         return;
     }
-    player_contrib_mask(store, sim, contrib);
+    /*
+     * Read the list the landing built. The shop dialogs do not rebuild
+     * it — the PE only rebuilds on landing and when a mission changes
+     * state, and a shop you walk into is neither.
+     */
     *offer_loc = loc;
-    *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
-                                   st->spob.id, loc,
-                                   &(nov_misn_avail){
-                                       .bits = &pilot->bits,
-                                       .pilot = pilot,
-                                       .contrib = contrib,
-                                       .log = &sim->missions,
-                                       .fuel = sim->vitals.fuel,
-                                       .hull_ai =
-                                           sim->player.cls.inherent_ai,
-                              .spob_syst = galaxy.spob_syst,
-                              .hull = &sim->player.cls,
-                              .spob_govt = st != NULL ? st->spob.government
-                                                      : (nov_i16)-1,
-                              .govts = &govts,
-                              .syst_links = sim->world.syst.hyperlinks,
-                              .syst_link_count = NOV_SYST_MAX_HYPER,
-                              .rolls = &misn_rolls,
-                              .syst_id = sim->world.syst.id});
+    *count = nov_misn_pool_select(&misn_pool, loc, offers,
+                                  NOV_MISN_OFFER_MAX);
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -1005,9 +1039,6 @@ void activate_hub_service(int svc,
     }
     if (svc == HUB_BAR) {
         nov_desc d;
-        nov_u32 contrib[2];
-
-        player_contrib_mask(store, sim, contrib);
         *land_screen = LAND_BAR;
         printf("Bar on %s.\n", (*landed)->spob.name);
         if (nov_desc_load(&d, store,
@@ -1016,76 +1047,24 @@ void activate_hub_service(int svc,
             print_desc_preview("  ", d.text);
         }
         *misn_offer_loc = NOV_MISN_LOC_BAR;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
-            NOV_MISN_LOC_BAR,
-            &(nov_misn_avail){.bits = &pilot->bits,
-                              .pilot = pilot,
-                              .contrib = contrib,
-                              .log = missions,
-                              .fuel = vitals != NULL ? vitals->fuel : 0,
-                              .hull_ai = sim->player.cls.inherent_ai,
-                              .spob_syst = galaxy.spob_syst,
-                              .hull = &sim->player.cls,
-                              .spob_govt = (*landed) != NULL
-                                               ? (*landed)->spob.government
-                                               : (nov_i16)-1,
-                              .govts = &govts,
-                              .syst_links = sim->world.syst.hyperlinks,
-                              .syst_link_count = NOV_SYST_MAX_HYPER,
-                              .rolls = &misn_rolls,
-                              .syst_id = sim->world.syst.id});
+        *misn_offer_count =
+            nov_misn_pool_select(&misn_pool, NOV_MISN_LOC_BAR, misn_offers,
+                                 NOV_MISN_OFFER_MAX);
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
     }
     if (svc == HUB_MISSIONS) {
-        nov_u32 contrib[2];
-
-        player_contrib_mask(store, sim, contrib);
         *land_screen = LAND_MISSIONS;
         *misn_offer_loc = NOV_MISN_LOC_COMPUTER;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
-            NOV_MISN_LOC_COMPUTER,
-            &(nov_misn_avail){.bits = &pilot->bits,
-                              .pilot = pilot,
-                              .contrib = contrib,
-                              .log = missions,
-                              .fuel = vitals != NULL ? vitals->fuel : 0,
-                              .hull_ai = sim->player.cls.inherent_ai,
-                              .spob_syst = galaxy.spob_syst,
-                              .hull = &sim->player.cls,
-                              .spob_govt = (*landed) != NULL
-                                               ? (*landed)->spob.government
-                                               : (nov_i16)-1,
-                              .govts = &govts,
-                              .syst_links = sim->world.syst.hyperlinks,
-                              .syst_link_count = NOV_SYST_MAX_HYPER,
-                              .rolls = &misn_rolls,
-                              .syst_id = sim->world.syst.id});
+        *misn_offer_count =
+            nov_misn_pool_select(&misn_pool, NOV_MISN_LOC_COMPUTER,
+                                 misn_offers, NOV_MISN_OFFER_MAX);
         {
-            int nb = nov_misn_build_offers(
+            int nb = nov_misn_pool_select(
+                &misn_pool, NOV_MISN_LOC_BAR,
                 misn_offers + *misn_offer_count,
-                NOV_MISN_OFFER_MAX - *misn_offer_count, store,
-                (*landed)->spob.id, NOV_MISN_LOC_BAR,
-                &(nov_misn_avail){
-                    .bits = &pilot->bits,
-                    .pilot = pilot,
-                    .contrib = contrib,
-                    .log = missions,
-                    .fuel = vitals != NULL ? vitals->fuel : 0,
-                    .hull_ai = sim->player.cls.inherent_ai,
-                              .spob_syst = galaxy.spob_syst,
-                              .hull = &sim->player.cls,
-                              .spob_govt = (*landed) != NULL
-                                               ? (*landed)->spob.government
-                                               : (nov_i16)-1,
-                              .govts = &govts,
-                              .syst_links = sim->world.syst.hyperlinks,
-                              .syst_link_count = NOV_SYST_MAX_HYPER,
-                              .rolls = &misn_rolls,
-                              .syst_id = sim->world.syst.id});
+                NOV_MISN_OFFER_MAX - *misn_offer_count);
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;

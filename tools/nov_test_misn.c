@@ -1467,6 +1467,103 @@ int main(void)
         }
     }
 
+    /*
+     * One list, read by every surface. The PE builds it once on landing
+     * (TryLandOrDock) and again when a mission changes state, and each
+     * port screen filters it by its own AvailLoc — it does not sweep the
+     * resources again per screen.
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            nov_misn_offer bar[NOV_MISN_OFFER_MAX];
+            nov_misn_offer comp[NOV_MISN_OFFER_MAX];
+            nov_misn_offer direct[NOV_MISN_OFFER_MAX];
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            int nb;
+            int nc;
+            int nd;
+            int i2;
+
+            memset(&h, 0, sizeof(h));
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+            memset(&who, 0, sizeof(who));
+            who.bits = &p.bits;
+            who.pilot = &p;
+            who.log = &lg;
+
+            nov_misn_pool_init(&pool);
+            expect(pool.count == 0 && pool.spob_id == -1,
+                   "a fresh list holds nothing");
+
+            nov_misn_pool_rebuild(&pool, &st, 128, &who);
+            expect(pool.count > 0, "landing fills it");
+            expect(pool.spob_id == 128, "and it remembers where");
+
+            /* Every surface's slice comes out of the one list. */
+            nb = nov_misn_pool_select(&pool, NOV_MISN_LOC_BAR, bar,
+                                      NOV_MISN_OFFER_MAX);
+            nc = nov_misn_pool_select(&pool, NOV_MISN_LOC_COMPUTER, comp,
+                                      NOV_MISN_OFFER_MAX);
+            expect(nb + nc <= pool.count,
+                   "the slices are parts of the whole, not new sweeps");
+            for (i2 = 0; i2 < nb; i2++) {
+                expect(bar[i2].def.avail_loc == NOV_MISN_LOC_BAR,
+                       "the bar's slice is all bar missions");
+            }
+
+            /*
+             * And a slice equals what a direct per-surface build would
+             * have produced — same gates, same order, same resolution.
+             */
+            nd = nov_misn_build_offers(direct, NOV_MISN_OFFER_MAX, &st, 128,
+                                       NOV_MISN_LOC_BAR, &who);
+            expect(nd == nb, "a direct build agrees on the count");
+            for (i2 = 0; i2 < nd && i2 < nb; i2++) {
+                expect(direct[i2].def.id == bar[i2].def.id,
+                       "and on the order");
+                expect(direct[i2].travel_spob == bar[i2].travel_spob,
+                       "and on where each one sends you");
+            }
+
+            /*
+             * Accepting one and rebuilding drops it: MisnAvail refuses a
+             * mission that is already running.
+             */
+            if (nb > 0) {
+                nov_i16 taken = bar[0].def.id;
+                int still = 0;
+
+                (void)nov_misn_accept_offer(
+                    &lg, &bar[0], &p,
+                    &(nov_misn_world){.store = &st,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = NULL});
+                nov_misn_pool_rebuild(&pool, &st, 128, &who);
+                for (i2 = 0; i2 < pool.count; i2++) {
+                    if (pool.entry[i2].def.id == taken) {
+                        still = 1;
+                    }
+                }
+                expect(still == 0,
+                       "a rebuild drops the mission you just took");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: one-list rebuild against CE data\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;
