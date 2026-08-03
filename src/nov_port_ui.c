@@ -206,6 +206,7 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->news);
     port_dlg_free(&p->escorts);
     port_dlg_free(&p->shipinfo);
+    port_dlg_free(&p->shipinfo_plain);
     port_dlg_free(&p->plunder);
     port_dlg_free(&p->comm);
     if (p->btn_c_l) { SDL_DestroyTexture(p->btn_c_l); p->btn_c_l = NULL; }
@@ -400,6 +401,11 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
     }
     if (port_dlg_load(&p->shipinfo, ren, store, NOV_DLOG_SHIPINFO,
                       NOV_PICT_SHIPINFO) == NOV_OK) {
+        n_ok++;
+    }
+    if (port_dlg_load(&p->shipinfo_plain, ren, store,
+                      NOV_DLOG_SHIPINFO_PLAIN,
+                      NOV_PICT_SHIPINFO_PLAIN) == NOV_OK) {
         n_ok++;
     }
     if (port_dlg_load(&p->plunder, ren, store, NOV_DLOG_PLUNDER,
@@ -1535,19 +1541,50 @@ static void draw_port_shipinfo(SDL_Renderer *ren,
     int row_h = NOV_FONT_CELL_H + 4;
     int i;
 
-    if (p == NULL || !p->shipinfo.loaded || cls == NULL) {
+    int have_portrait = 0;
+
+    if (p == NULL || cls == NULL) {
         return;
     }
-    d = &p->shipinfo;
+    /*
+     * The PE picks the dialog from the LOAD RESULT of the portrait
+     * (FUN_004956a0): DLOG 1019 over PICT 8507 when it loads, DLOG 1005
+     * over 8506 when it does not — a portrait id that names a missing
+     * PICT still falls to the plain variant.
+     */
+    {
+        nov_type t;
+        const nov_res_ref *ref = NULL;
+
+        if (store != NULL && nov_type_parse("PICT", &t) == NOV_OK) {
+            ref = nov_store_find(store, &t,
+                                 (nov_i16)(20000 + (int)cls->id));
+        }
+        have_portrait = ref != NULL;
+    }
+    if (have_portrait && p->shipinfo.loaded) {
+        d = &p->shipinfo;
+        p->shipinfo_plain_active = 0;
+    } else if (p->shipinfo_plain.loaded) {
+        d = &p->shipinfo_plain;
+        p->shipinfo_plain_active = 1;
+    } else if (p->shipinfo.loaded) {
+        d = &p->shipinfo;
+        p->shipinfo_plain_active = 0;
+    } else {
+        return;
+    }
     port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
     nov_port_dlg_item_rect(d, NOV_SINF_PIC, &pic);
     nov_port_dlg_item_rect(d, NOV_SINF_TITLE, &title);
     nov_port_dlg_item_rect(d, NOV_SINF_STATS, &stats);
     nov_port_dlg_item_rect(d, NOV_SINF_WEAPONS, &weap);
 
-    /* Beauty shot: PICT 20000 + id, the same art the preview falls back to. */
-    port_preview_ensure(p, ren, store, (nov_i16)(20000 + (int)cls->id));
-    port_preview_draw(ren, p, &pic);
+    /* Beauty shot: PICT 20000 + id — only the portrait variant has it. */
+    if (have_portrait) {
+        port_preview_ensure(p, ren, store, (nov_i16)(20000 + (int)cls->id));
+        port_preview_draw(ren, p, &pic);
+    }
 
     SDL_SetRenderDrawColor(ren, 235, 240, 250, 255);
     nov_font_draw_clip(ren, title.x + 6, title.y + 4, cls->name, 2, title.x,

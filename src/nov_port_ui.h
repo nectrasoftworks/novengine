@@ -37,6 +37,9 @@ enum {
     /* Shipyard "Info": DLOG 1019 "Shipyard Info + photo" + PICT 8507. */
     NOV_DLOG_SHIPINFO = 1019,
     NOV_PICT_SHIPINFO = 8507,
+    /* The portrait-less variant (PE FUN_004956a0's fallback arm). */
+    NOV_DLOG_SHIPINFO_PLAIN = 1005,
+    NOV_PICT_SHIPINFO_PLAIN = 8506,
     /* Plunder: DLOG 1011 + PICT 8515, PE FUN_00482940. */
     NOV_DLOG_PLUNDER = 1011,
     NOV_PICT_PLUNDER = 8515,
@@ -256,7 +259,10 @@ typedef struct nov_port_ui {
     nov_port_dlg   gamble;
     nov_port_dlg   news;
     nov_port_dlg   escorts; /* PE DLOG 1012 */
-    nov_port_dlg   shipinfo; /* PE DLOG 1019 */
+    nov_port_dlg   shipinfo;       /* PE DLOG 1019, hull with portrait */
+    nov_port_dlg   shipinfo_plain; /* PE DLOG 1005, portrait failed */
+    /* Which variant the last draw used, so the hit test asks the same. */
+    int            shipinfo_plain_active;
     nov_port_dlg   plunder;  /* PE DLOG 1011 */
     nov_port_dlg   comm;     /* PE DLOG 1007 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */

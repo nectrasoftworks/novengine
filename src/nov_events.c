@@ -573,7 +573,10 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             g_port.screen = g_port.brief_return;
         } else if (g_port.screen == LAND_SHIPINFO) {
             /* Modal: Done, or anywhere off the dialog, returns. */
-            if (nov_port_dlg_hit(&pui.shipinfo, mx, my) == NOV_SINF_DONE) {
+            if (nov_port_dlg_hit(pui.shipinfo_plain_active
+                                     ? &pui.shipinfo_plain
+                                     : &pui.shipinfo,
+                                 mx, my) == NOV_SINF_DONE) {
                 g_port.screen = LAND_SHIPYARD;
             }
         } else if (g_port.screen == LAND_SHIPYARD &&
