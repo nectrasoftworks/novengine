@@ -578,8 +578,8 @@ void menu_frame(int win_w, int win_h)
             int target = over >= 0 ? over
                          : menu_kb_nav ? menu_sel
                                        : -1;
-            nov_menu_hover_tick(&menu_hover, menu_now, target,
-                                neutral);
+            nov_menu_hover_tick(&menu_hover, menu_now, target, neutral,
+                                menu_anim.slide_done);
             if (menu_hover.level > 0 && menu_hover.cur >= 0 &&
                 menu_hover.cur < g_menu_art.roll.n &&
                 g_menu_art.roll.tex[menu_hover.cur] != NULL) {

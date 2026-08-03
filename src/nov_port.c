@@ -522,6 +522,7 @@ int nov_pilot_jump_radius_bonus(const nov_pilot *p, const nov_store *store)
 int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
 {
     int i;
+    int rate = 0;
     if (p == NULL || store == NULL) {
         return 0;
     }
@@ -545,11 +546,25 @@ int nov_pilot_afterburn_rate(const nov_pilot *p, const nov_store *store)
                            (size_t)len) != NOV_OK) {
             continue;
         }
+        /*
+         * All four mod slots, and the LAST match wins — the PE scans
+         * every slot and overwrites, where we returned the first
+         * slot-0 hit.
+         */
         if (item.mod_type == NOV_MOD_AFTERBURNER) {
-            return (int)item.mod_val;
+            rate = (int)item.mod_val;
+        }
+        {
+            int k;
+
+            for (k = 0; k < 3; k++) {
+                if (item.mod_type2[k] == NOV_MOD_AFTERBURNER) {
+                    rate = (int)item.mod_val2[k];
+                }
+            }
         }
     }
-    return 0;
+    return rate;
 }
 
 /*
@@ -596,8 +611,20 @@ float nov_pilot_fuel_regen_rate(const nov_pilot *p,
                            (size_t)len) != NOV_OK) {
             continue;
         }
-        if (item.mod_type == NOV_MOD_RAMSCOOP && item.mod_val > 0) {
+        /* All four mod slots (PE scans them all); guard division only. */
+        if (item.mod_type == NOV_MOD_RAMSCOOP && item.mod_val != 0) {
             rate += (float)p->inv[i].count * 30.0f / (float)item.mod_val;
+        }
+        {
+            int k;
+
+            for (k = 0; k < 3; k++) {
+                if (item.mod_type2[k] == NOV_MOD_RAMSCOOP &&
+                    item.mod_val2[k] != 0) {
+                    rate += (float)p->inv[i].count * 30.0f /
+                            (float)item.mod_val2[k];
+                }
+            }
         }
     }
     return rate;
@@ -2117,8 +2144,33 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
     *out_cls = base;
     if (pilot != NULL) {
         int cap = (int)base.cargo;
+        int used;
         if (cap < 0) {
             cap = -cap;
+        }
+        /*
+         * A hold that shrank below what is aboard jettisons the
+         * overflow (PE FUN_0046d4b0): every commodity and jünk count is
+         * scaled by capacity/used and truncated, so installing an outfit
+         * that eats cargo space really does throw goods overboard.
+         */
+        used = nov_pilot_cargo_used(pilot);
+        if (used > cap && used > 0) {
+            float f = (float)cap / (float)used;
+            int k;
+
+            for (k = 0; k < 6; k++) {
+                pilot->cargo[k] = (int)((float)pilot->cargo[k] * f);
+                if (pilot->cargo[k] < 0) {
+                    pilot->cargo[k] = 0;
+                }
+            }
+            for (k = 0; k < NOV_JUNK_MAX; k++) {
+                pilot->junk[k] = (nov_i16)((float)pilot->junk[k] * f);
+                if (pilot->junk[k] < 0) {
+                    pilot->junk[k] = 0;
+                }
+            }
         }
         pilot->cargo_cap = cap;
         pilot->free_mass = (int)base.free_mass - mass_used;

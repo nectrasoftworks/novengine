@@ -275,14 +275,17 @@ void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit);
 
 /*
  * One PE hover evaluation (rate-limited to one step per 1/60 s).
- * hit = hovered button 0..5, or -1 for none (target becomes neutral_frame).
+ * hit = hovered button 0..5, or -1 for none (target becomes
+ * neutral_frame). `slides_done` gates the rollover: the PE suppresses it
+ * (level 0, no advance) until all three slides have finished.
  *
- * PE: FUN_0048c210 [MainScreenHoverTick] — close; the PE hit-tests too.
+ * PE: FUN_0048c210 [MainScreenHoverTick] — match; the PE hit-tests too.
  */
 void nov_menu_hover_tick(nov_menu_hover *h,
                          unsigned now_ms,
                          int hit,
-                         int neutral_frame);
+                         int neutral_frame,
+                         int slides_done);
 
 /*
  * Uniform art transform. PE never scales: origin = window center −

@@ -130,7 +130,12 @@ int nov_menu_hotkey_to_action(int ch)
         return NOV_MENU_NEW;
     }
     if (ch == 'o' || ch == 'c') {
-        /* PE: o = open pilot; c = clean-room Continue alias for same action. */
+        /*
+         * PE: o = open pilot; c = clean-room Continue alias. The PE's
+         * 'o' arm is additionally suppressed while scancode 0x1f or
+         * 0x26 is physically down — a modifier this ch-only mapping has
+         * no access to, recorded for its adopter.
+         */
         return NOV_MENU_OPEN;
     }
     if (ch == 'q') {
@@ -545,10 +550,12 @@ void nov_menu_anim_tick_ev(nov_menu_anim *a,
         all_done = 1;
         for (i = 0; i < 3; i++) {
             if (a->slide_frame[i] < a->slide_max[i]) {
-                a->slide_frame[i]++;
+                /* The PE tests frame == 0 BEFORE incrementing, so the
+                 * start cue fires a tick earlier than an after-test. */
                 if (ev != NULL && a->slide_frame[i] == 0) {
                     ev->slide_started[i] = 1; /* PE snd 602 vol 50 */
                 }
+                a->slide_frame[i]++;
                 if (ev != NULL && a->slide_frame[i] == a->slide_max[i]) {
                     ev->slide_finished[i] = 1; /* PE snd 603 vol 50 */
                 }
@@ -602,10 +609,20 @@ void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit)
 void nov_menu_hover_tick(nov_menu_hover *h,
                          unsigned now_ms,
                          int hit,
-                         int neutral_frame)
+                         int neutral_frame,
+                         int slides_done)
 {
     int target;
     if (h == NULL) {
+        return;
+    }
+    /*
+     * The rollover stays dark until every slide has landed (PE's
+     * three-way slide_frame < slide_max test): no glow while the
+     * screen is still assembling itself.
+     */
+    if (!slides_done) {
+        h->level = 0;
         return;
     }
     /* PE MainScreenHoverTick: at most one step per tick. */
