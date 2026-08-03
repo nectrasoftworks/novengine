@@ -894,13 +894,32 @@ int nov_combat_split_shot(nov_combat *c,
         rad = h * (float)(M_PI / 180.0);
         vx = sinf(rad) * speed;
         vy = -cosf(rad) * speed;
-        if (sdef.guidance == NOV_GUIDE_BOMB) {
+        /*
+         * The parent's velocity is inherited by a Guidance-6 (rocket)
+         * child — FUN_00420d30 compares against 6, not 5. Guidance 5,
+         * the freefall bombs, is handled elsewhere and differently (the
+         * spawner scales the SHIP's velocity); a bomb submunition
+         * starts from its own fan speed like everything else.
+         */
+        if (sdef.guidance == NOV_GUIDE_ROCKET) {
             vx = parent->vx;
             vy = parent->vy;
         }
         stamp_shot(s, &sdef, parent->team, parent->x, parent->y, h, vx, vy,
                    life);
         s->sub_depth = parent->sub_depth + 1;
+        /*
+         * The PE's target arm: a Guidance-9 child keeps the parent's
+         * target (our PD rounds re-acquire through nov_pd_resolve, so
+         * pd_round from the stamp covers it), and a child whose weapon
+         * carries Flags2 0x0010 acquires a target of its own and turns
+         * toward it. Shots here have no per-shot target — the pool
+         * seeks one point — so "acquires its own" is modelled as the
+         * child seeking whatever the pool is currently given.
+         */
+        if ((sdef.flags2 & 0x0010u) != 0u) {
+            s->seeking = 1;
+        }
         made++;
     }
     return made;

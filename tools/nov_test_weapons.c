@@ -408,6 +408,85 @@ int main(void)
     }
 
     /*
+     * Which child inherits the parent's velocity: FUN_00420d30 compares
+     * the child's guidance against 6 — the rockets — not 5, the bombs.
+     * Synthetic store: parent 920 splits into rocket 921, parent 923
+     * into bomb 922.
+     */
+    {
+        static nov_u8 wb[4][0x46];
+        static nov_u32 offs[5];
+        static nov_u32 lens[5];
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref refs[4];
+        static const nov_i16 ids[4] = {920, 921, 922, 923};
+        nov_combat sc;
+        nov_shot parent;
+        nov_type t;
+        int i2;
+        const nov_shot *ch;
+
+        memset(wb, 0, sizeof(wb));
+        for (i2 = 0; i2 < 4; i2++) {
+            wb[i2][3] = 30;                       /* lifetime */
+            wb[i2][11] = 100;                     /* speed */
+            wb[i2][0x41] = 0xff;                  /* sub_type -1... */
+            wb[i2][0x40] = 0xff;
+        }
+        wb[0][9] = 0xff; wb[0][8] = 0xff;         /* 920 guidance -1 */
+        wb[0][0x3f] = 1;                          /* one child */
+        wb[0][0x40] = 0x03; wb[0][0x41] = 0x99;   /* -> 921 */
+        wb[1][9] = 6;                             /* 921: rocket */
+        wb[1][10] = 0x01; wb[1][11] = 0xf4;       /* speed 500 */
+        wb[2][9] = 5;                             /* 922: bomb */
+        wb[2][10] = 0x01; wb[2][11] = 0xf4;
+        wb[3][9] = 0xff; wb[3][8] = 0xff;         /* 923 guidance -1 */
+        wb[3][0x3f] = 1;
+        wb[3][0x40] = 0x03; wb[3][0x41] = 0x9a;   /* -> 922 */
+
+        sf.data = (nov_u8 *)wb;
+        sf.size = sizeof(wb);
+        sf.offsets = offs;
+        sf.lengths = lens;
+        sf.max_index = 4;
+        st.files = &sf;
+        st.file_count = 1;
+        (void)nov_type_parse("weap", &t);
+        for (i2 = 0; i2 < 4; i2++) {
+            offs[i2 + 1] = (nov_u32)(i2 * 0x46);
+            lens[i2 + 1] = 0x46;
+            refs[i2].type = t;
+            refs[i2].id = ids[i2];
+            refs[i2].source = 0;
+            refs[i2].rez_index = (nov_u32)(i2 + 1);
+            refs[i2].length = 0x46;
+        }
+        st.refs = refs;
+        st.ref_count = 4;
+
+        nov_combat_init(&sc);
+        memset(&parent, 0, sizeof(parent));
+        parent.weap_id = 920;
+        parent.vx = 10.0f;
+        parent.vy = -20.0f;
+        expect(nov_combat_split_shot(&sc, &st, &parent, 0) == 1,
+               "the rocket child spawns");
+        ch = &sc.shots[0];
+        expect(ch->vx == 10.0f && ch->vy == -20.0f,
+               "a Guidance-6 child inherits the parent's velocity");
+
+        nov_combat_clear_shots(&sc);
+        parent.weap_id = 923;
+        expect(nov_combat_split_shot(&sc, &st, &parent, 0) == 1,
+               "the bomb child spawns");
+        ch = &sc.shots[0];
+        expect(ch->vx != 10.0f || ch->vy != -20.0f,
+               "a Guidance-5 child does NOT inherit — it flies its fan");
+        nov_combat_free(&sc);
+    }
+
+    /*
      * Splitting, for real, against CE data. The heading maths below has
      * been right for a while; nothing ever called it, so no shot in the
      * game had ever split. The Polaron Multi-Torp. is the check: five
