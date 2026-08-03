@@ -530,6 +530,80 @@ int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating)
 }
 
 /*
+ * Flags 0x0008 — the mission takes 100 units of fuel when it
+ * auto-aborts, and the Bible will not offer it to a player who has not
+ * got them.
+ *
+ * PE: FUN_00441b40 — match, its float compare of the player's fuel
+ * against 100 under the flag test.
+ */
+int nov_misn_offer_wants_fuel(const nov_misn *m, int fuel)
+{
+    if (m == NULL || (m->flags & NOV_MISN_FLAG_TAKES_FUEL) == 0u) {
+        return 1;
+    }
+    return fuel >= 100;
+}
+
+/*
+ * Flags2 0x0001 — do not offer it if the hold cannot take the cargo,
+ * even when the pickup comes later.
+ *
+ * PE: FUN_00441b40 — match, its free-space compare against CargoQty.
+ */
+int nov_misn_offer_fits_hold(const nov_misn *m, const nov_pilot *pilot)
+{
+    if (m == NULL || pilot == NULL ||
+        (m->flags2 & NOV_MISN_FLAG2_NEED_HOLD) == 0u || m->cargo_qty <= 0) {
+        return 1;
+    }
+    return nov_pilot_cargo_free(pilot) >= (int)m->cargo_qty;
+}
+
+/*
+ * What the mission costs to take on. PayVal at -50000 and below is a
+ * charge rather than a payment: -50001 is one credit.
+ *
+ * PE: FUN_0043f100 — match, its `credits -= -50000 - PayVal`.
+ */
+int nov_misn_offer_cost(const nov_misn *m)
+{
+    if (m == NULL || m->pay_val >= -50000) {
+        return 0;
+    }
+    return -50000 - (int)m->pay_val;
+}
+
+/*
+ * PE: FUN_00441b40 — match, its cash test against that cost.
+ */
+int nov_misn_offer_affordable(const nov_misn *m, const nov_pilot *pilot)
+{
+    if (pilot == NULL) {
+        return 1;
+    }
+    return pilot->credits >= nov_misn_offer_cost(m);
+}
+
+/*
+ * PE: FUN_00441b40 — match, the sixteen-slot walk that ends it.
+ */
+int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
+{
+    int i;
+
+    if (log == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+        if (log->active[i].used && log->active[i].def.id == id) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
  * Every mission this port could offer right now.
  *
  * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
@@ -542,9 +616,7 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           nov_i16 spob_id,
                           int avail_loc,
                           unsigned seed,
-                          const nov_bits *bits,
-                          const nov_pilot *pilot,
-                          const nov_u32 *contrib)
+                          const nov_misn_avail *who)
 {
     nov_type t;
     int id;
@@ -553,6 +625,11 @@ int nov_misn_build_offers(nov_misn_offer *out,
     int rating = 0;
     int dom_any = 0;
     int dom_this = 0;
+    const nov_bits *bits = who != NULL ? who->bits : NULL;
+    const nov_pilot *pilot = who != NULL ? who->pilot : NULL;
+    const nov_u32 *contrib = who != NULL ? who->contrib : NULL;
+    const nov_misn_log *log = who != NULL ? who->log : NULL;
+    int fuel = who != NULL ? who->fuel : 0;
 
     if (out == NULL || store == NULL || max_out <= 0) {
         return 0;
@@ -617,8 +694,14 @@ int nov_misn_build_offers(nov_misn_offer *out,
                 continue;
             }
         }
-        /* S5 visible gate: high-pay jobs need control bit 7 (veteran). */
-        if (bits != NULL && m.pay_val > 20000 && !nov_bits_test(bits, 7)) {
+        if (who != NULL && !nov_misn_offer_wants_fuel(&m, fuel)) {
+            continue;
+        }
+        if (pilot != NULL && (!nov_misn_offer_fits_hold(&m, pilot) ||
+                              !nov_misn_offer_affordable(&m, pilot))) {
+            continue;
+        }
+        if (nov_misn_is_running(log, m.id)) {
             continue;
         }
         out[n].def = m;
@@ -1257,6 +1340,19 @@ int nov_misn_accept(nov_misn_log *log,
     }
 
     log->active_count++;
+
+    /*
+     * PayVal at -50000 and below is money the mission costs you, taken
+     * the moment you accept: -50001 is one credit, and the purse floors
+     * at zero (PE 0043f100). MisnAvail already refused to offer it if
+     * you could not pay.
+     */
+    if (pilot != NULL && a->def.pay_val < -50000) {
+        pilot->credits -= -50000 - (int)a->def.pay_val;
+        if (pilot->credits < 0) {
+            pilot->credits = 0;
+        }
+    }
 
     /* OnAccept set expr: bits + G/D/A/F/S (Bible). S needs world->store. */
     if (pilot != NULL && a->def.on_accept[0] != '\0') {
@@ -2022,9 +2118,6 @@ int nov_misn_on_land(nov_misn_log *log,
             on_ok[0] = '\0';
             if (a->def.on_success[0] != '\0') {
                 snprintf(on_ok, sizeof(on_ok), "%s", a->def.on_success);
-            }
-            if (pilot != NULL) {
-                nov_bits_set(&pilot->bits, 7); /* S5: unlock high-pay offers */
             }
             /* Ensure cargo gone on complete */
             if (a->cargo_picked && !a->cargo_dropped) {

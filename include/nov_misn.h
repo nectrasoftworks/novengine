@@ -278,6 +278,7 @@ int nov_misn_parse(nov_misn *out,
 #define NOV_MISN_FLAG_NO_ARROWS 0x0002u
 #define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
 #define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
+#define NOV_MISN_FLAG2_NEED_HOLD 0x0001u
 #define NOV_MISN_FLAG2_PAY_ON_ABORT 0x0002u
 #define NOV_MISN_FLAG2_FAIL_IF_DISABLED 0x0004u
 
@@ -303,9 +304,37 @@ int nov_misn_avail_record_ok(nov_i16 avail_record,
 int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating);
 
 /*
- * Build offer list for a port. avail_loc is NOV_MISN_LOC_* filter.
- * seed changes availability roll (use system+day).
- * bits: AvailBits test (optional). pilot: legal/rating/dominate (optional).
+ * Everything MisnAvail asks about the player. Every field is optional:
+ * a NULL or zero simply skips that gate, which is what the synthetic
+ * fixtures rely on.
+ */
+typedef struct nov_misn_avail {
+    const nov_bits     *bits;    /* AvailBits expression */
+    const nov_pilot    *pilot;   /* AvailRecord, AvailRating, cash, hold */
+    const nov_u32      *contrib; /* Require vs the player's Contribute */
+    const nov_misn_log *log;     /* missions already running */
+    int                 fuel;    /* jump fuel, for Flags 0x0008 */
+} nov_misn_avail;
+
+/* Flags 0x0008: not offered below 100 units of fuel. 1 = offer it. */
+int nov_misn_offer_wants_fuel(const nov_misn *m, int fuel);
+
+/* Flags2 0x0001: not offered when the hold cannot take CargoQty. */
+int nov_misn_offer_fits_hold(const nov_misn *m, const nov_pilot *pilot);
+
+/*
+ * What accepting costs. PayVal at -50000 and below is a charge, not a
+ * payment: -50001 is one credit, -50500 is five hundred.
+ */
+int nov_misn_offer_cost(const nov_misn *m);
+int nov_misn_offer_affordable(const nov_misn *m, const nov_pilot *pilot);
+
+/* 1 when this mission id already occupies a slot. */
+int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);
+
+/*
+ * Build the offer list for a port. avail_loc is a NOV_MISN_LOC_*
+ * filter; seed changes the availability roll (use system + day).
  *
  * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
  * galaxy-wide list and offers from it one at a time.
@@ -316,9 +345,7 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           nov_i16 spob_id,
                           int avail_loc,
                           unsigned seed,
-                          const nov_bits *bits /* optional gate */,
-                          const nov_pilot *pilot /* optional legal/rating */,
-                          const nov_u32 *contrib /* optional Require gate */);
+                          const nov_misn_avail *who /* optional */);
 
 /*
  * World context for every On* set-expression path (Accept/Success/Abort/Failure).

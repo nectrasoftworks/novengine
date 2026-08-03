@@ -691,9 +691,9 @@ int main(void)
                            "every CE AvailRandom is a 0..100 percentage");
                 }
 
-                n0 = nov_misn_build_offers(offers, 64, &store, 128,
-                                           NOV_MISN_LOC_COMPUTER, 42u, &p0.bits,
-                                           &p0, NULL);
+                n0 = nov_misn_build_offers(
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER, 42u,
+                    &(nov_misn_avail){.bits = &p0.bits, .pilot = &p0});
                 for (i = 0; i < n0; i++) {
                     if (!nov_misn_avail_record_ok(offers[i].def.avail_record,
                                                   p0.legal, 0, 0) ||
@@ -709,9 +709,9 @@ int main(void)
                 expect(rec_pos_at_0 == 0,
                        "legal0 board has no positive AvailRecord");
 
-                n5 = nov_misn_build_offers(offers, 64, &store, 128,
-                                           NOV_MISN_LOC_COMPUTER, 42u, &p5.bits,
-                                           &p5, NULL);
+                n5 = nov_misn_build_offers(
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER, 42u,
+                    &(nov_misn_avail){.bits = &p5.bits, .pilot = &p5});
                 for (i = 0; i < n5; i++) {
                     if (offers[i].def.avail_record > 0 &&
                         offers[i].def.avail_record <= 5) {
@@ -966,6 +966,100 @@ int main(void)
         expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0 &&
                    m.ship_name_id == -1 && m.ship_subtitle_id == -1,
                "0 and -1 both mean the ordinary hull name");
+    }
+
+    /*
+     * MisnAvail's player-side gates (PE 00441b40). The engine used to
+     * ask only about AvailBits, Require, record and rating.
+     */
+    {
+        nov_store store;
+        nov_pilot p;
+        nov_ship_class hull;
+        nov_misn_offer offers[8];
+        nov_misn_log lg;
+        nov_misn d;
+        int before;
+        int after;
+
+        nov_store_init(&store);
+        memset(&hull, 0, sizeof(hull));
+        hull.cargo = 20;
+        nov_pilot_init(&p, &hull, 100000);
+        p.cargo_cap = 20;
+        nov_misn_log_init(&lg);
+
+        /*
+         * Flags 0x0008: the mission takes 100 units of fuel when it
+         * auto-aborts, and the Bible says it is not offered to a player
+         * who has not got them.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 800;
+        d.flags = NOV_MISN_FLAG_TAKES_FUEL;
+        expect(nov_misn_offer_wants_fuel(&d, 99) == 0,
+               "a dry tank hides the fuel-taking mission");
+        expect(nov_misn_offer_wants_fuel(&d, 100) == 1,
+               "a hundred units is enough");
+        d.flags = 0;
+        expect(nov_misn_offer_wants_fuel(&d, 0) == 1,
+               "and an ordinary mission does not care");
+
+        /* Flags2 0x0001: the hold has to be able to take the cargo. */
+        memset(&d, 0, sizeof(d));
+        d.id = 801;
+        d.flags2 = NOV_MISN_FLAG2_NEED_HOLD;
+        d.cargo_qty = 15;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 1, "an empty hold fits 15 t");
+        p.cargo[0] = 10;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 0,
+               "ten tons aboard leaves no room for fifteen");
+        d.flags2 = 0;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 1,
+               "without the flag the hold is not consulted");
+        p.cargo[0] = 0;
+
+        /*
+         * PayVal at -50000 and below is a charge: -50500 costs 500
+         * credits at accept, and MisnAvail will not offer it to a
+         * player who has not got them.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 802;
+        d.pay_val = -50500;
+        d.travel_stel = -1;
+        d.return_stel = 128;
+        d.can_abort = 1;
+        expect(nov_misn_offer_cost(&d) == 500, "-50500 costs five hundred");
+        d.pay_val = 1200;
+        expect(nov_misn_offer_cost(&d) == 0, "an ordinary payout costs nothing");
+        d.pay_val = -50500;
+
+        p.credits = 400;
+        expect(nov_misn_offer_affordable(&d, &p) == 0,
+               "four hundred credits is not enough");
+        p.credits = 500;
+        expect(nov_misn_offer_affordable(&d, &p) == 1, "five hundred is");
+
+        before = p.credits;
+        (void)nov_misn_accept(&lg, &d, &p,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        after = p.credits;
+        expect(before - after == 500, "and accepting takes them");
+
+        /*
+         * A mission already running is not still on offer. Without a
+         * store there is nothing to enumerate, so this checks the
+         * predicate the offer loop uses.
+         */
+        expect(nov_misn_is_running(&lg, 802) == 1, "802 is running");
+        expect(nov_misn_is_running(&lg, 803) == 0, "803 is not");
+
+        (void)offers;
+        nov_store_free(&store);
     }
 
     if (fails == 0) {

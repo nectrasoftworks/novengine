@@ -2502,10 +2502,6 @@ static void draw_port_player(SDL_Renderer *ren,
                  pilot->cargo_cap);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
-        snprintf(line, sizeof(line), "Veteran bit7: %s  (high-pay jobs)",
-                 nov_bits_test(&pilot->bits, 7) ? "SET" : "clear");
-        nov_font_draw(ren, box.x + 12, y, line, 1);
-        y += NOV_FONT_CELL_H + 4;
     }
     if (st != NULL) {
         snprintf(line, sizeof(line), "Docked: %.100s", st->spob.name);

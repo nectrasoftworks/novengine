@@ -630,7 +630,11 @@ void enter_landed(const nov_stellar *st,
             misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
             NOV_MISN_LOC_SPACEPORT,
             (unsigned)syst_id * 31u + (unsigned)st->spob.id + 7u,
-            &pilot->bits, pilot, contrib);
+            &(nov_misn_avail){.bits = &pilot->bits,
+                              .pilot = pilot,
+                              .contrib = contrib,
+                              .log = missions,
+                              .fuel = vitals != NULL ? vitals->fuel : 0});
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
             printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
@@ -781,7 +785,13 @@ void shop_offers_on_enter(int loc,
     player_contrib_mask(store, sim, contrib);
     *offer_loc = loc;
     *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
-                                   st->spob.id, loc, seed, &pilot->bits, pilot, contrib);
+                                   st->spob.id, loc, seed,
+                                   &(nov_misn_avail){
+                                       .bits = &pilot->bits,
+                                       .pilot = pilot,
+                                       .contrib = contrib,
+                                       .log = &sim->missions,
+                                       .fuel = sim->vitals.fuel});
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -979,7 +989,11 @@ void activate_hub_service(int svc,
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_BAR,
             (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
-            &pilot->bits, pilot, contrib);
+            &(nov_misn_avail){.bits = &pilot->bits,
+                              .pilot = pilot,
+                              .contrib = contrib,
+                              .log = missions,
+                              .fuel = vitals != NULL ? vitals->fuel : 0});
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
@@ -994,7 +1008,11 @@ void activate_hub_service(int svc,
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_COMPUTER,
             (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
-            &pilot->bits, pilot, contrib);
+            &(nov_misn_avail){.bits = &pilot->bits,
+                              .pilot = pilot,
+                              .contrib = contrib,
+                              .log = missions,
+                              .fuel = vitals != NULL ? vitals->fuel : 0});
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
@@ -1002,7 +1020,12 @@ void activate_hub_service(int svc,
                 (*landed)->spob.id, NOV_MISN_LOC_BAR,
                 (unsigned)world->syst.id * 1000u +
                     (unsigned)(*landed)->spob.id,
-                &pilot->bits, pilot, contrib);
+                &(nov_misn_avail){
+                    .bits = &pilot->bits,
+                    .pilot = pilot,
+                    .contrib = contrib,
+                    .log = missions,
+                    .fuel = vitals != NULL ? vitals->fuel : 0});
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;
