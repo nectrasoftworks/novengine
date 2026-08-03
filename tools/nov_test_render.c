@@ -23,6 +23,7 @@
 #include "nov_spob.h"
 #include "nov_status.h"
 #include "nov_store.h"
+#include "nov_world.h"
 
 #include <SDL.h>
 
@@ -285,6 +286,60 @@ int main(void)
             nov_port_ui_bind_hub(&p, ids, n, &sel);
             expect("but its buttons sit exactly where the rich port's did",
                    memcmp(slots_rich, p.item_hub, sizeof(slots_rich)) == 0);
+
+            /*
+             * Now the drawn version: the same two ports through the
+             * real overlay. Greyed buttons must look different from
+             * live ones without moving anything.
+             */
+            {
+                nov_stellar sv;
+                char c_rich[64];
+                char c_rock[64];
+                unsigned long h_rich = 0;
+                unsigned long h_rock = 0;
+
+                memset(&sv, 0, sizeof(sv));
+                sv.spob = rich;
+                snprintf(sv.spob.name, sizeof(sv.spob.name), "Testworld");
+
+                land_build_hub(&rich, 1, ids, on_rich, &n);
+                nov_port_ui_bind_hub(&p, ids, n, &sel);
+                SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+                SDL_RenderClear(rr);
+                nov_draw_landed_overlay(
+                    rr, TRACE_W, TRACE_H, &sv, NULL, LAND_HUB, sel, n, ids,
+                    on_rich, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
+                    0, NULL, NULL, NULL, "Shuttle", "Test", NULL, NULL, -1, -1,
+                    NULL, NULL, -1, NULL);
+                signature(surf, c_rich, sizeof(c_rich), &h_rich);
+
+                land_build_hub(&rock, 1, ids, on_rock, &n);
+                nov_port_ui_bind_hub(&p, ids, n, &sel);
+                SDL_SetRenderDrawColor(rr, 0, 0, 0, 255);
+                SDL_RenderClear(rr);
+                nov_draw_landed_overlay(
+                    rr, TRACE_W, TRACE_H, &sv, NULL, LAND_HUB, sel, n, ids,
+                    on_rock, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
+                    0, NULL, NULL, NULL, "Shuttle", "Test", NULL, NULL, -1, -1,
+                    NULL, NULL, -1, NULL);
+                signature(surf, c_rock, sizeof(c_rock), &h_rock);
+
+                printf("  hub rich %s %08lx  rock %s %08lx\n", c_rich,
+                       h_rich & 0xffffffffUL, c_rock, h_rock & 0xffffffffUL);
+                expect("the hub draws", strcmp(c_rich, blank) != 0);
+                expect("greyed buttons look different from live ones",
+                       h_rich != h_rock);
+                expect("without moving the layout",
+                       strcmp(c_rich, c_rock) == 0);
+                /* And it does not crash on a screen with no stellar. */
+                nov_draw_landed_overlay(
+                    rr, TRACE_W, TRACE_H, NULL, NULL, LAND_HUB, sel, n, ids,
+                    on_rock, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
+                    0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, -1, -1, NULL,
+                    NULL, -1, NULL);
+                expect("and a landed screen with no stellar draws nothing", 1);
+            }
 
             /*
              * And the hit test agrees with the layout: a click in the

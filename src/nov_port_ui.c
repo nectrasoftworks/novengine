@@ -2963,6 +2963,14 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
     int have_desc = 0;
     int bar_nested;
 
+    /*
+     * There is no landed screen without a stellar to be landed on, and
+     * the header dereferences it before anything else. Saying so here
+     * beats crashing three lines down.
+     */
+    if (ren == NULL || st == NULL) {
+        return;
+    }
     memset(&desc, 0, sizeof(desc));
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
 
