@@ -201,7 +201,14 @@ int nov_legal_scan_fine(const nov_govt_table *govts,
 }
 
 /*
- * PE: FUN_00467140 — match.
+ * The penalty one system records for one crime, before the flood fill
+ * spreads it.
+ *
+ * PE: FUN_00467140 — subset, the per-system arm of the walk. The four
+ * constants are the PE's and have been read back out of the binary:
+ * 0.5 at 0x005757c8 for the ally and enemy cross-scale, 0.25 at
+ * 0x005757f0 for uninhabited space, 0.65 at 0x005757e8 per hop, and the
+ * +/-32000 clamp as floats at 0x005757e0 and 0x005757e4.
  */
 double nov_legal_delta(const nov_govt_table *govts,
                        nov_i16 syst_govt,
@@ -263,8 +270,17 @@ double nov_legal_delta(const nov_govt_table *govts,
 /*
  * One system, then its links with a decayed scale.
  *
- * PE: FUN_00467140 — close, the same decayed flood fill; the PE recurses
- * on the guard array alone where we also cap the depth.
+ * PE: FUN_00467140 — close, the same decayed flood fill and the same
+ * guard array, with three differences, all logged on the tracker:
+ *
+ *   - the PE walks the DUPLICATE-SYSTEM CHAIN at each stop. Systems
+ *     sharing a galaxy position are chained through +0xb8 from the group
+ *     head at +0xba, and the penalty lands on every one of them. This
+ *     applies it to the one system and stops.
+ *   - the PE recurses into the hyperlinks only if at least one system in
+ *     that chain actually moved. A penalty too small to shift anybody
+ *     stops there; ours keeps spreading while the scale is above 0.01.
+ *   - we cap the depth at 8; the PE relies on the guard array alone.
  */
 static int legal_walk(nov_legal *l,
                       const nov_legal_map *map,
