@@ -902,7 +902,7 @@ static int build_offer_list(nov_misn_offer *out,
                             const nov_misn_avail *who);
 
 /*
- * PE: FUN_0043cf00 — match; see nov_misn.h.
+ * PE: FUN_0043cf00 — subset, the clear at the head of its rebuild.
  */
 void nov_misn_pool_init(nov_misn_pool *p)
 {
@@ -914,7 +914,16 @@ void nov_misn_pool_init(nov_misn_pool *p)
 }
 
 /*
- * PE: FUN_0043cf00 — match; see nov_misn.h.
+ * Read the entries for one AvailLoc back out of the pool.
+ *
+ * The anchor is wrong and this is the corrected one: FUN_0043cf00 never
+ * reads its lists — it only builds them. The exact-AvailLoc filter is in
+ * FUN_00448670, whose offer walk compares
+ * `param_1 == (&DAT_0077f62e)[slot * 0x96]`. The behaviour here matches
+ * that; only the anchor was misattributed, and FUN_0043cf00 already
+ * carries the rebuild's own claim below.
+ *
+ * PE: FUN_00448670 — subset, its exact-AvailLoc filter.
  */
 int nov_misn_pool_select(const nov_misn_pool *p,
                          int avail_loc,
@@ -1932,7 +1941,13 @@ static int cargo_goal_satisfied(const nov_misn_active *a)
 /*
  * Roll the mission ship's name and subtitle, once, at accept.
  *
- * PE: FUN_0043f8c0 — match, its two ShipNameID/ShipSubtitle arms: read
+ * FUN_0043f8c0 is the ~200-line install-into-slot routine and four of
+ * our functions anchor it, so at most one can claim `match`. This part
+ * was verified line for line — the byteswapped STR# count, rnd(count)+1,
+ * the 63-byte copy into +0x6d/+0xad and the chosen index cached at
+ * +0x49/+0x51 — but it is two arms of that routine, not the whole of it.
+ *
+ * PE: FUN_0043f8c0 — subset, its two ShipNameID/ShipSubtitle arms: read
  * the STR#'s own string count from the resource header, pick
  * rnd(count) + 1, and copy that line into the runtime record (+0x6d and
  * +0xad). Rolling here rather than at spawn is what makes the name
@@ -1975,8 +1990,11 @@ static void roll_ship_strings(nov_misn_active *a, const nov_store *store)
  * mission's special ships from the same call.
  */
 /*
- * PE: FUN_0043f8c0 — match, its reads of the offer slot at DAT_00776b04
- * that FUN_0043d240 filled when the list was built.
+ * PE: FUN_0043f8c0 — subset, its reads of the offer slot at DAT_00776b04
+ * that FUN_0043d240 filled when the list was built. The rest of that
+ * routine — the field rebase and clamp pass, the auto-abort timer rolls,
+ * the six-arm ShipSyst resolution and the six description copies — is
+ * elsewhere or absent; see #101.
  */
 int nov_misn_accept_offer(nov_misn_log *log,
                           const nov_misn_offer *offer,
