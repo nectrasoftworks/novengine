@@ -365,6 +365,29 @@ void nov_asteroid_step(nov_asteroid_field *f, float dt)
         a->x += a->vx * dt * NOV_TICK_HZ;
         a->y += a->vy * dt * NOV_TICK_HZ;
         a->frame += a->spin * dt * NOV_TICK_HZ;
+        /*
+         * The PE wraps the frame in the step, both ways — spin is
+         * sign-flipped by rnd(2) at spawn, so half of all rocks count
+         * down:
+         *
+         *   if (frame < 0.0f)          frame += frameCount;
+         *   if (frameCount <= frame)   frame -= frameCount;
+         *
+         * The renderer already folds a negative index back, so nothing
+         * was visibly wrong; without this the stored value simply walks
+         * off in one direction for as long as the rock lives.
+         */
+        if (a->type >= 0 && a->type < NOV_ROID_MAX &&
+            f->have_sprite[a->type] && f->sprite[a->type].frame_count > 0) {
+            float fc = (float)f->sprite[a->type].frame_count;
+
+            if (a->frame < 0.0f) {
+                a->frame += fc;
+            }
+            if (a->frame >= fc) {
+                a->frame -= fc;
+            }
+        }
     }
 }
 

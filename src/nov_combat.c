@@ -183,7 +183,12 @@ int nov_combat_load_ship(nov_combat *c,
     nov_combat_init(c);
     (void)nov_type_parse("weap", &t_weap);
 
-    for (i = 0; i < 4; i++) {
+    /*
+     * All eight banks. The shïp loader reads eight stock weapon slots and
+     * the runtime array is eight wide; stopping at four here left the
+     * second half loaded with nothing.
+     */
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
         const nov_ship_weapon_slot *slot = &ship->weapons[i];
         const nov_res_ref *ref;
         const nov_u8 *blob;
@@ -445,7 +450,14 @@ static nov_shot *alloc_shot(nov_combat *c)
 }
 
 /*
- * Deterministic ±range degrees (no libc rand; stable across platforms).
+ * Deterministic spread in degrees (no libc rand; stable across platforms).
+ *
+ * The range is [-N, N-1], not [-N, +N]. Both PE fire sites draw the same
+ * way — `rnd(2N)` then subtract N, at FUN_0041fd30 and FUN_0043a310 —
+ * and rnd(n) returns 0..n-1, so there are 2N outcomes and the spread is
+ * asymmetric by one degree. Treating it as symmetric made every
+ * inaccurate weapon a degree wider and half a degree clockwise of the
+ * original.
  *
  * PE: Bible wëap Inaccuracy — close, PE rolls it randomly at fire; the
  * sequence here is deterministic so tests reproduce.
@@ -456,8 +468,8 @@ static float inaccuracy_deg(int seed, int inaccuracy)
     if (inaccuracy <= 0) {
         return 0.0f;
     }
-    /* 0..2*inaccuracy mapped to [-inaccuracy, +inaccuracy] */
-    r = seed % (2 * inaccuracy + 1);
+    /* 0..2N-1 mapped to [-N, N-1] */
+    r = seed % (2 * inaccuracy);
     return (float)(r - inaccuracy);
 }
 
@@ -575,7 +587,8 @@ int nov_combat_fire_aimed(nov_combat *c,
         team = NOV_TEAM_PLAYER;
     }
 
-    if (c == NULL || ship == NULL || slot_index < 0 || slot_index >= 4) {
+    if (c == NULL || ship == NULL || slot_index < 0 ||
+        slot_index >= NOV_SHIP_MAX_WEAPONS) {
         return 0;
     }
     slot = &ship->weapons[slot_index];
@@ -678,9 +691,22 @@ int nov_combat_fire_aimed(nov_combat *c,
                            (int)wr->def.inaccuracy);
 
         rad = h * (float)(M_PI / 180.0);
-        /* Absolute muzzle velocity along fire heading (no partial ship inherit). */
-        vx = sinf(rad) * speed;
-        vy = -cosf(rad) * speed;
+        /*
+         * A shot INHERITS the shooter's velocity and adds the muzzle
+         * speed on top. FUN_0041fd30 seeds the shot's velocity from the
+         * ship's (+0x20/+0x24) and then calls add_polar on it:
+         *
+         *   shot[0xc] = ship[0x20];
+         *   shot[0x10] = ship[0x24];
+         *   ...
+         *   FUN_0043b4a0(trunc(heading), weapdef[0x2c], &shot[0xc]);
+         *
+         * Firing at absolute muzzle speed made it impossible to outrun
+         * your own shots, and closing on a target added nothing to their
+         * reach.
+         */
+        vx = ship_vx + sinf(rad) * speed;
+        vy = ship_vy - cosf(rad) * speed;
         /* Bible: freefall bombs launch at 80% of the ship's velocity. */
         if (wr->def.guidance == NOV_GUIDE_BOMB) {
             vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
