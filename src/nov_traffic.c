@@ -660,9 +660,21 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
     v->cloak_want = want;
     v->cloak_dir = want ? 1 : -1;
     /*
-     * One level a frame, the same rate NPCs use. The PE's own rate has
-     * not been read out yet — it is inside HandleShip's state machine —
-     * so this number is ours, and the two sides at least agree on it.
+     * One level a frame, the same rate NPCs use. This number is OURS.
+     *
+     * The PE's own rate has been looked for and not found, so save the
+     * next reader the search: the level lives at ship +0x64 and is read
+     * by IsCloaked (FUN_0046c7a0) and by Decloak (FUN_00468190), but it
+     * is not written by any of HandleShip, FUN_00428340 (the per-ship
+     * frame update), FUN_0042d890 (stellar defence fire), FUN_004680d0
+     * (Cloak), FUN_00468190 (Decloak) or FUN_00411d00 (the NPC cloak
+     * policy). Cloak and Decloak only set the direction at +0xc8d8.
+     * What is left is the sprite layer, which is where a fade would
+     * naturally be integrated and which is a placeholder here.
+     *
+     * Until that rate is known, wëap ModVal 0x0001 "faster fading"
+     * cannot be implemented without inventing a multiplier, and both
+     * Cloaking Organs set it.
      */
     v->cloak += (want ? 1.0f : -1.0f) * dt * 30.0f;
     if (v->cloak > 32.0f) {
