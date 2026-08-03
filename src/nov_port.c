@@ -1963,6 +1963,70 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
 }
 
 /*
+ * Drop everything that does not follow you onto a new hull.
+ *
+ * Bible oütf Flags 0x0004 marks an outfit persistent — it stays with
+ * you when you trade ships — and 0x0020 does the same for a hull swap a
+ * mission's set expression forces. `by_mission` picks which bit
+ * applies; the PE tests them at the two different sites. Everything
+ * else is left with the old ship.
+ *
+ * Returns how many stacks were kept. The caller still has to rebuild
+ * the ship stats: the kept outfits take mass and modify the new hull
+ * exactly as they did the old one.
+ *
+ * PE: FUN_00423fa0 / FUN_00492f30 — close, their persistent-outfit
+ * sweep; the PE walks its 512-slot owned table in place.
+ */
+int nov_pilot_keep_persistent(nov_pilot *p,
+                              const nov_store *store,
+                              int by_mission)
+{
+    nov_type t;
+    int i;
+    int n = 0;
+    nov_u16 want = by_mission ? (nov_u16)(NOV_OUTF_FLAG_PERSISTENT |
+                                          NOV_OUTF_FLAG_PERSIST_MISN)
+                              : (nov_u16)NOV_OUTF_FLAG_PERSISTENT;
+
+    if (p == NULL) {
+        return 0;
+    }
+    if (store == NULL || nov_type_parse("outf", &t) != NOV_OK) {
+        /* Nothing to consult: the old behaviour, everything goes. */
+        memset(p->inv, 0, sizeof(p->inv));
+        p->inv_count = 0;
+        return 0;
+    }
+    for (i = 0; i < p->inv_count; i++) {
+        const nov_res_ref *ref = nov_store_find(store, &t, p->inv[i].id);
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf item;
+
+        if (p->inv[i].count <= 0 || ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&item, p->inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((item.flags & want) == 0) {
+            continue;
+        }
+        p->inv[n] = p->inv[i];
+        n++;
+    }
+    for (i = n; i < NOV_PORT_INV_MAX; i++) {
+        memset(&p->inv[i], 0, sizeof(p->inv[i]));
+    }
+    p->inv_count = n;
+    return n;
+}
+
+/*
  * What the yard allows for the bare hull.
  *
  * PE: FUN_00469100 [TradeInValue] — subset, its hull term only.

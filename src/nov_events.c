@@ -63,6 +63,13 @@ static void capture_finish(int keep_old)
         nov_message_post(msg);
     }
     g_sim.player.id = prize;
+    /*
+     * The Bible puts a capture under the same rule as a purchase: only
+     * outfits flagged 0x0004 come across. We carried the whole rack
+     * onto the prize, which turned every capture into a free transfer
+     * of everything you owned.
+     */
+    (void)nov_pilot_keep_persistent(&g_sim.pilot, &store, 0);
     if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
                               &g_sim.pilot) == NOV_OK) {
         nov_combat_free(&g_sim.combat);
@@ -3886,8 +3893,14 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 } else if (game_ship_load(&g_sim.player, &store, c->id) ==
                            NOV_OK) {
                     g_sim.pilot.credits -= net;
-                    memset(g_sim.pilot.inv, 0, sizeof(g_sim.pilot.inv));
-                    g_sim.pilot.inv_count = 0;
+                    /*
+                     * Bible oütf Flags 0x0004: a persistent outfit
+                     * follows you onto the new hull. We used to empty
+                     * the whole rack, so every permit, escape pod and
+                     * story item bought over a campaign was left with
+                     * the ship you traded in.
+                     */
+                    (void)nov_pilot_keep_persistent(&g_sim.pilot, &store, 0);
                     g_sim.pilot.free_mass =
                         g_sim.player.cls.free_mass > 0
                             ? (int)g_sim.player.cls.free_mass
@@ -3913,13 +3926,15 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     last_frame = -1;
                     nov_pilot_seed_stock(&g_sim.pilot, &store,
                                          &g_sim.player.cls);
-                    {
-                        int cap = (int)g_sim.player.cls.cargo;
-                        if (cap < 0) {
-                            cap = -cap;
-                        }
-                        g_sim.pilot.cargo_cap = cap;
-                    }
+                    /*
+                     * The outfits that came along still weigh what they
+                     * weighed and still modify the hull, so the new
+                     * ship has to be built with them on it rather than
+                     * taking the bare hull's numbers.
+                     */
+                    (void)nov_port_rebuild_ship(&g_sim.player.cls, &store,
+                                                g_sim.player.id,
+                                                &g_sim.pilot);
                     printf("Purchased %s for %d cr (trade-in %d). "
                            "Credits %d.\n",
                            g_sim.player.cls.name, net, trade,

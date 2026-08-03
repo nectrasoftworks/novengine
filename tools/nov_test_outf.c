@@ -951,6 +951,124 @@ int main(void)
         }
     }
 
+    /*
+     * Persistence across a hull change (Bible oütf Flags 0x0004, and
+     * 0x0020 for a swap a mission forces). Buying a ship used to empty
+     * the whole rack, so every permit, escape pod and story item bought
+     * over a campaign was left with the ship you traded in.
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type ot;
+            nov_i16 sticky = -1;
+            nov_i16 loose = -1;
+            nov_i16 misn_only = -1;
+            int id;
+
+            (void)nov_type_parse("outf", &ot);
+            for (id = 128; id < 640; id++) {
+                const nov_res_ref *ref = nov_store_find(&st, &ot, (nov_i16)id);
+                const nov_u8 *b;
+                nov_u32 bl = 0;
+                nov_outf it;
+
+                if (ref == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, ref, &bl);
+                if (b == NULL || nov_outf_parse(&it, (nov_i16)id, ref->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if (sticky < 0 &&
+                    (it.flags & NOV_OUTF_FLAG_PERSISTENT) != 0) {
+                    sticky = (nov_i16)id;
+                }
+                if (loose < 0 && (it.flags & (NOV_OUTF_FLAG_PERSISTENT |
+                                              NOV_OUTF_FLAG_PERSIST_MISN)) ==
+                                     0) {
+                    loose = (nov_i16)id;
+                }
+                if (misn_only < 0 &&
+                    (it.flags & NOV_OUTF_FLAG_PERSISTENT) == 0 &&
+                    (it.flags & NOV_OUTF_FLAG_PERSIST_MISN) != 0) {
+                    misn_only = (nov_i16)id;
+                }
+            }
+            expect(sticky >= 0, "CE has a persistent outfit");
+            expect(loose >= 0, "and an ordinary one");
+
+            if (sticky >= 0 && loose >= 0) {
+                nov_ship_class hull;
+                nov_pilot p;
+
+                memset(&hull, 0, sizeof(hull));
+                hull.free_mass = 100;
+                nov_pilot_init(&p, &hull, 0);
+                p.inv_count = 2;
+                p.inv[0].id = loose;
+                p.inv[0].count = 2;
+                p.inv[1].id = sticky;
+                p.inv[1].count = 1;
+
+                expect(nov_pilot_keep_persistent(&p, &st, 0) == 1,
+                       "one of the two comes along");
+                expect(p.inv_count == 1 && p.inv[0].id == sticky,
+                       "and it is the persistent one");
+                expect(nov_pilot_owned(&p, loose) == 0,
+                       "the ordinary one stayed with the old ship");
+            }
+
+            /*
+             * 0x0020 only follows a hull swap a mission forces, not an
+             * ordinary purchase.
+             */
+            if (misn_only >= 0) {
+                nov_ship_class hull;
+                nov_pilot p;
+
+                memset(&hull, 0, sizeof(hull));
+                hull.free_mass = 100;
+                nov_pilot_init(&p, &hull, 0);
+                p.inv_count = 1;
+                p.inv[0].id = misn_only;
+                p.inv[0].count = 1;
+                expect(nov_pilot_keep_persistent(&p, &st, 0) == 0,
+                       "0x0020 alone does not survive a purchase");
+
+                nov_pilot_init(&p, &hull, 0);
+                p.inv_count = 1;
+                p.inv[0].id = misn_only;
+                p.inv[0].count = 1;
+                expect(nov_pilot_keep_persistent(&p, &st, 1) == 1,
+                       "but it does survive a mission's hull swap");
+            } else {
+                printf("skip: no 0x0020-only CE outfit\n");
+            }
+
+            /* No store to consult: everything goes, as before. */
+            {
+                nov_ship_class hull;
+                nov_pilot p;
+
+                memset(&hull, 0, sizeof(hull));
+                nov_pilot_init(&p, &hull, 0);
+                p.inv_count = 1;
+                p.inv[0].id = 200;
+                p.inv[0].count = 1;
+                expect(nov_pilot_keep_persistent(&p, NULL, 0) == 0 &&
+                           p.inv_count == 0,
+                       "without resources nothing can be shown to persist");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: outfit persistence (no EV Nova data)\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;

@@ -176,6 +176,12 @@ enum {
 #define NOV_OUTF_FLAG_TURRET       0x0002
 #define NOV_OUTF_FLAG_PERSISTENT   0x0004 /* stays with you across ships */
 #define NOV_OUTF_FLAG_CANT_SELL    0x0008 /* Bible: "can't be sold" */
+/*
+ * Bible 0x0020: persistent when a mission's set expression changes the
+ * player's ship. Ordinary persistence across a purchase or a capture is
+ * still 0x0004.
+ */
+#define NOV_OUTF_FLAG_PERSIST_MISN 0x0020
 #define NOV_OUTF_FLAG_SELL_ANYWHERE 0x0800 /* sellable regardless of tech */
 #define NOV_OUTF_FLAG_PRICE_X_SHIP 0x0200 /* cost *= ship mass field */
 #define NOV_OUTF_FLAG_MASS_X_SHIP  0x0400 /* mass *= ship*0.01 */

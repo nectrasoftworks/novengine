@@ -568,6 +568,18 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                           nov_pilot *pilot);
 
 /* Hull only: round(cost * 0.25) — PE _DAT_005757f0. */
+/*
+ * Keep only the outfits that follow the player onto a new hull, and
+ * drop the rest. Bible oütf Flags 0x0004 is ordinary persistence
+ * (buying or capturing a ship); 0x0020 additionally survives a hull
+ * swap forced by a mission's set expression, which is what by_mission
+ * selects. Returns how many stacks were kept; the caller still has to
+ * rebuild the ship stats.
+ */
+int nov_pilot_keep_persistent(nov_pilot *p,
+                              const nov_store *store,
+                              int by_mission);
+
 int nov_port_trade_in_value(const nov_ship_class *current);
 
 /*
