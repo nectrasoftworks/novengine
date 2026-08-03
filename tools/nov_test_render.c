@@ -20,6 +20,7 @@
 #include "nov_log.h"
 #include "nov_map.h"
 #include "nov_port_ui.h"
+#include "nov_spob.h"
 #include "nov_store.h"
 
 #include <SDL.h>
@@ -242,6 +243,75 @@ int main(void)
             expect("panning moves the picture", moved_h != sig_h);
         }
         nov_galaxy_free(&gal);
+
+        /*
+         * The spaceport hub, as an interaction trace rather than a
+         * drawn one: what matters about it is that a service keeps its
+         * screen position whether or not the port offers it, which is
+         * the property that would silently regress back to a packed
+         * list. The hit test is the same table the draw walks.
+         */
+        if (nov_port_ui_load_all(&p, rr, &st) == NOV_OK) {
+            nov_spob rich;
+            nov_spob rock;
+            int ids[HUB_MAX];
+            int on_rich[HUB_MAX];
+            int on_rock[HUB_MAX];
+            int n = 0;
+            int sel = 0;
+            int slots_rich[NOV_DITL_MAX_ITEMS];
+            int live = 0;
+            int k;
+
+            memset(&rich, 0, sizeof(rich));
+            rich.id = 128;
+            rich.government = 140;
+            rich.flags1 = 0xffffffffu & ~(unsigned)NOV_SPOB_UNINHABITED;
+            memset(&rock, 0, sizeof(rock));
+            rock.id = 129;
+            rock.government = -1;
+            rock.flags1 = NOV_SPOB_UNINHABITED;
+
+            land_build_hub(&rich, 1, ids, on_rich, &n);
+            nov_port_ui_bind_hub(&p, ids, n, &sel);
+            memcpy(slots_rich, p.item_hub, sizeof(slots_rich));
+
+            land_build_hub(&rock, 1, ids, on_rock, &n);
+            for (k = 0; k < n; k++) {
+                live += on_rock[k];
+            }
+            expect("a bare rock offers only the way out", live == 1);
+            nov_port_ui_bind_hub(&p, ids, n, &sel);
+            expect("but its buttons sit exactly where the rich port's did",
+                   memcmp(slots_rich, p.item_hub, sizeof(slots_rich)) == 0);
+
+            /*
+             * And the hit test agrees with the layout: a click in the
+             * shipyard's rect names the shipyard on both.
+             */
+            if (p.spaceport.loaded) {
+                SDL_Rect r;
+                int hit;
+
+                /* The rects are in fitted window space; place it first. */
+                nov_port_dlg_layout(&p.spaceport, TRACE_W, TRACE_H);
+
+                nov_port_dlg_item_rect(&p.spaceport, 9, &r);
+                hit = nov_port_ui_click_hub(&p, r.x + r.w / 2, r.y + r.h / 2);
+                expect("a click in item 9 finds the shipyard",
+                       hit == HUB_SHIPYARD);
+                nov_port_dlg_item_rect(&p.spaceport, 12, &r);
+                hit = nov_port_ui_click_hub(&p, r.x + r.w / 2, r.y + r.h / 2);
+                expect("and item 12 is always Leave", hit == HUB_LEAVE);
+                hit = nov_port_ui_click_hub(&p, -50, -50);
+                expect("a click outside every button finds nothing",
+                       hit < 0);
+            } else {
+                printf("skip: spaceport DITL absent\n");
+            }
+        } else {
+            printf("skip: port UI resources would not load\n");
+        }
     } else {
         printf("skip: no CE data for the map trace\n");
     }
