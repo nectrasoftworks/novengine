@@ -113,6 +113,14 @@ int nov_galaxy_resolve(const nov_galaxy *g,
     return (i >= 0 && i < g->count) ? (int)g->sys[i].id : -1;
 }
 
+/*
+ * Resolve any system resource id to a galaxy INDEX by its galaxy
+ * position (handles 531 to Sol). nov_galaxy_resolve is the id-to-id
+ * wrapper over this.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the same duplicate-group
+ * resolution, done by galaxy position over our compacted table.
+ */
 static int resolve_index(const nov_galaxy *g,
                          const nov_store *store,
                          nov_i16 syst_id)
