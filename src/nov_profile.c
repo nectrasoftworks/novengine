@@ -102,7 +102,10 @@ void nov_profile_begin(int slot)
 }
 
 /*
- * Accumulate the elapsed microseconds and the call count, then pop.
+ * Accumulate WHOLE MILLISECONDS per interval and the call count, then
+ * pop. The PE divides each interval by 1000 before adding, so a call
+ * under a millisecond contributes nothing — a slot hit sixty times a
+ * frame at 300 us reads zero there, and must read zero here.
  *
  * PE: FUN_0046fe80 [ProfileEnd] — match.
  */
@@ -112,7 +115,8 @@ void nov_profile_end(int slot)
     if (slot < 0 || slot >= NOV_PROFILE_SLOTS) {
         return;
     }
-    g_prof.total[slot] += now_us() - g_prof.start[slot];
+    g_prof.total[slot] +=
+        (double)(long)((now_us() - g_prof.start[slot]) / 1000.0) * 1000.0;
     g_prof.count[slot]++;
     if (g_prof.current == slot) {
         g_prof.current = g_prof.parent[slot];

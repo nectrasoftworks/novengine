@@ -126,7 +126,12 @@ void space_tick(float dt, int win_w, int win_h)
     update_player(&pf);
     nov_profile_end(2);
 
-    nov_combat_step(&g_sim.combat, dt);
+    /*
+     * The player's shot pool steps AFTER the AI (FUN_004186b0 runs
+     * AI_Routines per ship at 00418e56 and the 128-slot HandleShot loop
+     * only afterwards), so shots resolve against THIS frame's
+     * decisions; it used to run here, a one-frame skew on every seeker.
+     */
     /*
      * Stellar animation is driven below, per stellar and with a random
      * source. Calling nov_world_step here as well advanced every strip
@@ -845,6 +850,8 @@ void space_tick(float dt, int win_w, int win_h)
                        g_sim.world.height, g_sim.player.body.x,
                        g_sim.player.body.y, g_sim.player.body.heading_deg,
                        g_sim.player.body.vx, g_sim.player.body.vy, &store);
+    /* Shots resolve after the AI has decided (PE frame order). */
+    nov_combat_step(&g_sim.combat, dt);
     nov_profile_end(3);
     /* Player scoops floating cargo it flies over. */
     {
