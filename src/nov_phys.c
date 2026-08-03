@@ -382,7 +382,8 @@ int nov_body_frame(const nov_body *b, int frames_per)
         return 0;
     }
     f = b->heading_deg / 360.0f * (float)frames_per;
-    frame = (int)(f + 0.5f);
+    /* Truncated — 00428340's conversion is the x87 idiom. */
+    frame = (int)f;
     if (frame >= frames_per) {
         frame = 0;
     }

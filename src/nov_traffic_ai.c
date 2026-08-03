@@ -391,10 +391,10 @@ void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
     float base = 10.0f - per_frame;
 
     if (out_inner != NULL) {
-        *out_inner = (float)(int)(base * 30.0f + 0.5f);
+        *out_inner = (float)(int)(base * 30.0f); /* truncated, per 00405590 */
     }
     if (out_outer != NULL) {
-        *out_outer = (float)(int)(base * 60.0f + 0.5f);
+        *out_outer = (float)(int)(base * 60.0f);
     }
 }
 

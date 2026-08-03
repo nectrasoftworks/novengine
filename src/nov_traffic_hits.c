@@ -263,7 +263,9 @@ int nov_traffic_spill_boxes(int tons)
         return 0;
     }
     f = (float)tons / 5.0f;
-    v = (int)(f + 0.5f);
+    /* Truncated — 0041f330's conversion is the x87 idiom. 8 tons is
+     * one box in the original and was two here. */
+    v = (int)f;
     if (v < 1) {
         v = 1;
     }

@@ -207,7 +207,13 @@ void nov_board_roll(const nov_board_in *in, nov_board_loot *out)
                 hold = -hold;
             }
             if (hold > 0) {
-                int half = (hold + 1) / 2;
+                /*
+                 * FLOOR. 00484230's `(n + 1 - (n < 0x80000000)) >> 1` is
+                 * the signed halve, and for a positive hold the carry
+                 * cancels — a hold of 7 yields 3 to 5 tons there and
+                 * yielded 4 to 7 here.
+                 */
+                int half = hold / 2;
                 out->cargo_type = type;
                 out->cargo_qty = rnd_below(&st, half) + half;
             }

@@ -143,6 +143,20 @@ int nov_flet_link(const nov_flet *f,
         return syst_id == (nov_i16)v;
     }
     /*
+     * An unbanded LinkSyst also matches the raw 0-based system INDEX,
+     * with no range test: 004252ea compares the index parameter against
+     * LinkSyst directly, before the 128-rebase arm above. So LinkSyst X
+     * matches both system id X and system id X + 128.
+     *
+     * This is live data — 22 of the 128 shipped flëts carry a plain
+     * LinkSyst (198 at 521, 210 and 238 at 376, 222 at 310, 243 and 244
+     * at 315, and sixteen more), and with 545 systems spanning ids
+     * 128-1127 every one of those values names a valid second system.
+     */
+    if (syst_id >= 128 && (int)(syst_id - 128) == v) {
+        return 1;
+    }
+    /*
      * The four banded forms all name a government by (band base + 128),
      * and the last three are guarded on the system HAVING a government —
      * `-1 < sVar2` in FUN_00425280, the same guard përs LinkSyst carries.
