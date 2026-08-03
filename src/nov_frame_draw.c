@@ -1027,7 +1027,7 @@ void world_frame(int win_w, int win_h, int frame,
     if (mode == MODE_LANDED && g_sim.landed != NULL) {
         nov_draw_landed_overlay(
             ren, view_w, win_h, g_sim.landed, g_port.tex, g_port.screen,
-            g_port.hub_sel, g_port.hub_n, g_port.hub_ids, g_port.hub_on,
+            g_port.hub_pressed, g_port.hub_n, g_port.hub_ids, g_port.hub_on,
             &g_port.outfit_shop,
             &g_port.ship_shop, g_port.offers, g_port.offer_count,
             g_port.offer_sel, &g_sim.missions, &store, &pui, &g_sim.pilot,

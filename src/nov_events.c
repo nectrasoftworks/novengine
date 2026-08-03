@@ -498,29 +498,24 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
         int mx = ev.button.x;
         int my = ev.button.y;
         if (g_port.screen == LAND_HUB && pui.spaceport.loaded) {
+            /*
+             * The PE's hit-test (FUN_0049fe10) answers only for an
+             * AVAILABLE service — an erased one is not there to press —
+             * and nothing happens until the release lands on the same
+             * button (app_on_mouse_up).
+             */
             int act = nov_port_ui_click_hub(&pui, mx, my);
             if (act >= 0) {
                 int hi;
-                int ok = 0;
                 for (hi = 0; hi < g_port.hub_n; hi++) {
                     if (g_port.hub_ids[hi] == act) {
-                        ok = g_port.hub_on[hi];
-                        if (ok) {
+                        if (g_port.hub_on[hi]) {
                             g_port.hub_sel = hi;
+                            g_port.hub_pressed = act;
                         }
                         break;
                     }
                 }
-                /* A greyed button is drawn but refuses the click. */
-                if (!ok) {
-                    nov_message_post("Not available here.");
-                } else {
-                    activate_hub_service(act, &g_sim, &g_port, &store, &mode,
-                                         &pui.offer_return);
-                }
-                /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
-                                     &g_port.hub_sel);
             }
         } else if (g_port.screen == LAND_OUTFIT &&
                    pui.outfit.loaded && g_port.outfit_shop.count > 0) {
@@ -948,6 +943,25 @@ void app_on_text_input(SDL_Event ev)
  */
 void app_on_mouse_up(SDL_Event ev)
 {
+    /*
+     * The spaceport commits on release, and only if the release still
+     * sits on the pressed button (PE FUN_0049fe10's track loop returns
+     * -1 for anything else).
+     */
+    if (mode == MODE_LANDED && g_port.screen == LAND_HUB &&
+        g_port.hub_pressed >= 0) {
+        int act = nov_port_ui_click_hub(&pui, ev.button.x, ev.button.y);
+
+        if (act == g_port.hub_pressed) {
+            activate_hub_service(act, &g_sim, &g_port, &store, &mode,
+                                 &pui.offer_return);
+            /* The service may have rebuilt the hub list. */
+            nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                 &g_port.hub_sel);
+        }
+        g_port.hub_pressed = -1;
+        return;
+    }
     /* PE MainScreenClickTrack release: act only if still on it. */
     if (mode == MODE_MENU && menu_pressed >= 0) {
         int hit = menu_hit_mask6(ev.button.x, ev.button.y,

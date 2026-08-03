@@ -183,6 +183,7 @@ int main(int argc, char **argv)
                                    dc.date_suffix);
         }
     }
+    g_port.hub_pressed = -1;
     memset(&g_port.outfit_shop, 0, sizeof(g_port.outfit_shop));
     /* Slot 0 is a real jünk record; the empty seat is -1. */
     g_port.junk_bought_row = -1;

@@ -883,47 +883,6 @@ static void port_dlg_draw_btn(SDL_Renderer *ren,
     nov_port_draw_slice_btn(ren, pui, &r, label, selected);
 }
 
-/*
- * The same button, drawn for a service the stellar does not offer. The
- * PE keeps every hub button in its rect and greys the ones that are not
- * available rather than leaving a gap.
- *
- * PE: FUN_004a0220 — close, its disabled arm; the PE dims through the
- * Mac toolbox, we colour-mod the same slices.
- */
-static void port_dlg_draw_btn_dim(SDL_Renderer *ren,
-                                  port_ui *pui,
-                                  const port_dlg *d,
-                                  int item1,
-                                  const char *label)
-{
-    SDL_Rect r;
-
-    nov_port_dlg_item_rect(d, item1, &r);
-    if (pui != NULL) {
-        if (pui->btn_l != NULL) {
-            SDL_SetTextureColorMod(pui->btn_l, 110, 110, 110);
-        }
-        if (pui->btn_m != NULL) {
-            SDL_SetTextureColorMod(pui->btn_m, 110, 110, 110);
-        }
-        if (pui->btn_r != NULL) {
-            SDL_SetTextureColorMod(pui->btn_r, 110, 110, 110);
-        }
-    }
-    nov_port_draw_slice_btn(ren, pui, &r, label, 0);
-    if (pui != NULL) {
-        if (pui->btn_l != NULL) {
-            SDL_SetTextureColorMod(pui->btn_l, 255, 255, 255);
-        }
-        if (pui->btn_m != NULL) {
-            SDL_SetTextureColorMod(pui->btn_m, 255, 255, 255);
-        }
-        if (pui->btn_r != NULL) {
-            SDL_SetTextureColorMod(pui->btn_r, 255, 255, 255);
-        }
-    }
-}
 
 /*
  * Screen click → hub action, or -1.
@@ -1011,7 +970,7 @@ static void draw_port_spaceport(SDL_Renderer *ren,
                                 SDL_Texture *landscape,
                                 const nov_stellar *st,
                                 const char *landing_desc,
-                                int hub_sel,
+                                int pressed_hub,
                                 const int *hub_ids,
                                 const int *hub_on,
                                 int hub_n)
@@ -1078,25 +1037,41 @@ static void draw_port_spaceport(SDL_Renderer *ren,
     for (i = 0; i < d->ditl.count; i++) {
         int hub = p->item_hub[i];
         const char *lab;
-        int selected = 0;
-        int bi;
         if (hub < 0) {
             continue;
-        }
-        for (bi = 0; bi < hub_n; bi++) {
-            if (hub_ids[bi] == hub && bi == hub_sel) {
-                selected = 1;
-                break;
-            }
         }
         lab = nov_strl_get(&p->btn_labels, hub_btn_str(hub));
         if (lab[0] == '\0') {
             lab = hub_name(hub);
         }
+        /*
+         * FUN_004a0220 passes -2 for a service this stellar does not
+         * offer: the rect is restored from the background and NO
+         * button is drawn — not a greyed one. And the only hilite is
+         * the button under the held mouse; the PE has no persistent
+         * selection.
+         */
         if (hub_on != NULL && !hub_on_for(hub_ids, hub_on, hub_n, hub)) {
-            port_dlg_draw_btn_dim(ren, p, d, i + 1, lab);
+            port_dlg_draw_btn(ren, p, d, i + 1, lab, NOV_PORT_BTN_ERASE);
         } else {
-            port_dlg_draw_btn(ren, p, d, i + 1, lab, selected);
+            port_dlg_draw_btn(ren, p, d, i + 1, lab,
+                              hub == pressed_hub ? NOV_PORT_BTN_HILITE
+                                                 : NOV_PORT_BTN_NORMAL);
+        }
+    }
+
+    /*
+     * FUN_00492c40 draws the stellar's name into DITL item 3 in its own
+     * face; the item used to be blank here.
+     */
+    {
+        SDL_Rect nm;
+
+        nov_port_dlg_item_rect(d, 3, &nm);
+        if (nm.w > 4 && st != NULL) {
+            SDL_SetRenderDrawColor(ren, 235, 225, 200, 255);
+            nov_font_draw_clip(ren, nm.x + 2, nm.y + 2, st->spob.name, 2,
+                               nm.x, nm.y, nm.w, nm.h);
         }
     }
 
@@ -3099,7 +3074,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_stellar *st,
                              SDL_Texture *landscape,
                              int land_screen,
-                             int hub_sel,
+                             int pressed_hub,
                              int hub_n,
                              const int *hub_ids,
                              const int *hub_on,
@@ -3166,7 +3141,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             ldesc = desc.text;
         }
         draw_port_spaceport(ren, pui, win_w, win_h, landscape, st, ldesc,
-                            hub_sel, hub_ids, hub_on, hub_n);
+                            pressed_hub, hub_ids, hub_on, hub_n);
         SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
         nov_font_draw(ren, 12, 8, hdr, 2);
 

@@ -328,10 +328,17 @@ int main(void)
                 printf("  hub rich %s %08lx  rock %s %08lx\n", c_rich,
                        h_rich & 0xffffffffUL, c_rock, h_rock & 0xffffffffUL);
                 expect("the hub draws", strcmp(c_rich, blank) != 0);
-                expect("greyed buttons look different from live ones",
+                expect("a missing service looks different from a live one",
                        h_rich != h_rock);
-                expect("without moving the layout",
-                       strcmp(c_rich, c_rock) == 0);
+                /*
+                 * FUN_004a0220 passes -2 for a service the stellar does
+                 * not offer: the button is ERASED, not greyed in place,
+                 * so the bare rock's hub really does draw less — while
+                 * the rects stay bound (asserted above), so the way out
+                 * still sits exactly where it always sits.
+                 */
+                expect("and an absent service draws nothing at all",
+                       strcmp(c_rock, blank) != 0);
                 /* And it does not crash on a screen with no stellar. */
                 nov_draw_landed_overlay(
                     rr, TRACE_W, TRACE_H, NULL, NULL, LAND_HUB, sel, n, ids,

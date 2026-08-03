@@ -462,6 +462,13 @@ typedef struct port_state {
     int                   hub_on[HUB_MAX];
     int                   hub_n;
     int                   hub_sel;
+    /*
+     * The hub button currently held down (a HUB_* id, -1 none). The PE
+     * spins while the mouse is down, drawing the button hilited, and
+     * commits only if the release lands on the same button
+     * (FUN_0049fe10's track loop).
+     */
+    int                   hub_pressed;
     int                   trade_sel;
     /*
      * The two seated jünk rows (PE DAT_007d4bb2/B4, recomputed when the
