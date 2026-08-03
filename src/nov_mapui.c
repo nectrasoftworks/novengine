@@ -781,7 +781,11 @@ void draw_galaxy_full(SDL_Renderer *ren,
          */
         if (ms->selected >= 0) {
             int si = nov_galaxy_find(gal, ms->selected);
-            int known = si >= 0 && gal->sys[si].visited;
+            /*
+             * The PE's two knowledge tiers (sÿst +0x90): a name at 1,
+             * goods and services only at 2.
+             */
+            int level = nov_galaxy_known_level(gal, ms->selected);
             nov_i16 gov = si >= 0 ? gal->sys[si].govt : (nov_i16)-1;
             const nov_govt *gv =
                 gt != NULL && gov >= 128 ? nov_govt_get(gt, gov) : NULL;
@@ -829,7 +833,7 @@ void draw_galaxy_full(SDL_Renderer *ren,
             nov_font_draw(ren, panel.x + 6, ty, "Goods Traded", 1);
             ty += 12;
             SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
-            if (!known) {
+            if (level < 2) {
                 nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
                 ty += 12;
             } else {
@@ -857,7 +861,7 @@ void draw_galaxy_full(SDL_Renderer *ren,
             nov_font_draw(ren, panel.x + 6, ty, "Services", 1);
             ty += 12;
             SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
-            if (!known) {
+            if (level < 2) {
                 nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
             } else {
                 unsigned svc =
@@ -899,9 +903,8 @@ void draw_galaxy_full(SDL_Renderer *ren,
         nov_font_draw(ren, infobar.x + 8, infobar.y + 8, "Ports:", 1);
         SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
         if (ms->selected >= 0) {
-            int si = nov_galaxy_find(gal, ms->selected);
-
-            if (si >= 0 && gal->sys[si].visited) {
+            /* Ports need only the first tier: knowing the system exists. */
+            if (nov_galaxy_known_level(gal, ms->selected) >= 1) {
                 (void)nov_mapinfo_ports(line, sizeof(line), store,
                                         gal->spob_syst, ms->selected);
             } else {

@@ -618,6 +618,39 @@ int main(void)
                                     "visibility") == 0);
             }
 
+            /*
+             * The PE's two knowledge tiers (sÿst +0x90): 2 where you
+             * have been, 1 one hop out from there, 0 beyond.
+             */
+            {
+                int here = 130; /* Sol */
+                int lvl_here;
+                int reached = 0;
+                int far = 0;
+                int k;
+
+                nov_galaxy_visit(&gal, (nov_i16)here);
+                lvl_here = nov_galaxy_known_level(&gal, (nov_i16)here);
+                expect("where you stand is fully known", lvl_here == 2);
+
+                for (k = 0; k < gal.count; k++) {
+                    int lv = nov_galaxy_known_level(&gal, gal.sys[k].id);
+
+                    if (gal.sys[k].id == here) {
+                        continue;
+                    }
+                    if (lv == 1) {
+                        reached++;
+                    } else if (lv == 0) {
+                        far++;
+                    }
+                }
+                expect("its neighbours are heard of", reached >= 1);
+                expect("and the rest of the galaxy is not", far > 0);
+                expect("an id that is not a system knows nothing",
+                       nov_galaxy_known_level(&gal, 9999) == 0);
+            }
+
             /* A system id nothing belongs to answers with nothing. */
             expect("an empty system trades nothing",
                    nov_mapinfo_goods(&store, gal.spob_syst, 2000) == 0);

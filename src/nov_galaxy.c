@@ -344,6 +344,47 @@ int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
  * same rebuild prefixed by zeroing the whole 0x800-entry known array, so
  * a load starts from nothing rather than layering onto stale state.
  */
+/*
+ * The PE's exploration level, derived rather than stored: 2 where the
+ * player has been, 1 one hyperlink out from there, 0 beyond. The map
+ * draws a name at 1 and unlocks goods and services at 2.
+ *
+ * PE: sÿst +0x90 — match, the level RebuildSystemState leaves behind.
+ */
+int nov_galaxy_known_level(const nov_galaxy *g, nov_i16 syst_id)
+{
+    int i = nov_galaxy_find(g, syst_id);
+    int k;
+
+    if (i < 0) {
+        return 0;
+    }
+    if (g->sys[i].visited) {
+        return 2;
+    }
+    /* One hop from anywhere you have been is "heard of". */
+    for (k = 0; k < g->count; k++) {
+        int l;
+
+        if (!g->sys[k].visited) {
+            continue;
+        }
+        for (l = 0; l < g->sys[k].link_count; l++) {
+            if (g->sys[k].links[l] == syst_id) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/*
+ * PE: FUN_00432470 [RebuildSystemState] — subset, marking one system known;
+ * the PE recomputes syst+0x1ec for every system and lights each visited
+ * system's neighbours too. FUN_00467970 is its second entry point: the
+ * same rebuild prefixed by zeroing the whole 0x800-entry known array, so
+ * a load starts from nothing rather than layering onto stale state.
+ */
 void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id)
 {
     int i = nov_galaxy_find(g, syst_id);

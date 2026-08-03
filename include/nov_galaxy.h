@@ -55,6 +55,17 @@ typedef struct nov_galaxy {
 } nov_galaxy;
 
 void nov_galaxy_init(nov_galaxy *g);
+
+/*
+ * The PE's exploration level for a system (sÿst runtime +0x90): 0 you
+ * have never heard of it, 1 you have seen it named from a neighbour,
+ * 2 you have been there. The map draws a name at 1 and unlocks goods
+ * and services at 2 (docs/re/map.md §10.2).
+ *
+ * PE: sÿst +0x90 — match, derived here from the visited flags and the
+ * hyperlink graph rather than stored.
+ */
+int nov_galaxy_known_level(const nov_galaxy *g, nov_i16 syst_id);
 void nov_galaxy_free(nov_galaxy *g);
 
 /* Scan store for all sÿst resources; name-dedupe keeps lowest id. */
