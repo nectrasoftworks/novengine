@@ -63,8 +63,10 @@ static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
  *   0044aaa2 CMP byte ptr [0x00596d3c],0x0 / JNZ 0044ab7c
  *
  * — three flags, any of which skips the whole control-handling body.
- * DAT_00596d3c is the keys-disabled flag nov_keys_gate_allows already
- * models, so at least that one is reachable state we ignore here.
+ * DAT_00596d3c is the keys-disabled flag nov_keys_gate_allows models
+ * as a pure predicate; the engine keeps no such state yet, so the
+ * skip has nothing to read until a cutscene or control-lock owner
+ * exists. When one does, it belongs at the top of this function.
  */
 void update_player(player_frame *pf)
 {

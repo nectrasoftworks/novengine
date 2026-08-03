@@ -332,6 +332,8 @@ extern display_pass g_disp;
 extern char  g_msg_text[256];
 extern float g_msg_time;
 void nov_message_post(const char *text);
+/* The PE's DAT_007354aa: silence the message line wholesale. */
+void nov_message_suppress(int on);
 void post_launch_message(const nov_store *st,
                          const char *spob_name,
                          const nov_calendar *cal);

@@ -187,12 +187,22 @@ float g_msg_time;
  * offscreen port and blits. This keeps the text and a timer, which is
  * ours — the PE holds no timer here at all.
  *
- * One real gate is missing: the function returns immediately when
- * DAT_007354aa is set, so messages can be suppressed wholesale. Nothing
- * here honours that.
+ * The suppression gate is the PE's DAT_007354aa: with it raised the
+ * function returns immediately and the message line stays silent
+ * wholesale — nov_message_suppress is that byte's writer here.
  */
+static int g_msg_suppressed;
+
+void nov_message_suppress(int on)
+{
+    g_msg_suppressed = on ? 1 : 0;
+}
+
 void nov_message_post(const char *text)
 {
+    if (g_msg_suppressed) {
+        return; /* DAT_007354aa: the line is switched off wholesale */
+    }
     if (text == NULL || text[0] == '\0') {
         return;
     }
