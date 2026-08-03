@@ -257,6 +257,48 @@ int main(void)
         }
     }
 
+    /*
+     * The header's last two fields, against the shipped data. The Bible
+     * puts Flags after PostHoldoff and the news string after it; the
+     * record has them the other way round, and reading them the Bible's
+     * way gave thirty-eight of CE's 125 crons a flags word of 0xffff or
+     * 0x3aXX. Thirteen of those set both iteration bits, so they
+     * re-evaluated OnStart and OnEnd to a fixed point every day — the
+     * loop the Bible warns about.
+     */
+    {
+        static nov_store cs;
+
+        if (nov_store_load_game_dir(&cs, "EV Nova") == NOV_OK) {
+            static nov_cron_table ct;
+            int i;
+            int bad_flags = 0;
+            int news = 0;
+
+            if (nov_cron_load(&ct, &cs) > 0) {
+                for (i = 0; i < NOV_CRON_MAX; i++) {
+                    if (!ct.loaded[i]) {
+                        continue;
+                    }
+                    if ((ct.def[i].flags & ~0x0003u) != 0u) {
+                        bad_flags++;
+                    }
+                    if (ct.def[i].ind_news_str > 0) {
+                        news++;
+                    }
+                }
+                expect(ct.count > 100, "CE's crons load");
+                expect(bad_flags == 0,
+                       "and none has a flag bit the Bible does not document");
+                expect(news > 0,
+                       "while the news strings land in a real STR# band");
+            }
+            nov_store_free(&cs);
+        } else {
+            printf("(skip CE crön header check: EV Nova absent)\n");
+        }
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

@@ -60,8 +60,22 @@ int nov_cron_parse(nov_cron *out,
     out->duration = nov_read_be16s(data + 0x0e);
     out->pre_holdoff = nov_read_be16s(data + 0x10);
     out->post_holdoff = nov_read_be16s(data + 0x12);
-    out->flags = nov_read_be16(data + 0x14);
-    out->ind_news_str = nov_read_be16s(data + 0x16);
+    /*
+     * These two are the other way round from the Bible's field order.
+     * The data is unambiguous: +0x14 holds 0, -1 or a value in the
+     * 15007..15085 band, which is a news STR# id; +0x16 holds only 0, 1
+     * or 2, which is exactly the documented Flags mask (0x0001
+     * iterative start, 0x0002 iterative end).
+     *
+     * Read the other way, thirty-eight of CE's 125 crons had a flags
+     * word of 0xffff or 0x3aXX — and 0xffff sets both iteration bits,
+     * so thirteen crons re-evaluated their OnStart and OnEnd to a fixed
+     * point every day when the designer asked for neither. The Bible's
+     * own warning about that flag is "this can create infinite loops,
+     * so be careful!".
+     */
+    out->ind_news_str = nov_read_be16s(data + 0x14);
+    out->flags = nov_read_be16(data + 0x16);
 
     copy_str(out->enable_on, sizeof(out->enable_on), data + 0x018, 0xff);
     copy_str(out->on_start, sizeof(out->on_start), data + 0x117, 0xff);
