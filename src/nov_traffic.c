@@ -563,9 +563,12 @@ static float angle_delta(float from_deg, float to_deg)
 /*
  * PE: FUN_0046c7a0 [IsCloaked] — match.
  *
- * >24 while engaging, >8 while fading out, >=16 otherwise. The asymmetry
- * is the point: a ship is hidden late on the way in and early on the way
- * out, so decloaking to shoot costs real time.
+ * Three thresholds, all strictly greater-than, and all three read out of
+ * the binary rather than guessed: 24 at 0x00575840, 8 at 0x00575844 and
+ * 16 at 0x00575848. Above 24 while engaging, above 8 while fading out,
+ * above 16 otherwise. The asymmetry is the point — a ship is hidden late
+ * on the way in and early on the way out, so decloaking to shoot costs
+ * real time.
  */
 int nov_cloak_level_hides(float level, int dir)
 {
@@ -575,7 +578,7 @@ int nov_cloak_level_hides(float level, int dir)
     if (level > 8.0f && dir < 0) {
         return 1;
     }
-    return level >= 16.0f;
+    return level > 16.0f;
 }
 
 /*
@@ -656,7 +659,12 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
     v->cloak_engaged = want;
     v->cloak_want = want;
     v->cloak_dir = want ? 1 : -1;
-    v->cloak += (want ? 1.0f : -1.0f) * dt * 32.0f;
+    /*
+     * One level a frame, the same rate NPCs use. The PE's own rate has
+     * not been read out yet — it is inside HandleShip's state machine —
+     * so this number is ours, and the two sides at least agree on it.
+     */
+    v->cloak += (want ? 1.0f : -1.0f) * dt * 30.0f;
     if (v->cloak > 32.0f) {
         v->cloak = 32.0f;
     }

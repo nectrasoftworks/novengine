@@ -480,7 +480,9 @@ int main(void)
 
         expect(nov_cloak_level_hides(32.0f, 1) == 1, "fully up hides");
         expect(nov_cloak_level_hides(20.0f, 1) == 1,
-               "and so does twenty on the way in, by the >=16 rule");
+               "and so does twenty on the way in, by the >16 rule");
+        expect(nov_cloak_level_hides(16.0f, 1) == 0,
+               "sixteen exactly does not — every threshold is strict");
         expect(nov_cloak_level_hides(12.0f, 1) == 0,
                "but twelve on the way in does not");
         expect(nov_cloak_level_hides(12.0f, -1) == 1,
