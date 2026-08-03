@@ -1366,6 +1366,7 @@ void respawn_mission_specials(nov_misn_log *missions,
                         n->courage_class = 4;
                     }
                     /* Coward is the shield percentage they run at. */
+                    n->pers_coward = pr.coward;
                     if (pr.coward > 0) {
                         n->courage = (float)pr.coward / 100.0f;
                     }

@@ -275,6 +275,8 @@ void nov_npc_ai_order_step(nov_npc *n,
     in.max_shields = n->max_shields;
     in.courage_class = n->courage_class > 0 ? n->courage_class
                                             : NOV_AI_COURAGE_TIMID;
+    in.pers_attached = n->pers_id >= 128;
+    in.pers_coward = n->pers_coward;
     in.odds = n->odds;
     in.enemy_available = enemy_available;
     in.can_hyper = can_hyper;

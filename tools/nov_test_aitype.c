@@ -135,14 +135,33 @@ int main(void)
            "brave class retreats at 15%");
     expect(nov_ai_retreat_fraction(NOV_AI_COURAGE_FEARLESS) == 0.0f,
            "fearless class never retreats");
-    expect(nov_ai_retreat_on_shields(20.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0, 1),
+    expect(nov_ai_retreat_on_shields(20.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0,
+                                     1, 1, 0, 0),
            "timid ship at 20% shields retreats");
-    expect(!nov_ai_retreat_on_shields(20.0f, 100.0f, NOV_AI_COURAGE_BRAVE, 0, 1),
+    expect(!nov_ai_retreat_on_shields(20.0f, 100.0f, NOV_AI_COURAGE_BRAVE, 0,
+                                      1, 1, 0, 0),
            "brave ship holds at 20% shields");
-    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 1, 1),
+    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 1,
+                                      1, 1, 0, 0),
            "escorts do not retreat (PE requires no parent)");
-    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0, 0),
+    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0,
+                                      0, 1, 0, 0),
            "govts without the retreat flag fight to the death");
+    /* The whole block nests inside the PE's has-target test. */
+    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0,
+                                      1, 0, 0, 0),
+           "a ship with nobody to fight does not flee");
+    /* A përs pilot runs at their own Coward percentage. */
+    expect(nov_ai_retreat_on_shields(59.0f, 100.0f, NOV_AI_COURAGE_BRAVE, 0,
+                                     1, 1, 1, 60),
+           "a 60%-coward përs runs where the class held");
+    expect(!nov_ai_retreat_on_shields(5.0f, 100.0f, NOV_AI_COURAGE_TIMID, 0,
+                                      1, 1, 1, 0),
+           "a zero-coward përs never runs, whatever the class says");
+    /* The threshold is truncated to a whole number first. */
+    expect(!nov_ai_retreat_on_shields(29.0f, 99.0f, NOV_AI_COURAGE_TIMID, 0,
+                                      1, 1, 0, 0),
+           "the class threshold truncates (29.7 becomes 29)");
 
     /* Odds retreat: gated on shields < 50% and govt MaxOdds. */
     expect(!nov_ai_retreat_on_odds(80.0f, 100.0f, 9.0f, 2.0f, 1),

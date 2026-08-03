@@ -130,6 +130,8 @@ typedef struct nov_npc {
      * −1. A përs with a LinkMission offers it when hailed.
      */
     nov_i16        pers_id;
+    /* The përs's Coward %, for the shield-retreat threshold. */
+    nov_i16        pers_coward;
     /*
      * PE ship+0x8c: the spöb whose defence fleet this ship belongs to, or
      * -1. Set by the defender launch (00421fd0) and read by the comm
