@@ -632,29 +632,32 @@ The map is *not* redrawn by the finder itself — the caller's
 
 ## 12. Delta vs. our current `src/main.c`
 
-Read-only observations (no code was changed).
+Read as an audit of what was missing; most rows have since been closed
+and now say so. What is genuinely left: the progressive border
+refinement (row 10), and the right-aligned date in the bottom bar
+(§10.1).
 
 | # | Ours (`src/main.c`) | Original |
 |--:|---------------------|----------|
 | 1 | ~~`MODE_HYPER` is a separate modal~~ — **fixed.** H and M open the same map; the mode, `draw_hyper_map` and its list are gone | **One screen.** The map dialog *is* the destination picker. There is no separate hyperspace mode, no mini-panel, no list. |
-| 2 | `draw_galaxy_full` normalises to `gal->min_x/max_x ± 20` and stretches to the window minus a 48 px pad — a **fit-to-bounds** projection with independent x/y scales | Fixed `centre + (syst − pan)/SCALE`, uniform, **7 discrete zoom levels** (42.1 %…237.0 %), drag/arrow/space panning. |
-| 3 | Full-window, no dialog | **DLOG 2000, 601 × 513**, canvas is DITL item 3 at (9, 8, 467, 428) = 458 × 420, chrome PICT 8509. |
-| 4 | No buttons | Six: **Show/Hide Borders · Clear Route · Find · − · + · Done** (STR# 150 5/17/18/49/56/57/60). |
-| 5 | Filled squares, size 5/9/10; colours by here / selected / linked / visited | **Hollow ovals** (`FrameOval` over a filled disc), radius 4 or 5 by zoom, coloured by the §5 rule: dominated green, unlandable blue, negative-record red, normal orange, uninhabited light grey, unexplored dark grey. |
-| 6 | Current system = yellow filled square + outline; selected = white square + outline | Current = small **cyan filled blob** on top of the ring; selected = **four green corner brackets** at inset 5/8. |
-| 7 | Only the current system's links are drawn | Links are drawn from **every known system** (`+0x1eb ∧ +0x90>0 ∧ +0x1ec`), de-duplicated, in 30 % grey; the selected link in medium green. |
+| 2 | ~~fit-to-bounds~~ — **fixed.** `nov_map_project` is `centre + (v − pan)/SCALE`, uniform, over the PE's seven levels | Fixed `centre + (syst − pan)/SCALE`, uniform, **7 discrete zoom levels** (42.1 %…237.0 %), drag/arrow/space panning. |
+| 3 | ~~full-window, no dialog~~ — **fixed.** `nov_port_ui_map_frame` places the canvas, info bar and panel from DITL 2000 over PICT 8509, falling back to the whole window when the resource is absent | **DLOG 2000, 601 × 513**, canvas is DITL item 3 at (9, 8, 467, 428) = 458 × 420, chrome PICT 8509. |
+| 4 | ~~no buttons~~ — **fixed.** The frame draws all six with their enabled states | Six: **Show/Hide Borders · Clear Route · Find · − · + · Done** (STR# 150 5/17/18/49/56/57/60). |
+| 5 | ~~filled squares~~ — **fixed.** Hollow rings, radius 4 or 5 by zoom, coloured by the §5 rule | **Hollow ovals** (`FrameOval` over a filled disc), radius 4 or 5 by zoom, coloured by the §5 rule: dominated green, unlandable blue, negative-record red, normal orange, uninhabited light grey, unexplored dark grey. |
+| 6 | ~~squares~~ — **fixed.** Cyan blob on the current system, four green corner brackets on the selection | Current = small **cyan filled blob** on top of the ring; selected = **four green corner brackets** at inset 5/8. |
+| 7 | ~~only the current system's links~~ — **fixed.** Links come from every known system | Links are drawn from **every known system** (`+0x1eb ∧ +0x90>0 ∧ +0x1ec`), de-duplicated, in 30 % grey; the selected link in medium green. |
 | 8 | ~~`s->visited` only~~ — **fixed** for the tiers: `nov_galaxy_known_level` returns 2 where you have been, 1 one hop out, 0 beyond, and the panel gates on it. The third flag (`+0x1ec`) is still folded into the same derivation | Three flags + a **two-tier** knowledge level: `+0x90 ≥ 1` name/ports, `+0x90 ≥ 2` goods/services; `+0x1ec` = visited **or adjacent to visited** — that is what makes neighbours appear. |
-| 9 | Nebulae = translucent purple rects with an outline | **PICT 9500 + 7·n + i**, best-fit of 7 size variants, stretched into `(XPos,YPos)-(XPos+XSize, YPos+YSize)` transformed by the same `centre + (v − pan)/SCALE`. |
-| 10 | No government shading | "Show Borders" toggle → progressive 2×2-pixel govt-influence raster (§3.2), persisted in prefs. |
-| 11 | No route | Shift-click plots a route (up to 32 hops), drawn 2 px bright green; "Clear Route"; on close hop 1 becomes the jump destination. |
-| 12 | No system search | **System Finder** DLOG 3005: prefix match, selects + centres. |
-| 13 | No mission markers | cicn 15000 / 15001 at the dot's upper-left / upper-right for mission destinations. |
-| 14 | `Tab` toggles "links only / all"; `↑ ↓` cycle a selection index | `Tab` / `\` **cycles the hyperspace destination** (`+0x6c` over `links[0..15]`) — the same key as in flight. Arrows pan. `↑↓` do nothing. |
+| 9 | ~~translucent rects~~ — **fixed.** The nëbu's own picture, stretched into its map rect under the same transform | **PICT 9500 + 7·n + i**, best-fit of 7 size variants, stretched into `(XPos,YPos)-(XPos+XSize, YPos+YSize)` transformed by the same `centre + (v − pan)/SCALE`. |
+| 10 | ~~no shading~~ — **mostly fixed.** The Show Borders toggle rasters government influence; the PE's *progressive* refinement (coarse first, finer on idle) is the gap | "Show Borders" toggle → progressive 2×2-pixel govt-influence raster (§3.2), persisted in prefs. |
+| 11 | ~~no route~~ — **fixed.** Shift-click plots, Clear Route clears, and hop 1 becomes the destination on close | Shift-click plots a route (up to 32 hops), drawn 2 px bright green; "Clear Route"; on close hop 1 becomes the jump destination. |
+| 12 | ~~no search~~ — **fixed.** The Finder does prefix matching over known names | **System Finder** DLOG 3005: prefix match, selects + centres. |
+| 13 | ~~no markers~~ — **fixed.** cicn 15000 / 15001 at the dot's upper-left and upper-right | cicn 15000 / 15001 at the dot's upper-left / upper-right for mission destinations. |
+| 14 | ~~Tab toggles a view~~ — **fixed.** Tab and `\` cycle the destination, arrows pan | `Tab` / `\` **cycles the hyperspace destination** (`+0x6c` over `links[0..15]`) — the same key as in flight. Arrows pan. `↑↓` do nothing. |
 | 15 | ~~Jump is committed with `J` from inside the map~~ — **fixed.** J only jumps from flight; the map arms the destination and Esc commits it | Selecting a system **only sets `+0x6a = 3`, `+0x6c = link index`**; the jump itself is a separate flight action (`docs/re/hyperspace.md`). The map never jumps. While landed (`DAT_007d4c0a = 1`, set at `00491f50`) the map selection still moves but the `+0x6a`/`+0x6c` write is suppressed. |
 | 16 | `hyper_dests_build` de-duplicates by **system name** | The engine de-duplicates by the sÿst **duplicate-group** mechanism (`+0xb8`/`+0xba` + the `Visibility` flag `+0x1eb`), via `FUN_0046b920`. Name matching is only used by the *Finder*. |
 | 17 | ~~no panels~~ — **fixed.** Right panel: Government, Legal Status (STR# 134), Goods Traded, Services. Bottom bar: Ports and Navigation Hazards. The right-aligned date is still missing | **Bottom bar** (Ports / Navigation Hazards / date) and **right panel** (heading, name, Government, Legal Status, Goods Traded, Services) — §10. |
-| 18 | No HUD nav readout | `FUN_0045e400` draws "Hyperspace" + destination name in a status-bar box, brightened only when the jump is actually possible — §9. |
-| 19 | No hypergate mode | `DAT_007354a6` mode with the STR# 2002 `0x134` prompt, dimmed links, and arrowed gate destinations — §8. |
+| 18 | ~~no nav readout~~ — **fixed.** The status bar shows "Hyperspace" over the destination name, brightened only when the jump is possible | `FUN_0045e400` draws "Hyperspace" + destination name in a status-bar box, brightened only when the jump is actually possible — §9. |
+| 19 | ~~no hypergate mode~~ — **fixed.** `gate_mode` dims links, arrows the gate destinations and shows the prompt | `DAT_007354a6` mode with the STR# 2002 `0x134` prompt, dimmed links, and arrowed gate destinations — §8. |
 
 ## 13. Open questions / unverified
 
