@@ -2714,7 +2714,8 @@ static void draw_port_player(SDL_Renderer *ren,
                              const nov_store *store,
                              const nov_junk_table *junk_tbl,
                              const nov_rank_table *ranks,
-                             const nov_escort_fleet *fleet)
+                             const nov_escort_fleet *fleet,
+                             int trade_in)
 {
 
     SDL_Rect box;
@@ -2938,18 +2939,23 @@ static void draw_port_player(SDL_Renderer *ren,
      */
     if (pilot != NULL) {
         char para[512];
+        int fleet_cap = pilot->cargo_cap +
+                        nov_escort_cargo_capacity(fleet, store);
 
+        if (fleet_cap > 32000) {
+            fleet_cap = 32000;
+        }
         y += 4;
         if (nov_playerinfo_cargo(para, sizeof(para), store, pilot, junk_tbl,
-                                 missions,
-                                 fleet != NULL && fleet->count > 0) == 0 &&
+                                 missions, fleet_cap) == 0 &&
             para[0] != '\0') {
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
             y += nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,
                                        box.h - (y - box.y) - 26, para, 1);
             y += 4;
         }
-        if (nov_playerinfo_extras(para, sizeof(para), store, pilot) == 0 &&
+        if (nov_playerinfo_extras(para, sizeof(para), store, pilot,
+                                  trade_in) == 0 &&
             para[0] != '\0') {
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
             y += nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,
@@ -3160,7 +3166,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const char *news_head,
                              const char *news_text,
                              nov_i16 news_pict,
-                             const nov_rank_table *ranks)
+                             const nov_rank_table *ranks,
+                             int trade_in)
 {
     SDL_Rect panel;
     int i;
@@ -3236,7 +3243,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             } else if (land_screen == LAND_PLAYER) {
                 draw_port_player(ren, pui, win_w, win_h, ship_type,
                                  ship_name, pilot, missions, st, syst, store,
-                                 junk_tbl, ranks, escort_fleet);
+                                 junk_tbl, ranks, escort_fleet, trade_in);
             } else if (land_screen == LAND_MAPINFO) {
                 draw_port_mapinfo(ren, pui, win_w, win_h, syst, galaxy);
             } else if (land_screen == LAND_ESCORTS) {

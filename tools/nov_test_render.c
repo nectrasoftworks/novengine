@@ -311,7 +311,7 @@ int main(void)
                     rr, TRACE_W, TRACE_H, &sv, NULL, LAND_HUB, sel, n, ids,
                     on_rich, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
                     0, NULL, NULL, NULL, "Shuttle", "Test", NULL, NULL, -1, -1,
-                    NULL, NULL, -1, NULL);
+                    NULL, NULL, -1, NULL, 0);
                 signature(surf, c_rich, sizeof(c_rich), &h_rich);
 
                 land_build_hub(&rock, 1, ids, on_rock, &n);
@@ -322,7 +322,7 @@ int main(void)
                     rr, TRACE_W, TRACE_H, &sv, NULL, LAND_HUB, sel, n, ids,
                     on_rock, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
                     0, NULL, NULL, NULL, "Shuttle", "Test", NULL, NULL, -1, -1,
-                    NULL, NULL, -1, NULL);
+                    NULL, NULL, -1, NULL, 0);
                 signature(surf, c_rock, sizeof(c_rock), &h_rock);
 
                 printf("  hub rich %s %08lx  rock %s %08lx\n", c_rich,
@@ -344,7 +344,7 @@ int main(void)
                     rr, TRACE_W, TRACE_H, NULL, NULL, LAND_HUB, sel, n, ids,
                     on_rock, NULL, NULL, NULL, 0, 0, NULL, &st, &p, NULL, 0, 0,
                     0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, -1, -1, NULL,
-                    NULL, -1, NULL);
+                    NULL, -1, NULL, 0);
                 expect("and a landed screen with no stellar draws nothing", 1);
             }
 

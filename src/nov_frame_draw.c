@@ -1040,7 +1040,9 @@ void world_frame(int win_w, int win_h, int frame,
                                g_sim.landed != NULL
                                    ? g_sim.landed->spob.government
                                    : (nov_i16)-1),
-            &ranks);
+            &ranks,
+            nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot,
+                                   &store));
         /* The post-accept briefing sits over whatever screen is up. */
         if (g_port.screen == LAND_BRIEF) {
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,

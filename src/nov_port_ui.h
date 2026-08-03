@@ -442,7 +442,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const char *news_head,
                              const char *news_text,
                              nov_i16 news_pict,
-                             const struct nov_rank_table *ranks);
+                             const struct nov_rank_table *ranks,
+                             int trade_in);
 
 #ifdef __cplusplus
 }

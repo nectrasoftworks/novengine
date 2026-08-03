@@ -201,7 +201,49 @@ static int owned_outf(const nov_store *store,
 }
 
 /*
- * PE: FUN_0049c050 — close; see nov_playerinfo.h.
+ * The cargo count words are not the a/an chain: 1..10 are spelled from
+ * STR# 137 [29..38] (FUN_00465d90) and eleven up is digits. The first
+ * entry of the blob is capitalised.
+ *
+ * PE: FUN_0049c050 — match, its count rendering for cargo.
+ */
+static void app_cargo_counted(char *out,
+                              size_t sz,
+                              const nov_store *store,
+                              const pi_entry *e,
+                              int first)
+{
+    char num[32];
+    size_t at = strlen(out);
+
+    if (e->count >= 1 && e->count <= 10) {
+        char w[32];
+
+        if (store != NULL &&
+            nov_strl_get_one(store, 137, 29 + e->count - 1, w, sizeof(w)) ==
+                NOV_OK &&
+            w[0] != '\0') {
+            app(out, sz, w);
+        } else {
+            static const char *en[10] = {"one",  "two", "three", "four",
+                                         "five", "six", "seven", "eight",
+                                         "nine", "ten"};
+
+            app(out, sz, en[e->count - 1]);
+        }
+    } else {
+        snprintf(num, sizeof(num), "%d", e->count);
+        app(out, sz, num);
+    }
+    app(out, sz, " ");
+    app(out, sz, e->count == 1 ? e->one : e->many);
+    if (first && out[at] >= 'a' && out[at] <= 'z') {
+        out[at] = (char)(out[at] - 'a' + 'A');
+    }
+}
+
+/*
+ * PE: FUN_0049c050 — match; see nov_playerinfo.h.
  */
 int nov_playerinfo_cargo(char *out,
                          size_t sz,
@@ -209,21 +251,48 @@ int nov_playerinfo_cargo(char *out,
                          const nov_pilot *pilot,
                          const nov_junk_table *junk,
                          const nov_misn_log *missions,
-                         int fleet_holds)
+                         int fleet_cap)
 {
-    pi_entry list[NOV_CARGO_TYPES + NOV_JUNK_MAX + NOV_MISN_ACTIVE_MAX];
+    pi_entry list[NOV_CARGO_TYPES + NOV_JUNK_MAX];
+    int hold[NOV_CARGO_TYPES];
     int n = 0;
     int i;
     int freeh;
+    int fleet_holds;
+    int used;
 
     if (out == NULL || sz == 0 || pilot == NULL) {
         return -1;
     }
     out[0] = '\0';
+    if (fleet_cap < pilot->cargo_cap) {
+        fleet_cap = pilot->cargo_cap;
+    }
+    fleet_holds = fleet_cap > pilot->cargo_cap;
 
+    /*
+     * Mission cargo lands in the SAME commodity slot as the hold's own
+     * (asStack_710[type] += qty): two deliveries of food and a hold of
+     * food are one entry.
+     */
     for (i = 0; i < NOV_CARGO_TYPES; i++) {
-        if (pilot->cargo[i] > 0) {
-            list[n].count = pilot->cargo[i];
+        hold[i] = pilot->cargo[i] > 0 ? pilot->cargo[i] : 0;
+    }
+    if (missions != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            const nov_misn_active *a = &missions->active[i];
+
+            if (!a->used || a->cargo_qty <= 0 || !a->cargo_picked ||
+                a->cargo_dropped || a->cargo_type < 0 ||
+                a->cargo_type >= NOV_CARGO_TYPES) {
+                continue;
+            }
+            hold[a->cargo_type] += a->cargo_qty;
+        }
+    }
+    for (i = 0; i < NOV_CARGO_TYPES; i++) {
+        if (hold[i] > 0) {
+            list[n].count = hold[i];
             list[n].weight = NOV_CARGO_TYPES - i; /* the PE's own order */
             snprintf(list[n].one, sizeof(list[n].one), "ton of %.40s",
                      nov_trade_name(i));
@@ -246,65 +315,81 @@ int nov_playerinfo_cargo(char *out,
         }
     }
 
-    /*
-     * Each mission's own tonnage, listed separately — two deliveries of
-     * the same commodity are two entries, because they are two piles.
-     */
-    if (missions != NULL) {
-        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
-            const nov_misn_active *a = &missions->active[i];
-
-            if (!a->used || a->cargo_qty <= 0 || !a->cargo_picked ||
-                a->cargo_dropped || a->cargo_type < 0 ||
-                a->cargo_type >= NOV_CARGO_TYPES) {
-                continue;
-            }
-            list[n].count = a->cargo_qty;
-            list[n].weight = -1 - NOV_JUNK_MAX - i; /* last, in slot order */
-            snprintf(list[n].one, sizeof(list[n].one), "ton of %.40s",
-                     nov_trade_name(a->cargo_type));
-            snprintf(list[n].many, sizeof(list[n].many), "tons of %.40s",
-                     nov_trade_name(a->cargo_type));
-            n++;
-        }
-    }
-
+    used = nov_pilot_cargo_used(pilot);
     if (n > 0) {
+        int k;
+
         sort_entries(list, n);
-        app_str(out, sz, store, 362, "You are carrying");
+        /*
+         * "[362] Current cargo" + "in your fleet"/"in your ship" chosen
+         * by whether the escorts add capacity, then the entries with
+         * the STR# 137 count words and the first one capitalised.
+         */
+        app_str(out, sz, store, 362, "Current cargo");
         app(out, sz, " ");
-        join(out, sz, store, list, n);
+        app_str(out, sz, store, fleet_holds ? 366 : 365,
+                fleet_holds ? "in your fleet" : "in your ship");
+        app(out, sz, ": ");
+        for (k = 0; k < n; k++) {
+            if (k > 0) {
+                if (k == n - 1) {
+                    if (n > 2) {
+                        app(out, sz, ", ");
+                    } else {
+                        app(out, sz, " ");
+                    }
+                    app_str(out, sz, store, 392, "and");
+                    app(out, sz, " ");
+                } else {
+                    app(out, sz, ", ");
+                }
+            }
+            app_cargo_counted(out, sz, store, &list[k], k == 0);
+        }
         app(out, sz, ".");
+
+        /*
+         * The free-space clause is emitted ONLY when the hold is
+         * non-empty: the fleet's free tonnage, with a parenthetical
+         * naming the ship's own share when the escorts have holds.
+         */
+        freeh = fleet_cap - used;
+        if (freeh < 0) {
+            freeh = 0;
+        }
+        {
+            char num[32];
+
+            app(out, sz, "  ");
+            app_str(out, sz, store, 364, "Free cargo space");
+            app(out, sz, ": ");
+            snprintf(num, sizeof(num), "%d", freeh);
+            app(out, sz, num);
+            app(out, sz, freeh == 1 ? " ton" : " tons");
+            if (fleet_holds) {
+                int own = pilot->cargo_cap - used;
+
+                if (own < 0) {
+                    own = 0;
+                }
+                snprintf(num, sizeof(num), " (%d ton%s free in your ship)",
+                         own, own == 1 ? "" : "s");
+                app(out, sz, num);
+            }
+            app(out, sz, ".");
+        }
     } else {
         /*
-         * The PE's empty cargo pane: STR# 2002 [269] for a lone ship,
-         * [268] when the fleet has holds of its own to be empty too.
+         * The empty cargo pane: [269] for a lone ship, [268] when the
+         * fleet has holds of its own to be empty too — the choice is
+         * the same capacity comparison, made here rather than by a
+         * caller flag.
          */
         app_str(out, sz, store, fleet_holds ? 268 : 269,
                 fleet_holds ? "You don't have any cargo aboard your fleet's "
                               "ships"
                             : "You don't have any cargo aboard your ship");
         app(out, sz, ".");
-    }
-
-    /*
-     * The free-space clause. The PE says "you have room for N more
-     * tons" when space is left, and reports a full hold otherwise.
-     */
-    freeh = nov_pilot_cargo_free(pilot);
-    if (freeh > 0) {
-        char num[32];
-
-        if (out[0] != '\0') {
-            app(out, sz, "  ");
-        }
-        app_str(out, sz, store, 364, "You have room for");
-        app(out, sz, " ");
-        snprintf(num, sizeof(num), "%d", freeh);
-        app(out, sz, num);
-        app(out, sz, freeh == 1 ? " more ton." : " more tons.");
-    } else if (out[0] == '\0') {
-        app_str(out, sz, store, 366, "Your cargo hold is full.");
     }
     return 0;
 }
@@ -315,7 +400,8 @@ int nov_playerinfo_cargo(char *out,
 int nov_playerinfo_extras(char *out,
                           size_t sz,
                           const nov_store *store,
-                          const nov_pilot *pilot)
+                          const nov_pilot *pilot,
+                          int trade_in)
 {
     pi_entry list[NOV_PORT_INV_MAX];
     int n = 0;
@@ -350,14 +436,13 @@ int nov_playerinfo_extras(char *out,
         }
         /*
          * Fold by LCName — the grouping the PE precomputes at load by
-         * comparing every LCName against the earlier ones.
+         * comparing every LCName against the earlier ones. The group's
+         * weight is the LEADER's DispWeight — the first member seen —
+         * not the maximum over the set.
          */
         for (k = 0; k < n; k++) {
             if (strcmp(list[k].one, one) == 0) {
                 list[k].count += (int)pilot->inv[i].count;
-                if (o.disp_weight > list[k].weight) {
-                    list[k].weight = o.disp_weight;
-                }
                 merged = 1;
                 break;
             }
@@ -378,10 +463,28 @@ int nov_playerinfo_extras(char *out,
         return 0;
     }
     sort_entries(list, n);
-    app_str(out, sz, store, 272, "You have");
+    /* [272] "Current extras for your ship:" heads the blob. */
+    app_str(out, sz, store, 272, "Current extras for your ship:");
     app(out, sz, " ");
     join(out, sz, store, list, n);
     app(out, sz, ".");
+    /*
+     * The blob does not end with the item list: the PE appends the
+     * trade-in value when it is positive — [273] "Ship trade-in
+     * value:" and the amount with its credits word.
+     */
+    if (trade_in > 0) {
+        char num[32];
+
+        app(out, sz, "  ");
+        app_str(out, sz, store, 273, "Ship trade-in value:");
+        app(out, sz, " ");
+        snprintf(num, sizeof(num), "%d", trade_in);
+        app(out, sz, num);
+        app(out, sz, " ");
+        app_str(out, sz, store, trade_in == 1 ? 32 : 33, "credits");
+        app(out, sz, ".");
+    }
     return 0;
 }
 
@@ -509,37 +612,70 @@ int nov_playerinfo_finance_line(char *out,
     }
     app(out, sz, num);
     app(out, sz, " ");
+    /* The amount carries its currency word: "1234 credits per day". */
+    app_str(out, sz, store, 33, "credits");
+    app(out, sz, " ");
     app_str(out, sz, store, 267, "per day");
     return 0;
 }
 
 /*
- * PE: FUN_0049c050 — match; see nov_playerinfo.h.
+ * PE: FUN_0049c050 — match, its third blob's outfit arm: honors are
+ * grouped by the same LCName leader as the extras, their counts summed,
+ * sorted by the leader's DispWeight, and each emitted as a counted
+ * phrase ("a medal of valour", "two medals of valour") — not a bare
+ * name.
  */
 int nov_playerinfo_honor_outfits(const nov_store *store,
                                  const nov_pilot *pilot,
                                  char names[][64],
                                  int max_names)
 {
+    pi_entry list[NOV_PORT_INV_MAX];
     int n = 0;
     int i;
 
     if (names == NULL || max_names <= 0 || pilot == NULL) {
         return 0;
     }
-    for (i = 0; i < pilot->inv_count && n < max_names; i++) {
+    for (i = 0; i < pilot->inv_count; i++) {
         nov_outf o;
-        const char *label;
+        const char *one;
+        const char *many;
+        int k;
+        int merged = 0;
 
         if (!owned_outf(store, pilot, i, &o) || (o.flags & 0x2000) == 0) {
             continue;
         }
-        label = o.lc_name[0] != '\0' ? o.lc_name : o.name;
-        if (label[0] == '\0') {
+        one = o.lc_name[0] != '\0' ? o.lc_name : o.name;
+        many = o.lc_plural[0] != '\0' ? o.lc_plural : one;
+        if (one[0] == '\0') {
             continue;
         }
-        snprintf(names[n], 64, "%.63s", label);
+        for (k = 0; k < n; k++) {
+            if (strcmp(list[k].one, one) == 0) {
+                list[k].count += (int)pilot->inv[i].count;
+                merged = 1;
+                break;
+            }
+        }
+        if (merged || n >= (int)(sizeof(list) / sizeof(list[0]))) {
+            continue;
+        }
+        list[n].count = (int)pilot->inv[i].count;
+        list[n].weight = (int)o.disp_weight;
+        snprintf(list[n].one, sizeof(list[n].one), "%.63s", one);
+        snprintf(list[n].many, sizeof(list[n].many), "%.63s", many);
         n++;
+    }
+    sort_entries(list, n);
+    if (n > max_names) {
+        n = max_names;
+    }
+    for (i = 0; i < n; i++) {
+        names[i][0] = '\0';
+        app_counted(names[i], 64, store, &list[i]);
     }
     return n;
 }

@@ -33,15 +33,16 @@ extern "C" {
  * [268] when `fleet_holds` says the escorts have holds of their own to
  * be empty as well.
  *
- * PE: FUN_0049c050 — subset, its first blob and not all of that. The
- * PE folds mission cargo into the SAME commodity buckets as the hold
- * (asStack_710[type] += qty), where this lists one entry per carrying
- * mission; its header is [362] "Current cargo" plus [365] "in your ship"
- * or [366] "in your fleet" chosen on whether the escorts add capacity;
- * it emits nothing at all on an empty hold, where this emits [268]/[269];
- * it has a two-part free-space clause naming the fleet and the ship
- * separately; and it suppresses the count and the "ton(s) of" prefix for
- * a cargo name beginning '*'. #84.
+ * PE: FUN_0049c050 — match, its first blob: mission cargo folds into
+ * the SAME commodity bucket as the hold's own; the header is [362]
+ * "Current cargo" plus [365] "in your ship" or [366] "in your fleet"
+ * chosen on whether `fleet_cap` exceeds the ship's own; counts 1..10
+ * are the STR# 137 words and the first entry is capitalised; the
+ * free-space clause ([364], fleet_cap - used, with the ship's own share
+ * in parentheses when the escorts add capacity) is emitted only when
+ * the hold is non-empty; and an empty hold says [268]/[269] by the same
+ * capacity comparison. Still open: the PE suppresses the count and the
+ * "ton(s) of" prefix for a cargo name beginning '*'.
  */
 int nov_playerinfo_cargo(char *out,
                          size_t sz,
@@ -49,7 +50,7 @@ int nov_playerinfo_cargo(char *out,
                          const nov_pilot *pilot,
                          const nov_junk_table *junk,
                          const struct nov_misn_log *missions,
-                         int fleet_holds);
+                         int fleet_cap);
 
 /*
  * "You have …": the outfits aboard, folded by LCName, ordered by
@@ -64,7 +65,8 @@ int nov_playerinfo_cargo(char *out,
 int nov_playerinfo_extras(char *out,
                           size_t sz,
                           const nov_store *store,
-                          const nov_pilot *pilot);
+                          const nov_pilot *pilot,
+                          int trade_in);
 
 /*
  * What the fleet costs to keep: one percent of every escort hull's

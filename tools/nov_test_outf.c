@@ -691,23 +691,33 @@ int main(void)
         nov_pilot_init(&pi, &pihull, 0);
         pi.cargo_cap = 40;
 
+        /*
+         * An EMPTY hold emits only its emptiness — the free-space
+         * clause belongs to a non-empty hold in the PE.
+         */
         expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL, 0) == 0 &&
-                   strstr(para, "40 more tons") != NULL,
-               "an empty hold reports its free space");
+                   strstr(para, "more tons") == NULL &&
+                   strstr(para, "Free cargo") == NULL,
+               "an empty hold has no free-space clause");
         /* And says so in the PE's words, one way for a lone ship... */
         expect(strstr(para, "any cargo aboard your ship") != NULL,
                "an empty hold says it is empty");
+        /* ...picked by the CAPACITY comparison, not a caller flag. */
         (void)nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL,
-                                   1);
+                                   140);
         expect(strstr(para, "any cargo aboard your fleet's ships") != NULL,
                "and another when there is a fleet to be empty too");
         pi.cargo[0] = 1;  /* Food */
         pi.cargo[4] = 12; /* Metal */
+        /* Cargo counts are the STR# 137 words; the first entry is
+         * capitalised, and eleven-plus is digits. */
         expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL, 0) == 0 &&
-                   strstr(para, "a ton of Food") != NULL &&
+                   strstr(para, "One ton of Food") != NULL &&
                    strstr(para, "12 tons of Metal") != NULL &&
                    strstr(para, "and") != NULL,
-               "one ton reads 'a ton', twelve reads the number");
+               "one ton reads 'One ton', twelve reads the number");
+        expect(strstr(para, "Free cargo space: 27 tons") != NULL,
+               "a non-empty hold reports the free space");
         expect(strstr(para, ", and") == NULL,
                "two entries take no serial comma");
         pi.cargo[2] = 3;
@@ -718,9 +728,9 @@ int main(void)
                "three is spelled out");
 
         /*
-         * Mission cargo is listed too, and separately: two deliveries
-         * of the same commodity are two piles, not one (PE mïsn runtime
-         * +0x14, which GetCargoUsed sums but nothing merges).
+         * Mission cargo folds INTO the commodity's own bucket
+         * (asStack_710[type] += qty): two food deliveries and the
+         * hold's food are one entry.
          */
         {
             nov_misn_log ml;
@@ -759,10 +769,10 @@ int main(void)
                                                     .cal = NULL});
             (void)nov_playerinfo_cargo(para, sizeof(para), NULL, &mp, NULL,
                                        &ml, 0);
-            expect(strstr(para, "two tons of Food") != NULL &&
-                       strstr(para, "7 tons of Food") != NULL,
-                   "two food deliveries read as two piles");
-            expect(strstr(para, "51 more tons") != NULL,
+            expect(strstr(para, "Nine tons of Food") != NULL &&
+                       strstr(para, "two tons") == NULL,
+                   "two food deliveries fold into one pile of nine");
+            expect(strstr(para, "Free cargo space: 51 tons") != NULL,
                    "and both eat into the free space");
         }
 
@@ -779,7 +789,7 @@ int main(void)
                 (void)nov_pilot_add_outf(&ep, 128, 2, 0);
                 (void)nov_pilot_add_outf(&ep, 189, 1, 0);
                 (void)nov_pilot_add_outf(&ep, 257, 1, 0); /* a licence */
-                expect(nov_playerinfo_extras(para, sizeof(para), &st, &ep) ==
+                expect(nov_playerinfo_extras(para, sizeof(para), &st, &ep, 0) ==
                            0 && para[0] != '\0',
                        "the extras paragraph builds");
                 expect(strstr(para, "light blasters") != NULL,
