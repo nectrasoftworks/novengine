@@ -207,6 +207,12 @@ typedef struct nov_npc {
     int            cloak_shield_drain;
     /* The device's whole ModVal, for its behaviour bits. */
     int            cloak_mod_val;
+    /*
+     * Cloaked from outside: somebody in this ship's formation is running
+     * an area cloak (ModVal 0x1000), so it is hidden whether or not it
+     * carries a device of its own. Set by the frame before the AI runs.
+     */
+    int            cloak_forced;
     float          cloak;
     int            cloak_dir;
 } nov_npc;

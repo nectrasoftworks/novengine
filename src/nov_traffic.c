@@ -583,7 +583,15 @@ int nov_cloak_level_hides(float level, int dir)
  */
 int nov_npc_cloaked(const nov_npc *n)
 {
-    if (n == NULL || !n->has_cloak) {
+    if (n == NULL) {
+        return 0;
+    }
+    /*
+     * A ship under somebody else's area cloak has no device of its own
+     * and is hidden all the same, so the level is what counts, not the
+     * hardware.
+     */
+    if (!n->has_cloak && !n->cloak_forced && n->cloak <= 0.0f) {
         return 0;
     }
     return nov_cloak_level_hides(n->cloak, n->cloak_dir);

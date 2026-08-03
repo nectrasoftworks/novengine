@@ -13,6 +13,7 @@
  * tick, then exactly one of menu/map/g_sim.world frame, then present. App
  * layer only.
  */
+#include "nov_outf.h"
 #include "nov_pd.h"
 #include "nov_app.h"
 #include "nov_app_state.h"
@@ -810,6 +811,25 @@ void space_tick(float dt, int win_w, int win_h)
     nov_traffic_set_player_info(&g_sim.traffic, &govts,
                                 g_sim.player.cls.strength,
                                 base_ship_strength);
+    /*
+     * ModVal 0x1000, "area cloak - ships in formation with a ship
+     * carrying this cloaking device will also be cloaked". The pilot's
+     * escorts are the pilot's formation, so they go under with them —
+     * and they go under free, without a device of their own and without
+     * paying anybody's drain.
+     */
+    {
+        int area = g_sim.vitals.has_cloak &&
+                   (g_sim.vitals.cloak_mod_val & NOV_CLOAK_AREA) != 0 &&
+                   nov_player_cloaked(&g_sim.vitals);
+        int ai;
+
+        for (ai = 0; ai < NOV_MAX_NPCS; ai++) {
+            nov_npc *an = &g_sim.traffic.npcs[ai];
+
+            an->cloak_forced = (area && an->alive && an->role == 1) ? 1 : 0;
+        }
+    }
     nov_traffic_step_v(&g_sim.traffic, dt, g_sim.world.width,
                        g_sim.world.height, g_sim.player.body.x,
                        g_sim.player.body.y, g_sim.player.body.heading_deg,

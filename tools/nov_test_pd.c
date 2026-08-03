@@ -567,6 +567,43 @@ int main(void)
                "without a device there is nothing to engage");
     }
 
+    /*
+     * The area cloak, ModVal 0x1000: "ships in formation with a ship
+     * carrying this cloaking device will also be cloaked". They go under
+     * without a device of their own and without paying anybody's drain,
+     * which is the whole point of it.
+     */
+    {
+        nov_traffic t;
+
+        nov_traffic_init(&t);
+        t.npcs[0].alive = 1;
+        t.npcs[0].role = 1; /* an escort */
+        t.npcs[0].has_cloak = 0;
+        t.npcs[0].cloak = 0.0f;
+        t.npcs[0].cloak_forced = 1;
+        t.npcs[0].parent = -1;
+        t.npcs[0].shields = 0.0f; /* and with nothing to pay a drain with */
+
+        nov_traffic_step_v(&t, 1.0f, 4000.0f, 4000.0f, 0.0f, 0.0f, 0.0f,
+                           0.0f, 0.0f, NULL);
+        expect(t.npcs[0].cloak > 0.0f,
+               "an escort under an area cloak comes up without a device");
+        expect(t.npcs[0].cloak_dir == 1, "and is on the way in");
+        expect(nov_npc_cloaked(&t.npcs[0]) == 1,
+               "and counts as hidden, hardware or no hardware");
+
+        /* Take the area cloak away and it fades again. */
+        t.npcs[0].cloak_forced = 0;
+        nov_traffic_step_v(&t, 1.0f, 4000.0f, 4000.0f, 0.0f, 0.0f, 0.0f,
+                           0.0f, 0.0f, NULL);
+        expect(t.npcs[0].cloak == 0.0f && t.npcs[0].cloak_dir == -1,
+               "and drops again the moment it is withdrawn");
+        expect(nov_npc_cloaked(&t.npcs[0]) == 0, "back in plain sight");
+
+        nov_traffic_free(&t);
+    }
+
     printf("\nnov_test_pd: %s\n", fails ? "FAIL" : "ALL PASS");
     return fails ? 1 : 0;
 }

@@ -668,8 +668,14 @@ void nov_traffic_step_v(nov_traffic *t,
          * 24/16/8); shield-drain cloaks bleed nibble/sec and drop when
          * shields run dry (CanStayCloaked 00467e80).
          */
-        if (n->has_cloak && !n->disabled) {
-            int want = 0;
+        /*
+         * A ship with a level still above zero keeps running this even
+         * with no device of its own: an escort dropped by an area cloak
+         * has to fade back in, and nothing else would do it.
+         */
+        if ((n->has_cloak || n->cloak_forced || n->cloak > 0.0f) &&
+            !n->disabled) {
+            int want = n->cloak_forced;
             nov_u16 f2 = n->cls.flags2;
             if ((f2 & 0x0800u) != 0u && n->ai_state == NOV_AI_CRUISE &&
                 n->has_dest) {
@@ -687,12 +693,14 @@ void nov_traffic_step_v(nov_traffic *t,
                  fabsf(player_y - n->body.y) > 165.0f)) {
                 want = 1;
             }
-            if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
-                t->npcs[n->parent].alive &&
+            /* A fighter mirrors its carrier — but never itself. */
+            if (n->parent != i && n->parent >= 0 &&
+                n->parent < NOV_MAX_NPCS && t->npcs[n->parent].alive &&
                 nov_npc_cloaked(&t->npcs[n->parent])) {
                 want = 1;
             }
-            if (want && n->cloak_shield_drain > 0 && n->shields <= 0.0f) {
+            if (want && !n->cloak_forced && n->cloak_shield_drain > 0 &&
+                n->shields <= 0.0f) {
                 want = 0; /* CanStayCloaked: shield cloak needs shields */
             }
             n->cloak_dir = want ? 1 : -1;
