@@ -260,18 +260,32 @@ const nov_flet *nov_flet_pick(const nov_flet_table *t,
 }
 
 /*
- * PE: Bible flët Quote — match.
+ * Substitute a random digit for each '#'.
+ *
+ * The run matters. The FIRST '#' of a contiguous run rolls 1-9; only the
+ * ones after it roll 0-9, so a number can never come out with a leading
+ * zero. Any other character resets the run.
+ *
+ * PE: FUN_004259b0 — match, its rnd(9) + '1' / rnd(10) + '0' pair.
  */
 void nov_flet_quote_digits(char *s, int (*rnd)(int))
 {
     size_t i;
+    int in_run = 0;
 
     if (s == NULL) {
         return;
     }
     for (i = 0; s[i] != '\0'; i++) {
-        if (s[i] == '#') {
-            s[i] = (char)('0' + ((rnd != NULL) ? rnd(10) % 10 : 0));
+        if (s[i] != '#') {
+            in_run = 0;
+            continue;
         }
+        if (in_run) {
+            s[i] = (char)('0' + ((rnd != NULL) ? rnd(10) % 10 : 0));
+        } else {
+            s[i] = (char)('1' + ((rnd != NULL) ? rnd(9) % 9 : 0));
+        }
+        in_run = 1;
     }
 }

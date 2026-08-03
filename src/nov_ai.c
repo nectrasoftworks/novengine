@@ -20,8 +20,15 @@ float nov_ai_retreat_fraction(int courage_class)
 }
 
 /*
- * PE: FUN_00402e50 — match, the shield retreat out of the warship and
- * interceptor handlers.
+ * PE: FUN_00402e50 — close, the shield retreat out of the warship and
+ * interceptor handlers, missing three of its guards. The PE nests the
+ * whole block inside a has-target test (+0x70 != -1), which neither this
+ * function nor nov_ai_decide supplies, so a ship drifting with nobody to
+ * fight can flee here and cannot there. It also excludes order 7
+ * (Inspect) alongside the orders nov_ai_decide already excludes, takes
+ * the threshold from the attached përs when +0xc8d0 names one rather
+ * than from the courage class, and truncates the threshold to a whole
+ * number before comparing.
  */
 int nov_ai_retreat_on_shields(float shields,
                               float max_shields,

@@ -334,15 +334,32 @@ int main(void)
             float far_v = 0.0f;
             float ignore = 0.0f;
 
+            /*
+             * Outside the floor. The PE clamps the SCALED square at 30,
+             * which is 548 px, so a test at 250 and 500 px would compare
+             * two clamped values and pass whatever the exponent was.
+             */
             w.stellars[0].spob.gravity = 100;
-            (void)nov_world_gravity_step(&w, 250.0f, 0.0f, &near_v, &ignore,
+            (void)nov_world_gravity_step(&w, 2000.0f, 0.0f, &near_v, &ignore,
                                          1.0f, 0);
             ignore = 0.0f;
-            (void)nov_world_gravity_step(&w, 500.0f, 0.0f, &far_v, &ignore,
+            (void)nov_world_gravity_step(&w, 4000.0f, 0.0f, &far_v, &ignore,
                                          1.0f, 0);
             /* Both negative; compare magnitudes. */
             expect(-near_v > -far_v * 3.5f && -near_v < -far_v * 4.5f,
                    "the pull is inverse-square in distance");
+
+            /* Inside the floor it stops growing, which is what the floor
+             * is for: a ship that drifts onto a stellar is held, not
+             * slingshotted. */
+            near_v = far_v = ignore = 0.0f;
+            (void)nov_world_gravity_step(&w, 100.0f, 0.0f, &near_v, &ignore,
+                                         1.0f, 0);
+            ignore = 0.0f;
+            (void)nov_world_gravity_step(&w, 400.0f, 0.0f, &far_v, &ignore,
+                                         1.0f, 0);
+            expect(near_v == far_v,
+                   "and flat inside the 548 px floor the PE clamps at");
         }
 
         /* The minimum-distance clamp keeps it finite at the centre. */

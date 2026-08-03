@@ -141,10 +141,15 @@ int main(void)
     {
         char q[64];
 
+        /*
+         * The first '#' of a run rolls 1-9 and the rest roll 0-9, so a
+         * roll of zero reads 1 then 0. The '-' ends the run, which is
+         * why the last digit is a 1 and not a 0.
+         */
         strcpy(q, "Convoy ##-# reporting");
         nov_flet_quote_digits(q, rnd_zero);
-        expect(strcmp(q, "Convoy 00-0 reporting") == 0,
-               "every # becomes a digit");
+        expect(strcmp(q, "Convoy 10-1 reporting") == 0,
+               "every # becomes a digit, and no run starts with zero");
     }
 
     /* Real CE data. */

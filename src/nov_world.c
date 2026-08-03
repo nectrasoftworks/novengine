@@ -444,13 +444,21 @@ int nov_world_stellar_fire(nov_world *w,
 /*
  * PE 0046e2f0 clamps the squared distance so a ship sitting on top of a
  * stellar is not flung to infinity. Distances are scaled by 0.01 first —
- * the same hundredths-of-a-pixel unit the asteroid and shot code uses.
+ * the same hundredths-of-a-pixel unit the asteroid and shot code uses —
+ * and the floor on the SCALED square is 30.0 (the float at 0x00575860),
+ * so the pull stops growing about 550 pixels out. A floor of 0.01 here
+ * let it keep growing to within ten pixels, three thousand times too
+ * strong at the bottom, which slingshotted anything that drifted close.
  */
 #define NOV_GRAV_UNIT 0.01f
-#define NOV_GRAV_MIN_D2 0.01f
+#define NOV_GRAV_MIN_D2 30.0f
 
 /*
- * PE: FUN_0046e120 — match.
+ * PE: FUN_0046e120 — subset, two of its three arms. The one missing is
+ * the first the PE tries: a hull flag at shipclass +0x9ec bit 0x20,
+ * which exempts the class outright. It is a different bit in a different
+ * word from the inertialess flag our callers pass, and no caller
+ * supplies it. No shipped hull sets it, so this is plug-in-only.
  */
 int nov_world_grav_exempt(int inertialess, int has_grav_resist)
 {

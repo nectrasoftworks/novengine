@@ -306,11 +306,11 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
     const nov_govt *gb;
-    if (a < 0 || b < 0) {
-        return 0; /* independent is neither */
-    }
     if (a == b) {
-        return 1;
+        return 1; /* including independent with independent */
+    }
+    if (a < 0 || b < 0) {
+        return 0;
     }
     ga = nov_govt_get(t, a);
     gb = nov_govt_get(t, b);
@@ -326,34 +326,42 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 
 /*
  * PE: FUN_0046bdf0 [IsEnemy] — match: the Enemies lists both ways, then
- * Flags 0x0001, and the same no-record guard as IsAlly.
+ * Flags 0x0001.
  *
- * The xenophobia test sits AFTER the guard in the PE, which is what stops
- * a xenophobic no-record government from declaring war on the galaxy: the
- * guard has already returned false by then.
+ * The control flow is worth stating exactly, because two of its three
+ * exits are easy to get backwards. Identity returns false first. A pair
+ * that is BOTH in range and neither no-record walks the two Enemies
+ * lists and, failing those, falls into the xenophobia test — so the
+ * no-record guard really does stop a xenophobic no-record government
+ * declaring war on the galaxy. But a pair where either side is OUT OF
+ * RANGE does not return false: it skips the lists and lands on the
+ * xenophobia test anyway. Independent is id -1, so a xenophobe is an
+ * enemy of the unaffiliated, and reading the guard as covering both
+ * cases left independent traffic unmolested.
  */
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
     const nov_govt *gb;
-    if (a < 0 || b < 0 || a == b) {
+    if (a == b) {
         return 0;
     }
-    ga = nov_govt_get(t, a);
-    gb = nov_govt_get(t, b);
-    if (ga == NULL || gb == NULL) {
-        return 0;
-    }
-    if (!relations_apply(ga, gb)) {
-        return 0;
-    }
-    if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {
-        return 1;
+    ga = (a >= 0) ? nov_govt_get(t, a) : NULL;
+    gb = (b >= 0) ? nov_govt_get(t, b) : NULL;
+    if (ga != NULL && gb != NULL) {
+        if (!relations_apply(ga, gb)) {
+            return 0; /* no-record: the PE returns here, short of xenophobia */
+        }
+        if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {
+            return 1;
+        }
     }
     /* Xenophobes treat every non-ally as an enemy (Bible flag 0x0001). */
-    if (((ga->flags & NOV_GOVT_XENOPHOBIC) != 0u ||
-         (gb->flags & NOV_GOVT_XENOPHOBIC) != 0u) &&
-        !nov_govt_allied(t, a, b)) {
+    if (nov_govt_allied(t, a, b)) {
+        return 0;
+    }
+    if ((ga != NULL && (ga->flags & NOV_GOVT_XENOPHOBIC) != 0u) ||
+        (gb != NULL && (gb->flags & NOV_GOVT_XENOPHOBIC) != 0u)) {
         return 1;
     }
     return 0;

@@ -1021,7 +1021,13 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
 }
 
 /*
- * PE: FUN_0041f800 [SpawnCargoPod] — match; see nov_traffic.h.
+ * PE: FUN_0041f800 [SpawnCargoPod] — close; see nov_traffic.h. The
+ * scatter and the life match now, but the PE also walks the pod's
+ * POSITION back off the tail before it touches the velocity —
+ * 0043b4a0(heading + 180, round(sprite span * 0.5), slot + 4) — so its
+ * pods start half a sprite behind the ship and ours start stacked on the
+ * ship's centre. That needs the hull's sprite span, which this call does
+ * not carry.
  */
 int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
                                float vy, float heading_deg, int tons)
@@ -1036,11 +1042,15 @@ int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
     /* Life is rnd(90) + 180 frames at 30 Hz: six to nine seconds. */
     t->pickups[slot].life = (float)(nov_rnd(90) + 180) / 30.0f;
     /*
-     * The push goes off the ship's tail, scattered — the PE rolls
-     * rnd(30) degrees around heading+180 and a speed from rnd(15).
+     * The push goes off the ship's tail, scattered. Two independent
+     * rolls make the angle — rnd(30) added, rnd(15) taken away — so the
+     * spread is 45 degrees wide and its mean sits 7.5 degrees off the
+     * tail, not centred on it. The heading is truncated to a whole
+     * degree first (0041fa7d), and the speed is (rnd(40) + 30) / 100.
      */
-    away = heading_deg + 180.0f + (float)(nov_rnd(30) - 15);
-    push = (float)(nov_rnd(15) + 30) / 30.0f;
+    away = (float)(int)heading_deg + 180.0f +
+           (float)(nov_rnd(30) - nov_rnd(15));
+    push = (float)(nov_rnd(40) + 30) / 100.0f;
     t->pickups[slot].vx =
         vx + push * (float)cos((double)away * 3.14159265358979323846 / 180.0);
     t->pickups[slot].vy =
@@ -1364,8 +1374,15 @@ int nov_traffic_target_cycle(const nov_traffic *t,
 }
 
 /*
- * PE: FUN_00462bd0 — match; PE keeps the include-disabled variant as a
- * second function (FUN_00462850) where this takes a flag.
+ * PE: FUN_00462bd0 — subset, the nearest-ship walk without the set it
+ * walks over. The PE takes the nearest HOSTILE ship: a candidate counts
+ * only if 0040f6d0 says it is alive, undisabled, unbusy and aiming at
+ * the player, or if it is in order 4 against a live player escort. We
+ * have no hostility test at all, so this returns the nearest object of
+ * any kind. The include-disabled flag is also not the whole difference
+ * between the PE's two variants — its FUN_00462850 drops the hostility
+ * gate as well and adds an exclusion this one lacks, skipping ships
+ * still emerging from hyperspace (order 21).
  */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,

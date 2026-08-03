@@ -765,13 +765,16 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
             continue;
         }
         (void)stats_only;
+        (void)price_mult;
         /*
-         * PE 0048ea70 shows AdjustPrice(cost, rank multiplier, item tech,
-         * stellar tech): the low-tech discount first, then any rank
-         * PriceMod, then rounding to a presentable number.
+         * The outfit shop does NOT adjust the price. All three of the
+         * PE's outfit sites — buy at 0048f743, sell at 0049000b, and the
+         * display inside 00490c70 — call AdjustPrice and then throw the
+         * return value away unread, pricing off raw OutfitPrice instead
+         * (0046e910). The ship path is the one that keeps it: 00494b57
+         * stores the result. So the low-tech discount and the rank
+         * PriceMod move ship prices and leave outfits alone.
          */
-        item.cost = nov_rank_adjust_price(item.cost, price_mult,
-                                          item.tech_level, spob->tech_level);
         list->items[list->count++] = item;
     }
 

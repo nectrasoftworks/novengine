@@ -701,14 +701,21 @@ int nov_misn_avail_record_ok(nov_i16 avail_record,
 }
 
 /*
- * PE: Bible mïsn AvailRating — match.
+ * AvailRating is measured in RATING POINTS, not in kills. The PE compares
+ * against DAT_00735444, the strength-weighted accumulator that also feeds
+ * the eleven rating labels — one point for a kill under strength 5, the
+ * ship's strength otherwise. Reading it as a kill count makes the 222
+ * shipped missions that gate on it far harder than intended: twelve of
+ * them ask for 10000 or more.
+ *
+ * PE: FUN_00441b40 @ 00441ec8 — match, its 32-bit compare.
  */
-int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating)
+int nov_misn_avail_rating_ok(nov_i16 avail_rating, int rating_points)
 {
-    if (avail_rating < 0) {
-        return 1; /* -1 ignored (Bible) */
+    if (avail_rating < 1) {
+        return 1; /* PE passes on <= 0, and the Bible's -1 with it */
     }
-    return combat_rating >= (int)avail_rating ? 1 : 0;
+    return rating_points >= (int)avail_rating ? 1 : 0;
 }
 
 /*
@@ -1017,7 +1024,7 @@ int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who)
                                       nov_pilot_dominates_any(pilot))) {
             return 0;
         }
-        if (!nov_misn_avail_rating_ok(m->avail_rating, pilot->combat_rating)) {
+        if (!nov_misn_avail_rating_ok(m->avail_rating, pilot->rating_points)) {
             return 0;
         }
         if (!nov_misn_offer_fits_hold(m, pilot) ||
@@ -1075,7 +1082,7 @@ int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who)
             return 0;
         }
         if (!nov_misn_avail_rating_ok(m->avail_rating,
-                                      who->pilot->combat_rating)) {
+                                      who->pilot->rating_points)) {
             return 0;
         }
         /* Always, not only under Flags2 0x0001. */
@@ -1215,7 +1222,7 @@ static int build_offer_list(nov_misn_offer *out,
     }
     if (pilot != NULL) {
         legal = pilot->legal;
-        rating = pilot->combat_rating;
+        rating = pilot->rating_points;
         dom_any = nov_pilot_dominates_any(pilot);
         if (nov_pilot_spob_dominated(pilot, spob_id)) {
             dom_this = 1;

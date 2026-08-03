@@ -105,8 +105,13 @@ int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
 }
 
 /*
- * PE: FUN_00413610 — match, the gates in PE's order; the spawn the call
- * triggers is the caller's.
+ * PE: FUN_00413610 — close, the gates in PE's order; the spawn the call
+ * triggers is the caller's. Two things are missing. The PE takes a force
+ * parameter that skips the odds tolerance entirely, passed 1 from
+ * 0047f5f4 and 0 from the two AI handlers, so the forced path has no
+ * counterpart here. And on success the PE writes the flët id back into
+ * the system's cooldown slot (syst +0xc8), which is how the same system
+ * stops calling twice; ours leaves the cooldown to the caller.
  */
 int nov_reinforce_can_call(const nov_govt_table *govts,
                            const nov_reinforce_req *r,
@@ -128,9 +133,14 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     if (r->odds <= 0.0f || r->odds <= r->odds_threshold) {
         return 0;
     }
-    /* The fleet only answers its own government or an ally. */
-    if (r->fleet_gov >= 0 && r->npc_gov != r->fleet_gov &&
-        !nov_govt_allied(govts, r->npc_gov, r->fleet_gov)) {
+    /*
+     * The fleet only answers its own government or an ally, and the PE
+     * asks IsAlly flat out — no short circuit for a fleet with no
+     * government of its own. IsAlly settles the identity case itself,
+     * and denies any other pairing involving a negative id, so a
+     * government-less flët is never summoned by anyone but itself.
+     */
+    if (!nov_govt_allied(govts, r->npc_gov, r->fleet_gov)) {
         return 0;
     }
     /*
