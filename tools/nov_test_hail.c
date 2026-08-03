@@ -346,28 +346,49 @@ int main(void)
         }
     }
 
-    /* Repair/refuel fee (PE 0047e470 → 0047f9c0). */
-    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 0) == 3000,
-           "a broke player is quoted the flat 3000 base");
-    expect(nov_hail_assist_price(0, 1.0f, 1, 0, 0) == 10000,
-           "a greedy (Flags 0x8000) govt starts from 10000");
-    expect(nov_hail_assist_price(5000, 1.0f, 0, 0, 0) == 3000,
-           "above a third of cash the fee rounds to whole thousands");
+    /*
+     * Repair/refuel fee (PE 0047e470 → 0047f9c0). The cap is a cap: the
+     * rounding to thousands and both clamps sit at the merge point after
+     * it and run whether or not it fired, so the answer is ALWAYS a
+     * round thousand in [1000, 20000]. The bases of 3000 and 10000 are
+     * only ever a starting point — a player with no money cannot be
+     * quoted 3000, because a third of nothing caps it to nothing and the
+     * floor lifts it to 1000.
+     */
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 0) == 1000,
+           "a broke player is capped to nothing and floored to 1000");
+    expect(nov_hail_assist_price(0, 1.0f, 1, 0, 0) == 1000,
+           "and a greedy government cannot squeeze more out of them");
+    expect(nov_hail_assist_price(5000, 1.0f, 0, 0, 0) == 1000,
+           "5000 credits caps the 3000 base to 1665, which rounds to 1000");
     expect(nov_hail_assist_price(1000, 0.3f, 0, 0, 0) == 1000,
            "the normalized fee never drops below the 1000 floor");
     expect(nov_hail_assist_price(1000, 9.0f, 1, 7, 0) <= 20000,
            "the normalized fee is capped at 20000");
-    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 5000,
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 3000,
            "each refusal raises the next demand by 1000");
+    /*
+     * The wealth scale is 5e-07 on the ordinary path and 1e-04 only for
+     * a Flags-0x8000 government — a factor of two hundred. At ten
+     * million credits the ordinary span is 5, the greedy span 1000.
+     */
+    expect(nov_hail_assist_price(10000000, 1.0f, 0, 4, 0) == 7000,
+           "ten million gives an ordinary span of 5, so roll 4 asks 7000");
+    expect(nov_hail_assist_price(10000000, 1.0f, 1, 4, 0) == 14000,
+           "and the greedy arm reaches its own base plus four thousand");
 
     /* The money dialog's line (PE FUN_004826a0 / DLOG 1008). */
     {
         char b[128];
 
+        /* The amount is abbreviated, as FUN_004826a0 emits it. */
         (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_MISSION, 5000, 0);
         expect(strcmp(b, "-The pay for having completed this mission is "
-                         "5000 credits.") == 0,
+                         "5,000 credits.") == 0,
                "the mission-pay lead-in, verbatim");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_DEMAND, 1234567, 0);
+        expect(strcmp(b, "Pay me 1.23M credits.") == 0,
+               "and a large demand is abbreviated, not spelled out");
         (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_OFFER, 1, 0);
         expect(strcmp(b, "I'll pay you 1 credit.") == 0,
                "one credit is singular — the PE pluralises below two");

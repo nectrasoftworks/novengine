@@ -1,5 +1,7 @@
 #include "nov_hail.h"
 
+#include "nov_port.h"
+
 #include <stdio.h>
 
 #include "nov_strl.h"
@@ -116,7 +118,7 @@ int nov_hail_message(const nov_store *store,
 /*
  * The mood/price multiplier rolled when the channel opens, 0.30..1.70.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * PE: FUN_0047e470 [CommDialog] — subset, its mood roll.
  */
 float nov_hail_mood(int r0, int r1, int r2)
 {
@@ -133,7 +135,7 @@ float nov_hail_mood(int r0, int r1, int r2)
 /*
  * Which band a mood lands in: -1 good, 0 normal, +1 bad.
  *
- * PE: FUN_0047e470 [CommDialog] — match, its 0.8 / 1.2 edges.
+ * PE: FUN_0047e470 [CommDialog] — subset, its 0.8 / 1.2 edges.
  */
 int nov_hail_mood_band(float mood)
 {
@@ -206,7 +208,7 @@ int nov_hail_assist(const nov_hail_assist_in *in)
  * arm had no parameter to live in here, so every pirate and every
  * independent raider refused money that the original would have taken.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * PE: FUN_0047e470 [CommDialog] — subset, its bribable flag.
  */
 int nov_hail_bribable(nov_i16 govt,
                       nov_u16 govt_flags,
@@ -234,10 +236,15 @@ int nov_hail_bribable(nov_i16 govt,
 /*
  * Scale a caller-supplied base by the mood.
  *
- * PE: FUN_0047f9c0 [AskForPayment] — close, PE builds the whole demand
- * from the mood and the player's cash; that formula is
- * nov_hail_assist_price, and this is the simple scaling the bribe path
- * uses on top of a caller's figure.
+ * There is no such step in the PE. The bribe demand is DAT_007d17e4 —
+ * the SAME figure computed once at dialog open from the player's
+ * credits and shared with the assistance fee — not a caller's base
+ * scaled by mood. The caller invents `500 + hull cost / 100` for that
+ * base, a quantity that appears nowhere in the binary, so bribes are
+ * priced off the ship instead of off the player's wealth.
+ *
+ * PE: none — this scaling step is ours; the PE's figure is
+ * nov_hail_assist_price's.
  */
 int nov_hail_bribe_demand(int base_credits, float mood)
 {
@@ -258,7 +265,19 @@ int nov_hail_bribe_demand(int base_credits, float mood)
 /*
  * Judge the player's offer: paid, insulting, or cancelled.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * The PE has no player-entered offer. FUN_0047f9c0 snapshots the
+ * standing demand and puts up a take-it-or-haggle dialog; the haggle
+ * succeeds on `rnd(100) <= 0x23`, i.e. 36 per cent, and multiplies the
+ * demand by 0.75 (0x005758f0) re-rounded to hundreds. So only three
+ * outcomes exist: too poor to pay returns -1, paying returns 1, and
+ * ANYTHING else — including walking away — returns 0, which prints the
+ * insult, sets the ship on you (FUN_00410700) and adds a permanent
+ * 1000 to the next demand.
+ *
+ * Ours maps a zero offer to CANCEL, so declining is free here and
+ * costly there, and INSULTED is unreachable from the one call site.
+ *
+ * PE: FUN_0047f9c0 [AskForPayment] — close, its three return codes.
  */
 nov_hail_bribe_result nov_hail_bribe(int bribable,
                                      int offer,
@@ -281,7 +300,7 @@ nov_hail_bribe_result nov_hail_bribe(int bribable,
 /*
  * The STR# 3000 class for a bribe outcome.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * PE: FUN_0047e470 [CommDialog] — subset, its four outcome codes.
  */
 int nov_hail_bribe_msg(nov_hail_bribe_result r)
 {
@@ -301,7 +320,7 @@ int nov_hail_bribe_msg(nov_hail_bribe_result r)
 /*
  * Which order a ship that agrees to help is given.
  *
- * PE: FUN_0047e470 [CommDialog] — match, it dispatches Repair
+ * PE: FUN_0047e470 [CommDialog] — subset, it dispatches Repair
  * (FUN_00410c70) when the player is disabled and Refuel (FUN_00410c30)
  * otherwise.
  */
@@ -314,6 +333,11 @@ nov_hail_dispatch nov_hail_dispatch_for(int player_disabled)
 
 /*
  * Button 3, ask for information.
+ *
+ * This is the one function in the file that earns the FUN_0047e470
+ * anchor: it reproduces a complete, self-contained branch of it with
+ * nothing omitted. The others lift single expressions out of a
+ * six-hundred-line routine and read `subset` accordingly.
  *
  * PE: FUN_0047e470 [CommDialog] — match, its local_22 == 3 branch.
  */
@@ -336,7 +360,16 @@ int nov_hail_info(int target_disabled,
  * Is the hailed ship one of ours? PE opens the escort command menu
  * instead of the ordinary exchange.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * The PE asks this twice and both times with THREE terms: parent is the
+ * player (+0x9a == 0), AiType 6, and NOT tied to a live mission —
+ * `+0xc8d2 == -1` at the dialog entry, and at the button-2 site a flag
+ * set from `misn[+0xc] == 1` on that slot. This has room for two, and
+ * the caller supplies two, so the mission-link term exists nowhere.
+ * A mission-supplied escort therefore gets the dismissal menu here and
+ * the ordinary comm dialog there — the player can dismiss a ship the
+ * mission requires them to keep.
+ *
+ * PE: FUN_0047e470 [CommDialog] — subset, two of its three terms.
  */
 int nov_hail_is_own_escort(int is_player_escort, int ai_type)
 {
@@ -366,21 +399,40 @@ int nov_hail_assist_price(int player_credits,
     if (player_credits < 0) {
         player_credits = 0;
     }
-    span = (int)((float)player_credits * 0.0001f);
+    /*
+     * The wealth scale differs between the two arms and we used the
+     * greedy one for both — a factor of two hundred on the common path.
+     * Ordinary is 5e-07 at 0x005758a8; 1e-04 at 0x005758b0 belongs only
+     * to the govt-Flags-0x8000 arm, which recomputes the span from
+     * scratch alongside its base of 10000.
+     */
+    span = (int)((float)player_credits * (greedy ? 0.0001f : 5.0e-7f));
     if (span > 0) {
         base += (roll % span) * 1000;
     }
     price = (int)((float)base * (mood > 0.0f ? mood : 1.0f));
-    /* Above a third of the player's cash PE normalizes hard. */
+    /*
+     * The cap is a cap. The rounding to thousands and BOTH clamps sit
+     * after it at the merge point (0047e909 onwards) and run whether or
+     * not the cap fired — so the demand is always a round number of
+     * thousands between 1000 and 20000. Nesting them inside the cap let
+     * a poor pilot be quoted 900 credits, which the original cannot do.
+     */
     if ((float)price > (float)player_credits * 0.333f) {
-        price = (price / 1000) * 1000;
-        if (price > 20000) {
-            price = 20000;
-        }
-        if (price < 1000) {
-            price = 1000;
-        }
+        price = (int)((float)player_credits * 0.333f);
     }
+    price = (price / 1000) * 1000;
+    if (price > 20000) {
+        price = 20000;
+    }
+    if (price < 1000) {
+        price = 1000;
+    }
+    /*
+     * The refusal escalation is added after the clamps on purpose: the
+     * PE bumps the stored figure by 1000 on a failed haggle and does not
+     * re-clamp it, so it really can climb past 20000.
+     */
     return price + refusals * 1000;
 }
 
@@ -417,6 +469,16 @@ int nov_hail_pay_line(char *out,
         lead = "-The pay for having completed this mission is";
         break;
     }
-    snprintf(out, out_sz, "%s %ld %s.", lead, amount, unit);
+    /*
+     * The amount goes through the abbreviating credits formatter —
+     * FUN_004826a0 emits it with FUN_00465af0, not as a bare integer —
+     * so a large sum reads "1.23M" rather than "1234567".
+     */
+    {
+        char money[24];
+
+        (void)nov_fmt_credits((int)amount, money, sizeof(money));
+        snprintf(out, out_sz, "%s %s %s.", lead, money, unit);
+    }
     return NOV_OK;
 }

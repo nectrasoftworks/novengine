@@ -139,7 +139,7 @@ typedef enum nov_hail_bribe_result {
  * the player's offer. An offer at or above the demand is accepted, a
  * lesser one is an insult, and a zero offer cancels.
  *
- * PE: FUN_0047e470 [CommDialog] — match.
+ * PE: none — see nov_hail.c; the PE has no caller-supplied base here.
  */
 int nov_hail_bribe_demand(int base_credits, float mood);
 nov_hail_bribe_result nov_hail_bribe(int bribable,
