@@ -178,6 +178,14 @@ typedef struct nov_ship_class {
 #define NOV_SHIP_FLAG_BLIND_SIDES 0x2000
 #define NOV_SHIP_FLAG_BLIND_REAR  0x4000
 
+/*
+ * Bible shïp Flags2 0x0008: "ship can be fired on by point defense
+ * systems". 129 CE hulls set it, the Shuttle among them, so a point
+ * defence turret is a working anti-ship weapon whenever nothing is
+ * incoming — not the missile-only device the name suggests.
+ */
+#define NOV_SHIP_FLAG2_PD_TARGET 0x0008u
+
 /* Bible shïp Flags2 0x0040: the hull is inherently inertialess. */
 #define NOV_SHIP_FLAG2_INERTIALESS 0x0040u
 

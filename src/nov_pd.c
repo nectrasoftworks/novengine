@@ -76,6 +76,31 @@ int nov_pd_pick_weapon(const nov_combat *c, int cloaked)
     return -1;
 }
 
+/* PE: FUN_0043a310 — subset, its second scan's per-ship tests. */
+int nov_pd_ship_targetable(const nov_pd_ship *s)
+{
+    if (s == NULL || !s->alive || s->cls == NULL) {
+        return 0;
+    }
+    if ((s->cls->flags2 & NOV_SHIP_FLAG2_PD_TARGET) == 0u) {
+        return 0;
+    }
+    if (s->disabled || !s->hostile) {
+        return 0;
+    }
+    return 1;
+}
+
+/*
+ * Bearing from (x, y) to (tx, ty) in degrees, 0 = up, clockwise.
+ *
+ * PE: FUN_0043b670 — match, the bearing between two points.
+ */
+static float bearing_to(float x, float y, float tx, float ty)
+{
+    return (float)(atan2((double)(tx - x), (double)-(ty - y)) * 180.0 / M_PI);
+}
+
 /* PE: FUN_0043a310 — close; see nov_pd.h for what is modelled. */
 int nov_pd_run(nov_combat *defender,
                const nov_ship_class *hull,
@@ -85,7 +110,11 @@ int nov_pd_run(nov_combat *defender,
                float heading_deg,
                int cloaked,
                nov_combat **pools,
-               int pool_count)
+               int pool_count,
+               const nov_pd_ship *ships,
+               int ship_count,
+               int *out_slot,
+               float *out_bearing)
 {
     int slot;
     const nov_weap *w;
@@ -95,6 +124,9 @@ int nov_pd_run(nov_combat *defender,
     int p;
     int dmg;
 
+    if (out_slot != NULL) {
+        *out_slot = -1;
+    }
     if (defender == NULL || pools == NULL || pool_count <= 0) {
         return 0;
     }
@@ -137,7 +169,7 @@ int nov_pd_run(nov_combat *defender,
              * A turret will not swing into its own blind spot for a
              * missile any more than it will for a ship.
              */
-            bearing = (float)(atan2((double)dx, (double)-dy) * 180.0 / M_PI);
+            bearing = bearing_to(x, y, s->x, s->y);
             if (nov_weap_turret_blind((unsigned)w->flags,
                                       hull != NULL ? (unsigned)hull->flags
                                                    : 0u,
@@ -148,8 +180,54 @@ int nov_pd_run(nov_combat *defender,
             best2 = d2;
         }
     }
+
+    /*
+     * Nothing incoming, so look for a ship. The PE only reaches this
+     * scan when the first one came up empty, which is why a turret busy
+     * with missiles stops shooting at hulls.
+     */
     if (best == NULL) {
-        return 0;
+        int bs = -1;
+        int si;
+
+        for (si = 0; si < ship_count && ships != NULL; si++) {
+            float d2;
+            float bearing;
+            float dx;
+            float dy;
+
+            if (!nov_pd_ship_targetable(&ships[si])) {
+                continue;
+            }
+            dx = ships[si].x - x;
+            dy = ships[si].y - y;
+            d2 = dx * dx + dy * dy;
+            if (d2 > reach * reach) {
+                continue;
+            }
+            if (bs >= 0 && d2 >= best2) {
+                continue;
+            }
+            bearing = bearing_to(x, y, ships[si].x, ships[si].y);
+            if (nov_weap_turret_blind((unsigned)w->flags,
+                                      hull != NULL ? (unsigned)hull->flags
+                                                   : 0u,
+                                      heading_deg, bearing)) {
+                continue;
+            }
+            bs = si;
+            best2 = d2;
+            if (out_bearing != NULL) {
+                *out_bearing = bearing;
+            }
+        }
+        if (bs < 0) {
+            return 0;
+        }
+        if (out_slot != NULL) {
+            *out_slot = slot;
+        }
+        return 2;
     }
 
     /*

@@ -17,7 +17,10 @@ extern "C" {
  * that is off cooldown and allowed to fire, works out its reach, and
  * looks for something to shoot: first at the incoming guided shots, and
  * only if none of those qualifies, at ships whose class carries shïp
- * Flags2 0x0008, "ship can be fired on by point defense systems".
+ * Flags2 0x0008, "ship can be fired on by point defense systems". That
+ * second scan matters more than it sounds — 129 CE hulls set the bit,
+ * the Shuttle among them — so a point defence turret spends most of a
+ * fight shooting at ships.
  *
  * CE mounts exactly two of these, the Quad Light Blaster Turret (wëap
  * 133) and the Storm Chaingun (161), and both are Guidance 9.
@@ -79,6 +82,45 @@ int nov_pd_pick_weapon(const nov_combat *c, int cloaked);
  * settle it at the moment of firing, so the interception is instant
  * rather than taking the round's flight time.
  */
+/*
+ * A ship point defence might shoot at, as the caller sees it. `hostile`
+ * is the caller's answer to the PE's FUN_0040f780 / FUN_004102b0 pair,
+ * which ask whether the defender and this ship are actually enemies.
+ */
+typedef struct nov_pd_ship {
+    const nov_ship_class *cls;
+    float                 x;
+    float                 y;
+    int                   alive;
+    int                   disabled;
+    int                   hostile;
+} nov_pd_ship;
+
+/*
+ * Is this ship something point defence may shoot at?
+ *
+ * Bible shïp Flags2 0x0008, and the PE's own conditions around it: alive,
+ * not disabled, and an enemy. A disabled hulk is left alone.
+ *
+ * PE: FUN_0043a310 — subset, its second scan's per-ship tests; the PE
+ * also excludes the ship the defender is escorting and runs FUN_00464a90.
+ */
+int nov_pd_ship_targetable(const nov_pd_ship *s);
+
+/*
+ * Run one ship's point-defence pass.
+ *
+ * Returns 0 for nothing to do, 1 when a missile was engaged — which this
+ * settles itself — and 2 when the only thing in reach was a ship, in
+ * which case `*out_slot` and `*out_bearing` say which weapon to fire and
+ * where, and the caller fires it. The PE spawns that round itself and
+ * then charges the same reload either way; routing it back out means the
+ * ordinary fire path handles the shot, the ammunition and the reload,
+ * which is where all of that already lives.
+ *
+ * `pools` are the shot pools that can hold something worth shooting at.
+ * `ships` may be NULL, in which case only missiles are considered.
+ */
 int nov_pd_run(nov_combat *defender,
                const nov_ship_class *hull,
                int team,
@@ -87,7 +129,11 @@ int nov_pd_run(nov_combat *defender,
                float heading_deg,
                int cloaked,
                nov_combat **pools,
-               int pool_count);
+               int pool_count,
+               const nov_pd_ship *ships,
+               int ship_count,
+               int *out_slot,
+               float *out_bearing);
 
 #ifdef __cplusplus
 }

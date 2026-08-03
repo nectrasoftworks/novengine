@@ -152,7 +152,8 @@ int main(void)
         inc.shot_count = 1;
 
         expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f,
-                          0, pools, 2) == 1,
+                          0, pools, 2, NULL, 0, NULL,
+                          NULL) == 1,
                "the pass engages a missile inside its reach");
         expect(!inc.shots[0].alive, "and the missile is gone");
         expect(def.weapons[0].cooldown > 0.0f, "and the turret is reloading");
@@ -162,7 +163,8 @@ int main(void)
         mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
         inc.shots[0].x = 100000.0f;
         expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f,
-                          0, pools, 2) == 0,
+                          0, pools, 2, NULL, 0, NULL,
+                          NULL) == 0,
                "and ignores one it cannot reach");
         expect(inc.shots[0].alive, "which is left alone");
 
@@ -176,7 +178,8 @@ int main(void)
         inc.shots[0].x = 0.0f;
         inc.shots[0].y = 100.0f;
         expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
-                          pools, 2) == 0,
+                          pools, 2, NULL, 0, NULL,
+                          NULL) == 0,
                "a rear-blind turret will not engage astern");
         expect(inc.shots[0].alive, "and that missile gets through");
 
@@ -192,7 +195,8 @@ int main(void)
         inc.shots[0].x = 50.0f;
         inc.shots[0].health = 10;
         (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f, 0,
-                         pools, 2);
+                         pools, 2, NULL, 0, NULL,
+                          NULL);
         expect(inc.shots[0].alive && inc.shots[0].health == 7,
                "a durable shot takes mass plus half the energy and flies on");
 
@@ -202,7 +206,8 @@ int main(void)
             for (guard = 0; guard < 4 && inc.shots[0].alive; guard++) {
                 def.weapons[0].cooldown = 0.0f;
                 (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f,
-                                 90.0f, 0, pools, 2);
+                                 90.0f, 0, pools, 2, NULL, 0, NULL,
+                          NULL);
             }
             expect(!inc.shots[0].alive,
                    "and goes down once its Durability is spent");
@@ -236,6 +241,89 @@ int main(void)
             nov_combat_free(&dc);
             (void)dw;
         }
+
+        nov_combat_free(&inc);
+        nov_combat_free(&def);
+    }
+
+    /*
+     * The second scan: ships. Bible shïp Flags2 0x0008, "ship can be
+     * fired on by point defense systems", and 129 CE hulls set it — the
+     * Shuttle among them — so a point defence turret spends most of a
+     * fight shooting at hulls, not missiles. The PE only reaches this
+     * scan when nothing is incoming.
+     */
+    {
+        nov_combat def;
+        nov_combat inc;
+        nov_ship_class hull;
+        nov_ship_class tgt;
+        nov_pd_ship ships[1];
+        nov_combat *pools[2];
+        int slot = -1;
+        float bear = 0.0f;
+
+        nov_combat_init(&def);
+        nov_combat_init(&inc);
+        memset(&hull, 0, sizeof hull);
+        memset(&tgt, 0, sizeof tgt);
+        hull.weapons[0].count = 1;
+        tgt.flags2 = NOV_SHIP_FLAG2_PD_TARGET;
+        mk_pd_weapon(&def.weapons[0], NOV_GUIDE_PD_TURRET);
+        pools[0] = &def;
+        pools[1] = &inc;
+
+        ships[0].cls = &tgt;
+        ships[0].x = 0.0f;
+        ships[0].y = -80.0f; /* dead ahead of a nose-up ship */
+        ships[0].alive = 1;
+        ships[0].disabled = 0;
+        ships[0].hostile = 1;
+
+        expect(nov_pd_ship_targetable(&ships[0]) == 1,
+               "a hull that carries the bit is fair game");
+
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
+                          pools, 2, ships, 1, &slot, &bear) == 2 &&
+                   slot == 0,
+               "with nothing incoming, the turret takes the ship");
+        expect(fabsf(bear) < 0.01f, "and reports the bearing to it");
+        expect(def.weapons[0].cooldown == 0.0f,
+               "leaving the reload to whoever fires the round");
+
+        /* A hull without the bit is invisible to point defence. */
+        tgt.flags2 = 0u;
+        expect(nov_pd_ship_targetable(&ships[0]) == 0,
+               "a hull without it is not");
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
+                          pools, 2, ships, 1, &slot, &bear) == 0,
+               "and the turret finds nothing to do");
+        tgt.flags2 = NOV_SHIP_FLAG2_PD_TARGET;
+
+        /* A hulk is left alone, and so is a friend. */
+        ships[0].disabled = 1;
+        expect(nov_pd_ship_targetable(&ships[0]) == 0,
+               "a disabled hulk is left alone");
+        ships[0].disabled = 0;
+        ships[0].hostile = 0;
+        expect(nov_pd_ship_targetable(&ships[0]) == 0,
+               "and so is anyone we are not fighting");
+        ships[0].hostile = 1;
+
+        /*
+         * A missile always comes first. With both in reach the shot is
+         * taken and the ship is not even reported.
+         */
+        mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
+        inc.shots[0].x = 0.0f;
+        inc.shots[0].y = -40.0f;
+        inc.shot_count = 1;
+        slot = -1;
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
+                          pools, 2, ships, 1, &slot, &bear) == 1,
+               "an incoming missile comes before any ship");
+        expect(slot == -1, "and the ship is not offered");
+        expect(!inc.shots[0].alive, "the missile is the one that dies");
 
         nov_combat_free(&inc);
         nov_combat_free(&def);

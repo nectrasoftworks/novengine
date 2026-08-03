@@ -996,22 +996,66 @@ void space_tick(float dt, int win_w, int win_h)
                 pools[np++] = &g_sim.traffic.npcs[pi].combat;
             }
         }
+        /*
+         * The ships point defence may shoot at when nothing is incoming.
+         * Built once and shared: the hostility answer differs per
+         * defender only in that a ship is never hostile to itself, which
+         * the scan already handles by position.
+         */
+        static nov_pd_ship pdships[NOV_MAX_NPCS];
+        int ns = 0;
+
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+
+            pdships[ns].cls = &pn->cls;
+            pdships[ns].x = pn->body.x;
+            pdships[ns].y = pn->body.y;
+            pdships[ns].alive = pn->alive;
+            pdships[ns].disabled = nov_npc_is_disabled(pn);
+            pdships[ns].hostile = pn->fof == NOV_FOF_HOSTILE;
+            ns++;
+        }
         if (g_sim.vitals.alive) {
-            (void)nov_pd_run(&g_sim.combat, &g_sim.player.cls,
-                             NOV_TEAM_PLAYER, g_sim.player.body.x,
-                             g_sim.player.body.y,
-                             g_sim.player.body.heading_deg, 0, pools, np);
+            int pdslot = -1;
+            float pdbear = 0.0f;
+
+            if (nov_pd_run(&g_sim.combat, &g_sim.player.cls,
+                           NOV_TEAM_PLAYER, g_sim.player.body.x,
+                           g_sim.player.body.y,
+                           g_sim.player.body.heading_deg, 0, pools, np,
+                           pdships, ns, &pdslot, &pdbear) == 2 &&
+                pdslot >= 0) {
+                (void)nov_combat_fire_aimed(
+                    &g_sim.combat, &g_sim.player.cls, &g_sim.player.shan,
+                    pdslot, g_sim.player.body.x, g_sim.player.body.y,
+                    g_sim.player.body.heading_deg, g_sim.player.body.vx,
+                    g_sim.player.body.vy, NOV_TEAM_PLAYER, pdbear, 1);
+            }
         }
         for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
             nov_npc *pn = &g_sim.traffic.npcs[pi];
+            int pdslot = -1;
+            float pdbear = 0.0f;
+            int team;
 
             if (!pn->alive) {
                 continue;
             }
-            (void)nov_pd_run(&pn->combat, &pn->cls,
-                             pn->role == 1 ? NOV_TEAM_PLAYER : NOV_TEAM_ENEMY,
-                             pn->body.x, pn->body.y, pn->body.heading_deg,
-                             nov_npc_cloaked(pn), pools, np);
+            team = pn->role == 1 ? NOV_TEAM_PLAYER : NOV_TEAM_ENEMY;
+            /* Its own entry is never a target: it is not hostile to itself. */
+            pdships[pi].hostile = 0;
+            if (nov_pd_run(&pn->combat, &pn->cls, team, pn->body.x,
+                           pn->body.y, pn->body.heading_deg,
+                           nov_npc_cloaked(pn), pools, np, pdships, ns,
+                           &pdslot, &pdbear) == 2 &&
+                pdslot >= 0) {
+                (void)nov_combat_fire_aimed(
+                    &pn->combat, &pn->cls, &pn->shan, pdslot, pn->body.x,
+                    pn->body.y, pn->body.heading_deg, pn->body.vx,
+                    pn->body.vy, team, pdbear, 1);
+            }
+            pdships[pi].hostile = pn->fof == NOV_FOF_HOSTILE;
         }
     }
 
