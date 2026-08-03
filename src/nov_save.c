@@ -296,6 +296,19 @@ static void wr_misn(FILE *f, const nov_save_misn *m)
     wr_i32(f, m->specials_spawned);
 }
 
+/*
+ * Smaller of the two, for counts that must not outrun their array.
+ *
+ * PE: none — NOVP plumbing.
+ */
+static int clampi(int n, int cap)
+{
+    if (n < 0) {
+        return 0;
+    }
+    return n > cap ? cap : n;
+}
+
 /* PE: none — NOVP mission record, see nov_save_pack_missions. */
 static int rd_misn(FILE *f, nov_save_misn *m)
 {
@@ -605,13 +618,30 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_i32(f, s->cargo[i]);
     }
     fwrite(s->bits.bytes, 1, sizeof(s->bits.bytes), f);
-    wr_u16(f, (unsigned)s->inv_count);
+    /*
+     * Every count written here is the number of records that actually
+     * follow it. Writing a larger one and then truncating the loop puts
+     * a lie in the stream, and the reader has no way to recover: it
+     * would consume the wrong number of bytes and every later field —
+     * including the version tails — would be read from the middle of
+     * something else.
+     */
+    wr_u16(f, (unsigned)clampi(s->inv_count, NOV_PORT_INV_MAX));
     for (i = 0; i < s->inv_count && i < NOV_PORT_INV_MAX; i++) {
         wr_u16(f, (unsigned)s->inv[i].id);
         wr_u16(f, (unsigned)s->inv[i].count);
         wr_i32(f, (int)s->inv[i].unit_price);
     }
-    wr_u16(f, (unsigned)s->escorts.count);
+    {
+        int used = 0;
+
+        for (i = 0; i < NOV_ESCORT_MAX; i++) {
+            if (s->escorts.slots[i].used) {
+                used++;
+            }
+        }
+        wr_u16(f, (unsigned)used); /* what follows, not what was claimed */
+    }
     for (i = 0; i < NOV_ESCORT_MAX; i++) {
         if (!s->escorts.slots[i].used) {
             continue;
@@ -625,7 +655,7 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     wr_i32(f, s->combat_rating);
     wr_i32(f, s->dominated_any);
     wr_u16(f, (unsigned)s->dominated_spob);
-    wr_u16(f, (unsigned)s->mission_count);
+    wr_u16(f, (unsigned)clampi(s->mission_count, NOV_MISN_ACTIVE_MAX));
     for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
         wr_misn(f, &s->missions[i]);
     }
@@ -712,6 +742,8 @@ int nov_save_read(const char *path, nov_save_blob *s)
     unsigned u;
     int i;
     int nesc;
+    int ninv;
+    int nmisn;
     if (path == NULL || s == NULL) {
         return NOV_ERR_ARG;
     }
@@ -761,29 +793,33 @@ int nov_save_read(const char *path, nov_save_blob *s)
         fclose(f);
         return NOV_ERR_FORMAT;
     }
-    s->inv_count = (int)u;
-    if (s->inv_count > NOV_PORT_INV_MAX) {
-        s->inv_count = NOV_PORT_INV_MAX;
-    }
-    for (i = 0; i < s->inv_count; i++) {
+    /*
+     * A count past our capacity is read to the end and the surplus
+     * dropped, not skipped over: leaving those bytes in the stream
+     * would misalign every field after them.
+     */
+    ninv = (int)u;
+    s->inv_count = ninv > NOV_PORT_INV_MAX ? NOV_PORT_INV_MAX : ninv;
+    for (i = 0; i < ninv; i++) {
+        nov_inv_slot spill;
+        nov_inv_slot *dst = i < NOV_PORT_INV_MAX ? &s->inv[i] : &spill;
+        int pr = 0;
+
         if (!rd_u16(f, &u)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->inv[i].id = (nov_i16)u;
+        dst->id = (nov_i16)u;
         if (!rd_u16(f, &u)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->inv[i].count = (nov_i16)u;
-        {
-            int pr = 0;
-            if (!rd_i32(f, &pr)) {
-                fclose(f);
-                return NOV_ERR_FORMAT;
-            }
-            s->inv[i].unit_price = pr;
+        dst->count = (nov_i16)u;
+        if (!rd_i32(f, &pr)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
         }
+        dst->unit_price = pr;
     }
     if (!rd_u16(f, &u)) {
         fclose(f);
@@ -791,21 +827,27 @@ int nov_save_read(const char *path, nov_save_blob *s)
     }
     nesc = (int)u;
     nov_escort_init(&s->escorts);
-    for (i = 0; i < nesc && i < NOV_ESCORT_MAX; i++) {
+    for (i = 0; i < nesc; i++) {
+        nov_escort_slot spill;
+        nov_escort_slot *dst =
+            i < NOV_ESCORT_MAX ? &s->escorts.slots[i] : &spill;
         int cost = 0;
+
         if (!rd_u16(f, &u) || !rd_i32(f, &cost)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->escorts.slots[i].used = 1;
-        s->escorts.slots[i].ship_id = (nov_i16)u;
-        s->escorts.slots[i].hire_cost = cost;
-        if (fread(s->escorts.slots[i].name, 1, 32, f) != 32) {
+        dst->used = 1;
+        dst->ship_id = (nov_i16)u;
+        dst->hire_cost = cost;
+        if (fread(dst->name, 1, 32, f) != 32) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->escorts.slots[i].name[31] = '\0';
-        s->escorts.count++;
+        dst->name[31] = '\0';
+        if (i < NOV_ESCORT_MAX) {
+            s->escorts.count++;
+        }
     }
     if (ver >= 2) {
         if (!rd_i32(f, &s->legal) || !rd_i32(f, &s->combat_rating) ||
@@ -822,12 +864,15 @@ int nov_save_read(const char *path, nov_save_blob *s)
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->mission_count = (int)u;
-        if (s->mission_count > NOV_MISN_ACTIVE_MAX) {
-            s->mission_count = NOV_MISN_ACTIVE_MAX;
-        }
-        for (i = 0; i < s->mission_count; i++) {
-            if (!rd_misn(f, &s->missions[i])) {
+        nmisn = (int)u;
+        s->mission_count =
+            nmisn > NOV_MISN_ACTIVE_MAX ? NOV_MISN_ACTIVE_MAX : nmisn;
+        for (i = 0; i < nmisn; i++) {
+            nov_save_misn spill;
+            nov_save_misn *dst =
+                i < NOV_MISN_ACTIVE_MAX ? &s->missions[i] : &spill;
+
+            if (!rd_misn(f, dst)) {
                 fclose(f);
                 return NOV_ERR_FORMAT;
             }

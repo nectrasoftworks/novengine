@@ -457,6 +457,86 @@ int main(void)
         remove(mpath);
     }
 
+    /*
+     * An oversized count must not misalign the stream. A pilot claiming
+     * more inventory slots, escorts or missions than this build can hold
+     * is read to the end and the surplus dropped — skipping the loop
+     * instead would leave those records in the file and every later
+     * field, version tails included, would be read out of the middle of
+     * something else.
+     */
+    {
+        const char *opath = "/tmp/nov_test_oversize.npil";
+        nov_save_blob big;
+        nov_save_blob got;
+        int k;
+
+        memset(&big, 0, sizeof(big));
+        big.credits = 4242;
+        big.ship_id = 137;
+        big.syst_id = 148;
+        big.day = 77;
+        big.fuel = 250;
+        big.cargo[2] = 9;
+        nov_escort_init(&big.escorts);
+        for (k = 0; k < NOV_ESCORT_MAX; k++) {
+            big.escorts.slots[k].used = 1;
+            big.escorts.slots[k].ship_id = (nov_i16)(128 + k);
+            big.escorts.slots[k].hire_cost = 100 + k;
+            snprintf(big.escorts.slots[k].name,
+                     sizeof(big.escorts.slots[k].name), "wing%d", k);
+        }
+        big.escorts.count = NOV_ESCORT_MAX;
+        big.inv_count = NOV_PORT_INV_MAX;
+        for (k = 0; k < NOV_PORT_INV_MAX; k++) {
+            big.inv[k].id = (nov_i16)(200 + k);
+            big.inv[k].count = 1;
+            big.inv[k].unit_price = 10;
+        }
+        big.mission_count = NOV_MISN_ACTIVE_MAX;
+        for (k = 0; k < NOV_MISN_ACTIVE_MAX; k++) {
+            big.missions[k].misn_id = (nov_i16)(500 + k);
+            snprintf(big.missions[k].name, sizeof(big.missions[k].name),
+                     "job%d", k);
+            big.missions[k].can_abort = 1;
+        }
+        /* v11 tail values, which sit past every one of those counts. */
+        big.junk_count = 1;
+        big.junk_slot[0] = 3;
+        big.junk_tons[0] = 5;
+
+        expect(nov_save_write(opath, &big) == NOV_OK, "wrote a crowded pilot");
+        expect(nov_save_read(opath, &got) == NOV_OK, "read it back");
+        expect(got.inv_count == NOV_PORT_INV_MAX, "every inventory slot");
+        expect(got.escorts.count == NOV_ESCORT_MAX, "every escort");
+        expect(got.mission_count == NOV_MISN_ACTIVE_MAX, "every mission");
+        /*
+         * The real check: a tail written after all of them still reads
+         * correctly, which only happens if nothing was left behind.
+         */
+        expect(got.junk_count == 1 && got.junk_slot[0] == 3 &&
+                   got.junk_tons[0] == 5,
+               "and the jünk tail past them all is intact");
+        expect(got.credits == 4242 && got.day == 77 && got.cargo[2] == 9,
+               "with the header untouched");
+
+        /*
+         * A count that lies about what follows would break this. The
+         * writer emits what it actually wrote, so claiming more than
+         * the array holds cannot happen.
+         */
+        big.inv_count = NOV_PORT_INV_MAX + 40;
+        big.mission_count = NOV_MISN_ACTIVE_MAX + 9;
+        expect(nov_save_write(opath, &big) == NOV_OK, "wrote an inflated one");
+        expect(nov_save_read(opath, &got) == NOV_OK, "read it back too");
+        expect(got.inv_count == NOV_PORT_INV_MAX &&
+                   got.mission_count == NOV_MISN_ACTIVE_MAX,
+               "the inflated counts came back capped");
+        expect(got.junk_count == 1 && got.junk_slot[0] == 3,
+               "and the tail is still where it should be");
+        remove(opath);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;
