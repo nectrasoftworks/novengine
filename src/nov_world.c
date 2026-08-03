@@ -454,15 +454,23 @@ int nov_world_stellar_fire(nov_world *w,
 #define NOV_GRAV_MIN_D2 30.0f
 
 /*
- * PE: FUN_0046e120 — subset, two of its three arms. The one missing is
- * the first the PE tries: a hull flag at shipclass +0x9ec bit 0x20,
- * which exempts the class outright. It is a different bit in a different
- * word from the inertialess flag our callers pass, and no caller
- * supplies it. No shipped hull sets it, so this is plug-in-only.
+ * All four arms are here now. The hull flag (arm 1) is shïp disk +0x726
+ * bit 0x20 — a different bit in a different word from the inertialess
+ * flag — and the player-only gate on the outfit scan (arm 3) is the
+ * caller's, which is why an NPC must pass has_grav_resist = 0. No
+ * shipped hull sets the flag, so arm 1 is plug-in-only.
+ *
+ * PE: FUN_0046e120 — match.
  */
-int nov_world_grav_exempt(int inertialess, int has_grav_resist)
+int nov_world_grav_exempt(int hull_exempt,
+                          int inertialess,
+                          int has_grav_resist)
 {
-    return (inertialess || has_grav_resist) ? 1 : 0;
+    /* Arms 1 and 2 answer for anyone; arm 4 is the caller's to gate. */
+    if (hull_exempt || inertialess) {
+        return 1;
+    }
+    return has_grav_resist ? 1 : 0;
 }
 
 /*

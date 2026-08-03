@@ -532,6 +532,7 @@ void space_tick(float dt, int win_w, int win_h)
         &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
         &g_sim.player.body.vx, &g_sim.player.body.vy, dt,
         nov_world_grav_exempt(
+            (g_sim.player.cls.shop_flags & NOV_SHIP_SHOP_GRAV_EXEMPT) != 0u,
             nov_ship_inertialess(&g_sim.player.cls, 1,
                                  g_sim.pilot.has_inertial_damp),
             g_sim.pilot.has_grav_resist));
@@ -554,6 +555,7 @@ void space_tick(float dt, int win_w, int win_h)
                 &g_sim.world, gn->body.x, gn->body.y, &gn->body.vx,
                 &gn->body.vy, dt,
                 nov_world_grav_exempt(
+                    (gn->cls.shop_flags & NOV_SHIP_SHOP_GRAV_EXEMPT) != 0u,
                     nov_ship_inertialess(&gn->cls, 0, 0), 0));
         }
     }

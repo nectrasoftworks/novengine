@@ -225,7 +225,23 @@ int nov_world_gravity_step(const nov_world *w,
  *
  * PE: FUN_0046e120 — match.
  */
-int nov_world_grav_exempt(int inertialess, int has_grav_resist);
+/*
+ * FUN_0046e120 has FOUR arms and they are ordered:
+ *
+ *   1. shipclass +0x9ec & 0x20   -> exempt, whatever else is true
+ *   2. IsInertialess(ship)       -> exempt
+ *   3. ship +0x86 != 0           -> NOT exempt; an NPC stops here
+ *   4. any owned ModType 41      -> exempt (player only, cached)
+ *
+ * `hull_exempt` is arm 1 — shïp disk +0x726 bit 0x20, which our parser
+ * keeps as shop_flags. `has_grav_resist` is arm 4 and callers must pass
+ * 0 for an NPC, since arm 3 makes the outfit scan player-only.
+ */
+#define NOV_SHIP_SHOP_GRAV_EXEMPT 0x0020u
+
+int nov_world_grav_exempt(int hull_exempt,
+                          int inertialess,
+                          int has_grav_resist);
 
 /*
  * One calendar day for the stellars, the PE's own arm of DayTick

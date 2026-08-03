@@ -8,9 +8,48 @@
 #endif
 
 /*
- * Signed shortest angular difference a - b, in (-180, 180].
+ * Shortest angular MAGNITUDE between two headings, 0..180.
+ *
+ * This is the PE's helper. FUN_0046b210 takes whole degrees, absolutes
+ * the difference and folds it twice:
+ *
+ *   d = abs(a - b);
+ *   if ((a > 179) != (b > 179)) d = 360 - d;
+ *   if (d > 180)                d = 360 - d;
+ *
+ * It never returns a sign — which is why the signed ang_diff below,
+ * whose sign decides which way a ship turns, carries no anchor.
  *
  * PE: FUN_0046b210 [AngDiff] — match.
+ */
+static float pe_ang_diff(float a, float b)
+{
+    int ia = (int)a;
+    int ib = (int)b;
+    int d = ia - ib;
+
+    if (d < 0) {
+        d = -d;
+    }
+    if ((ia > 179) != (ib > 179)) {
+        d = 360 - d;
+    }
+    if (d > 180) {
+        d = 360 - d;
+    }
+    return (float)d;
+}
+
+/*
+ * Signed shortest angular difference a - b, in (-180, 180].
+ *
+ * The SIGN is ours. The PE's AngDiff returns a magnitude, and the
+ * turn-direction rule this drives has no counterpart in it — the
+ * movement states pick their side from other state. Kept because our
+ * hyperspace steering needs a direction; do not read the anchor above as
+ * covering it.
+ *
+ * PE: none — the magnitude form is pe_ang_diff.
  */
 static float ang_diff(float a, float b)
 {
@@ -305,7 +344,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         } else {
             body->heading_deg = retro;
         }
-        if (fabsf(ang_diff(retro, body->heading_deg)) < slack) {
+        if (pe_ang_diff(retro, body->heading_deg) < slack) {
             add_polar(body->heading_deg, accel * dt, &body->vx, &body->vy);
         }
         damp = powf(NOV_HYPER_ALIGN_DAMP, frames);
@@ -377,7 +416,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         if (slack < NOV_HYPER_JUMP_SLACK) {
             slack = NOV_HYPER_JUMP_SLACK;
         }
-        if (fabsf(ang_diff(dest_head, body->heading_deg)) <= slack) {
+        if (pe_ang_diff(dest_head, body->heading_deg) <= slack) {
             t = nov_hyper_advance(h->ticks, jump_speed, h->x2);
             /* T is px per 30 Hz frame, applied to POSITION, not velocity. */
             add_polar(body->heading_deg, t * frames, &body->x, &body->y);
@@ -387,7 +426,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
      * PE recomputes the x2 warp-up selector each frame: the longer sound
      * plays while the nose is still more than 10 degrees off target.
      */
-    h->x2 = fabsf(ang_diff(dest_head, body->heading_deg)) > 10.0f;
+    h->x2 = pe_ang_diff(dest_head, body->heading_deg) > 10.0f;
 
     /*
      * PE completes on the timer reaching 30 frames AND the warp-up sound

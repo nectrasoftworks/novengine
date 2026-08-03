@@ -375,11 +375,23 @@ int main(void)
                "an exempt ship is skipped entirely");
         expect(vx == 0.0f, "and keeps its velocity");
 
-        expect(nov_world_grav_exempt(1, 0),
+        expect(nov_world_grav_exempt(0, 1, 0),
                "an inertialess ship is exempt");
-        expect(nov_world_grav_exempt(0, 1),
+        expect(nov_world_grav_exempt(0, 0, 1),
                "and so is one with ModType 41 gravity resistance");
-        expect(!nov_world_grav_exempt(0, 0), "an ordinary ship is not");
+        expect(!nov_world_grav_exempt(0, 0, 0), "an ordinary ship is not");
+        /*
+         * Arm 1 of FUN_0046e120: a hull carrying shïp +0x726 bit 0x20 is
+         * exempt outright, before the inertialess test and before the
+         * outfit scan. No shipped hull sets it, so this is plug-in-only
+         * — but it is the arm the PE tries first.
+         */
+        expect(nov_world_grav_exempt(1, 0, 0),
+               "the hull flag alone exempts a class");
+        expect(nov_world_grav_exempt(1, 0, 0) &&
+                   nov_world_grav_exempt(0, 1, 0) &&
+                   nov_world_grav_exempt(0, 0, 1),
+               "and each of the three exempting arms stands alone");
     }
 
     /* Real CE data: the tribute default must have been expanded at parse. */
