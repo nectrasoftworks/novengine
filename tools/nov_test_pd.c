@@ -1,0 +1,200 @@
+/*
+ * Point defence (PE FUN_0043a310).
+ */
+#include "nov_combat.h"
+#include "nov_pd.h"
+#include "nov_ship.h"
+#include "nov_store.h"
+#include "nov_weap.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+static int fails;
+
+static void expect(int cond, const char *what)
+{
+    if (cond) {
+        printf("ok: %s\n", what);
+    } else {
+        printf("FAIL: %s\n", what);
+        fails++;
+    }
+}
+
+static void mk_pd_weapon(nov_weapon_runtime *wr, nov_i16 guidance)
+{
+    memset(wr, 0, sizeof(*wr));
+    wr->loaded = 1;
+    wr->ammo = -1;
+    wr->def.id = 133;
+    wr->def.guidance = guidance;
+    wr->def.reload = 5;
+    wr->def.lifetime = 12;
+    wr->def.speed = 1500;
+    wr->def.mass_damage = 1;
+    wr->def.energy_damage = 4;
+    wr->def.beam_length = 200;
+}
+
+static void mk_missile(nov_shot *s, int team)
+{
+    memset(s, 0, sizeof(*s));
+    s->alive = 1;
+    s->team = team;
+    s->seeking = 1;
+    s->health = 0;
+}
+
+int main(void)
+{
+    /* Reach. */
+    {
+        nov_weapon_runtime wr;
+        float travel;
+
+        mk_pd_weapon(&wr, NOV_GUIDE_PD_TURRET);
+        travel = nov_weap_speed_cs(&wr.def) * nov_weap_lifetime_s(&wr.def);
+        expect(fabsf(nov_pd_range(&wr.def) -
+                     floorf(travel + 0.5f) * 1.5f) < 0.01f,
+               "a PD turret reaches half again as far as it shoots");
+
+        mk_pd_weapon(&wr, NOV_GUIDE_PD_BEAM);
+        expect(nov_pd_range(&wr.def) == 200.0f,
+               "and a PD beam reaches its BeamLength");
+
+        mk_pd_weapon(&wr, NOV_GUIDE_TURRET);
+        expect(nov_pd_pick_weapon(NULL, 0) == -1, "NULL is safe");
+    }
+
+    /* What may be shot at. */
+    {
+        nov_shot s;
+
+        mk_missile(&s, NOV_TEAM_ENEMY);
+        expect(nov_pd_shot_targetable(&s, NOV_TEAM_PLAYER) == 1,
+               "an incoming missile is fair game");
+        expect(nov_pd_shot_targetable(&s, NOV_TEAM_ENEMY) == 0,
+               "our own side's is not");
+
+        /*
+         * "Works only for homing weapons" is literal: the PE requires
+         * Guidance 1 before it will look at a shot at all, so a cannon
+         * round cannot be shot out of the air however close it passes.
+         */
+        s.seeking = 0;
+        expect(nov_pd_shot_targetable(&s, NOV_TEAM_PLAYER) == 0,
+               "an unguided round cannot be intercepted at all");
+        s.seeking = 1;
+
+        s.weap_flags = NOV_WEAP_FLAG_NO_PD;
+        expect(nov_pd_shot_targetable(&s, NOV_TEAM_PLAYER) == 0,
+               "and Flags 0x0080 keeps a missile off the menu");
+        s.weap_flags = 0u;
+
+        s.alive = 0;
+        expect(nov_pd_shot_targetable(&s, NOV_TEAM_PLAYER) == 0,
+               "a spent shot is not a target");
+    }
+
+    /* Choosing the weapon. */
+    {
+        nov_combat c;
+
+        nov_combat_init(&c);
+        mk_pd_weapon(&c.weapons[2], NOV_GUIDE_PD_TURRET);
+        expect(nov_pd_pick_weapon(&c, 0) == 2,
+               "the mounted PD turret is found wherever it sits");
+
+        c.weapons[2].cooldown = 1.0f;
+        expect(nov_pd_pick_weapon(&c, 0) == -1,
+               "not while it is reloading");
+        c.weapons[2].cooldown = 0.0f;
+
+        c.weapons[2].ammo = 0;
+        expect(nov_pd_pick_weapon(&c, 0) == -1, "nor when it is empty");
+        c.weapons[2].ammo = -1;
+
+        expect(nov_pd_pick_weapon(&c, 1) == -1,
+               "and not at all while cloaked");
+        c.weapons[2].def.flags2 = NOV_WEAP2_FIRE_CLOAKED;
+        expect(nov_pd_pick_weapon(&c, 1) == 2,
+               "unless the weapon says it may be fired cloaked");
+
+        /* An ordinary turret is not point defence. */
+        nov_combat_free(&c);
+        nov_combat_init(&c);
+        mk_pd_weapon(&c.weapons[0], NOV_GUIDE_TURRET);
+        expect(nov_pd_pick_weapon(&c, 0) == -1,
+               "an ordinary turret does not do this job");
+        nov_combat_free(&c);
+    }
+
+    /* The pass itself. */
+    {
+        nov_combat def;
+        nov_combat inc;
+        nov_ship_class hull;
+        nov_combat *pools[2];
+
+        nov_combat_init(&def);
+        nov_combat_init(&inc);
+        memset(&hull, 0, sizeof hull);
+        hull.weapons[0].count = 1;
+        mk_pd_weapon(&def.weapons[0], NOV_GUIDE_PD_TURRET);
+        pools[0] = &def;
+        pools[1] = &inc;
+
+        mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
+        inc.shots[0].x = 100.0f;
+        inc.shots[0].y = 0.0f;
+        inc.shot_count = 1;
+
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f,
+                          0, pools, 2) == 1,
+               "the pass engages a missile inside its reach");
+        expect(!inc.shots[0].alive, "and the missile is gone");
+        expect(def.weapons[0].cooldown > 0.0f, "and the turret is reloading");
+
+        /* Out of reach, nothing happens. */
+        def.weapons[0].cooldown = 0.0f;
+        mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
+        inc.shots[0].x = 100000.0f;
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f,
+                          0, pools, 2) == 0,
+               "and ignores one it cannot reach");
+        expect(inc.shots[0].alive, "which is left alone");
+
+        /*
+         * A blind spot refuses the missile as surely as it refuses a
+         * ship. Nose up, missile dead astern, turret blind to the rear.
+         */
+        def.weapons[0].cooldown = 0.0f;
+        def.weapons[0].def.flags = NOV_WEAP_FLAG_BLIND_REAR;
+        mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
+        inc.shots[0].x = 0.0f;
+        inc.shots[0].y = 100.0f;
+        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
+                          pools, 2) == 0,
+               "a rear-blind turret will not engage astern");
+        expect(inc.shots[0].alive, "and that missile gets through");
+
+        /* A tough missile takes more than one pass. */
+        def.weapons[0].def.flags = 0u;
+        def.weapons[0].cooldown = 0.0f;
+        mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
+        inc.shots[0].x = 50.0f;
+        inc.shots[0].health = 10; /* mass 1 + energy 4 / 2 = 3 a hit */
+        (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f, 0,
+                         pools, 2);
+        expect(inc.shots[0].alive && inc.shots[0].health == 7,
+               "a durable shot takes the damage and flies on");
+
+        nov_combat_free(&inc);
+        nov_combat_free(&def);
+    }
+
+    printf("\nnov_test_pd: %s\n", fails ? "FAIL" : "ALL PASS");
+    return fails ? 1 : 0;
+}

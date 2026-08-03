@@ -55,6 +55,13 @@ typedef struct nov_shot {
     int       disable_only;
     /* Flags2, for the asteroid multiplier and the cloak rule. */
     nov_u16   weap_flags2;
+    /*
+     * How much punishment the shot itself will take before it is gone
+     * (PE shot +0x40). Point defence subtracts from it; below one the
+     * shot is destroyed, and a shot that starts at zero — which is every
+     * shot CE fires — dies to the first hit.
+     */
+    int       health;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;

@@ -13,6 +13,7 @@
  * tick, then exactly one of menu/map/g_sim.world frame, then present. App
  * layer only.
  */
+#include "nov_pd.h"
 #include "nov_app.h"
 #include "nov_app_state.h"
 
@@ -977,6 +978,43 @@ void space_tick(float dt, int win_w, int win_h)
             }
         }
     }
+    /*
+     * Point defence runs before the hit pass, so a missile shot down
+     * this frame never lands. PE FUN_0043a310 is one ship's pass and the
+     * frame runs it for everybody; the pools it looks through are every
+     * combatant's but the defender's own.
+     */
+    {
+        nov_combat *pools[NOV_MAX_NPCS + 1];
+        int np = 0;
+        int pi;
+
+        pools[np++] = &g_sim.combat;
+        for (pi = 0; pi < NOV_MAX_NPCS && np < (int)(sizeof pools /
+                                                     sizeof pools[0]); pi++) {
+            if (g_sim.traffic.npcs[pi].alive) {
+                pools[np++] = &g_sim.traffic.npcs[pi].combat;
+            }
+        }
+        if (g_sim.vitals.alive) {
+            (void)nov_pd_run(&g_sim.combat, &g_sim.player.cls,
+                             NOV_TEAM_PLAYER, g_sim.player.body.x,
+                             g_sim.player.body.y,
+                             g_sim.player.body.heading_deg, 0, pools, np);
+        }
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+
+            if (!pn->alive) {
+                continue;
+            }
+            (void)nov_pd_run(&pn->combat, &pn->cls,
+                             pn->role == 1 ? NOV_TEAM_PLAYER : NOV_TEAM_ENEMY,
+                             pn->body.x, pn->body.y, pn->body.heading_deg,
+                             nov_npc_cloaked(pn), pools, np);
+        }
+    }
+
     (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store,
                                  &g_sim.vitals, g_sim.player.body.x,
                                  g_sim.player.body.y);

@@ -40,6 +40,7 @@ set(NOV_CORE_SOURCES
   src/nov_interf.c
   src/nov_keys.c
   src/nov_world.c
+  src/nov_pd.c
   src/nov_weap.c
   src/nov_combat.c
   src/nov_traffic.c
@@ -291,6 +292,9 @@ target_link_libraries(nov-test-trade PRIVATE novcore)
 
 add_executable(nov-test-weapons tools/nov_test_weapons.c)
 target_link_libraries(nov-test-weapons PRIVATE novcore)
+
+add_executable(nov-test-pd tools/nov_test_pd.c)
+target_link_libraries(nov-test-pd PRIVATE novcore)
 
 add_executable(nov-test-walkthrough tools/nov_test_walkthrough.c)
 target_link_libraries(nov-test-walkthrough PRIVATE novcore)

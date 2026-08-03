@@ -286,6 +286,8 @@ int nov_weap_turret_blind(unsigned weap_flags,
 /* Bible wëap Flags2 0x0020: don't launch submunitions when the shot expires. */
 /* Bible wëap Flags2 0x1000: "weapon can disable but not destroy". */
 #define NOV_WEAP2_DISABLE_ONLY 0x1000u
+/* Bible wëap Flags2 0x4000: "weapon can be fired while cloaked". */
+#define NOV_WEAP2_FIRE_CLOAKED 0x4000u
 /* Bible wëap Flags2 0x8000: "weapon does x10 mass damage to asteroids". */
 #define NOV_WEAP2_ASTEROID_X10 0x8000u
 #define NOV_WEAP2_NO_SUB_EXPIRE 0x0020u
