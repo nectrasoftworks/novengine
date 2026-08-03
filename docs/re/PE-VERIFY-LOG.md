@@ -38,10 +38,25 @@ a result.
 
 Nineteen of the thirty-eight are fixed; the rest are logged as #55-#87.
 
-Still unverified: the roughly 150 `match` claims in files no slice
-covered — `nov_events.c`, `nov_frame_sim.c`, `nov_scriptfx*.c`,
-`nov_session.c`, `nov_dominate.c`, `nov_pilotlog.c`, `nov_prefs.c`, and
-`nov_hail.c` past the mood and bribe cluster.
+A second round then swept what the first left: PE math and the star map,
+ship and interface resources, the event loop and session, and the ion,
+combat, boarding and trade remainder. Another ~90 claims, another **24
+wrong** — the one-in-four rate held.
+
+Some of the largest finds of the whole audit are in that second round. A
+ship carries eight stock weapon slots and we read four, so 52 of the 288
+shipped classes — every carrier, the Federation Destroyer — flew
+part-armed. Every shot in the game leaves from the wrong end of the hull,
+because both the exit-Y and the PosZ signs are inverted and PosZ is
+indexed per weapon class where the PE indexes per exit point. The
+arctangent table rounds instead of truncating, biasing every angle taken
+through it. And the ion mobility curve, labelled "the ramp is ours, the
+Bible gives no curve", is in the binary in three places that agree
+exactly — with a floor of 0.3 where we had 0.05.
+
+Still unverified: `nov_hail.c` past the mood and bribe cluster,
+`nov_dominate.c`'s remainder, `nov_pilotlog.c`, `nov_prefs.c`, and the
+`none`-classified surface everywhere.
 
 On the UI, the review's first job was to separate the exempt from the
 real, because SDL rendering is a deliberate placeholder and UI behaviour
@@ -156,6 +171,19 @@ reader would have trusted.
 | `offer_as_active` | FUN_0043d240 | `match` | That function resolves the offer's travel and return bands into spöbs and sets four fields ours never touches; ours is a field-copy shim over already-resolved values. #54. |
 | `draw_target_brackets` | FUN_0042ede0 | `match` | The red band is "currently targeting you or an escort, timer expired, not disabled, AI type outside a set of eight" — not government hostility. #86. |
 | `nov_playerinfo_extras` / `_honor_outfits` | FUN_0049c050 | `match` | The extras blob does not end with the item list — the trade-in value follows it; and the honors blob groups and counts rather than emitting bare names. #84. |
+| `nov_ship_parse` weapon slots | FUN_004bd3c0 @004c1abc | `subset` | **Eight stock weapon slots, not four.** The second four are at disk +0x6ce/+0x6d6/+0x6de and the loader reads both halves in one i = 0..3 loop into one eight-entry array. 52 of the 288 shipped classes populate the second half, every one of them with all four of the first slots already full. Fixed, with a data-backed test. |
+| `nov_ion_mobility` | FUN_00463e70 | `close` | The curve was said to be ours because "the Bible gives no curve" — it is in the binary in three places that agree exactly, `1 - min(frac, 0.7)` above a charge of 0.2. Floor 0.3, not 0.05. Fixed. |
+| `nov_plt_parse` / `nov_hail_bribable` / `nov_pers_link_ok` | — | `match` | See the rows above; all three fixed. |
+| main-screen panel wiring | — | n/a | Not a `match` claim but found the same way, by comparing a screenshot of the original: the legal-status line printed the system's name, the combat rating printed a bare kill count where the PE shows one of STR# 138's eleven words, and the date read the no-chär fallback. Fixed. |
+| credits formatting | FUN_00465af0 | none | The original abbreviates — "123,456", then "2.29M" above a million, hundredths truncated. We printed the raw integer everywhere. Fixed. |
+| `nov_ship_parse` InherentGovt | FUN_004bd3c0 @004c1497 | `subset` | The attribute and combat bands are transposed; 192 of 288 hulls are in the affected band. Invisible today only because the one consumer that distinguishes them is inverted the same way. #89. |
+| `nov_shan_parse` / `nov_shan_gun_world_offset` | FUN_004b4ee0, 0046c5c0 | `subset`/`match` | Exit-Y sign, PosZ sign, and PosZ indexed per class where the PE indexes per exit point. #88. |
+| `nov_pe_trig_init` / `nov_starfield_*` / `nov_profile_end` | 00461830, 0046ebf0, 0042e590, 0046fe80 | `match` | Four more `floorf(x + 0.5f)` where the PE truncates, plus a star X offset that subtracts the sprite width rather than half the viewport. #91. |
+| `space_tick` | FUN_004186b0 | `match` | The PE runs AI before the shot loop; we run shots first. One frame of skew on every seeker. #91. |
+| `goods_of` / `nov_mapinfo_goods` / `nov_mapinfo_ports` | FUN_00468210, 004682d0, 004a51f0 | `match` | The commodity-exchange bit is not checked, and the port list drops hypergates the PE shows. #92. |
+| `trade_qty_start` / outfit sell prompt | FUN_0049e8e0 | `match` | Every Sell prompt was captioned "Amount to bet:" — the caption index is chosen by a mode argument only the gamble passes as 2. Fixed. |
+| `scriptfx_change_ship` / `scriptfx_regen_spob` | FUN_00449370 | `match` | A hull swap healed, recharged and refuelled the player; and stellar regeneration reaches only the current system where the PE reaches the whole galaxy. First fixed, second #93. |
+| `nov_board_roll` / `nov_ion_add` / `nov_ship_inertialess` / `nov_interf_blank` | various | `match` | Transposed Booty arm; a clamp the PE does not have; a missing escort arm; an RNG draw the PE burns and we skip. #90, #92. |
 
 ## Method
 
