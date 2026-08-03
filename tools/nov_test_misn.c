@@ -692,7 +692,7 @@ int main(void)
                 }
 
                 n0 = nov_misn_build_offers(
-                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER, 42u,
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER,
                     &(nov_misn_avail){.bits = &p0.bits, .pilot = &p0});
                 for (i = 0; i < n0; i++) {
                     if (!nov_misn_avail_record_ok(offers[i].def.avail_record,
@@ -710,7 +710,7 @@ int main(void)
                        "legal0 board has no positive AvailRecord");
 
                 n5 = nov_misn_build_offers(
-                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER, 42u,
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER,
                     &(nov_misn_avail){.bits = &p5.bits, .pilot = &p5});
                 for (i = 0; i < n5; i++) {
                     if (offers[i].def.avail_record > 0 &&
@@ -1170,6 +1170,97 @@ int main(void)
             nov_store_free(&st);
         } else {
             printf("skip: mission button/weight fields (no EV Nova data)\n");
+        }
+    }
+
+    /*
+     * The whole AvailStel table (Bible), and AvailRandom's per-mission
+     * roll table. Both were stubs: every band above 2175 was accepted
+     * unconditionally, and the roll was a hash of where you landed, so
+     * a planet's bar showed the same jobs forever.
+     */
+    {
+        nov_misn d;
+        nov_misn_place at;
+        nov_i16 links[4];
+        nov_misn_rolls rolls;
+        int k;
+
+        memset(&at, 0, sizeof(at));
+        at.spob_id = 300;
+        at.spob_govt = 140;
+        links[0] = 42;
+        links[1] = 43;
+        links[2] = -1;
+        links[3] = -1;
+        at.links = links;
+        at.link_count = 4;
+
+        memset(&d, 0, sizeof(d));
+        d.avail_stel = -1;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "-1 is any stellar");
+
+        d.avail_stel = 300;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "this stellar, and it is");
+        d.avail_stel = 301;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "this stellar, and it is not");
+
+        /* 5000-7047: adjacent to a named system. */
+        d.avail_stel = 5000 + 43;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1,
+               "next door to system 43, which we link to");
+        d.avail_stel = 5000 + 99;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "and not next door to system 99");
+
+        /* 9999-10255: a named government's stellar. */
+        d.avail_stel = 10000 + 140;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "govt 140's own stellar");
+        d.avail_stel = 10000 + 141;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "but not 141's");
+
+        /* 20000-20255: anybody but that government. */
+        d.avail_stel = 20000 + 140;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "anybody but 140, here");
+        d.avail_stel = 20000 + 141;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "anybody but 141, here");
+
+        /* Without a place the bands fall open, as the fixtures expect. */
+        d.avail_stel = 10000 + 141;
+        expect(nov_misn_avail_stel_ok(&d, NULL) == 1,
+               "no place, no government test");
+
+        /*
+         * AvailRandom: a roll at or below the percentage is offered.
+         * 100 never rolls at all.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 900;
+        d.avail_random = 100;
+        for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+            rolls.pct[k] = 100;
+        }
+        expect(nov_misn_roll_ok(&d, &rolls) == 1, "100% is always offered");
+        d.avail_random = 25;
+        expect(nov_misn_roll_ok(&d, &rolls) == 0, "a roll of 100 misses 25%");
+        rolls.pct[900] = 25;
+        expect(nov_misn_roll_ok(&d, &rolls) == 1, "a roll of exactly 25 hits");
+        rolls.pct[900] = 26;
+        expect(nov_misn_roll_ok(&d, &rolls) == 0, "and 26 misses");
+        expect(nov_misn_roll_ok(&d, NULL) == 1,
+               "without a table nothing is rolled away");
+
+        /* Re-rolling puts every entry back in 1..100. */
+        nov_misn_reroll_availability(&rolls);
+        {
+            int bad = 0;
+
+            for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+                if (rolls.pct[k] < 1 || rolls.pct[k] > 100) {
+                    bad++;
+                }
+            }
+            expect(bad == 0, "a re-roll lands every mission in 1..100");
         }
     }
 

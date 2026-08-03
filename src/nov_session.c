@@ -7,13 +7,15 @@
 #include "nov_app.h"
 
 /*
- * The galaxy map is owned by the app layer (nov_app_state.c). Only the
- * spöb -> system table is wanted here, to keep the offer list from
- * advertising a delivery to the system you are standing in; pulling in
- * nov_app_state.h would drag every other global with it and shadow half
- * this file's parameters.
+ * Owned by the app layer (nov_app_state.c). The offer list needs the
+ * spöb -> system table, the government relations AvailStel's ally,
+ * enemy and classmate bands ask about, and AvailRandom's roll table.
+ * Pulling in nov_app_state.h would drag every other global with it and
+ * shadow half this file's parameters.
  */
 extern nov_galaxy galaxy;
+extern nov_govt_table govts;
+extern nov_misn_rolls misn_rolls;
 #include "nov_rnd.h"
 
 #include "nov_bits.h"
@@ -638,7 +640,6 @@ void enter_landed(const nov_stellar *st,
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
             NOV_MISN_LOC_SPACEPORT,
-            (unsigned)syst_id * 31u + (unsigned)st->spob.id + 7u,
             &(nov_misn_avail){.bits = &pilot->bits,
                               .pilot = pilot,
                               .contrib = contrib,
@@ -646,6 +647,12 @@ void enter_landed(const nov_stellar *st,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .spob_govt = st != NULL ? st->spob.government
+                                                      : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
@@ -776,7 +783,6 @@ void leave_landed(sim_state *sim, port_state *port, int *mode)
  */
 void shop_offers_on_enter(int loc,
                           int ret_screen,
-                          unsigned seed,
                           const nov_store *store,
                           const nov_stellar *st,
                           sim_state *sim,
@@ -797,7 +803,7 @@ void shop_offers_on_enter(int loc,
     player_contrib_mask(store, sim, contrib);
     *offer_loc = loc;
     *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
-                                   st->spob.id, loc, seed,
+                                   st->spob.id, loc,
                                    &(nov_misn_avail){
                                        .bits = &pilot->bits,
                                        .pilot = pilot,
@@ -807,6 +813,12 @@ void shop_offers_on_enter(int loc,
                                        .hull_ai =
                                            sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .spob_govt = st != NULL ? st->spob.government
+                                                      : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
     *sel = 0;
     if (*count > 0) {
@@ -848,7 +860,6 @@ void activate_hub_service(int svc,
     int *misn_offer_sel = &port->offer_sel;
     int *misn_offer_loc = &port->offer_loc;
     nov_misn_log *missions = &sim->missions;
-    const nov_world *world = &sim->world;
     nov_player_vitals *vitals = &sim->vitals;
     nov_calendar *cal = &sim->cal;
     int *hub_ids = port->hub_ids;
@@ -940,8 +951,6 @@ void activate_hub_service(int svc,
             }
         }
         shop_offers_on_enter(NOV_MISN_LOC_OUTFIT, *land_screen,
-                             (unsigned)world->syst.id * 41u +
-                                 (unsigned)(*landed)->spob.id + 13u,
                              store, *landed, sim, port, misn_offer_return);
         return;
     }
@@ -983,8 +992,6 @@ void activate_hub_service(int svc,
             printf("Shipyard: empty lot.\n");
         }
         shop_offers_on_enter(NOV_MISN_LOC_SHIPYARD, *land_screen,
-                             (unsigned)world->syst.id * 37u +
-                                 (unsigned)(*landed)->spob.id + 5u,
                              store, *landed, sim, port, misn_offer_return);
         return;
     }
@@ -1004,7 +1011,6 @@ void activate_hub_service(int svc,
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_BAR,
-            (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
             &(nov_misn_avail){.bits = &pilot->bits,
                               .pilot = pilot,
                               .contrib = contrib,
@@ -1012,6 +1018,13 @@ void activate_hub_service(int svc,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .spob_govt = (*landed) != NULL
+                                               ? (*landed)->spob.government
+                                               : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
@@ -1026,7 +1039,6 @@ void activate_hub_service(int svc,
         *misn_offer_count = nov_misn_build_offers(
             misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
             NOV_MISN_LOC_COMPUTER,
-            (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
             &(nov_misn_avail){.bits = &pilot->bits,
                               .pilot = pilot,
                               .contrib = contrib,
@@ -1034,14 +1046,19 @@ void activate_hub_service(int svc,
                               .fuel = vitals != NULL ? vitals->fuel : 0,
                               .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .spob_govt = (*landed) != NULL
+                                               ? (*landed)->spob.government
+                                               : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
                 NOV_MISN_OFFER_MAX - *misn_offer_count, store,
                 (*landed)->spob.id, NOV_MISN_LOC_BAR,
-                (unsigned)world->syst.id * 1000u +
-                    (unsigned)(*landed)->spob.id,
                 &(nov_misn_avail){
                     .bits = &pilot->bits,
                     .pilot = pilot,
@@ -1050,6 +1067,13 @@ void activate_hub_service(int svc,
                     .fuel = vitals != NULL ? vitals->fuel : 0,
                     .hull_ai = sim->player.cls.inherent_ai,
                               .spob_syst = galaxy.spob_syst,
+                              .spob_govt = (*landed) != NULL
+                                               ? (*landed)->spob.government
+                                               : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
             *misn_offer_count += nb;
         }
@@ -1073,8 +1097,6 @@ void activate_hub_service(int svc,
                nov_pilot_cargo_free(pilot), pilot->cargo_cap);
         printf("  ↑↓ good  B buy  V sell  Esc done\n");
         shop_offers_on_enter(NOV_MISN_LOC_TRADE, LAND_TRADE,
-                             (unsigned)world->syst.id * 13u +
-                                 (unsigned)(*landed)->spob.id + 11u,
                              store, *landed, sim, port, misn_offer_return);
     }
 }
@@ -1168,6 +1190,13 @@ void after_hyper_calendar(nov_misn_log *missions,
     mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
+    /*
+     * Bible AvailRandom: "Mission randomizing values are recalculated
+     * each time you warp into a system". Landing does not move them,
+     * which is why the bar looks the same all afternoon and different
+     * after a jump.
+     */
+    nov_misn_reroll_availability(&misn_rolls);
     printf("  calendar day %d\n", cal->day + 1);
 }
 

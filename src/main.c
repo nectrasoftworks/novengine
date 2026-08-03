@@ -146,6 +146,8 @@ int main(int argc, char **argv)
     nov_nebu_set_init(&nebulae);
     hyper_dests_clear(&g_sim.hyper);
     nov_galaxy_init(&galaxy);
+    /* The first system counts as an arrival: roll every mission once. */
+    nov_misn_reroll_availability(&misn_rolls);
     nov_misn_log_init(&g_sim.missions);
     nov_calendar_init(&g_sim.cal);
     nov_escort_init(&g_sim.escorts);

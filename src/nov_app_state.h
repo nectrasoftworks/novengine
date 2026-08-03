@@ -16,6 +16,7 @@ extern nov_i16 ship_override;
 extern nov_store store;
 extern nov_nebu_set nebulae;
 extern nov_galaxy galaxy;
+extern nov_misn_rolls misn_rolls;
 extern int fps_show;
 extern int fps_frames;
 extern Uint32 fps_since;

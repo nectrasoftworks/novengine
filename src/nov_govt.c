@@ -223,6 +223,40 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id)
 }
 
 /*
+ * Classmates: the same government, or two that name the same class in
+ * the same slot.
+ *
+ * PE: FUN_0046bff0 — match. Note the slot-for-slot compare: the PE
+ * walks one index across both class arrays rather than taking a
+ * cross-product, so a government naming class 5 in slot 0 is not a
+ * classmate of one naming it in slot 2.
+ */
+int nov_govt_classmate(const nov_govt_table *t, nov_i16 a, nov_i16 b)
+{
+    const nov_govt *ga;
+    const nov_govt *gb;
+    int i;
+
+    if (a == b) {
+        return 1;
+    }
+    if (a < 0 || b < 0) {
+        return 0;
+    }
+    ga = nov_govt_get(t, a);
+    gb = nov_govt_get(t, b);
+    if (ga == NULL || gb == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        if (ga->class_id[i] >= 0 && ga->class_id[i] == gb->class_id[i]) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/*
  * 1 if any of a's list values matches any class of b.
  *
  * PE: Bible gövt Classes / Allies / Enemies — match; the four ally and

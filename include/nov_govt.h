@@ -164,6 +164,12 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b);
 nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt);
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b);
 
+/*
+ * Classmates: the same government, or two naming the same class in the
+ * same slot. AvailStel's 30000 and 31000 bands use it.
+ */
+int nov_govt_classmate(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+
 /* MaxOdds as a ratio (PE stores this at govt+0x60): 200 → 2.0. */
 float nov_govt_max_odds_ratio(const nov_govt *g);
 

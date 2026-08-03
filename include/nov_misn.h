@@ -316,6 +316,24 @@ int nov_misn_avail_record_ok(nov_i16 avail_record,
 int nov_misn_avail_rating_ok(nov_i16 avail_rating, int combat_rating);
 
 /*
+ * AvailRandom's rolls. The Bible: "Mission randomizing values are
+ * recalculated each time you warp into a system", so the PE keeps one
+ * roll per mission id in a table and re-rolls the lot on arrival rather
+ * than deriving anything from where you landed. A mission is offered
+ * when its roll is at or below its AvailRandom; 100 is always.
+ *
+ * PE: DAT_00734c20, read by FUN_00441b40.
+ */
+enum { NOV_MISN_ROLL_MAX = 1128 };
+
+typedef struct nov_misn_rolls {
+    nov_u8 pct[NOV_MISN_ROLL_MAX]; /* 1-100 per mission id */
+} nov_misn_rolls;
+
+void nov_misn_reroll_availability(nov_misn_rolls *r);
+int nov_misn_roll_ok(const nov_misn *m, const nov_misn_rolls *r);
+
+/*
  * Everything MisnAvail asks about the player. Every field is optional:
  * a NULL or zero simply skips that gate, which is what the synthetic
  * fixtures rely on.
@@ -334,7 +352,28 @@ typedef struct nov_misn_avail {
      */
     const nov_i16      *spob_syst;
     nov_i16             syst_id; /* the system you are standing in */
+    /* What AvailStel's government and adjacency bands need. */
+    nov_i16                      spob_govt;
+    const struct nov_govt_table *govts;
+    const nov_i16               *syst_links;
+    int                          syst_link_count;
+    /* AvailRandom's per-mission rolls; NULL leaves every roll passing. */
+    const nov_misn_rolls        *rolls;
 } nov_misn_avail;
+
+/*
+ * Where the player is standing, as far as AvailStel is concerned.
+ */
+typedef struct nov_misn_place {
+    nov_i16                     spob_id;
+    nov_i16                     spob_govt;   /* -1 independent */
+    const struct nov_govt_table *govts;      /* ally/enemy/classmate */
+    const nov_i16              *links;       /* the system's hyperlinks */
+    int                         link_count;
+} nov_misn_place;
+
+int nov_misn_avail_stel_ok(const nov_misn *m, const nov_misn_place *where);
+
 
 /* Flags 0x0008: not offered below 100 units of fuel. 1 = offer it. */
 int nov_misn_offer_wants_fuel(const nov_misn *m, int fuel);
@@ -373,7 +412,7 @@ int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);
 
 /*
  * Build the offer list for a port. avail_loc is a NOV_MISN_LOC_*
- * filter; seed changes the availability roll (use system + day).
+ * filter; the availability roll comes from `who->rolls`.
  *
  * PE: FUN_0043cf00 [MisnRebuildAvailable] — close, the PE keeps one
  * galaxy-wide list and offers from it one at a time.
@@ -383,7 +422,6 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
-                          unsigned seed,
                           const nov_misn_avail *who /* optional */);
 
 /*

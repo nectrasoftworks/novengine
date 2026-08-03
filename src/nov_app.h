@@ -610,7 +610,7 @@ void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
                   float *ambient);
 void leave_landed(sim_state *sim, port_state *port, int *mode);
-void shop_offers_on_enter(int loc, int ret_screen, unsigned seed,
+void shop_offers_on_enter(int loc, int ret_screen,
                           const nov_store *store, const nov_stellar *st,
                           sim_state *sim, port_state *port,
                           int *offer_return);

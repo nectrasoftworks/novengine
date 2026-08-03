@@ -300,6 +300,12 @@ void sync_status_bar_intf(void)
 port_state g_port;
 
 nov_govt_table govts;
+/*
+ * AvailRandom's per-mission rolls. The Bible re-rolls these on every
+ * warp into a system, which is what keeps the bar's contents moving;
+ * they are deliberately not saved.
+ */
+nov_misn_rolls misn_rolls;
 
 /*
  * Legal records and the system topology they propagate over — PE keeps

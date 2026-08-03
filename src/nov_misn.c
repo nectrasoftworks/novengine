@@ -1,5 +1,6 @@
 #include "nov_misn.h"
 #include "nov_bits.h"
+#include "nov_govt.h"
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -474,10 +475,14 @@ nov_i16 nov_misn_desc_id(nov_i16 misn_id)
  * the seed and the mission id, so a board rebuilt the same day is
  * unchanged.
  */
-static int roll_available(const nov_misn *m, unsigned seed)
+/*
+ * PE: FUN_00441b40 — match, its `roll <= AvailRandom` test against the
+ * per-mission table, with 100 short-circuiting to always.
+ */
+int nov_misn_roll_ok(const nov_misn *m, const nov_misn_rolls *r)
 {
     int pct;
-    unsigned r;
+
     if (m == NULL) {
         return 0;
     }
@@ -485,28 +490,103 @@ static int roll_available(const nov_misn *m, unsigned seed)
     if (pct >= 100 || pct <= 0) {
         return 1;
     }
-    r = (seed * 1103515245u + 12345u + (unsigned)m->id * 17u) % 100u;
-    return (int)r < pct;
+    if (r == NULL || m->id < 0 || m->id >= NOV_MISN_ROLL_MAX) {
+        return 1;
+    }
+    return (int)r->pct[m->id] <= pct;
 }
 
 /*
- * PE: FUN_00441b40 [MisnAvail] — subset, the AvailStel band test; the PE
- * also resolves the system, government, ally, enemy and non-government
- * bands above 5000, which we accept unconditionally.
+ * Re-roll every mission's availability. The Bible has this happen on
+ * each warp into a system; landing does not move it, which is why the
+ * bar looks the same all afternoon and different after a jump.
+ *
+ * PE: the rnd(100) fill of DAT_00734c20.
  */
-static int avail_at_spob(const nov_misn *m, nov_i16 spob_id)
+void nov_misn_reroll_availability(nov_misn_rolls *r)
 {
+    int i;
+
+    if (r == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_MISN_ROLL_MAX; i++) {
+        r->pct[i] = (nov_u8)(nov_rnd(100) + 1);
+    }
+}
+
+/*
+ * The Bible's whole AvailStel table:
+ *
+ *   -1           any inhabited stellar
+ *   128-2175     this stellar
+ *   5000-7047    a stellar in a system adjacent to system (v - 5000)
+ *   9999-10255   a stellar of government (v - 10000)
+ *   15000-15255  a stellar of that government's ally
+ *   20000-20255  a stellar of anybody but that government
+ *   25000-25255  a stellar of that government's enemy
+ *   30000-30255  that government or any of its classmates
+ *   31000-31255  neither that government nor any of its classmates
+ *
+ * `where` carries what the bands need: the stellar's own government and
+ * the current system's hyperlinks. A NULL field makes its bands fall
+ * open, which is what the synthetic fixtures rely on.
+ *
+ * PE: FUN_00441b40 [MisnAvail] — match, its AvailStel chain, including
+ * the 5000 band's walk of the sixteen hyperlink slots.
+ */
+int nov_misn_avail_stel_ok(const nov_misn *m, const nov_misn_place *where)
+{
+    nov_i16 v;
+    nov_i16 govt;
+    const nov_govt_table *gt;
+
     if (m == NULL) {
         return 0;
     }
-    if (m->avail_stel == -1) {
+    v = m->avail_stel;
+    if (v == -1) {
         return 1;
     }
-    if (m->avail_stel >= 128 && m->avail_stel <= 2175) {
-        return m->avail_stel == spob_id;
+    if (v >= 128 && v <= 2175) {
+        return where == NULL || v == where->spob_id;
     }
-    if (m->avail_stel >= 5000) {
+    if (where == NULL) {
         return 1;
+    }
+    govt = where->spob_govt;
+    gt = where->govts;
+    if (v >= 5000 && v <= 7047) {
+        int i;
+
+        if (where->links == NULL) {
+            return 1;
+        }
+        for (i = 0; i < where->link_count; i++) {
+            if (where->links[i] == (nov_i16)(v - 5000)) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+    if (v >= 9999 && v <= 10255) {
+        return govt == (nov_i16)(v - 10000);
+    }
+    if (v >= 15000 && v <= 15255) {
+        return gt != NULL && nov_govt_allied(gt, (nov_i16)(v - 15000), govt);
+    }
+    if (v >= 20000 && v <= 20255) {
+        return govt != (nov_i16)(v - 20000);
+    }
+    if (v >= 25000 && v <= 25255) {
+        return gt != NULL && nov_govt_enemy(gt, (nov_i16)(v - 25000), govt);
+    }
+    if (v >= 30000 && v <= 30255) {
+        return gt != NULL && nov_govt_classmate(gt, (nov_i16)(v - 30000), govt);
+    }
+    if (v >= 31000 && v <= 31255) {
+        return gt == NULL ||
+               !nov_govt_classmate(gt, (nov_i16)(v - 31000), govt);
     }
     return 0;
 }
@@ -687,7 +767,6 @@ int nov_misn_build_offers(nov_misn_offer *out,
                           const nov_store *store,
                           nov_i16 spob_id,
                           int avail_loc,
-                          unsigned seed,
                           const nov_misn_avail *who)
 {
     nov_type t;
@@ -735,10 +814,17 @@ int nov_misn_build_offers(nov_misn_offer *out,
         if (m.avail_loc != (nov_i16)avail_loc) {
             continue;
         }
-        if (!avail_at_spob(&m, spob_id)) {
+        if (!nov_misn_avail_stel_ok(
+                &m, who != NULL ? &(nov_misn_place){
+                                      .spob_id = spob_id,
+                                      .spob_govt = who->spob_govt,
+                                      .govts = who->govts,
+                                      .links = who->syst_links,
+                                      .link_count = who->syst_link_count}
+                                : NULL)) {
             continue;
         }
-        if (!roll_available(&m, seed)) {
+        if (!nov_misn_roll_ok(&m, who != NULL ? who->rolls : NULL)) {
             continue;
         }
         /* PE AvailBits test expression (Bible); empty → true. */
