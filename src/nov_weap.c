@@ -95,9 +95,23 @@ int nov_weap_parse(nov_weap *out,
             out->jam_vuln[k] = v;
         }
     }
-    /* Bible Durability @0x5a → PE weapon record +0x6e (spawner 0041fd30). */
-    if (size >= 0x5cu) {
-        nov_i16 dur = nov_read_be16s(data + 0x5a);
+    /*
+     * Durability is disk +0x68, not +0x5a. The loader is explicit —
+     * weap+0x6e comes from disk +0x68 and weap+0xb4 from disk +0x5a —
+     * and the spawner fills each shot's health from weap+0x6e. The
+     * shipped data settles it twice over: the two columns are disjoint,
+     * +0x68 nonzero on the eight guided munitions point defence shoots
+     * at (IR/Radar/Grav/EW/Hellhound Missile, Raven Rocket, Raven
+     * Turret, EMP Torp.) and +0x5a nonzero on the rapid-fire guns and
+     * beams (both chainguns, Pulse Laser, Polaron and Ion Cannon, the
+     * Graviton Beams). +0x5a is BurstCount.
+     *
+     * Read from +0x5a, every missile in the game had durability 0 and
+     * died to the first PD hit — which is what the old comment here
+     * concluded from the data rather than from the loader.
+     */
+    if (size >= 0x6au) {
+        nov_i16 dur = nov_read_be16s(data + 0x68);
         out->durability = dur > 0 ? dur : 0;
     }
     if (size >= 0x5au) {

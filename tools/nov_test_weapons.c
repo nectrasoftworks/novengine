@@ -406,6 +406,43 @@ int main(void)
                        "and passes over asteroids rather than being "
                        "decoyed by them");
             }
+            /*
+             * Durability, against the shipped data. It was read from disk
+             * +0x5a, which is BurstCount: the two columns are disjoint
+             * across all 81 CE weapons, +0x68 carrying it for the eight
+             * guided munitions point defence shoots at and +0x5a for the
+             * rapid-fire guns. Read the wrong one and every missile in
+             * the game dies to the first PD hit while the chainguns are
+             * the durable ones.
+             */
+            {
+                struct {
+                    nov_i16 id;
+                    nov_i16 dur;
+                    const char *what;
+                } expect_dur[] = {
+                    { 134, 4, "the IR Missile takes four PD hits" },
+                    { 135, 8, "the Radar Missile takes eight" },
+                    { 138, 55, "the Raven Rocket takes fifty-five" },
+                    { 160, 25, "the EMP Torpedo takes twenty-five" },
+                    { 141, 0, "the Polaron Cannon has none at all" },
+                    { 155, 0, "and neither has the Hail Chaingun" }
+                };
+                size_t k;
+
+                for (k = 0; k < sizeof(expect_dur) / sizeof(expect_dur[0]);
+                     k++) {
+                    ref = nov_store_find(&st, &wt, expect_dur[k].id);
+                    if (ref == NULL ||
+                        (blob = nov_store_data(&st, ref, &len)) == NULL ||
+                        nov_weap_parse(&w, expect_dur[k].id, ref->name, blob,
+                                       (size_t)len) != NOV_OK) {
+                        continue;
+                    }
+                    expect(w.durability == expect_dur[k].dur,
+                           expect_dur[k].what);
+                }
+            }
             nov_store_free(&st);
         } else {
             printf("(skip CE Seeker/Decay checks: EV Nova absent)\n");

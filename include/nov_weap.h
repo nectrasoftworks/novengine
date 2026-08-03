@@ -41,11 +41,13 @@ typedef struct nov_weap {
      */
     nov_i16 decay;
     /*
-     * Bible Durability, disk +0x5a → PE weapon record +0x6e: "for guided
+     * Bible Durability, disk +0x68 → PE weapon record +0x6e: "for guided
      * weapons, this is how many point defense hits a shot from this
      * weapon can take before it is destroyed. Set to 0 for weapons that
-     * are immediately destroyed by any PD hits." No CE guided weapon
-     * sets it, so in the stock game every missile dies to the first hit.
+     * are immediately destroyed by any PD hits." Eight CE weapons set
+     * it, from the IR Missile's 4 up to the Raven Rocket's 55, so point
+     * defence in the stock game is a war of attrition against the bigger
+     * munitions rather than a one-hit answer to all of them.
      */
     nov_i16 durability;
     /*
