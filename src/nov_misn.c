@@ -495,7 +495,23 @@ int nov_misn_roll_ok(const nov_misn *m, const nov_misn_rolls *r)
         return 0;
     }
     pct = (int)m->avail_random;
-    if (pct >= 100 || pct <= 0) {
+    /*
+     * Below 1 is never, not always. MisnAvail's second line returns
+     * outright on `AvailRandom < 1`, and the roll arm agrees: the roll
+     * is 1..100 and the test is `roll <= AvailRandom`, which zero can
+     * never satisfy.
+     *
+     * CE relies on it. Ninety-six missions sit at zero and their names
+     * say what they are — "Silent Mission;Vellos 31a", "Silent Mission
+     * for Extra special ships" — internal missions started only by an
+     * Sxxx and never offered to anybody. Reading zero as "always" put
+     * every one of them in the bar, with a designer's placeholder where
+     * the briefing should be.
+     */
+    if (pct < 1) {
+        return 0;
+    }
+    if (pct >= 100) {
         return 1;
     }
     if (r == NULL || m->id < 0 || m->id >= NOV_MISN_ROLL_MAX) {

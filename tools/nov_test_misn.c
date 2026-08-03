@@ -1734,6 +1734,117 @@ int main(void)
                "and the përs does not hand you the job twice");
     }
 
+    /*
+     * AvailRandom below 1 means never, not always. MisnAvail returns on
+     * its second line for it, and the roll arm agrees: the roll is
+     * 1..100 and the test is `roll <= AvailRandom`.
+     */
+    {
+        nov_misn d;
+        nov_misn_rolls r;
+        int k;
+
+        for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+            r.pct[k] = 1; /* the friendliest roll there is */
+        }
+        memset(&d, 0, sizeof(d));
+        d.id = 500;
+        d.avail_random = 0;
+        expect(nov_misn_roll_ok(&d, &r) == 0,
+               "AvailRandom 0 is never offered, even on a roll of 1");
+        d.avail_random = -1;
+        expect(nov_misn_roll_ok(&d, &r) == 0, "and neither is a negative one");
+        d.avail_random = 1;
+        expect(nov_misn_roll_ok(&d, &r) == 1, "one percent can still come up");
+        d.avail_random = 100;
+        expect(nov_misn_roll_ok(&d, &r) == 1, "and a hundred always does");
+    }
+
+    /* The CE missions that rely on it. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            int id;
+            int silent = 0;
+            int named_silent = 0;
+
+            (void)nov_type_parse("misn", &t);
+            for (id = 128; id < 1128; id++) {
+                const nov_res_ref *ref = nov_store_find(&st, &t, (nov_i16)id);
+                const nov_u8 *b;
+                nov_u32 bl = 0;
+                nov_misn m;
+
+                if (ref == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, ref, &bl);
+                if (b == NULL || nov_misn_parse(&m, (nov_i16)id, ref->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if (m.avail_random < 1) {
+                    silent++;
+                    if (strstr(m.name, "Silent") != NULL) {
+                        named_silent++;
+                    }
+                }
+            }
+            expect(silent == 96, "96 CE missions are never offered");
+            expect(named_silent > 20,
+                   "and enough of them say 'Silent' to prove what they are");
+
+            /*
+             * And the resource name is trimmed of its comment, which is
+             * what the player actually reads.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&st, &t, 832);
+
+                if (ref != NULL) {
+                    expect(strcmp(ref->name, "Recover Stolen Art") == 0,
+                           "a mission's name loses its designer comment");
+                }
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: AvailRandom sweep (no EV Nova data)\n");
+        }
+    }
+
+    /* The trimmer itself, on the shapes the PE's walk distinguishes. */
+    {
+        char n1[64];
+
+        snprintf(n1, sizeof(n1), "Recover Stolen Art;Special Klavs 03b");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Recover Stolen Art") == 0, "the usual shape");
+
+        snprintf(n1, sizeof(n1), "Take Polaris Home;Rebel I22 LAST");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Take Polaris Home") == 0, "and another");
+
+        snprintf(n1, sizeof(n1), "Refuel Trader");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Refuel Trader") == 0, "a name with no comment");
+
+        snprintf(n1, sizeof(n1), "Something ; spaced out");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Something") == 0, "trailing space goes with it");
+
+        snprintf(n1, sizeof(n1), "Trailing;");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Trailing") == 0, "a bare trailing semicolon");
+
+        n1[0] = 0;
+        nov_store_trim_name(n1);
+        expect(n1[0] == '\0', "an empty name survives");
+        nov_store_trim_name(NULL);
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;
