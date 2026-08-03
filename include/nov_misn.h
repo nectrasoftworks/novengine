@@ -71,6 +71,13 @@ typedef struct nov_misn {
      */
     nov_i16 ship_name_id;
     nov_i16 ship_subtitle_id;
+    /*
+     * Bible DatePostInc (disk 0x65e, sitting just ahead of the sixth
+     * description string): days the game date advances once the mission
+     * completes or auto-aborts. Zero or less means no jump. Five CE
+     * missions set it — the Auroran training mission burns 185 days.
+     */
+    nov_i16 date_post_inc;
     nov_i16 cargo_type;  /* -1 none; 0–5 commodity; 1000 random std */
     nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;
@@ -164,10 +171,18 @@ typedef struct nov_misn_active {
     int     specials_seen;   /* CHASE: a live special was in-system this visit */
     nov_i16 accept_syst;      /* system where accepted (ShipSyst -1) */
     /*
-     * DatePostInc — PE mission runtime +0x20, days the calendar jumps on
-     * auto-abort (and completion). Nothing fills it yet: its disk offset
-     * is unlocated (0x44 is -1 across CE; 0x32 turned out to be
-     * ShipNameID), so it stays 0 until that is found.
+     * The mission ship's name and subtitle, rolled once here as the PE
+     * does (runtime +0x6d and +0xad, filled by the accept path from
+     * ShipNameID and ShipSubtitle). Every special the mission spawns
+     * wears them, and they survive leaving and re-entering the system —
+     * rolling per spawn would rename the ship each visit.
+     */
+    char    ship_name[64];
+    char    ship_subtitle[64];
+    /*
+     * DatePostInc (disk 0x65e, PE runtime +0x20): days the calendar
+     * jumps once the mission completes or auto-aborts. Five CE missions
+     * use it, the longest being the 185-day Auroran training.
      */
     int     date_post_inc;
 } nov_misn_active;
@@ -470,6 +485,7 @@ void nov_misn_update_special_goals(nov_misn_log *log,
 void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
                            int npc_role,
+                           int npc_misn_slot,
                            const nov_misn_world *world);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */

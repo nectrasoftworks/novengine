@@ -76,6 +76,13 @@ typedef struct nov_npc {
     float          courage;    /* flee when armor/max < courage */
     float          odds;       /* PE CalcAIOdds score (ship+0xc914) */
     int            role;       /* 0 traffic, 1 escort, 2 mission */
+    /*
+     * The mission slot that owns this ship, -1 for none. PE ship record
+     * +0xc8d2: every goal check compares it against the slot being
+     * tested, so a ship only ever advances its own mission. Two
+     * simultaneous board missions do not feed each other.
+     */
+    int            misn_slot;
     int            disabled;   /* 1 when armor below PE disable threshold */
     /*
      * PE AI layer (docs/re/ai-and-npcs.md): AiType selects the handler,

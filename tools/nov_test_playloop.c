@@ -238,7 +238,7 @@ int main(void)
         expect(slot >= 0 && log.active[slot].cargo_picked == 0,
                "play: PICK_BOARD accept no cargo yet");
         expect(log.active[slot].return_spob < 0, "play: return_spob unresolved");
-        nov_misn_note_boarded(&log, &pilot, 1, NULL); /* any board */
+        nov_misn_note_boarded(&log, &pilot, 1, -1, NULL); /* any board */
         expect(log.active[slot].cargo_picked == 1 && pilot.cargo[2] == 4,
                "play: board success loads cargo");
         pay = nov_misn_on_land(

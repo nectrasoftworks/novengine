@@ -3675,6 +3675,24 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 g_port.board_danger = nov_board_start_danger(in->roll);
                 g_port.board_took = 0;
                 g_port.board_npc = bi;
+                /*
+                 * The boarding party is aboard — that alone is what the
+                 * PE counts (mission runtime +0x28, tested by
+                 * FUN_00443c60), not what you take once you are in
+                 * there. Board and rescue goals advance here, and a
+                 * PickupMode BOARD mission loads its cargo.
+                 */
+                {
+                    nov_misn_world mw;
+
+                    nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
+                                        &g_sim.cal);
+                    mw.ranks = &ranks;
+                    mw.legal = &g_sim.legal;
+                    mw.legal_map = &legal_map;
+                    nov_misn_note_boarded(&g_sim.missions, &g_sim.pilot,
+                                          bn->role, bn->misn_slot, &mw);
+                }
             }
         } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&
             ev.key.keysym.sym == SDLK_RETURN) {

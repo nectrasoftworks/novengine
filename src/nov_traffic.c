@@ -707,6 +707,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
     n->courage = 0.35f;
     n->role = 0;
+    n->misn_slot = -1;
     n->parent = -1;
     n->pers_id = -1;
     n->dock_dwell = 0.0f;

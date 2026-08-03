@@ -293,6 +293,11 @@ int nov_misn_parse(nov_misn *out,
 
         out->ship_subtitle_id = v >= 128 ? v : (nov_i16)-1;
     }
+    /* Bible DatePostInc @0x65e (PE runtime +0x20). */
+    out->date_post_inc = 0;
+    if (size >= 0x660u) {
+        out->date_post_inc = nov_read_be16s(data + 0x65e);
+    }
     out->cargo_type = nov_read_be16s(data + 16);
     out->cargo_qty = nov_read_be16s(data + 18);
     out->pickup_mode = nov_read_be16s(data + 20);
@@ -1066,6 +1071,43 @@ static int cargo_goal_satisfied(const nov_misn_active *a)
 }
 
 /*
+ * Roll the mission ship's name and subtitle, once, at accept.
+ *
+ * PE: FUN_0043f8c0 — match, its two ShipNameID/ShipSubtitle arms: read
+ * the STR#'s own string count from the resource header, pick
+ * rnd(count) + 1, and copy that line into the runtime record (+0x6d and
+ * +0xad). Rolling here rather than at spawn is what makes the name
+ * stick: the PE keeps the chosen index at +0x49/+0x51 and the ships
+ * re-spawn with the same name every time the player re-enters.
+ */
+static void roll_ship_strings(nov_misn_active *a, const nov_store *store)
+{
+    a->ship_name[0] = '\0';
+    a->ship_subtitle[0] = '\0';
+    if (store == NULL) {
+        return;
+    }
+    if (a->def.ship_name_id >= 128) {
+        nov_strl l;
+
+        if (nov_strl_load(&l, store, a->def.ship_name_id) == NOV_OK &&
+            l.count > 0) {
+            snprintf(a->ship_name, sizeof(a->ship_name), "%.63s",
+                     nov_strl_get(&l, nov_rnd(l.count) + 1));
+        }
+    }
+    if (a->def.ship_subtitle_id >= 128) {
+        nov_strl l;
+
+        if (nov_strl_load(&l, store, a->def.ship_subtitle_id) == NOV_OK &&
+            l.count > 0) {
+            snprintf(a->ship_subtitle, sizeof(a->ship_subtitle), "%.63s",
+                     nov_strl_get(&l, nov_rnd(l.count) + 1));
+        }
+    }
+}
+
+/*
  * Take a mission: claim a slot, resolve its stellars and cargo, set the
  * deadline and run OnAccept.
  *
@@ -1144,6 +1186,8 @@ int nov_misn_accept(nov_misn_log *log,
     a->specials_spawned = 0;
     a->specials_seen = 0;
     a->accept_syst = current_syst_id;
+    a->date_post_inc = (int)def->date_post_inc;
+    roll_ship_strings(a, store);
     /*
      * Special-ship goals (Bible ShipGoal @38):
      *  0 Destroy → kill quota = ShipCount
@@ -1366,9 +1410,8 @@ int nov_misn_auto_abort(nov_misn_log *log,
     }
 
     /*
-     * DatePostInc, one FUN_00466cb0 call per day in the PE. The runtime
-     * field is +0x20; until its disk offset is found nothing parses into
-     * it, so this advances by zero and the plumbing is ready.
+     * DatePostInc, one FUN_00466cb0 call per day in the PE (runtime
+     * +0x20, disk 0x65e).
      */
     if (cal != NULL && a->date_post_inc > 0) {
         nov_calendar_add_days(cal, a->date_post_inc);
@@ -1645,21 +1688,27 @@ void nov_misn_update_special_goals(nov_misn_log *log,
     if (log == NULL || traffic == NULL) {
         return;
     }
-    disabled_n = 0;
-    alive_n = 0;
-    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
-        const nov_npc *n = &traffic->npcs[ni];
-        if (n->alive && n->role == 2) {
-            alive_n++;
-            if (nov_npc_is_disabled(n)) {
-                disabled_n++;
-            }
-        }
-    }
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         nov_misn_active *a = &log->active[i];
         if (!a->used || a->combat_goal_done) {
             continue;
+        }
+        /*
+         * Only this mission's own specials count. The PE compares each
+         * ship's owning slot (+0xc8d2) against the slot being tested
+         * before it counts anything, so two simultaneous disable
+         * missions never satisfy each other.
+         */
+        disabled_n = 0;
+        alive_n = 0;
+        for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+            const nov_npc *n = &traffic->npcs[ni];
+            if (n->alive && n->role == 2 && n->misn_slot == i) {
+                alive_n++;
+                if (nov_npc_is_disabled(n)) {
+                    disabled_n++;
+                }
+            }
         }
         if (a->def.ship_goal == NOV_MISN_GOAL_DISABLE && a->special_quota > 0) {
             if (disabled_n >= a->special_quota) {
@@ -1715,6 +1764,7 @@ void nov_misn_update_special_goals(nov_misn_log *log,
 void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
                            int npc_role,
+                           int npc_misn_slot,
                            const nov_misn_world *world)
 {
     int i;
@@ -1726,6 +1776,15 @@ void nov_misn_note_boarded(nov_misn_log *log,
         for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             nov_misn_active *a = &log->active[i];
             if (!a->used || a->combat_goal_done) {
+                continue;
+            }
+            /*
+             * Only the mission that spawned this ship gets the credit
+             * (PE ship record +0xc8d2). A slot of -1 is a ship from
+             * before the binding existed, or a hand-built test: it
+             * still counts, so the old callers keep working.
+             */
+            if (npc_misn_slot >= 0 && npc_misn_slot != i) {
                 continue;
             }
             if ((a->def.ship_goal != NOV_MISN_GOAL_BOARD &&
@@ -1929,6 +1988,14 @@ int nov_misn_on_land(nov_misn_log *log,
             if (a->cargo_picked && !a->cargo_dropped) {
                 drop_mission_cargo(a, pilot);
             }
+            /*
+             * DatePostInc: the Bible advances the date on successful
+             * completion as well as on auto-abort, so the 185 days the
+             * Auroran training takes are actually spent.
+             */
+            if (world != NULL && world->cal != NULL && a->date_post_inc > 0) {
+                nov_calendar_add_days(world->cal, a->date_post_inc);
+            }
             /* Free slot before Sxxx so auto-start can use it. */
             clear_active_slot(log, i);
             if (pilot != NULL && on_ok[0] != '\0') {
@@ -2081,36 +2148,26 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                                                  fof, 2 /* mission role */);
             if (slot >= 0) {
                 /*
-                 * Bible ShipNameID / ShipSubtitle: a special ship takes
-                 * its name (and subtitle) from the mission's STR#, which
-                 * is what the target display shows ahead of the përs name
-                 * and the hull class (PE 0045f530's chain, reading the
-                 * mïsn runtime fields the accept path fills from these).
-                 * One string per ship, picked at random as the PE does.
+                 * The ship belongs to this mission slot — PE ship record
+                 * +0xc8d2, which every goal check in FUN_00443c60
+                 * compares against its own slot before counting a ship.
                  */
-                if (a->def.ship_name_id >= 128) {
-                    char nm[64];
-
-                    if (nov_strl_get_one(store, a->def.ship_name_id,
-                                         nov_rnd(10) + 1, nm,
-                                         sizeof(nm)) == NOV_OK &&
-                        nm[0] != '\0') {
-                        snprintf(traffic->npcs[slot].name,
-                                 sizeof(traffic->npcs[slot].name), "%.63s",
-                                 nm);
-                    }
+                traffic->npcs[slot].misn_slot = i;
+                /*
+                 * The name and subtitle the accept path rolled. The
+                 * target display shows them ahead of the përs name and
+                 * the hull class (PE 0045f530's chain over the mïsn
+                 * runtime's +0x6d and +0xad).
+                 */
+                if (a->ship_name[0] != '\0') {
+                    snprintf(traffic->npcs[slot].name,
+                             sizeof(traffic->npcs[slot].name), "%.63s",
+                             a->ship_name);
                 }
-                if (a->def.ship_subtitle_id >= 128) {
-                    char sub[64];
-
-                    if (nov_strl_get_one(store, a->def.ship_subtitle_id,
-                                         nov_rnd(10) + 1, sub,
-                                         sizeof(sub)) == NOV_OK &&
-                        sub[0] != '\0') {
-                        snprintf(traffic->npcs[slot].subtitle,
-                                 sizeof(traffic->npcs[slot].subtitle),
-                                 "%.63s", sub);
-                    }
+                if (a->ship_subtitle[0] != '\0') {
+                    snprintf(traffic->npcs[slot].subtitle,
+                             sizeof(traffic->npcs[slot].subtitle), "%.63s",
+                             a->ship_subtitle);
                 }
                 /*
                  * Bible ShipGoal 5: rescue targets start out disabled.

@@ -32,19 +32,36 @@ Fields seen so far, all found while reversing something else:
 | `+0x33` | the slot is live | `FUN_0041f330` |
 | `+0x55` | flags; bit `0x400` suppresses the "cargo lost" message, `0x10` makes the load re-arm on reload | `FUN_0041f330`, `FUN_004ca120` |
 | `+0x67`, `+0x69` | a counter the pilot load clears and re-arms to rnd(70)+70 | `FUN_004ca120` |
-| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) — filled at accept from the mïsn's ShipNameID STR# (disk +42) | `FUN_0045f530` |
-| `+0xad` | **mission ship subtitle** (same convention) — from ShipSubtitle (disk +50) | `FUN_0045f530` |
+| `+0x20` | **DatePostInc** — days the calendar jumps on completion or auto-abort (disk `0x65e`) | `FUN_0043f8c0` |
+| `+0x26` | specials disabled so far | `FUN_00443c60` |
+| `+0x28` | specials boarded so far | `FUN_00443c60` |
+| `+0x2a` | specials destroyed so far | `FUN_00443c60` |
+| `+0x2c` | specials still owed a spawn | `FUN_0043f8c0`, `FUN_00443c60` |
+| `+0x2e` | specials that jumped out | `FUN_00443c60` |
+| `+0x30` | ShipCount, the goal target | `FUN_0043f8c0` |
+| `+0x47`, `+0x49` | ShipNameID and the STR# line index rolled from it | `FUN_0043f8c0` |
+| `+0x4f`, `+0x51` | ShipSubtitle and its rolled line index | `FUN_0043f8c0` |
+| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) — rolled at accept from the ShipNameID STR# (disk +42) | `FUN_0043f8c0`, `FUN_0045f530` |
+| `+0xad` | **mission ship subtitle** (same convention) — from ShipSubtitle (disk +50) | `FUN_0043f8c0`, `FUN_0045f530` |
 
-**No longer blocks the name chain.** The two string fields are only ever
-filled from the mission's own ShipNameID and ShipSubtitle STR# ids, so the
-engine names its special ships from those resources at spawn and the
-target display reads a story ship as itself. Verified against CE: mïsn 639
-names its ships "Desperation" (STR# 25015) and subtitles them "Prison
-Ship" (25016).
+**`FUN_0043f8c0` is the accept path** and fills most of the record from
+the mïsn resource. Reading it settled three things the engine had wrong:
 
-**To reverse:** the writer. `FUN_0041d6e0` (the mission-ship spawn tick,
-frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) populate it; the accept
-path fills the rest. `list_xrefs` on `DAT_005914b4` gives the full set.
+1. The ship name and subtitle are rolled **once, here**, and the chosen
+   line index is kept at `+0x49`/`+0x51`. A ship keeps its name across
+   system re-entries; rolling at spawn renamed it every visit.
+2. The roll is `rnd(count) + 1` over the STR#'s *own* string count, read
+   from the resource header — not a fixed range.
+3. DatePostInc's disk offset is `0x65e`, immediately ahead of the sixth
+   description string at `0x660`. Five CE missions set it: 172 (180
+   days), 609 and 610 (14), 659 (185, the Auroran training) and 608
+   (`-1`, which the Bible's "greater than zero" makes inert).
+
+**Still to reverse:** the per-slot counters `+0x26`…`+0x2e`. `FUN_00443c60`
+reads them but the engine derives disable and chase progress by scanning
+live traffic each tick instead, which agrees on the outcome but not on
+ships that die offscreen. `FUN_0041d6e0` (the mission-ship spawn tick,
+frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) are the writers.
 
 ## escort slots — `DAT_005914b8`, stride `0x14`
 

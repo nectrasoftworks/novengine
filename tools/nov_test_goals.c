@@ -163,14 +163,15 @@ int main(void)
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 2,
                "accept board quota 2");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL); /* traffic role */
+        nov_misn_note_boarded(&log, &pilot, 0, -1, NULL); /* traffic role */
         expect(log.active[slot].special_prog == 0, "non-special board ignore");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, NULL);
         expect(log.active[slot].special_prog == 1 &&
                    log.active[slot].combat_goal_done == 0,
                "board 1/2");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, NULL);
         expect(log.active[slot].combat_goal_done == 1, "board 2/2 done");
+
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
@@ -183,6 +184,86 @@ int main(void)
                 &done);
             expect(done == 1 && pay == 300, "board completes on land");
         }
+    }
+
+    /*
+     * DatePostInc burns days off the calendar when the mission is
+     * handed in, not only when it auto-aborts (Bible: "after successful
+     * completion or auto-aborting").
+     */
+    {
+        int day_before;
+        int done = 0;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Long Training");
+        def.id = 330;
+        def.ship_goal = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.date_post_inc = 185;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].date_post_inc == 185,
+               "DatePostInc reaches the active mission");
+        day_before = cal.day;
+        (void)nov_misn_on_land(&log, &pilot, 0,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal},
+                               &done);
+        expect(done == 1, "training mission hands in");
+        expect(cal.day == day_before + 185, "and 185 days pass with it");
+    }
+
+    /*
+     * Two board missions running at once do not feed each other. The PE
+     * stamps each special with its owning slot (ship record +0xc8d2) and
+     * every goal check in FUN_00443c60 skips ships belonging to someone
+     * else.
+     */
+    {
+        nov_misn def_b;
+        int slot_a;
+        int slot_b;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Board Pirate A");
+        def.id = 320;
+        def.ship_goal = NOV_MISN_GOAL_BOARD;
+        def.ship_count = 2;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.can_abort = 1;
+        def_b = def;
+        def_b.id = 321;
+        snprintf(def_b.name, sizeof(def_b.name), "Board Pirate B");
+
+        slot_a = nov_misn_accept(&log, &def, &pilot,
+                                 &(nov_misn_world){.store = NULL,
+                                                   .syst_id = 130,
+                                                   .spob_id = 128,
+                                                   .cal = &cal});
+        slot_b = nov_misn_accept(&log, &def_b, &pilot,
+                                 &(nov_misn_world){.store = NULL,
+                                                   .syst_id = 130,
+                                                   .spob_id = 128,
+                                                   .cal = &cal});
+        expect(slot_a >= 0 && slot_b >= 0 && slot_a != slot_b,
+               "two board missions accepted");
+        nov_misn_note_boarded(&log, &pilot, 2, slot_a, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, slot_a, NULL);
+        expect(log.active[slot_a].combat_goal_done == 1,
+               "A's own ships finish A");
+        expect(log.active[slot_b].special_prog == 0,
+               "and leave B untouched");
     }
 
     /* ShipGoal OBSERVE (4): presence with a living special completes. */
@@ -253,10 +334,10 @@ int main(void)
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 1,
                "rescue quota is 1 whatever ShipCount");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL);
+        nov_misn_note_boarded(&log, &pilot, 0, -1, NULL);
         expect(log.active[slot].special_prog == 0,
                "rescue: boarding traffic does nothing");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, NULL);
         expect(log.active[slot].combat_goal_done == 1,
                "rescue: boarding a special completes");
         log.active[slot].visited_travel = 1;
@@ -355,7 +436,7 @@ int main(void)
         expect(slot >= 0, "accept PICK_BOARD DROP_RETURN return=-1");
         expect(log.active[slot].return_spob < 0, "return_spob stays unresolved");
         expect(log.active[slot].visited_travel == 1, "no travel auto-visited");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL);
+        nov_misn_note_boarded(&log, &pilot, 0, -1, NULL);
         expect(log.active[slot].cargo_picked == 1, "PICK_BOARD sets cargo_picked");
         {
             int done = 0;
@@ -429,7 +510,7 @@ int main(void)
                 expect(log.active[slot].return_spob == m.return_stel,
                        "CE return_spob resolves to ReturnStel");
                 /* Board special (ShipGoal BOARD) + cargo pickup */
-                nov_misn_note_boarded(&log, &pilot, 2, NULL);
+                nov_misn_note_boarded(&log, &pilot, 2, -1, NULL);
                 expect(log.active[slot].cargo_picked == 1,
                        "CE board loads mission cargo");
                 if (m.ship_goal == NOV_MISN_GOAL_BOARD) {
@@ -464,6 +545,65 @@ int main(void)
                     expect(pay == (int)m.pay_val, "CE pay amount");
                     expect(pilot.credits == cr_before + (int)m.pay_val,
                            "CE pay credited");
+                }
+            }
+
+            /*
+             * The mission ship's name is rolled once, at accept, and
+             * kept — the PE stores it (runtime +0x6d) with the chosen
+             * STR# index, so the ship carries the same name every time
+             * the player re-enters the system. Rolling per spawn would
+             * rename it each visit.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&store, &t, 639);
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_misn m;
+
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    nov_misn_log_init(&log);
+                    slot = nov_misn_accept(
+                        &log, &m, &pilot,
+                        &(nov_misn_world){.store = &store,
+                                          .syst_id = 130,
+                                          .spob_id = 128,
+                                          .cal = &cal});
+                    expect(slot >= 0 && log.active[slot].ship_name[0] != '\0',
+                           "CE 639 names its ships at accept");
+                    expect(slot >= 0 &&
+                               log.active[slot].ship_subtitle[0] != '\0',
+                           "and subtitles them too");
+                }
+            }
+
+            /*
+             * DatePostInc (disk 0x65e). Five CE missions set it; 659 is
+             * the Auroran training that costs the player 185 days.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&store, &t, 659);
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_misn m;
+
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 659, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    expect(m.date_post_inc == 185,
+                           "CE 659 costs 185 days of training");
+                }
+                ref = nov_store_find(&store, &t, 639);
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    expect(m.date_post_inc == 0,
+                           "and an ordinary mission costs none");
                 }
             }
             nov_store_free(&store);
