@@ -54,9 +54,25 @@ through it. And the ion mobility curve, labelled "the ramp is ours, the
 Bible gives no curve", is in the binary in three places that agree
 exactly — with a floor of 0.3 where we had 0.05.
 
-Still unverified: `nov_hail.c` past the mood and bribe cluster,
-`nov_dominate.c`'s remainder, `nov_pilotlog.c`, `nov_prefs.c`, and the
-`none`-classified surface everywhere.
+A third pass then closed the file: every `match` claim in `src/*.c` has
+now been read against its anchor. **296 claims, none unexamined.**
+
+The closing pass found the assistance fee two hundred times too high —
+the wealth scale is 5e-07 on the ordinary path and the 1e-04 we used for
+both belongs only to the greedy arm — and found that the cap on it is a
+cap and nothing more, with the rounding and both clamps living after it
+and running unconditionally. It also found the arctangent table doing
+two wrong things at once: rounding where the idiom truncates, and using
+the exact 180/pi where the PE uses a truncated 57.2957795. Those compose
+into a table where atan(1) is 45 in our build and 44 in the original.
+
+What remains is a different kind of work, and worth naming so it is not
+mistaken for done: the 169 `close` and 270 `subset` entries are
+self-declared partials, each carrying a note about what it leaves out.
+Those notes are claims too. Nothing has systematically checked that a
+`subset` really omits only what it says it omits — and three of this
+audit's findings were exactly that failure, a note describing a gap
+narrower than the real one.
 
 On the UI, the review's first job was to separate the exempt from the
 real, because SDL rendering is a deliberate placeholder and UI behaviour
@@ -184,6 +200,13 @@ reader would have trusted.
 | `trade_qty_start` / outfit sell prompt | FUN_0049e8e0 | `match` | Every Sell prompt was captioned "Amount to bet:" — the caption index is chosen by a mode argument only the gamble passes as 2. Fixed. |
 | `scriptfx_change_ship` / `scriptfx_regen_spob` | FUN_00449370 | `match` | A hull swap healed, recharged and refuelled the player; and stellar regeneration reaches only the current system where the PE reaches the whole galaxy. First fixed, second #93. |
 | `nov_board_roll` / `nov_ion_add` / `nov_ship_inertialess` / `nov_interf_blank` | various | `match` | Transposed Booty arm; a clamp the PE does not have; a missing escort arm; an RNG draw the PE burns and we skip. #90, #92. |
+| `nov_hail_assist_price` | FUN_0047e470, 0047f9c0 | `close` | **The fee was two hundred times too high.** 5e-07 (0x005758a8) is the ordinary wealth scale; the 1e-04 (0x005758b0) we used for both arms belongs only to the Flags-0x8000 one. And the rounding to thousands and both clamps sit after the cap and run whether it fired or not, so the answer is always a round thousand in [1000, 20000] — nesting them inside the cap let a poor pilot be quoted 900. Fixed. |
+| `nov_hail_pay_line` | FUN_004826a0 | `match` | The amount goes through the abbreviating credits formatter, not `%ld` — "1.23M credits", not "1234567 credits". Fixed, using the port of that routine that was already in the tree. |
+| `nov_hail_bribe` / `_bribe_demand` / `_is_own_escort` | FUN_0047f9c0, 0047e470 | `match` | No player-entered offer exists in the PE; declining is an insult that sets the ship on you and adds a permanent 1000 to the next demand. The demand is the same figure as the assistance fee, not a caller's base scaled by mood. And the own-escort test has three terms, the third being the mission link. #95. |
+| eight functions on FUN_0047e470 | — | `match` | Only `nov_hail_info` earns it, being the only one that reproduces a complete branch rather than lifting an expression out of six hundred lines. The rest downgraded. |
+| `nov_pe_trig_init` | FUN_00461830 | `match` | Rounding where the idiom truncates, **and** the exact 180/pi where the PE uses a truncated 57.2957795. Together those make atan(1) 45 here and 44 there. Fixed, and the test now pins the quirk. |
+| `nov_body_thrust_write_pf` | FUN_0043b020 | `match` | The heading is truncated to a whole degree and goes through the PE's 360-entry tables, so thrust direction is one of exactly 360 vectors; we used a continuous sinf/cosf. Fixed. |
+| `nov_message_post` / `sync_status_bar_intf` / `update_player` | 0047e2d0, 004cda50, 0044aa70 | `match` | A missing suppression gate; an anchor that is really the ïntf parser, with the two inherent governments read in an order that is wrong twice over and cancels; and a routine Ghidra will not decompile, downgraded on those grounds rather than on a found defect. #94. |
 
 ## Method
 
