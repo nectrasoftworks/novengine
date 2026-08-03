@@ -370,18 +370,29 @@ int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
 }
 
 /*
- * PE: FUN_00432470 [RebuildSystemState] — subset, marking one system known;
- * the PE recomputes syst+0x1ec for every system and lights each visited
- * system's neighbours too. FUN_00467970 is its second entry point: the
- * same rebuild prefixed by zeroing the whole 0x800-entry known array, so
- * a load starts from nothing rather than layering onto stale state.
- */
-/*
- * The PE's exploration level, derived rather than stored: 2 where the
+ * The exploration level, DERIVED here rather than stored: 2 where the
  * player has been, 1 one hyperlink out from there, 0 beyond. The map
  * draws a name at 1 and unlocks goods and services at 2.
  *
- * PE: sÿst +0x90 — match, the level RebuildSystemState leaves behind.
+ * The two-level encoding is ours. The PE keeps them in different places:
+ * arrival writes 1 — never 2 — into sÿst +0x90,
+ *
+ *   sVar3 = FUN_0046b9b0(sVar5);
+ *   if (*(short *)(sVar3 * 0x1fc + 0x90 + DAT_005912b0) < 1) {
+ *       *(undefined2 *)(sVar3 * 0x1fc + 0x90 + DAT_005912b0) = 1;
+ *   }
+ *
+ * and the "one hop out" ring is a separate byte, +0x1ec, written by
+ * RebuildSystemState for a visited system and each of its sixteen links
+ * — and only when the source system itself passes +0x1eb and +0x1ed.
+ * Every reader tests `+0x90 > 0`, never `== 2`.
+ *
+ * Nothing observable differs while our callers only ask ">= 1" or
+ * ">= 2", but the encoding is not the PE's, and the source-side gate on
+ * the neighbour ring has no counterpart here.
+ *
+ * PE: FUN_00432470 [RebuildSystemState] — close, the level that rebuild
+ * leaves behind, held in one field instead of two.
  */
 int nov_galaxy_known_level(const nov_galaxy *g, nov_i16 syst_id)
 {
@@ -586,6 +597,31 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
             }
             if ((sp.flags2 & NOV_SPOB2_WORMHOLE) == 0u) {
                 continue;
+            }
+            /*
+             * An unlinked wormhole connects only to other UNLINKED
+             * wormholes. FUN_00456ca0's candidate filter is
+             *
+             *   sVar3 = FUN_0046ebb0(spob);      // count its link slots
+             *   if (sVar3 == 0) { ... count it ... }
+             *
+             * so a candidate that carries its own destination list is
+             * excluded. Without this test an unlinked wormhole could drop
+             * you at one that has an explicit destination, which the
+             * original never does.
+             */
+            {
+                int cl = 0;
+                int q;
+
+                for (q = 0; q < 8; q++) {
+                    if (sp.hyper_links[q] >= 128) {
+                        cl++;
+                    }
+                }
+                if (cl != 0) {
+                    continue;
+                }
             }
             sy = (r->id >= 128 && r->id <= 2175)
                      ? g->spob_syst[r->id - 128]
