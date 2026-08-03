@@ -25,6 +25,30 @@ Counting the classifications across `src/*.c`:
 partials; filtering their notes for ones that name something absent gives
 51 concrete gaps, logged on the tracker.
 
+## Where the audit stands
+
+Five slices have been swept end to end — combat and damage, AI and
+traffic, missions and control bits, economy and port, world and
+navigation — checking every `match` claim in them against its anchor.
+Roughly 140 claims examined, of which **34 did not survive**. That is a
+one-in-four failure rate on the strongest classification we have, and it
+is the number worth remembering: `match` written by the person who wrote
+the function is a hypothesis, not a result.
+
+Fourteen of the thirty-four are fixed; the rest are logged as #55-#79.
+The UI slice (#54) and the persistence and resource-parser slice are
+still in flight.
+
+Two things the sweep confirmed about method. Reading the shipped data
+still beats reading the binary: the single largest find of the sweep —
+weapon Durability sitting at disk +0x68 while we read +0x5a, which is
+BurstCount — was settled in one query by dumping both columns and seeing
+that they are disjoint by weapon kind. And a wrong offset defends itself.
+The header comment above `durability` had drawn the obvious conclusion
+from the wrong column, "no CE guided weapon sets it, so every missile
+dies to the first hit", and that reasonable-sounding sentence is what a
+reader would have trusted.
+
 ## Checked and confirmed
 
 | function | anchor | what was verified |
@@ -37,6 +61,33 @@ partials; filtering their notes for ones that name something absent gives
 | `nov_board_danger_mult` | FUN_00482940 | All four multipliers read out of the binary: cargo and outfits `2.0` at `0x00575900`, money `1.25` at `0x00575908`, fuel `1.5` at `0x005758e0`. |
 | `nov_board_risk_triggers` | FUN_00482940 | `rnd(100) <= danger`, exactly. |
 | boarding constants | FUN_00484230 | The escort fraction `0.1` at `0x00575920`, the divisor `10.0` at `0x00575928`, the ×100 at `0x005758f8` and the money fraction `0.025` at `0x00575910`. All four as used — which is what made the transposed formula worth finding rather than assuming a constant was off. |
+| `nov_misn_avail_stel_ok` / `avail_stel_govt` | FUN_00441b40 | Every band, after the government-index rebase was fixed. The PE compares rebased 0-based indices and our `+128` cancels against `nov_spob.government`, which keeps the raw resource id. |
+| `nov_misn_avail_ship_ok` | FUN_00441b40 | All four bands exact: 128-896, 1128-1896, 2128-2384, 3128-3384, default arm passes. |
+| `nov_misn_roll_ok` | FUN_00441b40 | `AvailRandom < 1` fails, `>= 100` short-circuits, `roll <= AvailRandom` passes. The table is filled `rnd(100)+1`. |
+| `nov_misn_offer_dest_elsewhere` | FUN_00441b40 | The same-system test really is gated on AvailStel not naming a specific stellar — `sVar4 < 0x80 \|\| 0x87f < sVar4`. 341 of the 791 shipped missions sit in that range, so getting this backwards would have suppressed all of them. |
+| `nov_misn_avail_record_ok` | FUN_00441b40 | All four arms and both operators: 0 passes, -32000 tests this spöb, -32001 tests any, positive is `AvailRecord <= legal`, negative is `legal <= AvailRecord`. |
+| `nov_misn_offer_cost` / `_affordable` / `_fits_hold` / `_wants_fuel` / `_ship_ok` | FUN_00441b40, FUN_0043f100 | Verbatim, including the `-50000` sentinel arithmetic, the Flags2 bit-0 hold gate, the 100.0 fuel constant at `0x00575510`, and the 0x2000/0x4000 AiType pairings. |
+| `nov_misn_offer_state_init` / `_enter` / `_next` / `_mark_refused` / `nov_misn_pool_remove` | FUN_00448670 | The whole offer-board walk: the loc-3 keep, the list order, the exact-AvailLoc filter, the refused byte set only on decline, and the shift-down on accept. |
+| `nov_calendar_month_days` / `_add_days` / `_format` | FUN_00466c40, FUN_00468450 | Leap years on plain `year & 3` with the sign fixup and **no** 100/400 rule; STR# 137 index `month + 0xc`; ordinals 25/26/27 by `day % 10` with 28 forced for `10 < day < 14`. Separators read out of the binary. |
+| `require_ok` (crön) | FUN_0046cd80 | `(req & ~have) == 0` on both words, exactly. |
+| `nov_legal_status_index` | FUN_00468d90 | The whole ladder, all fifteen rungs, as overwriting tests rather than if/else, then dominated and xenophobic on top. |
+| `nov_govt_classmate` | FUN_0046bff0 | Identity, then range, then one index walked across both class arrays — slot-for-slot, not any-against-any. |
+| `nov_map_*` (project, zoom, border radius / weight / shade, borders_restart) | FUN_004a8100, 004a74f0, 004aa070, 004aa620, 004a9d10 | Eleven constants read out of the binary and all correct: scale 0.5625, zoom gates 0.5 / 2.0, multipliers 0.75 / 1.3333, radii 11.0 / 22.0, weights 0.4 / 0.2, shade 0.5. |
+| `nov_hyper_clear_of_center` | FUN_00465610 + 0044c220 | Base 1000, `+= ModVal x qty` for ModType 23, and — decoded from the FCOMP/FNSTSW rather than assumed — blocked when `d2 <= r2`, so our `>` is right. |
+| `nov_hyper_has_fast_jump` / `nov_hyper_departure_ticks` / `add_polar` / `nov_hyper_map_heading` | FUN_0046d080, 0046efb0, 0043b4a0, 0043b670 | Confirmed; the tick counts themselves live in sound resources and cannot be read from the executable. |
+| `nov_world_select_best` / `nov_world_day_tick` / `stellar_land_radius` | FUN_00462db0, 00466cb0, 00462410 | The 500 px selection radius as `250000.0`, the transit mask, the armour regen arm with its `DeadTime < 0` pin, and the 150 px default land radius. |
+| `spawn_frag` (asteroid) | FUN_00421e60 | Field for field and in the same `rnd()` order, including the `(rnd(41)+80) x SpinRate x 0.01` and the `rnd(2)` sign flip. |
+| `nov_pilot_rating_index` | FUN_00469030 | All ten thresholds verbatim, each an independent overwriting test. |
+| `nov_port_day_rolls` / `_outf_in_stock` / `_ship_in_stock` / `build_outfits_for` (list logic) / `build_ships` | FUN_00466cb0, 0046a220, 00469e90 | The daily roll order and its RNG consumption, and both shop filter chains test for test — tech ladder, availability, require, roll, sell-anywhere, DispWeight dedup, repeated-max emit. |
+| `nov_port_outfit_require_applies` / `_can_sell` / `_trade_in_*` / `_refuel_units` | FUN_00491950, 0048ea70, 00469100, 00491f30 | All four encodings of the require bands including which treat `govt == -1` as in scope; the per-unit sell guards; the 0.25 / 0.5 trade-in fractions; the partial-fill refuel. |
+| `junk_match` / `nov_junk_price` / `nov_junk_parse` / `trade_spread` / `trade_row_price` / `trade_apply` | FUN_0048c730, 004bd3c0 | The whole jünk and commodity path, including the break on the inner loop only, the absence of a five-credit floor on jünk, and the three spread constants 1.25 / 1.1 / 1.5 with the dominated case applied last. |
+| `nov_weap_speed_cs` / `_decay_loss` / `_asteroid_damage` / `_turret_blind` | FUN_004bd3c0, 00435830, 00436ff0, 0046b360 | The 100.0 speed divisor; decay as strictly-greater so the period is `Decay+1`; beam-to-mass and projectile-to-energy with the x10 on Flags2 0x8000; the 46/136 turret arcs with weapon and hull flags ORed. |
+| `nov_weap_is_beam` / `_is_turret` / `_is_point_defense` / `_is_secondary` / `_is_guided` / `_is_planet_type` / `_is_fighter_bay` | various | Every one corroborated at a use site in the PE rather than from the Bible alone: PD is guidance {9,10}, beams {0,3,10}, secondary is `Flags & 2`, guided is guidance 1, planet-type is `Flags2 & 0x400`, fighter bay is 99. |
+| `nov_ai_order_is_emerging` / `_is_fighting` / `_is_plundering` | FUN_004159c0, 00410f00, 00415e80 | 21 / 4 / 13, each cross-checked against the order-name pool at `0x0056b010`. |
+| `nov_govt_has_class` | FUN_0046bc90 | Confirmed, along with the consistent `+0x0e` disk-to-memory shift on the class and ally arrays. |
+| `nov_pilot_cargo_used` / `nov_pilot_sees_cloaked` / `nov_pilot_dominates_any` | FUN_0046a5d0, 004652a0, 00441b40 | Confirmed; the cloak-see mapping of `ModVal & 2` / `& 1` to the two query kinds is the right way round. |
+| `nov_outf_cloak_fuel_drain` / `_shield_drain` | 00464db0, 00465090 | `(ModVal >> 4) & 0xf` and `(ModVal >> 8) & 0xf`, read from the raw listing — Ghidra has no function at the first address. |
+| `bearing_to` / `dist2_to` / `nov_ai_angle_to` / `traffic_heading_to` | FUN_0043b670, 0043b710 | Algebraically identical on all four quadrants and the degenerate case. The PE quantises to whole degrees through a runtime-built arctan table; ours is continuous. |
 
 ## Checked and wrong
 
@@ -46,6 +97,37 @@ partials; filtering their notes for ones that name something absent gives
 | `nov_escort_can_hire` | FUN_00468920 | `match` | The limit of six is right, the counting is not. The PE counts live ships parented to the player, in escort state, and **not linked to a mission**; we count roster entries. Corrected to `close`. |
 | `capture_finish` | FUN_00482940 | `match` | Two differences. The PE rolls `rnd(10)` on a **successful** capture and scuttles the prize on zero — one capture in ten ends with nothing, and we never roll it. And its arms are transposed: the PE's default makes the **captured** ship your escort while you keep your own; ours makes the old ship the escort and moves you into the prize. Corrected to `close`; logged. |
 | `nov_board_capture_pct` | FUN_00484230 | `match` | **Crew and strength were transposed.** The PE divides the boarder's total STRENGTH by ten times the victim's Strength; the flat +10 goes on CREW against five times the victim's Crew; marines are strength, not crew. We had every one of those the other way round. Fixed, not just re-annotated — every constant was already correct, so the formula was the only thing wrong. |
+| `nov_weap_parse` durability | FUN_004bd3c0 | field offset | **Durability is disk +0x68, not +0x5a; +0x5a is BurstCount.** The loader says so and the shipped data says so twice over — across all 81 CE weapons the two columns are disjoint, +0x68 nonzero on exactly the eight guided munitions point defence shoots at and +0x5a on exactly the rapid-fire guns. Every missile in the game had durability 0. Fixed, with a data-backed regression test. |
+| AvailRating wiring | FUN_00441b40 @ 00441ec8 | `match` | The comparison is against rating **points**, the strength-weighted accumulator, not the kill count we were passing. 222 shipped missions gate on it and twelve ask for 10000 or more, so those chains never opened. Fixed. |
+| `nov_world_gravity_step` | FUN_0046e2f0 | `match` | The floor on the scaled squared distance is **30.0**, not 0.01 — the pull stops growing 548 px out, not 10 px. Gravity was up to three thousand times too strong up close. The test meant to catch it compared two distances that both sat inside the floor. Fixed. |
+| `nov_govt_allied` | FUN_0046bc90 | `match` | Identity is the PE's **first** statement, before any range test, so two independents are allies. We returned false on a negative id first. Fixed. |
+| `nov_govt_enemy` | FUN_0046bdf0 | `match` | An out-of-range pair does not return false — it skips the Enemies lists and lands on the xenophobia test anyway. So a xenophobe is an enemy of the unaffiliated, and we left independent traffic unmolested. Fixed. |
+| `nov_port_build_outfits_for` pricing | FUN_0048ea70 | `match` | **The outfit shop does not adjust prices.** All three PE outfit sites call AdjustPrice and clobber the result unread (0048f743, 0049000b, 00490f2f), pricing off raw OutfitPrice; only the ship path stores it (00494b57). Rank PriceMod and the low-tech discount were moving outfit prices that the original leaves alone. Fixed. |
+| `nov_flet_quote_digits` | FUN_004259b0 | `match` | The first `#` of a run rolls 1-9 and only the rest roll 0-9, so a number can never have a leading zero. Ours rolled 0-9 throughout. Fixed. |
+| `nov_traffic_spawn_pickup_v` | FUN_0041f800 | `match` | Three constants wrong: the angle takes **two** rolls (`+rnd(30) -rnd(15)`, not `rnd(30)-15`) and the speed is `(rnd(40)+30)/100`, not `(rnd(15)+30)/30`. Fixed; the missing position offset logged. |
+| `nov_reinforce_can_call` | FUN_00413610 | `match` | The ally gate is asked flat out with no short circuit for a government-less flët, which we let through. Fixed; the missing force parameter and cooldown reset logged as #78. |
+| `nov_ai_retreat_on_shields` | FUN_00402e50 | `match` | The retreat is nested inside a has-target guard we never check, and a përs overrides the courage-class threshold. #76. |
+| `nov_traffic_target_nearest` | FUN_00462bd0 | `match` | The PE takes the nearest **hostile**; we have no hostility test at all. #77. |
+| `nov_jam_chance` / `_check` / `nov_combat_apply_jamming` / `nov_jam_from_govt` | FUN_00431530, 00464810 | `match` | Wrong formula (`100 - draw < strength`, additive, against a draw fixed at spawn — not `min(vuln, strength)` re-rolled per frame), wrong outcome ordering, and the government halving has no AiType condition. #55. |
+| `nov_combat_apply_interference` | FUN_0041fd30 | `match` | Confusion is rolled **once at spawn**, not every frame. #56. |
+| `nov_combat_split_shot` | FUN_00420d30 | `match` | Guidance constant off by one (PE compares 6, `NOV_GUIDE_BOMB` is 5) and the whole per-child target-acquisition arm is absent. #57. |
+| `apply_blast` | FUN_00437780 | `match` | Right box, wrong set: we skip player escorts, which the PE treats as ordinary ships. #58. |
+| `nov_traffic_spawn_explosion` | FUN_004211d0 | `match` | The 1000-1063 arm is unimplemented and negatives spawn where the PE spawns nothing. #59. |
+| `nov_combat_next_secondary` | 0044eab4 | `match` | Two eligibility filters missing, so W lands on weapons the PE refuses. #60. |
+| `stamp_shot` | FUN_0041fd30 | `match` | The per-shot jam draws and the random animation frame are not stamped. #63. |
+| `nov_weap_blast_ion` / `nov_pd_range` | FUN_0046f3f0, 0043a310 | `match` | Both round half-up where the PE truncates; `nov_pd_range`'s base also ignores the submunition chain. #61, #62. |
+| `build_offer_list` destinations | FUN_00441b40 | `match` | The PE rejects a mission whose destination cannot be placed; we store -1 and offer it. #64. |
+| `nov_misn_offer_from_ship_ok` | FUN_00441b40 | `match` | The dominate sentinels fall through to the numeric compare in ship mode; we exempt them. #65. |
+| `nov_misn_pool_rebuild` / `nov_misn_auto_abort` | FUN_0043cf00, 00447d90 | `match` | Unstable DispWeight sort, and two clamps the PE does not have. #66. |
+| `nov_bits_eval` / `nov_bits_apply` | FUN_00447f20, 00448020 | `match` | Wrappers claiming `match` over callees that claim `close` on the same anchor; the PE's leading-token whitelist is absent, so a top-level `[` expression is false there and true here. #67. |
+| `nov_spob_can_land_state` / `_is_port_state` | FUN_0046e3f0, 0046e440 | `match` | We reject uninhabited and transit stellars the PE accepts. #69. |
+| `nov_map_route_commit` | FUN_004a8080 | `match` | No duplicate-system resolution, and it cancels the destination on a miss where the PE writes nothing. #70. |
+| `nov_galaxy_known_level` / `_wormhole_dest` | 00456ca0 | `match` | Level 1 lives in a different field (`+0x1ec`, not `+0x90 == 2`), and unlinked wormholes must connect only to other unlinked wormholes. #71. |
+| `nov_asteroid_hit` / `nov_asteroid_spawn` | FUN_00462550, 00421830 | `match` | The parent slot is freed **after** the fragment loop, not before, and the animation frame is seeded randomly. #72. |
+| `ang_diff` / `nov_world_grav_exempt` | FUN_0046b210, 0046e120 | `match` | The PE anchor returns an unsigned magnitude; and grav_exempt is missing its hull-flag arm. #73. |
+| `nov_pilot_cloak_scan_bit3` / `nov_port_outfit_at_max` / `nov_rank_adjust_price` | FUN_0046ca60, 004656a0, 0049d640 | `match` | The NPC scan arm is missing; the max tally reads one mod slot of four and never fills `limit_out`; and the price rounds where the PE truncates. #74. |
+| `trade_apply` / `trade_qty_start` | FUN_0048c730 | `match` | The arms match but the free-hold ceiling they clamp against ignores escort capacity. #75. |
+| `nov_misn_pool_select` / `roll_ship_strings` / `nov_misn_accept_offer` | FUN_0043cf00, 0043f8c0 | `match` | Behaviour correct; anchors wrong or shared. Two functions cannot both `match` one 200-line routine. #68. |
 
 ## Method
 
