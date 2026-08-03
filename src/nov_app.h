@@ -168,7 +168,13 @@ enum {
      * branches still guarded on it are unreachable; kept for now so the
      * enum values do not shift under the save format.
      */
-    MODE_HYPER = 2,
+    /*
+     * 2 was a separate hyperspace screen. The PE has no such thing —
+     * the map dialog is the destination picker (docs/re/map.md §12
+     * rows 1, 14, 15) — so the value is retired rather than reused, to
+     * keep any stale integer in a save or a log from meaning something
+     * new.
+     */
     MODE_MAP = 3,
     MODE_MENU = 4 /* PE main screen: New / Open / Quit (FUN_00486ed0) */
 };
@@ -541,8 +547,6 @@ const char *map_syst_name(const nov_galaxy *g, nov_i16 id);
 void hyper_dests_clear(hyper_dests *hd);
 void hyper_dests_build(hyper_dests *hd, const nov_store *store,
                        const nov_syst *syst);
-void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h,
-                    const nov_syst *here, const hyper_dests *hd);
 void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h,
                       const nov_galaxy *gal, const nov_nebu_set *nebs,
                       nov_i16 here_id, const nov_map_state *ms,

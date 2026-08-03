@@ -1049,7 +1049,7 @@ void world_frame(int win_w, int win_h, int frame,
         draw_stellars(ren, &g_sim.world, g_disp.cam_x, g_disp.cam_y, view_w,
                       win_h, nov_stellar_target(), g_disp.stellar);
 
-        if (mode == MODE_SPACE || mode == MODE_HYPER) {
+        if (mode == MODE_SPACE) {
             int ni;
             draw_npcs(ren, &g_sim.traffic, g_disp.cam_x, g_disp.cam_y, scale,
                       g_disp.ship);
@@ -1092,11 +1092,6 @@ void world_frame(int win_w, int win_h, int frame,
                 dst.y = (int)cy - dst.h / 2;
                 SDL_RenderCopy(ren, tex, NULL, &dst);
             }
-        }
-
-        if (mode == MODE_HYPER) {
-            draw_hyper_map(ren, view_w, win_h, &g_sim.world.syst,
-                           &g_sim.hyper);
         }
     }
 

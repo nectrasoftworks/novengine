@@ -2272,7 +2272,7 @@ static void game_keydown(SDL_Event ev)
 
     switch (canon) {
     case SDLK_ESCAPE:
-        if (mode == MODE_HYPER || mode == MODE_MAP) {
+        if (mode == MODE_MAP) {
             /* PE FUN_004a8080: hop 1 becomes the destination. */
             nov_map_route_commit(&map, g_sim.world.syst.hyperlinks);
             mode = MODE_SPACE;
@@ -2333,7 +2333,7 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_q:
-        if (mode == MODE_HYPER || mode == MODE_MAP) {
+        if (mode == MODE_MAP) {
             mode = MODE_SPACE;
         } else if (mode == MODE_LANDED) {
             leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
@@ -2502,13 +2502,7 @@ nov_map_borders_restart(&map);
 nov_map_borders_restart(&map);
             break;
         }
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
-                g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_LANDED) {
+        if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
                 hub_step(-1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
@@ -2573,12 +2567,7 @@ nov_map_borders_restart(&map);
 nov_map_borders_restart(&map);
             break;
         }
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_LANDED) {
+        if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
                 hub_step(1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
@@ -2633,31 +2622,14 @@ nov_map_borders_restart(&map);
         }
         break;
     case SDLK_j:
-        if (mode == MODE_MAP && galaxy.selected >= 0) {
-            nov_i16 dest = galaxy.sys[galaxy.selected].id;
-            if (dest == g_sim.world.syst.id) {
-                printf("Map: already in %s.\n", g_sim.world.syst.name);
-            } else if (!nov_galaxy_linked(&galaxy, g_sim.world.syst.id,
-                                         dest)) {
-                printf("Map: %s not linked from here (Tab for all "
-                       "view only).\n",
-                       galaxy.sys[galaxy.selected].name);
-            } else if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                        &g_sim.vitals, &g_sim.world,
-                                        &g_sim.pilot, &store,
-                                        dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
-            }
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
-                                 &store, dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
-            }
-        } else if (mode == MODE_SPACE) {
+        /*
+         * The map never jumps (docs/re/map.md §12 row 15): picking a
+         * system only arms the nav (+0x6a = 3, +0x6c = link index), and
+         * the jump is a flight action. We used to jump straight out of
+         * the map, which made J mean two different things depending on
+         * which screen was up.
+         */
+        if (mode == MODE_SPACE) {
             /*
              * In flight, J jumps to the destination the map
              * committed — nov_map.h: "on closing the map, hop
@@ -2703,9 +2675,6 @@ nov_map_borders_restart(&map);
         }
         break;
     case SDLK_l:
-        if (mode == MODE_HYPER) {
-            break;
-        }
         if (mode == MODE_LANDED) {
             leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
         } else if (mode == MODE_SPACE) {
@@ -3811,15 +3780,6 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                           (int)bn->misn_ordinal, &mw);
                 }
             }
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&
-            ev.key.keysym.sym == SDLK_RETURN) {
-            nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
-                                 &store, dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
-            }
         } else if (mode == MODE_LANDED && g_sim.landed != NULL) {
             if (g_port.screen == LAND_TRADE &&
                 (ev.key.keysym.sym == SDLK_b ||
@@ -4326,23 +4286,17 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
         }
         break;
     case SDLK_LEFTBRACKET:
-        if (mode != MODE_HYPER && scale > 1) {
+        if (scale > 1) {
             scale--;
         }
         break;
     case SDLK_RIGHTBRACKET:
-        if (mode != MODE_HYPER && scale < 12) {
+        if (scale < 12) {
             scale++;
         }
         break;
     case SDLK_COMMA:
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
-                g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_SPACE && debug_keys) {
+        if (mode == MODE_SPACE && debug_keys) {
             /*
              * Debug ship-class cycling. It also resets the
              * g_sim.pilot, so on a shipping build it is off: a
@@ -4365,12 +4319,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
         }
         break;
     case SDLK_PERIOD:
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_SPACE && debug_keys) {
+        if (mode == MODE_SPACE && debug_keys) {
             /*
              * Debug ship-class cycling. It also resets the
              * g_sim.pilot, so on a shipping build it is off: a

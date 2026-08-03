@@ -636,7 +636,7 @@ Read-only observations (no code was changed).
 
 | # | Ours (`src/main.c`) | Original |
 |--:|---------------------|----------|
-| 1 | `MODE_HYPER` is a **separate modal** (`H`) with `draw_hyper_map` (an auto-fitted mini-panel, top-right, 220–360 px square) plus a `printf` list; `MODE_MAP` (`M`) is a different screen | **One screen.** The map dialog *is* the destination picker. There is no separate hyperspace mode, no mini-panel, no list. |
+| 1 | ~~`MODE_HYPER` is a separate modal~~ — **fixed.** H and M open the same map; the mode, `draw_hyper_map` and its list are gone | **One screen.** The map dialog *is* the destination picker. There is no separate hyperspace mode, no mini-panel, no list. |
 | 2 | `draw_galaxy_full` normalises to `gal->min_x/max_x ± 20` and stretches to the window minus a 48 px pad — a **fit-to-bounds** projection with independent x/y scales | Fixed `centre + (syst − pan)/SCALE`, uniform, **7 discrete zoom levels** (42.1 %…237.0 %), drag/arrow/space panning. |
 | 3 | Full-window, no dialog | **DLOG 2000, 601 × 513**, canvas is DITL item 3 at (9, 8, 467, 428) = 458 × 420, chrome PICT 8509. |
 | 4 | No buttons | Six: **Show/Hide Borders · Clear Route · Find · − · + · Done** (STR# 150 5/17/18/49/56/57/60). |
@@ -650,7 +650,7 @@ Read-only observations (no code was changed).
 | 12 | No system search | **System Finder** DLOG 3005: prefix match, selects + centres. |
 | 13 | No mission markers | cicn 15000 / 15001 at the dot's upper-left / upper-right for mission destinations. |
 | 14 | `Tab` toggles "links only / all"; `↑ ↓` cycle a selection index | `Tab` / `\` **cycles the hyperspace destination** (`+0x6c` over `links[0..15]`) — the same key as in flight. Arrows pan. `↑↓` do nothing. |
-| 15 | Jump is committed with `J` from inside the map/hyper mode | Selecting a system **only sets `+0x6a = 3`, `+0x6c = link index`**; the jump itself is a separate flight action (`docs/re/hyperspace.md`). The map never jumps. While landed (`DAT_007d4c0a = 1`, set at `00491f50`) the map selection still moves but the `+0x6a`/`+0x6c` write is suppressed. |
+| 15 | ~~Jump is committed with `J` from inside the map~~ — **fixed.** J only jumps from flight; the map arms the destination and Esc commits it | Selecting a system **only sets `+0x6a = 3`, `+0x6c = link index`**; the jump itself is a separate flight action (`docs/re/hyperspace.md`). The map never jumps. While landed (`DAT_007d4c0a = 1`, set at `00491f50`) the map selection still moves but the `+0x6a`/`+0x6c` write is suppressed. |
 | 16 | `hyper_dests_build` de-duplicates by **system name** | The engine de-duplicates by the sÿst **duplicate-group** mechanism (`+0xb8`/`+0xba` + the `Visibility` flag `+0x1eb`), via `FUN_0046b920`. Name matching is only used by the *Finder*. |
 | 17 | Header text "Galaxy … Tab links/all …"; no panels | **Bottom bar** (Ports / Navigation Hazards / date) and **right panel** (heading, name, Government, Legal Status, Goods Traded, Services) — §10. |
 | 18 | No HUD nav readout | `FUN_0045e400` draws "Hyperspace" + destination name in a status-bar box, brightened only when the jump is actually possible — §9. |

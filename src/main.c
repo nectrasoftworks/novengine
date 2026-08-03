@@ -768,13 +768,6 @@ int main(int argc, char **argv)
 
         if (mode == MODE_SPACE) {
             space_tick(dt, win_w, win_h);
-        } else if (mode == MODE_HYPER) {
-            /* Freeze flight; still tick stellar animations for backdrop. */
-            g_sim.player.body.thrust = 0;
-            g_sim.player.body.turn = 0;
-            g_player_acc.fire_primary = 0;
-            g_player_acc.fire_secondary = 0;
-            nov_world_step(&g_sim.world, dt);
         }
 
         frames_per = g_sim.player.shan.frames_per > 0
@@ -975,18 +968,10 @@ int main(int argc, char **argv)
                      g_sim.world.syst.name, gs->name, (int)gs->id,
                      linked ? " [LINK]" : "",
                      g_sim.vitals.fuel, "links");
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            snprintf(title, sizeof(title),
-                     "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
-                     "↑↓ select  J/Enter jump  Esc cancel",
-                     g_sim.world.syst.name, g_sim.hyper.selected + 1,
-                     g_sim.hyper.count, g_sim.hyper.name[g_sim.hyper.selected],
-                     (int)g_sim.hyper.id[g_sim.hyper.selected],
-                     g_sim.vitals.fuel, g_sim.vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
                      "%.60s — %.60s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  "
-                     "misn %d | %.60s%s  [H g_sim.hyper]",
+                     "misn %d | %.60s%s  [M map]",
                      g_sim.world.syst.name, g_sim.player.cls.name,
                      g_sim.cal.day + 1, (double)g_sim.vitals.shields,
                      (double)g_sim.vitals.max_shields,
