@@ -8,6 +8,7 @@
 
 #include "nov_legal.h"
 #include "nov_mapinfo.h"
+#include "nov_misn.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
 #include "nov_font.h"
@@ -281,7 +282,8 @@ void draw_galaxy_full(SDL_Renderer *ren,
                              int (*dominated_here)(nov_i16 syst_id),
                              const nov_govt_table *gt,
                              const nov_misn_log *missions,
-                             const nov_store *store)
+                             const nov_store *store,
+                             const nov_calendar *cal)
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -927,6 +929,21 @@ void draw_galaxy_full(SDL_Renderer *ren,
         }
         nov_font_draw_clip(ren, infobar.x + 156, infobar.y + 22, line, 1,
                            infobar.x, infobar.y, infobar.w, infobar.h);
+
+        /*
+         * The date, right-aligned in the bar as the PE places it
+         * (§10.1), in the darker of the two greys.
+         */
+        if (cal != NULL) {
+            char datestr[64];
+
+            (void)nov_calendar_format(cal, store, datestr, sizeof(datestr));
+            SDL_SetRenderDrawColor(ren, 130, 140, 160, 255);
+            nov_font_draw(ren,
+                          infobar.x + infobar.w - 5 -
+                              nov_font_text_w(datestr, 1),
+                          infobar.y + 22, datestr, 1);
+        }
 
         SDL_SetRenderDrawColor(ren, 120, 135, 165, 255);
         nov_font_draw(ren, infobar.x + 8, infobar.y + 38,

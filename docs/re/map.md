@@ -632,10 +632,9 @@ The map is *not* redrawn by the finder itself — the caller's
 
 ## 12. Delta vs. our current `src/main.c`
 
-Read as an audit of what was missing; most rows have since been closed
-and now say so. What is genuinely left: the progressive border
-refinement (row 10), and the right-aligned date in the bottom bar
-(§10.1).
+Read as an audit of what was missing. Every row has since been closed
+and now says so; the table is kept because knowing what *was* wrong is
+how the next reviewer knows what to check.
 
 | # | Ours (`src/main.c`) | Original |
 |--:|---------------------|----------|
@@ -648,7 +647,7 @@ refinement (row 10), and the right-aligned date in the bottom bar
 | 7 | ~~only the current system's links~~ — **fixed.** Links come from every known system | Links are drawn from **every known system** (`+0x1eb ∧ +0x90>0 ∧ +0x1ec`), de-duplicated, in 30 % grey; the selected link in medium green. |
 | 8 | ~~`s->visited` only~~ — **fixed** for the tiers: `nov_galaxy_known_level` returns 2 where you have been, 1 one hop out, 0 beyond, and the panel gates on it. The third flag (`+0x1ec`) is still folded into the same derivation | Three flags + a **two-tier** knowledge level: `+0x90 ≥ 1` name/ports, `+0x90 ≥ 2` goods/services; `+0x1ec` = visited **or adjacent to visited** — that is what makes neighbours appear. |
 | 9 | ~~translucent rects~~ — **fixed.** The nëbu's own picture, stretched into its map rect under the same transform | **PICT 9500 + 7·n + i**, best-fit of 7 size variants, stretched into `(XPos,YPos)-(XPos+XSize, YPos+YSize)` transformed by the same `centre + (v − pan)/SCALE`. |
-| 10 | ~~no shading~~ — **mostly fixed.** The Show Borders toggle rasters government influence; the PE's *progressive* refinement (coarse first, finer on idle) is the gap | "Show Borders" toggle → progressive 2×2-pixel govt-influence raster (§3.2), persisted in prefs. |
+| 10 | ~~no shading~~ — **fixed.** The Show Borders toggle rasters government influence, refined progressively from step 8 down to 1 and restarted on any pan, zoom or re-toggle | "Show Borders" toggle → progressive 2×2-pixel govt-influence raster (§3.2), persisted in prefs. |
 | 11 | ~~no route~~ — **fixed.** Shift-click plots, Clear Route clears, and hop 1 becomes the destination on close | Shift-click plots a route (up to 32 hops), drawn 2 px bright green; "Clear Route"; on close hop 1 becomes the jump destination. |
 | 12 | ~~no search~~ — **fixed.** The Finder does prefix matching over known names | **System Finder** DLOG 3005: prefix match, selects + centres. |
 | 13 | ~~no markers~~ — **fixed.** cicn 15000 / 15001 at the dot's upper-left and upper-right | cicn 15000 / 15001 at the dot's upper-left / upper-right for mission destinations. |

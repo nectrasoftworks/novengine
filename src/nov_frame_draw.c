@@ -897,7 +897,7 @@ void map_frame(int win_w, int win_h,
     draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                      g_sim.world.syst.id, &map, &g_sim.world.syst, &pui,
                      &g_sim.legal, map_dominated_syst, &govts,
-                     &g_sim.missions, &store);
+                     &g_sim.missions, &store, &g_sim.cal);
     if (map_find_open) {
         draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
     }

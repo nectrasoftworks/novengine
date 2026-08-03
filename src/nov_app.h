@@ -554,7 +554,7 @@ void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h,
                       const nov_legal *lg,
                       int (*dominated_here)(nov_i16 syst_id),
                       const nov_govt_table *gt, const nov_misn_log *missions,
-                      const nov_store *store);
+                      const nov_store *store, const nov_calendar *cal);
 
 /* --- nov_dlgui.c --- */
 enum { DLG_LIST_ROW_H = 15 };
