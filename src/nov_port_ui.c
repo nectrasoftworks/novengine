@@ -2089,7 +2089,7 @@ static void draw_port_trade(SDL_Renderer *ren,
 {
     port_dlg *d;
     int t;
-    char line[96];
+    char line[160];
     SDL_Rect status;
 
     if (p == NULL || !p->trade.loaded || spob == NULL || pilot == NULL) {
