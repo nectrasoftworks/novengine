@@ -38,6 +38,9 @@
 #include <string.h>
 #include <math.h>
 
+/* Defined below, next to the rest of the day-to-day player state. */
+static void player_destroyed(void);
+
 /*
  * One MODE_SPACE simulation step, in the PE's order: the player's frame
  * first (UpdatePlayer), then shots, the AI and order layer, police scans,
@@ -512,10 +515,7 @@ void space_tick(float dt, int win_w, int win_h)
     if (check_bombs(&g_sim.pilot, &store, &g_sim.traffic, &g_sim.vitals,
                     g_sim.player.body.x, g_sim.player.body.y, &g_tick.bomb,
                     dt)) {
-        (void)player_escape_pod(&g_sim.pilot, &store);
-        place_at_first_stellar(&g_sim.player, &g_sim.world);
-        nov_player_vitals_refill(&g_sim.vitals);
-        nov_log("Respawned (deaths=%d).\n", g_sim.vitals.deaths);
+        player_destroyed();
     }
     /*
      * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
@@ -1019,11 +1019,7 @@ void space_tick(float dt, int win_w, int win_h)
                         g_sim.player.body.y, &g_sim.player.body.vx,
                         &g_sim.player.body.vy, (float)g_sim.player.cls.mass,
                         knock_cap, &store)) {
-                    (void)player_escape_pod(&g_sim.pilot, &store);
-                    place_at_first_stellar(&g_sim.player, &g_sim.world);
-                    nov_player_vitals_refill(&g_sim.vitals);
-                    nov_log("Respawned (deaths=%d).\n",
-                           g_sim.vitals.deaths);
+                    player_destroyed();
                 }
             }
         }
@@ -1032,13 +1028,7 @@ void space_tick(float dt, int win_w, int win_h)
                 g_sim.player.body.y, &g_sim.player.body.vx,
                 &g_sim.player.body.vy, (float)g_sim.player.cls.mass, knock_cap,
                 &store)) {
-            /* Respawn near first stellar after a beat. */
-            (void)player_escape_pod(&g_sim.pilot, &store);
-            place_at_first_stellar(&g_sim.player, &g_sim.world);
-            nov_player_vitals_refill(&g_sim.vitals);
-            nov_log("Respawned (deaths=%d). "
-                   "Shields/armor/fuel restored.\n",
-                   g_sim.vitals.deaths);
+            player_destroyed();
         }
     }
     {
@@ -1072,6 +1062,21 @@ void space_tick(float dt, int win_w, int win_h)
         nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
                                       &g_sim.pilot, &mw);
     }
+}
+
+/*
+ * The player has been destroyed. Nova does not respawn you: a strict
+ * pilot is dead for good, and an ordinary one reopens the pilot file
+ * and resumes from the last save. Either way we leave space for the
+ * main screen rather than handing back a repaired ship.
+ *
+ * PE: none — the state change under the PE's own death modal.
+ */
+static void player_destroyed(void)
+{
+    (void)player_died(&g_sim.pilot, &store);
+    g_sim.vitals.alive = 0;
+    mode = MODE_MENU;
 }
 
 /* MODE_MENU frame: splash / main screen art, dialogs, present. */

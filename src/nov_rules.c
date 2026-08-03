@@ -371,6 +371,34 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 }
 
 /*
+ * The player has been destroyed. There is no respawn in Nova: the
+ * manual says a strict pilot who dies "is truly dead", and an ordinary
+ * one reopens the file and resumes from the last save. Either way the
+ * run is over, so this only marks the pilot and reports which it was.
+ *
+ * Returns 1 when the pilot is strict and the mark is permanent.
+ *
+ * PE: none — the PE's death handling is its own modal chain; this is
+ * the state change under it.
+ */
+int player_died(nov_pilot *pilot, const nov_store *store)
+{
+    nov_desc d;
+
+    if (pilot == NULL) {
+        return 0;
+    }
+    pilot->dead = 1;
+    if (nov_desc_load(&d, store, 13998) == NOV_OK && d.text[0] != '\0') {
+        nov_log("%s\n", d.text);
+    }
+    nov_log(pilot->strict ? "Your pilot is dead.\n"
+                          : "Your ship has been destroyed. Reopen the pilot "
+                            "to resume from your last save.\n");
+    return pilot->strict ? 1 : 0;
+}
+
+/*
  * Eject. The hull stays where it was, disabled, carrying the shields
  * and armour it had left — you can go back and board your own ship —
  * and you fly away in ship 895, which CE calls "Escape Pod".

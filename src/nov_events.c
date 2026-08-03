@@ -4184,6 +4184,16 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             printf("Load failed: %s\n", path);
             break;
         }
+        /*
+         * A strict pilot who died stays dead — the manual's whole point
+         * of the option. An ordinary one reopens here and resumes from
+         * whatever the file holds, which is the last save.
+         */
+        if (blob.dead && blob.strict) {
+            nov_message_post("That pilot is dead.");
+            printf("Refusing to open a dead strict pilot: %s\n", path);
+            break;
+        }
         g_sim.pilot.credits = blob.credits;
         for (slot = 0; slot < 6; slot++) {
             g_sim.pilot.cargo[slot] = blob.cargo[slot];

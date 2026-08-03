@@ -85,6 +85,7 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     snprintf(blob->ship_name, sizeof(blob->ship_name), "%s", p->ship_name);
     blob->gender = (nov_i16)p->gender;
     blob->strict = (nov_i16)p->strict;
+    blob->dead = p->dead;
 }
 
 /* PE: none — marshalling step, see nov_save_pack_pilot_meta. */
@@ -103,6 +104,7 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     snprintf(p->ship_name, sizeof(p->ship_name), "%s", blob->ship_name);
     p->gender = blob->gender != 0;
     p->strict = blob->strict != 0;
+    p->dead = blob->dead != 0;
 }
 
 /*
@@ -730,6 +732,8 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_i32(f, s->missions[i].ship_done_fired);
         wr_i32(f, s->missions[i].specials_seen);
     }
+    /* v13 tail: the death mark. */
+    wr_i32(f, s->dead);
     fclose(f);
     return NOV_OK;
 }
@@ -1059,6 +1063,12 @@ int nov_save_read(const char *path, nov_save_blob *s)
                 fclose(f);
                 return NOV_ERR_FORMAT;
             }
+        }
+    }
+    if (ver >= 13) {
+        if (!rd_i32(f, &s->dead)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
         }
     }
     fclose(f);

@@ -73,6 +73,13 @@ float snd_duration(const nov_store *store, nov_i16 id);
 int player_escape_pod(const nov_pilot *pil, const nov_store *store);
 
 /*
+ * Mark the pilot dead. There is no respawn in Nova — a strict pilot is
+ * gone for good, an ordinary one reloads their last save — so this only
+ * records it. Returns 1 when the pilot was strict.
+ */
+int player_died(nov_pilot *pilot, const nov_store *store);
+
+/*
  * Eject: the hull stays where it was, disabled and carrying whatever
  * shields and armour it had left, and the player flies off in ship 895
  * — the one CE calls "Escape Pod". Returns 0 when there is no pod

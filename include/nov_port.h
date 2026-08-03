@@ -72,6 +72,13 @@ typedef struct nov_pilot {
      */
     int         misn_cargo;
     /*
+     * Set when the player is destroyed. The manual: a strict pilot who
+     * dies "is truly dead", while an ordinary one reopens the file and
+     * resumes from the last save. Neither respawns, so nothing clears
+     * this except starting over.
+     */
+    int         dead;
+    /*
      * Per-spöb defense-fleet survivors (PE spöb runtime +0x466, persisted
      * in the pilot file): −1 means untouched — the authored DefCount
      * governs — and a demand's wave launches write the thinned count

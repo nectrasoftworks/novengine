@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 12 };
+enum { NOV_SAVE_VERSION = 13 };
 
 /*
  * Active mission progress for multi-session play.
@@ -76,6 +76,8 @@ typedef struct nov_save_misn {
 } nov_save_misn;
 
 typedef struct nov_save_blob {
+    /* v13: whether this pilot has already died. */
+    int         dead;
     int         credits;
     nov_i16     ship_id;
     nov_i16     syst_id;

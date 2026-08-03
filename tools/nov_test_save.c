@@ -709,6 +709,45 @@ int main(void)
         remove(rpath);
     }
 
+    /*
+     * Death. There is no respawn in Nova: the manual makes a strict
+     * pilot "truly dead", and an ordinary one reopens the file and
+     * resumes from the last save. The mark has to survive the file
+     * either way, or a strict pilot could just be reopened.
+     */
+    {
+        const char *dpath = "/tmp/nov_test_dead.npil";
+        nov_save_blob da;
+        nov_save_blob db;
+        nov_pilot dp;
+        nov_ship_class dh;
+
+        memset(&dh, 0, sizeof(dh));
+        nov_pilot_init(&dp, &dh, 900);
+        dp.strict = 1;
+        expect(dp.dead == 0, "a new pilot is not dead");
+        expect(player_died(&dp, NULL) == 1, "a strict pilot dies for good");
+        expect(dp.dead == 1, "and is marked");
+
+        memset(&da, 0, sizeof(da));
+        da.ship_id = 128;
+        nov_escort_init(&da.escorts);
+        nov_save_pack_pilot_meta(&da, &dp);
+        expect(da.dead == 1 && da.strict == 1, "both flags reach the blob");
+        expect(nov_save_write(dpath, &da) == NOV_OK, "wrote the dead pilot");
+        expect(nov_save_read(dpath, &db) == NOV_OK, "read it back");
+        expect(db.dead == 1 && db.strict == 1,
+               "and death survives the round trip");
+
+        /* An ordinary pilot dies too, but the file is still openable. */
+        dp.strict = 0;
+        dp.dead = 0;
+        expect(player_died(&dp, NULL) == 0,
+               "an ordinary pilot's death is not final");
+        expect(dp.dead == 1, "though it is still recorded");
+        remove(dpath);
+    }
+
     if (fails == 0) {
         printf("nov_test_save: ALL PASS\n");
         return 0;
