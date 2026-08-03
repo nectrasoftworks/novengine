@@ -344,6 +344,97 @@ int main(void)
         printf("(skip CE data checks: EV Nova/Nova Files absent)\n");
     }
 
+    /*
+     * The duplicate-position chain, the whole-point gate and the
+     * truncation (PE FUN_00467140).
+     */
+    {
+        static nov_govt_table dg;
+        static nov_legal_map dm;
+        nov_legal dl;
+
+        nov_govt_table_init(&dg);
+        dg.g[128].loaded = 1;
+        dg.g[128].id = 128;
+        dg.g[128].class_id[0] = dg.g[128].class_id[1] =
+            dg.g[128].class_id[2] = dg.g[128].class_id[3] = -1;
+        dg.g[128].ally[0] = dg.g[128].ally[1] = dg.g[128].ally[2] =
+            dg.g[128].ally[3] = -1;
+        dg.g[128].enemy[0] = dg.g[128].enemy[1] = dg.g[128].enemy[2] =
+            dg.g[128].enemy[3] = -1;
+        dg.g[128].kill_penalty = 90;
+        dg.g[128].shoot_penalty = 1;
+
+        nov_legal_map_init(&dm);
+        /* 300 and 301 share a galaxy position; 302 hangs off 300. */
+        dm.syst[300].govt = 128;
+        dm.syst[300].inhabited = 1;
+        dm.syst[300].links[0] = 302;
+        dm.syst[300].dup_head = 300;
+        dm.syst[300].dup_next = 301;
+        dm.syst[301].govt = 128;
+        dm.syst[301].inhabited = 1;
+        dm.syst[301].dup_head = 300;
+        dm.syst[302].govt = 128;
+        dm.syst[302].inhabited = 1;
+        dm.syst[302].links[0] = 300;
+        dm.syst[302].links[1] = 303;
+        dm.syst[303].govt = 128;
+        dm.syst[303].inhabited = 1;
+        dm.syst[303].links[0] = 302;
+        dm.count = 4;
+
+        nov_legal_init(&dl, &dm, &dg);
+        (void)nov_legal_apply(&dl, &dm, &dg, 300, 128, NOV_CRIME_KILL);
+        expect(nov_legal_get(&dl, 300) == -90,
+               "the crime lands where it happened");
+        expect(nov_legal_get(&dl, 301) == -90,
+               "and on every system sharing that galaxy position");
+        /*
+         * One hop out: 90 x 0.65 = 58.5, TRUNCATED — the PE's FIST
+         * idiom — so -58, where rounding away from zero said -59.
+         */
+        expect(nov_legal_get(&dl, 302) == -58,
+               "the hop delta truncates toward zero");
+
+        /*
+         * A shot (penalty 1) applies at the scene, but its hop delta
+         * of 0.65 is under a whole point: nothing moves at 302, and
+         * because nothing moved the spread ends there — 303 never
+         * hears of it even though 0.65 x 0.65 is still above 0.01.
+         */
+        nov_legal_init(&dl, &dm, &dg);
+        (void)nov_legal_apply(&dl, &dm, &dg, 300, 128, NOV_CRIME_SHOOT);
+        expect(nov_legal_get(&dl, 300) == -1, "a shot is one point here");
+        expect(nov_legal_get(&dl, 302) == 0,
+               "a fraction of a point moves nobody");
+        expect(nov_legal_get(&dl, 303) == 0,
+               "and a stop that moved nobody ends the spread");
+    }
+
+    /* Stock data really does carry duplicate-position groups. */
+    if (access("EV Nova/Nova Files", R_OK) == 0) {
+        static nov_store st;
+
+        memset(&st, 0, sizeof(st));
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_legal_map lm;
+            int i2;
+            int grouped = 0;
+
+            (void)nov_legal_map_load(&lm, &st);
+            for (i2 = 0; i2 < NOV_LEGAL_MAX_SYST; i2++) {
+                if (lm.syst[i2].dup_head >= 0) {
+                    grouped++;
+                }
+            }
+            printf("  %d system(s) in duplicate-position groups\n", grouped);
+            expect(grouped >= 2,
+                   "map_load chains the galaxy's duplicate positions");
+            nov_store_free(&st);
+        }
+    }
+
     printf("\nnov_test_legal: %s\n", fails ? "FAIL" : "ALL PASS");
     return fails ? 1 : 0;
 }
