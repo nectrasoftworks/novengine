@@ -939,6 +939,34 @@ int main(void)
                "Contribute halves parsed");
     }
 
+    /*
+     * Bible ShipNameID / ShipSubtitle: STR# ids for the special ships'
+     * name and subtitle, which the target display prefers over the
+     * hull's (PE 0045f530's chain).
+     */
+    {
+        nov_u8 blob[0x7b2];
+        nov_misn m;
+
+        memset(blob, 0, sizeof(blob));
+        blob[42] = 0x61;
+        blob[43] = 0xb7; /* ShipNameID 25015 */
+        blob[50] = 0x61;
+        blob[51] = 0xb8; /* ShipSubtitle 25016 */
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0,
+               "ship-name fixture parses");
+        expect(m.ship_name_id == 25015 && m.ship_subtitle_id == 25016,
+               "ShipNameID at +42 and ShipSubtitle at +50");
+        /* Below 128 is the Bible's "ignored". */
+        blob[42] = 0;
+        blob[43] = 0;
+        blob[50] = 0xff;
+        blob[51] = 0xff;
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0 &&
+                   m.ship_name_id == -1 && m.ship_subtitle_id == -1,
+               "0 and -1 both mean the ordinary hull name");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

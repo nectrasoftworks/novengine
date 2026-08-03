@@ -816,13 +816,16 @@ static void resolve_status_target(nov_status_target *tg)
     n = &g_sim.traffic.npcs[ti];
     tg->valid = 1;
     tg->name = n->name;
-    tg->subtitle = n->cls.subtitle;
     /*
-     * PE 0045f530 name chain: a mission ship's own name wins, then the
-     * përs name (+0xc8d0), then the hull class. We have the përs link,
-     * so that middle step is real; mission-ship names would need the
-     * mïsn runtime record, which we do not carry yet.
-     *
+     * PE 0045f530's subtitle chain: the mission ship's ShipSubtitle
+     * first, then the përs or hull subtitle. The name chain above it is
+     * the same shape — a mission ship carries its ShipNameID string in
+     * `name` from the moment it spawns, so the story ship reads as
+     * itself rather than as its hull.
+     */
+    tg->subtitle =
+        n->subtitle[0] != '\0' ? n->subtitle : n->cls.subtitle;
+    /*
      * Cached by id — the panel redraws every frame and this would
      * otherwise re-read the resource each time.
      */

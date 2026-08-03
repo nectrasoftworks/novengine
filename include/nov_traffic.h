@@ -41,6 +41,12 @@ typedef struct nov_npc {
     int            alive;
     nov_i16        ship_id;
     char           name[64];
+    /*
+     * The line under the name on the target display (PE 0045f530's
+     * subtitle chain): a mission ship's ShipSubtitle when it has one,
+     * else the përs or hull subtitle the caller filled in.
+     */
+    char           subtitle[64];
     nov_ship_class cls;
     nov_shan       shan;
     nov_sprite     sprite;

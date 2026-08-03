@@ -60,6 +60,17 @@ typedef struct nov_misn {
     nov_i16 avail_random; /* 1–100; 100 = always */
     nov_i16 travel_stel;
     nov_i16 return_stel;
+    /*
+     * Bible ShipNameID / ShipSubtitle (disk +42 / +50): STR# ids the
+     * special ships take their name and subtitle from, -1 for the
+     * ordinary hull name. The target display prefers them over the përs
+     * name and the hull class (PE 0045f530 reads the mïsn runtime's
+     * +0x6d and +0xad, which the accept path fills from these).
+     * Verified in CE: mïsn 639 names its ships "Desperation" from STR#
+     * 25015 and subtitles them "Prison Ship" from 25016.
+     */
+    nov_i16 ship_name_id;
+    nov_i16 ship_subtitle_id;
     nov_i16 cargo_type;  /* -1 none; 0–5 commodity; 1000 random std */
     nov_i16 cargo_qty;   /* -1 none; >0 tons; ≤-2 → abs +/- 50% */
     nov_i16 pickup_mode;

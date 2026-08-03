@@ -6,6 +6,7 @@
 #include "nov_spob.h"
 #include "nov_legal.h"
 #include "nov_rank.h"
+#include "nov_rnd.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
 #include "nov_traffic.h"
@@ -279,6 +280,19 @@ int nov_misn_parse(nov_misn *out,
     out->travel_stel = nov_read_be16s(data + 12);
     out->return_stel = nov_read_be16s(data + 14);
     /* CE cargo block (see file header comment). */
+    /* Bible ShipNameID @+42, ShipSubtitle @+50 (both STR# ids, -1 off). */
+    out->ship_name_id = -1;
+    out->ship_subtitle_id = -1;
+    if (size >= 44u) {
+        nov_i16 v = nov_read_be16s(data + 42);
+
+        out->ship_name_id = v >= 128 ? v : (nov_i16)-1;
+    }
+    if (size >= 52u) {
+        nov_i16 v = nov_read_be16s(data + 50);
+
+        out->ship_subtitle_id = v >= 128 ? v : (nov_i16)-1;
+    }
     out->cargo_type = nov_read_be16s(data + 16);
     out->cargo_qty = nov_read_be16s(data + 18);
     out->pickup_mode = nov_read_be16s(data + 20);
@@ -2066,6 +2080,38 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                                                  ang * (180.0f / 3.14159265f),
                                                  fof, 2 /* mission role */);
             if (slot >= 0) {
+                /*
+                 * Bible ShipNameID / ShipSubtitle: a special ship takes
+                 * its name (and subtitle) from the mission's STR#, which
+                 * is what the target display shows ahead of the përs name
+                 * and the hull class (PE 0045f530's chain, reading the
+                 * mïsn runtime fields the accept path fills from these).
+                 * One string per ship, picked at random as the PE does.
+                 */
+                if (a->def.ship_name_id >= 128) {
+                    char nm[64];
+
+                    if (nov_strl_get_one(store, a->def.ship_name_id,
+                                         nov_rnd(10) + 1, nm,
+                                         sizeof(nm)) == NOV_OK &&
+                        nm[0] != '\0') {
+                        snprintf(traffic->npcs[slot].name,
+                                 sizeof(traffic->npcs[slot].name), "%.63s",
+                                 nm);
+                    }
+                }
+                if (a->def.ship_subtitle_id >= 128) {
+                    char sub[64];
+
+                    if (nov_strl_get_one(store, a->def.ship_subtitle_id,
+                                         nov_rnd(10) + 1, sub,
+                                         sizeof(sub)) == NOV_OK &&
+                        sub[0] != '\0') {
+                        snprintf(traffic->npcs[slot].subtitle,
+                                 sizeof(traffic->npcs[slot].subtitle),
+                                 "%.63s", sub);
+                    }
+                }
                 /*
                  * Bible ShipGoal 5: rescue targets start out disabled.
                  * `disabled` is derived from armour every tick, so setting

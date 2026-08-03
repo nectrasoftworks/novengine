@@ -32,12 +32,15 @@ Fields seen so far, all found while reversing something else:
 | `+0x33` | the slot is live | `FUN_0041f330` |
 | `+0x55` | flags; bit `0x400` suppresses the "cargo lost" message, `0x10` makes the load re-arm on reload | `FUN_0041f330`, `FUN_004ca120` |
 | `+0x67`, `+0x69` | a counter the pilot load clears and re-arms to rnd(70)+70 | `FUN_004ca120` |
-| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) | `FUN_0045f530` |
-| `+0xad` | **mission ship subtitle** (same convention) | `FUN_0045f530` |
+| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) — filled at accept from the mïsn's ShipNameID STR# (disk +42) | `FUN_0045f530` |
+| `+0xad` | **mission ship subtitle** (same convention) — from ShipSubtitle (disk +50) | `FUN_0045f530` |
 
-**Blocks:** the target display's name chain. The PE shows a mission ship's
-own name over the përs name over the hull class (`0045f530`); we do the
-last two. A story ship that should read as itself reads as its hull.
+**No longer blocks the name chain.** The two string fields are only ever
+filled from the mission's own ShipNameID and ShipSubtitle STR# ids, so the
+engine names its special ships from those resources at spawn and the
+target display reads a story ship as itself. Verified against CE: mïsn 639
+names its ships "Desperation" (STR# 25015) and subtitles them "Prison
+Ship" (25016).
 
 **To reverse:** the writer. `FUN_0041d6e0` (the mission-ship spawn tick,
 frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) populate it; the accept
