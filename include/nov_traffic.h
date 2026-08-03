@@ -205,6 +205,8 @@ typedef struct nov_npc {
      */
     int            cloak_fuel_drain;
     int            cloak_shield_drain;
+    /* The device's whole ModVal, for its behaviour bits. */
+    int            cloak_mod_val;
     float          cloak;
     int            cloak_dir;
 } nov_npc;
@@ -300,6 +302,21 @@ typedef struct nov_player_vitals {
     int   cloak_shield_drain;
     int   cloak_want;   /* the pilot has asked for it */
     int   cloak_fuel_tenths; /* fractional fuel carried between frames */
+    /*
+     * The device's whole ModVal. The behaviour bits live here — visible
+     * on radar, drops shields on activation, deactivates on damage, area
+     * cloak — and in CE they are the entire character of a cloak, since
+     * no stock device drains fuel at all.
+     */
+    int   cloak_mod_val;
+    /* Set by whatever hurt us this frame, read once by the cloak step. */
+    int   cloak_took_hit;
+    /*
+     * Whether the device was actually running last step, as against
+     * cloak_want, which is only what the pilot asked for. The
+     * drop-shields charge is levied on the change between them.
+     */
+    int   cloak_engaged;
 } nov_player_vitals;
 
 /*

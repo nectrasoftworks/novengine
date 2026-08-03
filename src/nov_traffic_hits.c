@@ -433,6 +433,7 @@ static void apply_blast(nov_traffic *t,
                                              dist2_to(s, px, py),
                                              s->blast_radius),
                           pv->ionize_max);
+    pv->cloak_took_hit = 1;
     nov_damage_apply(&pv->shields, &pv->armor, pv->max_shields,
                      (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
                      s->shield_pierce, s->disable_only);
@@ -738,6 +739,8 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                 float mm = s->mass_damage - (float)lost;
                 if (em < 0.0f) { em = 0.0f; }
                 if (mm < 0.0f) { mm = 0.0f; }
+                /* ModVal 0x0008: a hit shakes the cloak loose. */
+                player->cloak_took_hit = 1;
                 player->ion = nov_ion_add(player->ion, s->ionization,
                                           player->ionize_max);
                 nov_damage_apply(&player->shields, &player->armor,

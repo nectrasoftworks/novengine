@@ -1,4 +1,5 @@
 #include "nov_traffic.h"
+#include "nov_outf.h"
 #include "nov_traffic_internal.h"
 #include "nov_rank.h"
 
@@ -611,6 +612,18 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
     }
     want = v->cloak_want;
     /*
+     * "Cloak deactivates when ship takes damage". Four of the six stock
+     * devices say so, both Cloaking Organs among them, which is what
+     * makes a Vell-os pilot's cloak a way out of a fight rather than a
+     * way to stay in one.
+     */
+    if (v->cloak_took_hit) {
+        v->cloak_took_hit = 0;
+        if ((v->cloak_mod_val & NOV_CLOAK_OFF_ON_HIT) != 0) {
+            want = 0;
+        }
+    }
+    /*
      * A shield-draining cloak needs the shields in hand before it will
      * engage — the PE compares the drain against the shields and gives
      * up when it is short, which is what makes a shield cloak useless in
@@ -623,6 +636,16 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
     if (want && v->cloak_fuel_drain > 0 && v->fuel <= 0) {
         want = 0;
     }
+    /*
+     * "Immediately drops shields on activation" — the Fed and Rebel
+     * devices, which is the whole reason they are free to run. Charged
+     * once, on the frame the cloak starts coming up.
+     */
+    if (want && !v->cloak_engaged &&
+        (v->cloak_mod_val & NOV_CLOAK_DROP_SHIELDS) != 0) {
+        v->shields = 0.0f;
+    }
+    v->cloak_engaged = want;
     v->cloak_want = want;
     v->cloak_dir = want ? 1 : -1;
     v->cloak += (want ? 1.0f : -1.0f) * dt * 32.0f;
@@ -693,6 +716,7 @@ static void resolve_default_outfits(nov_npc *n, const nov_store *store)
             n->has_cloak = 1;
             n->cloak_fuel_drain = (item.mod_val >> 4) & 0xf;
             n->cloak_shield_drain = (item.mod_val >> 8) & 0xf;
+            n->cloak_mod_val = item.mod_val;
         }
     }
 }

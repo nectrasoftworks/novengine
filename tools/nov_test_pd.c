@@ -513,6 +513,51 @@ int main(void)
         nov_player_cloak_step(&v, 1.0f);
         expect(v.fuel == 6, "a fuel cloak costs its nibble a second too");
 
+        /*
+         * The behaviour bits, which in CE are the whole character of a
+         * cloak: not one of the six stock devices drains fuel, and every
+         * one of them sets at least one of these.
+         *
+         * 0x0004, "immediately drops shields on activation" — the Fed
+         * and Rebel devices, which is why they are free to run.
+         */
+        memset(&v, 0, sizeof v);
+        v.has_cloak = 1;
+        v.cloak_mod_val = 0x000e; /* the Fed Cloaking Device */
+        v.shields = 40.0f;
+        v.cloak_want = 1;
+        nov_player_cloak_step(&v, 0.1f);
+        expect(v.shields == 0.0f,
+               "a Fed cloak takes the shields with it on the way up");
+
+        /* And only once — coming up further does not charge again. */
+        v.shields = 5.0f;
+        nov_player_cloak_step(&v, 0.1f);
+        expect(v.shields == 5.0f, "and charges for it only once");
+
+        /*
+         * 0x0008, "cloak deactivates when ship takes damage". Four of
+         * the six say so, both Cloaking Organs among them.
+         */
+        v.cloak = 32.0f;
+        v.cloak_took_hit = 1;
+        nov_player_cloak_step(&v, 0.1f);
+        expect(v.cloak_want == 0 && v.cloak_dir == -1,
+               "and a hit shakes it loose again");
+        expect(v.cloak_took_hit == 0, "the mark being spent when read");
+
+        /* A device without the bit rides the hit out. */
+        memset(&v, 0, sizeof v);
+        v.has_cloak = 1;
+        v.cloak_mod_val = 0x0002; /* the Wraith device: radar only */
+        v.cloak = 32.0f;
+        v.cloak_want = 1;
+        v.cloak_took_hit = 1;
+        nov_player_cloak_step(&v, 0.1f);
+        expect(v.cloak_want == 1, "one without the bit rides the hit out");
+        expect(v.shields == 0.0f,
+               "and takes no shields on the way up either");
+
         /* No device, no cloak, whatever the pilot asks for. */
         memset(&v, 0, sizeof v);
         v.cloak_want = 1;

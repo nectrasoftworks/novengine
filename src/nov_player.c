@@ -227,6 +227,7 @@ void update_player(player_frame *pf)
              * are: a refit takes effect at once.
              */
             vitals->has_cloak = pilot->cloak_mod_val != 0;
+            vitals->cloak_mod_val = pilot->cloak_mod_val;
             vitals->cloak_fuel_drain =
                 nov_outf_cloak_fuel_drain((nov_i16)pilot->cloak_mod_val);
             vitals->cloak_shield_drain =

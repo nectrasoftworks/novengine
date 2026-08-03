@@ -356,9 +356,12 @@ static void status_draw_radar(SDL_Renderer *ren,
             }
             /*
              * Bible ModType 30 "cloak scanner": bit 0 reveals cloaked
-             * ships on radar. Without it they simply leave the scope.
+             * ships on radar. Without it they simply leave the scope —
+             * unless their own device carries ModVal 0x0002, "visible on
+             * radar", which five of the six stock cloaks do.
              */
             if (nov_npc_cloaked(n) &&
+                (n->cloak_mod_val & NOV_CLOAK_ON_RADAR) == 0 &&
                 (pilot == NULL || (pilot->cloak_scan & 0x0001) == 0)) {
                 continue;
             }

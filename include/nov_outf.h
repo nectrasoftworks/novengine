@@ -235,6 +235,23 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field);
  *
  * PE: FUN_00465090 / FUN_00464db0 — match, one nibble each.
  */
+/*
+ * The rest of the ModType 17 ModVal, which in CE is the whole character
+ * of a cloaking device: not one of the six stock cloaks uses the fuel
+ * nibble, and every one of them sets at least one of these.
+ *
+ *   Fed Cloaking Device      0x000e  radar, drop shields, off on damage
+ *   Rebel Cloaking Device    0x0006  radar, drop shields
+ *   Wraith Cloaking Device   0x0002  radar
+ *   Cloaking Organ (8/s)     0x080b  fade fast, radar, off on damage
+ *   Cloaking Organ (4/s)     0x0409  fade fast, off on damage
+ */
+#define NOV_CLOAK_FADE_FAST    0x0001u
+#define NOV_CLOAK_ON_RADAR     0x0002u
+#define NOV_CLOAK_DROP_SHIELDS 0x0004u
+#define NOV_CLOAK_OFF_ON_HIT   0x0008u
+#define NOV_CLOAK_AREA         0x1000u
+
 int nov_outf_cloak_fuel_drain(nov_i16 mod_val);
 int nov_outf_cloak_shield_drain(nov_i16 mod_val);
 
