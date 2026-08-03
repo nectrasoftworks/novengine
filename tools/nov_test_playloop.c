@@ -186,7 +186,9 @@ int main(void)
                 .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal});
         expect(slot >= 0, "play: accept mission");
         expect(nov_bits_test(&pilot.bits, 100) == 1, "play: OnAccept bit");
-        expect(pilot.cargo[0] == 3, "play: cargo on accept");
+        expect(pilot.misn_cargo == 3, "play: cargo on accept");
+        expect(pilot.cargo[0] == 0,
+               "play: and the commodity hold stays empty");
         log.active[slot].travel_spob = 200;
         log.active[slot].return_spob = 128;
         (void)nov_misn_on_land(&log, &pilot,
@@ -237,7 +239,7 @@ int main(void)
                "play: PICK_BOARD accept no cargo yet");
         expect(log.active[slot].return_spob < 0, "play: return_spob unresolved");
         nov_misn_note_boarded(&log, &pilot, 1, -1, NULL); /* any board */
-        expect(log.active[slot].cargo_picked == 1 && pilot.cargo[2] == 4,
+        expect(log.active[slot].cargo_picked == 1 && pilot.misn_cargo == 4,
                "play: board success loads cargo");
         pay = nov_misn_on_land(&log, &pilot,
             &(nov_misn_world){

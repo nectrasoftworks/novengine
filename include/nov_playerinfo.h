@@ -2,6 +2,7 @@
 #define NOV_PLAYERINFO_H
 
 #include "nov_junk.h"
+#include "nov_misn.h"
 #include "nov_port.h"
 #include "nov_store.h"
 #include "nov_types.h"
@@ -24,15 +25,18 @@ extern "C" {
  * "You are carrying …": every standard commodity and jünk stack aboard,
  * with its tonnage, then the free-space clause.
  *
- * PE: FUN_0049c050 — close, its first blob. The mission-cargo entries
- * the PE folds in come from the mïsn runtime record, which the engine
- * does not carry; standard and jünk cargo are complete.
+ * Mission cargo is listed too, one entry per carrying mission, since
+ * each mission owns its own tonnage rather than sharing the commodity
+ * hold.
+ *
+ * PE: FUN_0049c050 — match, its first blob.
  */
 int nov_playerinfo_cargo(char *out,
                          size_t sz,
                          const nov_store *store,
                          const nov_pilot *pilot,
-                         const nov_junk_table *junk);
+                         const nov_junk_table *junk,
+                         const struct nov_misn_log *missions);
 
 /*
  * "You have …": the outfits aboard, folded by LCName, ordered by

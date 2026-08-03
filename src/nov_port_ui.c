@@ -2549,8 +2549,8 @@ static void draw_port_player(SDL_Renderer *ren,
         char para[512];
 
         y += 4;
-        if (nov_playerinfo_cargo(para, sizeof(para), store, pilot, junk_tbl) ==
-                0 &&
+        if (nov_playerinfo_cargo(para, sizeof(para), store, pilot, junk_tbl,
+                                 missions) == 0 &&
             para[0] != '\0') {
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
             y += nov_font_draw_wrapped(ren, box.x + 12, y, box.w - 24,

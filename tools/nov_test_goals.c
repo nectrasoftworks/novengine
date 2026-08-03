@@ -760,6 +760,87 @@ int main(void)
         }
     }
 
+    /*
+     * Mission cargo is the mission's own (PE mïsn runtime +0x14). It
+     * fills the hold through GetCargoUsed and nothing else can reach
+     * it: the trade centre cannot sell it, and two missions carrying
+     * the same commodity keep separate piles.
+     */
+    {
+        nov_pilot p;
+        nov_ship_class hull;
+        nov_misn da;
+        nov_misn db;
+        int sa;
+        int sb;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.cargo = 50;
+        nov_pilot_init(&p, &hull, 10000);
+        p.cargo_cap = 50;
+        nov_misn_log_init(&log);
+
+        memset(&da, 0, sizeof(da));
+        snprintf(da.name, sizeof(da.name), "Food Run A");
+        da.id = 360;
+        da.ship_goal = -1;
+        da.cargo_type = 0;
+        da.cargo_qty = 10;
+        da.pickup_mode = NOV_MISN_PICK_START;
+        da.dropoff_mode = NOV_MISN_DROP_RETURN;
+        da.travel_stel = -1;
+        da.return_stel = 128;
+        da.can_abort = 1;
+        db = da;
+        db.id = 361;
+        snprintf(db.name, sizeof(db.name), "Food Run B");
+        db.cargo_qty = 15;
+        db.return_stel = 129; /* B goes somewhere else */
+
+        sa = nov_misn_accept(&log, &da, &p,
+                             &(nov_misn_world){.store = NULL,
+                                               .syst_id = 130,
+                                               .spob_id = 128,
+                                               .cal = &cal});
+        sb = nov_misn_accept(&log, &db, &p,
+                             &(nov_misn_world){.store = NULL,
+                                               .syst_id = 130,
+                                               .spob_id = 128,
+                                               .cal = &cal});
+        expect(sa >= 0 && sb >= 0, "two food deliveries accepted");
+        expect(p.cargo[0] == 0,
+               "neither one touched the commodity hold");
+        expect(p.misn_cargo == 25, "but both fill it: 25 t aboard");
+        expect(nov_pilot_cargo_used(&p) == 25, "GetCargoUsed sees all of it");
+        expect(nov_pilot_cargo_free(&p) == 25, "and half the hold is left");
+
+        /* Buying food uses only what is actually free. */
+        p.cargo[0] = 25;
+        expect(nov_pilot_cargo_free(&p) == 0, "filling the rest fills it");
+
+        /* Delivering A takes A's ten tons and leaves B's fifteen. */
+        p.cargo[0] = 0;
+        log.active[sa].visited_travel = 1;
+        {
+            int done = 0;
+            (void)nov_misn_on_land(&log, &p,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        }
+        expect(p.misn_cargo == 15, "A delivered, B still carrying fifteen");
+        expect(log.active[sb].cargo_picked == 1 &&
+                   log.active[sb].cargo_dropped == 0,
+               "and B has not been touched");
+
+        /* A reload rebuilds the total from the slots. */
+        p.misn_cargo = 0;
+        nov_misn_sync_cargo(&log, &p);
+        expect(p.misn_cargo == 15, "a reload finds the same fifteen tons");
+    }
+
     if (fails == 0) {
         printf("nov_test_goals: ALL PASS\n");
         return 0;

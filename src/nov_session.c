@@ -1453,6 +1453,8 @@ void apply_save_blob(const nov_save_blob *blob,
     deaths = vitals->deaths;
     nov_save_unpack_pilot_meta(blob, pilot);
     nov_save_unpack_missions(blob, missions, store);
+    /* The restored slots arrive already carrying. */
+    nov_misn_sync_cargo(missions, pilot);
     nov_save_unpack_oops(blob, &oopses);
     nov_save_unpack_junk(blob, pilot);
     nov_save_unpack_defense(blob, pilot);

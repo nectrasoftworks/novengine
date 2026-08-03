@@ -1,5 +1,6 @@
 #include "nov_playerinfo.h"
 
+#include "nov_misn.h"
 #include "nov_outf.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
@@ -201,9 +202,10 @@ int nov_playerinfo_cargo(char *out,
                          size_t sz,
                          const nov_store *store,
                          const nov_pilot *pilot,
-                         const nov_junk_table *junk)
+                         const nov_junk_table *junk,
+                         const nov_misn_log *missions)
 {
-    pi_entry list[NOV_CARGO_TYPES + NOV_JUNK_MAX];
+    pi_entry list[NOV_CARGO_TYPES + NOV_JUNK_MAX + NOV_MISN_ACTIVE_MAX];
     int n = 0;
     int i;
     int freeh;
@@ -235,6 +237,29 @@ int nov_playerinfo_cargo(char *out,
                          junk->def[i].name);
                 n++;
             }
+        }
+    }
+
+    /*
+     * Each mission's own tonnage, listed separately — two deliveries of
+     * the same commodity are two entries, because they are two piles.
+     */
+    if (missions != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            const nov_misn_active *a = &missions->active[i];
+
+            if (!a->used || a->cargo_qty <= 0 || !a->cargo_picked ||
+                a->cargo_dropped || a->cargo_type < 0 ||
+                a->cargo_type >= NOV_CARGO_TYPES) {
+                continue;
+            }
+            list[n].count = a->cargo_qty;
+            list[n].weight = -1 - NOV_JUNK_MAX - i; /* last, in slot order */
+            snprintf(list[n].one, sizeof(list[n].one), "ton of %.40s",
+                     nov_trade_name(a->cargo_type));
+            snprintf(list[n].many, sizeof(list[n].many), "tons of %.40s",
+                     nov_trade_name(a->cargo_type));
+            n++;
         }
     }
 

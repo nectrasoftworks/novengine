@@ -54,7 +54,9 @@ int main(void)
 
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept delivery");
-    expect(pilot.cargo[0] == 5, "cargo loaded on accept");
+    expect(pilot.misn_cargo == 5, "cargo loaded on accept");
+    expect(pilot.cargo[0] == 0,
+           "and it is the mission's, not in the commodity hold");
     expect(log.active[slot].cargo_picked == 1, "picked flag");
 
     /* Travel land */
@@ -77,7 +79,7 @@ int main(void)
 
     /* Abort with cargo */
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && pilot.cargo[0] == 5, "re-accept with cargo");
+    expect(slot >= 0 && pilot.misn_cargo == 5, "re-accept with cargo");
     expect(nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}) == 1, "abort ok");
     expect(pilot.cargo[0] == 0, "abort dumps cargo");
 

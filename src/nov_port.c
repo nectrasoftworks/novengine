@@ -67,12 +67,17 @@ void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left)
 }
 
 /*
- * Tons aboard: the six standard holds plus every jünk stack.
+ * Tons aboard: the six standard holds, every jünk stack, and every live
+ * mission's own cargo.
  *
- * PE: FUN_0046a5d0 [GetCargoUsed] — close, its commodity and jünk
- * loops; the PE also adds what the escort roster carries for active
- * missions (mïsn runtime +0x14), which the engine's mission runtime
- * does not track per-escort yet.
+ * PE: FUN_0046a5d0 [GetCargoUsed] — match. Its three sources are the
+ * six commodity words at player +0x7a, each live mission slot's
+ * quantity at mïsn runtime +0x14, and each jünk record's +0x22. Mission
+ * cargo is summed here and nowhere else, which is exactly what makes it
+ * unsellable: it fills the hold without ever being in it.
+ *
+ * The PE skips the mission and jünk loops when player +0x86 is set — a
+ * mode flag we have no counterpart for and no caller that needs.
  */
 int nov_pilot_cargo_used(const nov_pilot *p)
 {
@@ -88,6 +93,9 @@ int nov_pilot_cargo_used(const nov_pilot *p)
         if (p->junk[i] > 0) {
             n += p->junk[i];
         }
+    }
+    if (p->misn_cargo > 0) {
+        n += p->misn_cargo;
     }
     return n;
 }

@@ -70,6 +70,12 @@ int main(void)
         &(nov_misn_world){
             .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal});
     expect(slot >= 0, "accept for save pack");
+    /*
+     * Mission cargo is the mission's, not the hold's. Put four tons of
+     * an ordinary commodity in as well, so the round-trip has both to
+     * carry.
+     */
+    pilot.cargo[1] = 4;
     log.active[slot].visited_travel = 1;
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;

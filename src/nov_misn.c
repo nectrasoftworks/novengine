@@ -778,6 +778,36 @@ int nov_misn_offer_dest_elsewhere(const nov_misn *m,
 }
 
 /*
+ * Recompute the pilot's mission-cargo tonnage from the log. Everything
+ * that loads or drops keeps it current as it goes; this is for the one
+ * place that cannot — restoring a pilot file, where the slots arrive
+ * already carrying.
+ *
+ * PE: none — the PE reads the mission table live in GetCargoUsed, so it
+ * has nothing to keep in step.
+ */
+void nov_misn_sync_cargo(const nov_misn_log *log, nov_pilot *pilot)
+{
+    int i;
+    int tons = 0;
+
+    if (pilot == NULL) {
+        return;
+    }
+    if (log != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            const nov_misn_active *a = &log->active[i];
+
+            if (a->used && a->cargo_qty > 0 && a->cargo_picked &&
+                !a->cargo_dropped) {
+                tons += a->cargo_qty;
+            }
+        }
+    }
+    pilot->misn_cargo = tons;
+}
+
+/*
  * PE: FUN_00441b40 — match, the sixteen-slot walk that ends it.
  */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
@@ -1114,8 +1144,14 @@ static int try_add_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
                a->cargo_qty, free_c);
         return 0;
     }
-    pilot->cargo[a->cargo_type] += a->cargo_qty;
+    /*
+     * The tonnage stays the mission's own (PE mïsn runtime +0x14). It
+     * never enters the six commodity holds, so the trade centre cannot
+     * sell it and a second mission carrying the same commodity keeps a
+     * separate pile.
+     */
     a->cargo_picked = 1;
+    pilot->misn_cargo += a->cargo_qty;
     printf("Mission \"%s\": loaded %d t %s.\n", a->def.name, a->cargo_qty,
            nov_trade_name(a->cargo_type));
     return 1;
@@ -1136,12 +1172,8 @@ static void drop_mission_cargo(nov_misn_active *a, nov_pilot *pilot)
         a->cargo_picked = 0;
         return;
     }
-    have = pilot->cargo[a->cargo_type];
-    if (have >= a->cargo_qty) {
-        pilot->cargo[a->cargo_type] -= a->cargo_qty;
-    } else {
-        pilot->cargo[a->cargo_type] = 0;
-    }
+    have = pilot->misn_cargo;
+    pilot->misn_cargo = have >= a->cargo_qty ? have - a->cargo_qty : 0;
     a->cargo_dropped = 1;
     /* Keep cargo_picked=1 so goal check still sees pickup history. */
     printf("Mission \"%s\": unloaded cargo.\n", a->def.name);

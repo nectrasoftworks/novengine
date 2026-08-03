@@ -683,12 +683,12 @@ int main(void)
         nov_pilot_init(&pi, &pihull, 0);
         pi.cargo_cap = 40;
 
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
                    strstr(para, "40 more tons") != NULL,
                "an empty hold reports its free space");
         pi.cargo[0] = 1;  /* Food */
         pi.cargo[4] = 12; /* Metal */
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
                    strstr(para, "a ton of Food") != NULL &&
                    strstr(para, "12 tons of Metal") != NULL &&
                    strstr(para, "and") != NULL,
@@ -696,11 +696,60 @@ int main(void)
         expect(strstr(para, ", and") == NULL,
                "two entries take no serial comma");
         pi.cargo[2] = 3;
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
                    strstr(para, ", and") != NULL,
                "three entries do");
         expect(strstr(para, "three tons of Medical Supplies") != NULL,
                "three is spelled out");
+
+        /*
+         * Mission cargo is listed too, and separately: two deliveries
+         * of the same commodity are two piles, not one (PE mïsn runtime
+         * +0x14, which GetCargoUsed sums but nothing merges).
+         */
+        {
+            nov_misn_log ml;
+            nov_misn md;
+            nov_pilot mp;
+            nov_ship_class mh;
+
+            memset(&mh, 0, sizeof(mh));
+            mh.cargo = 60;
+            nov_pilot_init(&mp, &mh, 0);
+            mp.cargo_cap = 60;
+            nov_misn_log_init(&ml);
+
+            memset(&md, 0, sizeof(md));
+            snprintf(md.name, sizeof(md.name), "Food One");
+            md.id = 370;
+            md.ship_goal = -1;
+            md.cargo_type = 0;
+            md.cargo_qty = 2;
+            md.pickup_mode = NOV_MISN_PICK_START;
+            md.travel_stel = -1;
+            md.return_stel = 128;
+            md.can_abort = 1;
+            (void)nov_misn_accept(&ml, &md, &mp,
+                                  &(nov_misn_world){.store = NULL,
+                                                    .syst_id = 130,
+                                                    .spob_id = 128,
+                                                    .cal = NULL});
+            md.id = 371;
+            snprintf(md.name, sizeof(md.name), "Food Two");
+            md.cargo_qty = 7;
+            (void)nov_misn_accept(&ml, &md, &mp,
+                                  &(nov_misn_world){.store = NULL,
+                                                    .syst_id = 130,
+                                                    .spob_id = 128,
+                                                    .cal = NULL});
+            (void)nov_playerinfo_cargo(para, sizeof(para), NULL, &mp, NULL,
+                                       &ml);
+            expect(strstr(para, "two tons of Food") != NULL &&
+                       strstr(para, "7 tons of Food") != NULL,
+                   "two food deliveries read as two piles");
+            expect(strstr(para, "51 more tons") != NULL,
+                   "and both eat into the free space");
+        }
 
         /* Extras: folded by LCName, honors kept out. */
         {

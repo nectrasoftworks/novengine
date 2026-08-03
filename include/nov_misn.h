@@ -425,6 +425,13 @@ int nov_misn_offer_dest_elsewhere(const nov_misn *m,
                                   const nov_i16 *spob_syst,
                                   nov_i16 syst_id);
 
+/*
+ * Recompute pilot->misn_cargo from the log. Only the pilot-file loader
+ * needs it; everything else keeps the total current as it loads and
+ * drops.
+ */
+void nov_misn_sync_cargo(const nov_misn_log *log, nov_pilot *pilot);
+
 /* 1 when this mission id already occupies a slot. */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);
 

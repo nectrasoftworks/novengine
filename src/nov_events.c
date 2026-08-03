@@ -4107,6 +4107,8 @@ mw.legal_map = &legal_map;
         nov_legal_init(&g_sim.legal, &legal_map, &govts);
         nov_save_unpack_legal(&blob, &g_sim.legal);
         nov_save_unpack_missions(&blob, &g_sim.missions, &store);
+        /* The restored slots arrive already carrying. */
+        nov_misn_sync_cargo(&g_sim.missions, &g_sim.pilot);
         if (blob.ship_id >= 128) {
             (void)game_ship_load(&g_sim.player, &store, blob.ship_id);
         }

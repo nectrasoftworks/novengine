@@ -55,6 +55,16 @@ typedef struct nov_pilot {
      */
     nov_i16     junk[NOV_JUNK_MAX];
     /*
+     * Tons of mission cargo aboard — the sum of every live mission's own
+     * quantity, which the PE keeps in the mission runtime (+0x14) and
+     * never mixes into the six commodity holds. GetCargoUsed adds it in
+     * (FUN_0046a5d0's first loop) so the hold fills, but nothing else
+     * can reach it: the trade centre cannot sell it, one mission cannot
+     * spend another's tonnage, and a police scan finds only the slot
+     * whose ScanMask matched. nov_misn_sync_cargo keeps it true.
+     */
+    int         misn_cargo;
+    /*
      * Per-spöb defense-fleet survivors (PE spöb runtime +0x466, persisted
      * in the pilot file): −1 means untouched — the authored DefCount
      * governs — and a demand's wave launches write the thinned count

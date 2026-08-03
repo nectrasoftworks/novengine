@@ -128,6 +128,9 @@ int jettison_cargo(nov_pilot *pilot,
              * (00440bf0) — you cannot deliver what you threw away.
              */
             a->cargo_picked = 0;
+            pilot->misn_cargo = pilot->misn_cargo >= a->cargo_qty
+                                    ? pilot->misn_cargo - a->cargo_qty
+                                    : 0;
             (void)nov_misn_abort(missions, i, pilot, world);
             lost++;
         }
