@@ -367,14 +367,15 @@ int nov_playerinfo_cargo(char *out,
             app(out, sz, num);
             app(out, sz, freeh == 1 ? " ton" : " tons");
             if (fleet_holds) {
+                char par[48];
                 int own = pilot->cargo_cap - used;
 
                 if (own < 0) {
                     own = 0;
                 }
-                snprintf(num, sizeof(num), " (%d ton%s free in your ship)",
+                snprintf(par, sizeof(par), " (%d ton%s free in your ship)",
                          own, own == 1 ? "" : "s");
-                app(out, sz, num);
+                app(out, sz, par);
             }
             app(out, sz, ".");
         }
