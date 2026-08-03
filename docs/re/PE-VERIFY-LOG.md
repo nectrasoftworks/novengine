@@ -27,17 +27,29 @@ partials; filtering their notes for ones that name something absent gives
 
 ## Where the audit stands
 
-Five slices have been swept end to end — combat and damage, AI and
+Seven slices have been swept end to end — combat and damage, AI and
 traffic, missions and control bits, economy and port, world and
-navigation — checking every `match` claim in them against its anchor.
-Roughly 140 claims examined, of which **34 did not survive**. That is a
-one-in-four failure rate on the strongest classification we have, and it
-is the number worth remembering: `match` written by the person who wrote
-the function is a hypothesis, not a result.
+navigation, the UI, and persistence and resource parsers — checking every
+`match` claim in each against its anchor. Roughly 160 claims examined, of
+which **38 did not survive**. That is a one-in-four failure rate on the
+strongest classification we have, and it is the number worth remembering:
+`match` written by the person who wrote the function is a hypothesis, not
+a result.
 
-Fourteen of the thirty-four are fixed; the rest are logged as #55-#79.
-The UI slice (#54) and the persistence and resource-parser slice are
-still in flight.
+Nineteen of the thirty-eight are fixed; the rest are logged as #55-#87.
+
+Still unverified: the roughly 150 `match` claims in files no slice
+covered — `nov_events.c`, `nov_frame_sim.c`, `nov_scriptfx*.c`,
+`nov_session.c`, `nov_dominate.c`, `nov_pilotlog.c`, `nov_prefs.c`, and
+`nov_hail.c` past the mood and bribe cluster.
+
+On the UI, the review's first job was to separate the exempt from the
+real, because SDL rendering is a deliberate placeholder and UI behaviour
+is not. Pixel output, fonts, sprite decoding, the texture cache and
+fit-to-window scaling are exempt and are listed as such on #54 so nobody
+re-files them. Which dialog variant is chosen, which buttons are greyed
+or dropped, what text is composed into them, and how a press is tracked
+are not exempt, and are #80-#86.
 
 Two things the sweep confirmed about method. Reading the shipped data
 still beats reading the binary: the single largest find of the sweep —
@@ -88,6 +100,14 @@ reader would have trusted.
 | `nov_pilot_cargo_used` / `nov_pilot_sees_cloaked` / `nov_pilot_dominates_any` | FUN_0046a5d0, 004652a0, 00441b40 | Confirmed; the cloak-see mapping of `ModVal & 2` / `& 1` to the two query kinds is the right way round. |
 | `nov_outf_cloak_fuel_drain` / `_shield_drain` | 00464db0, 00465090 | `(ModVal >> 4) & 0xf` and `(ModVal >> 8) & 0xf`, read from the raw listing — Ghidra has no function at the first address. |
 | `bearing_to` / `dist2_to` / `nov_ai_angle_to` / `traffic_heading_to` | FUN_0043b670, 0043b710 | Algebraically identical on all four quadrants and the degenerate case. The PE quantises to whole degrees through a runtime-built arctan table; ours is continuous. |
+| `nov_menu_anim_init` / `_btn_visible` / `_slide_draw_frame` | FUN_0048bc90, 004873b0, 0048c3c0 | The whole main-menu animation, including the x87 half-even correction and the 0.5 at `_DAT_00575938`. |
+| `dialog_origin` | FUN_004cf760 | The DLOG's stored top-left is discarded and only its size used, with the same truncating integer halve. |
+| `spob_item_for_hub` / `hub_btn_str` | FUN_004a0220 | Seven rects in the PE's order (items 12, 4, 7, 8, 9, 10, 11) and the label table `{0,5,6,7,8,15,9}` against our 1-based equivalent, odd 15/16 mission-BBS entry included. |
+| `nov_bar_gamble_play` | FUN_0047dc50 | Byte for byte, including the nested reroll that only fires when the first draw repeats the last card. |
+| `app_counted` / `join` / `sort_entries` | FUN_0049c050 | The a/an/two/three chain, the serial comma appearing only when `2 < total`, and the stable descending sweep. |
+| `nov_playerinfo_daily_expenses` | FUN_0049a540 | In full, including truncation at every step and the 0.01 at `_DAT_00575948`. |
+| `nov_pers_parse` / `nov_char_*` / `nov_oops_*` | FUN_004bd3c0, 004cd4b0, 00424f90 | Every disk offset in three parsers checked against the shipped records rather than the code: 516 përs, the one chär, 19 öops. Each column can be what we claim it is. |
+| `nov_strl_*` / `nov_store_*` / `nov_type_eq` / `nov_rmap_parse` / `nov_rle_decode` / `nov_sprite_pe_*` | various | The resource plumbing, traced case by case — including the comment stripper on five inputs and the archive walk's stride 0x110 with the id at +0xc. |
 
 ## Checked and wrong
 
@@ -128,6 +148,14 @@ reader would have trusted.
 | `nov_pilot_cloak_scan_bit3` / `nov_port_outfit_at_max` / `nov_rank_adjust_price` | FUN_0046ca60, 004656a0, 0049d640 | `match` | The NPC scan arm is missing; the max tally reads one mod slot of four and never fills `limit_out`; and the price rounds where the PE truncates. #74. |
 | `trade_apply` / `trade_qty_start` | FUN_0048c730 | `match` | The arms match but the free-hold ceiling they clamp against ignores escort capacity. #75. |
 | `nov_misn_pool_select` / `roll_ship_strings` / `nov_misn_accept_offer` | FUN_0043cf00, 0043f8c0 | `match` | Behaviour correct; anchors wrong or shared. Two functions cannot both `match` one 200-line routine. #68. |
+| `nov_plt_parse` date | FUN_004cb260 | field offsets | **Day and year were swapped.** `004cbe71`..`004cbe91` writes +0x14 to 0x73545a, +0x16 to 0x73545c and +0x18 to 0x735458; NewPilot fills the same three globals from the chär's day/month/year, which is how 23/6/1177 becomes the 23rd of June 1177. Every imported CE pilot arrived on day 1177 of year 23. Fixed. The doc's field table had the destination column right and only the names wrong, which is why it read as confirmation. |
+| `nov_hail_bribable` | FUN_0047e470 | `match` | The PE's first question is whether the ship has a government at all — an unaffiliated one always takes money. The arm had no parameter to live in. Fixed. |
+| `nov_pers_link_ok` | FUN_004235c0 | `match` | The last three bands are guarded on the system having a government, without which the 20000 band is satisfied by all 91 independent systems; and the first band starts at 9999, not 10000, because the comparison is against a zero-based index where -1 means independent. Fourth instance of the index-versus-id trap. Fixed. |
+| `nov_char_load` | FUN_004cd290 | `match` | That function is the default-chär scan, not a fetch by id — the PE has no fetch-a-chär-by-id at all, only by resource name. #87. |
+| `check_spobs` / `check_systs` | FUN_004bd3c0 | `match` | Missing the transit-body gate, so twenty stellars draw warnings the PE never prints; and the reciprocal-link warning names the wrong system as the source. #87. |
+| `offer_as_active` | FUN_0043d240 | `match` | That function resolves the offer's travel and return bands into spöbs and sets four fields ours never touches; ours is a field-copy shim over already-resolved values. #54. |
+| `draw_target_brackets` | FUN_0042ede0 | `match` | The red band is "currently targeting you or an escort, timer expired, not disabled, AI type outside a set of eight" — not government hostility. #86. |
+| `nov_playerinfo_extras` / `_honor_outfits` | FUN_0049c050 | `match` | The extras blob does not end with the item list — the trade-in value follows it; and the honors blob groups and counts rather than emitting bare names. #84. |
 
 ## Method
 
