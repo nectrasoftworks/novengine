@@ -61,6 +61,14 @@ static unsigned goods_of(const nov_spob *sp)
     unsigned bits = 0;
     int c;
 
+    /*
+     * The price-level test is gated on the commodity-exchange bit
+     * (Flags1 0x0002): twelve shipped stellars carry level bits with
+     * the flag clear, and the PE advertises none of them.
+     */
+    if (!nov_spob_has_trade(sp)) {
+        return 0;
+    }
     for (c = 0; c < NOV_CARGO_TYPES; c++) {
         if (nov_trade_level(sp, c) != 0) {
             bits |= 1u << c;
@@ -162,7 +170,15 @@ int nov_mapinfo_ports(char *out,
                 NOV_OK) {
             continue;
         }
-        if (!nov_spob_can_land(&sp) || sp.name[0] == '\0') {
+        /*
+         * The PE's port loop tests only the uninhabited flag and
+         * FUN_0046e3f0 — the transit test lives elsewhere and is never
+         * called here — so all 19 shipped hypergates ARE listed, and a
+         * system whose only stellar is a gate names the gate rather
+         * than reading "None".
+         */
+        if ((sp.flags1 & NOV_SPOB_UNINHABITED) != 0u ||
+            !nov_spob_can_land_state(&sp, 0) || sp.name[0] == '\0') {
             continue;
         }
         if (n > 0) {

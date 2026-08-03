@@ -45,10 +45,15 @@ int nov_interf_blank(int system_interference, int mod, int (*roll100)(void))
     int v = nov_interf_effective(system_interference, mod);
     int roll;
 
-    if (v <= 0) {
-        return 0; /* no static at all: the roll can never land */
-    }
+    /*
+     * The PE rolls UNCONDITIONALLY — GameRandom(100) is consumed even
+     * when the effective interference is zero — so every RNG stream
+     * downstream stays in step with the original in a quiet system.
+     */
     roll = (roll100 != NULL) ? roll100() : 0;
+    if (v <= 0) {
+        return 0;
+    }
     /* PE: GameRandom(100) + 1 <= v, so v == 100 always blanks. */
     return (roll + 1 <= v) ? 1 : 0;
 }

@@ -353,6 +353,11 @@ int nov_ship_parse(nov_ship_class *out,
  * gets to be inertialess by outfit: FUN_0046df70 returns 0 outright for a
  * ship with a non-zero owner field. So an NPC that somehow mounted a
  * dampener still carries its inertia.
+ *
+ * One arm precedes even the flag (0046df77): a non-player ship WITH a
+ * parent whose escort substate (+0xc8ca) is 12 answers 0 outright. Our
+ * escorts never enter that substate, so the arm has nothing to test
+ * against yet; recorded here so its adopter knows where it goes.
  */
 int nov_ship_inertialess(const nov_ship_class *cls,
                          int is_player,
