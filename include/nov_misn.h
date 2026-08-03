@@ -311,6 +311,13 @@ int nov_misn_parse(nov_misn *out,
 #define NOV_MISN_FLAG_NO_ARROWS 0x0002u
 #define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
 #define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
+/*
+ * Bible: "Mission is invisible and won't appear in the mission info
+ * dialog. (be careful with this!)" — 88 CE missions set it, including
+ * ones a player really does accept, like Derelict Decoy and Refuel
+ * Trader. They run; they are just not listed.
+ */
+#define NOV_MISN_FLAG_INVISIBLE 0x0400u
 #define NOV_MISN_FLAG_NO_CARGO_SHIP 0x2000u
 #define NOV_MISN_FLAG_NO_WARSHIP 0x4000u
 #define NOV_MISN_FLAG2_NEED_HOLD 0x0001u

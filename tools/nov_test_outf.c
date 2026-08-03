@@ -2,6 +2,7 @@
  * S3: outfit ModType apply + rebuild (real nov_port_* APIs).
  */
 #include "nov_bits.h"
+#include "nov_desc_expand.h"
 #include "nov_outf.h"
 #include "nov_playerinfo.h"
 #include "nov_port.h"
@@ -1178,6 +1179,47 @@ int main(void)
         } else {
             printf("skip: escort upkeep against CE data\n");
         }
+    }
+
+    /*
+     * The mission-text tags CE writes that used to reach the screen as
+     * literal angle brackets: <DL> in 69 briefings, <SN> in 43 descs.
+     */
+    {
+        nov_desc_ctx dc;
+        char out[256];
+
+        nov_desc_ctx_defaults(&dc);
+        dc.deadline = "17 Mar 1177";
+        dc.special_ship = "Desperation";
+        (void)nov_desc_expand(out, sizeof(out),
+                              "Get there by <DL>, and find <SN>.", &dc);
+        expect(strcmp(out, "Get there by 17 Mar 1177, and find Desperation.") ==
+                   0,
+               "the deadline and the special ship both expand");
+
+        /* A mission with no deadline writes nothing, not "unknown". */
+        nov_desc_ctx_defaults(&dc);
+        (void)nov_desc_expand(out, sizeof(out), "by <DL>.", &dc);
+        expect(strcmp(out, "by .") == 0, "no deadline leaves a blank");
+
+        /* <SN> without a ship still reads as English. */
+        (void)nov_desc_expand(out, sizeof(out), "Follow <SN>.", &dc);
+        expect(strcmp(out, "Follow the ship.") == 0,
+               "and an unnamed special reads as 'the ship'");
+
+        /* <PRKnnn> falls back to the plain rank when nothing is bound. */
+        nov_desc_ctx_defaults(&dc);
+        dc.rank_long = "Colonel";
+        dc.rank_short = "Col";
+        (void)nov_desc_expand(out, sizeof(out), "<PRK128> and <SRK128>", &dc);
+        expect(strcmp(out, "Colonel and Col") == 0,
+               "a numbered rank tag falls back to the plain one");
+
+        /* Something genuinely unknown is still copied through. */
+        (void)nov_desc_expand(out, sizeof(out), "a <ZZZ> b", &dc);
+        expect(strcmp(out, "a <ZZZ> b") == 0,
+               "an unknown tag is left alone, as the PE leaves it");
     }
 
     if (fails == 0) {

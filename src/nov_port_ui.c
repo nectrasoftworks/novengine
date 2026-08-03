@@ -2081,7 +2081,26 @@ static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
     } else if (ret == -4) {
         ctx->return_stellar = "the offering port";
     }
-    ctx->cargo_qty = (int)m->cargo_qty;
+    /*
+     * <DL> the deadline and <SN> the special ship's name — both only
+     * meaningful once the mission is running, which is when the PE has
+     * them too. 69 CE briefings write <DL>, 43 write <SN>.
+     */
+    if (act != NULL) {
+        if (act->deadline_day >= 0) {
+            static char dl[64];
+            nov_calendar dcal;
+
+            nov_calendar_init(&dcal);
+            dcal.day = act->deadline_day;
+            (void)nov_calendar_format(&dcal, store, dl, sizeof(dl));
+            ctx->deadline = dl;
+        }
+        if (act->ship_name[0] != '\0') {
+            ctx->special_ship = act->ship_name;
+        }
+    }
+    ctx->cargo_qty = act != NULL ? act->cargo_qty : (int)m->cargo_qty;
     if (m->cargo_type >= 0 && m->cargo_type < NOV_CARGO_TYPES) {
         ctx->cargo_type = nov_trade_name((int)m->cargo_type);
     } else if (m->cargo_type >= 128) {
@@ -2746,13 +2765,29 @@ static void draw_port_player(SDL_Renderer *ren,
     }
 
     if (missions != NULL && missions->active_count > 0) {
+        int listed = 0;
+
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            if (missions->active[i].used &&
+                (missions->active[i].def.flags & NOV_MISN_FLAG_INVISIBLE) ==
+                    0u) {
+                listed++;
+            }
+        }
         SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
-        snprintf(line, sizeof(line), "Active missions: %d",
-                 missions->active_count);
+        snprintf(line, sizeof(line), "Active missions: %d", listed);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
         for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             if (!missions->active[i].used) {
+                continue;
+            }
+            /*
+             * Flags 0x0400: it is running, it is just not the player's
+             * business. 88 CE missions say so.
+             */
+            if ((missions->active[i].def.flags & NOV_MISN_FLAG_INVISIBLE) !=
+                0u) {
                 continue;
             }
             snprintf(line, sizeof(line), "  - %s", missions->active[i].def.name);

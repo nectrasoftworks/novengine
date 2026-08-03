@@ -94,6 +94,19 @@ static size_t token_len(const char *p)
     return 0;
 }
 
+/*
+ * Does this token start with `pre`? Used for the numbered rank tags,
+ * where the government id follows the three letters.
+ *
+ * PE: none — string plumbing.
+ */
+static int token_eq_prefix(const char *tok, size_t tl, const char *pre)
+{
+    size_t n = strlen(pre);
+
+    return tl > n && strncmp(tok, pre, n) == 0;
+}
+
 /* PE: none — scanner helper, see token_len. */
 static int token_eq(const char *p, size_t len, const char *lit)
 {
@@ -359,10 +372,47 @@ int nov_desc_expand(char *out,
         } else if (token_eq(p, tl, "<SRK>")) {
             append(out, out_sz, &oi,
                    c->rank_short ? c->rank_short : "captain");
+        } else if (token_eq(p, tl, "<DL>")) {
+            /*
+             * The deadline, or nothing at all: a mission with no time
+             * limit that still writes <DL> should not say "unknown".
+             */
+            append(out, out_sz, &oi, c->deadline ? c->deadline : "");
+        } else if (token_eq(p, tl, "<SN>")) {
+            append(out, out_sz, &oi,
+                   (c->special_ship && c->special_ship[0]) ? c->special_ship
+                                                           : "the ship");
         } else if (token_eq(p, tl, "<REG>")) {
             append(out, out_sz, &oi, "UNREGISTERED");
+        } else if ((token_eq_prefix(p, tl, "<PRK") ||
+                    token_eq_prefix(p, tl, "<SRK")) &&
+                   tl > 5) {
+            /*
+             * <PRKnnn> / <SRKnnn>: the same rank name, but only ranks
+             * of government nnn count.
+             */
+            int shortname = p[1] == 'S';
+            int govt = 0;
+            size_t k;
+            const char *v = NULL;
+
+            for (k = 4; k + 1 < tl; k++) {
+                if (p[k] < '0' || p[k] > '9') {
+                    govt = -1;
+                    break;
+                }
+                govt = govt * 10 + (p[k] - '0');
+            }
+            if (govt >= 0 && c->rank_for_govt != NULL) {
+                v = c->rank_for_govt(c->rank_user, govt, shortname);
+            }
+            if (v == NULL) {
+                v = shortname ? (c->rank_short ? c->rank_short : "captain")
+                              : (c->rank_long ? c->rank_long : "captain");
+            }
+            append(out, out_sz, &oi, v);
         } else {
-            /* Unknown or <PRKnnn>: copy through. */
+            /* Genuinely unknown: copy through, as the PE leaves it. */
             size_t k;
             for (k = 0; k < tl && oi + 1u < out_sz; k++) {
                 out[oi++] = p[k];
