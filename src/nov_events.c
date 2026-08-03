@@ -55,10 +55,22 @@ static void hub_step(int dir)
  * Complete a capture: take the prize, and keep the old hull as an
  * escort only when the player said so.
  *
- * PE: FUN_00482940 [BoardingDialog] — match, its capture arm: the old
- * ship becomes an escort when the roster has room (00468920: fewer than
- * six), the old hull has a crew to fly it, and the DLOG-1018 prompt is
- * answered yes; otherwise it is simply lost.
+ * PE: FUN_00482940 [BoardDialog] — close, its capture arm, with two
+ * differences found by reading it and both logged.
+ *
+ * The PE rolls rnd(10) on a SUCCESSFUL capture and destroys the prize
+ * outright when it comes up zero — the victim's crew scuttling the ship
+ * rather than surrender it. One capture in ten ends with nothing. We
+ * have no such roll.
+ *
+ * And its two arms are the other way round from ours. The PE's default
+ * is that the CAPTURED ship becomes your escort — it stamps escort AI
+ * state, parent 0, government -1 and përs -1 onto the target — and you
+ * keep flying what you flew in on. Only when the prompt at FUN_00497eb0
+ * says so, and only when your own hull has a Strength to begin with,
+ * does it name the prize and move you into it. We make the OLD ship the
+ * escort and put the player in the prize unconditionally, which is the
+ * second case and not the first.
  */
 static void capture_finish(int keep_old)
 {
