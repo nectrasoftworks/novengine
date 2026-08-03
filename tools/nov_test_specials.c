@@ -78,7 +78,7 @@ int main(void)
     expect(log.active[slot].special_quota == 1, "destroy quota 1");
     expect(log.active[slot].specials_spawned == 0, "not yet spawned");
 
-    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 1000.0f, 1000.0f);
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, NULL, 1000.0f, 1000.0f);
     expect(n >= 1, "spawned at least 1 special");
     expect(log.active[slot].specials_spawned == 1, "flag set");
 
@@ -94,14 +94,14 @@ int main(void)
     expect(hostile >= 1, "destroy special is HOSTILE");
 
     /* Second spawn in same system is a no-op */
-    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 1000.0f, 1000.0f);
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, NULL, 1000.0f, 1000.0f);
     expect(n == 0, "no double-spawn same system");
 
     /* After clear flags (hyper), spawn again */
     nov_misn_clear_specials_flags(&log);
     nov_traffic_free(&traffic);
     nov_traffic_init(&traffic);
-    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 2000.0f, 2000.0f);
+    n = nov_misn_spawn_specials(&log, &traffic, &store, 130, NULL, 2000.0f, 2000.0f);
     expect(n >= 1, "respawn after system clear");
 
     /* Hand-built escort specials: friendly */
@@ -125,7 +125,7 @@ int main(void)
         nov_misn_log_init(&log);
         eslot = nov_misn_accept(&log, &edef, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(eslot >= 0, "accept escort specials");
-        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);
+        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, NULL, 0, 0);
         expect(n >= 1, "spawn escort specials");
         for (i = 0; i < NOV_MAX_NPCS; i++) {
             if (traffic.npcs[i].alive && traffic.npcs[i].role == 2 &&
@@ -214,7 +214,7 @@ int main(void)
             &(nov_misn_world){
                 .store = &store, .syst_id = 130, .spob_id = 128, .cal = &cal});
         expect(rslot >= 0, "accept rescue specials");
-        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, 0, 0);
+        n = nov_misn_spawn_specials(&log, &traffic, &store, 130, NULL, 0, 0);
         expect(n >= 1, "spawn rescue specials");
 
         for (i = 0; i < NOV_MAX_NPCS; i++) {
@@ -237,6 +237,54 @@ int main(void)
                 break;
             }
         }
+    }
+
+    /*
+     * ShipSyst -3 and -4: the ships wait where the mission sends you.
+     * A hundred and four CE missions ask for one or the other, and with
+     * no stellar-to-system map to resolve them they all spawned in
+     * whatever system the player was in — so the ships you were sent to
+     * destroy at the far end followed you around instead.
+     */
+    {
+        static nov_i16 map[0x800];
+        nov_misn_log slog;
+        nov_traffic strf;
+        int k;
+        int n1;
+        int n2;
+
+        for (k = 0; k < 0x800; k++) {
+            map[k] = -1;
+        }
+        map[600 - 128] = 42; /* stellar 600 sits in system 42 */
+
+        nov_misn_log_init(&slog);
+        nov_traffic_init(&strf);
+        slog.active[0].used = 1;
+        slog.active[0].accept_syst = 130;
+        slog.active[0].travel_spob = 600;
+        slog.active[0].return_spob = -1;
+        slog.active[0].def.ship_count = 1;
+        slog.active[0].def.ship_dude = 128;
+        slog.active[0].def.ship_syst = -3;
+
+        n1 = nov_misn_spawn_specials(&slog, &strf, &store, 43, map, 0.0f,
+                                     0.0f);
+        expect(n1 == 0, "a -3 special does not appear in the wrong system");
+
+        slog.active[0].specials_spawned = 0;
+        n2 = nov_misn_spawn_specials(&slog, &strf, &store, 42, map, 0.0f,
+                                     0.0f);
+        expect(n2 > 0, "and does appear in the travel stellar's own");
+
+        /* Without a map it falls back to wherever the player is. */
+        slog.active[0].specials_spawned = 0;
+        expect(nov_misn_spawn_specials(&slog, &strf, &store, 43, NULL, 0.0f,
+                                       0.0f) > 0,
+               "with nothing to resolve it, the old behaviour stands");
+
+        nov_traffic_free(&strf);
     }
 
     nov_traffic_free(&traffic);

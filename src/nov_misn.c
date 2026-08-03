@@ -3030,9 +3030,12 @@ void nov_misn_clear_specials_flags(nov_misn_log *log)
  * resolves -2..-5 properly and warns "failed to find a suitable system
  * for special ships".
  */
-static int specials_match_syst(const nov_misn_active *a, nov_i16 current_syst)
+static int specials_match_syst(const nov_misn_active *a,
+                               nov_i16 current_syst,
+                               const nov_i16 *spob_syst)
 {
     nov_i16 ss;
+    nov_i16 spob;
     if (a == NULL || a->def.ship_count <= 0 || a->def.ship_dude < 128) {
         return 0;
     }
@@ -3043,11 +3046,30 @@ static int specials_match_syst(const nov_misn_active *a, nov_i16 current_syst)
     if (ss == -1) {
         return current_syst == a->accept_syst || a->accept_syst <= 0;
     }
-    if (ss >= 128) {
+    /*
+     * -3 and -4 put the ships where the mission sends you: the travel
+     * stellar's system and the return stellar's. A hundred and four CE
+     * missions ask for one or the other, and until the stellar-to-system
+     * map could be trusted they all spawned in whatever system the
+     * player happened to be in — so the ships you were sent to destroy
+     * at the far end followed you around instead of waiting there.
+     */
+    if (ss == -3 || ss == -4) {
+        spob = (ss == -3) ? a->travel_spob : a->return_spob;
+        if (spob_syst != NULL && spob >= 128 && spob <= 2175) {
+            nov_i16 want = spob_syst[spob - 128];
+
+            if (want >= 0) {
+                return current_syst == want;
+            }
+        }
+        return 1; /* nothing to resolve it with: the old behaviour */
+    }
+    if (ss >= 128 && ss <= 2175) {
         return current_syst == ss;
     }
-    /* -2 random, -3 travel, -4 return, -5 adjacent → spawn in current (MVP) */
-    if (ss < 0) {
+    /* -2 random, -5 adjacent, and the govt bands: the player's system. */
+    if (ss < 0 || ss > 2175) {
         return 1;
     }
     return 0;
@@ -3088,6 +3110,7 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                             nov_traffic *traffic,
                             const nov_store *store,
                             nov_i16 current_syst_id,
+                            const nov_i16 *spob_syst,
                             float player_x,
                             float player_y)
 {
@@ -3109,7 +3132,7 @@ int nov_misn_spawn_specials(nov_misn_log *log,
         if (!a->used || a->specials_spawned) {
             continue;
         }
-        if (!specials_match_syst(a, current_syst_id)) {
+        if (!specials_match_syst(a, current_syst_id, spob_syst)) {
             continue;
         }
         count = (int)a->def.ship_count;

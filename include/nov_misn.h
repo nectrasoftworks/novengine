@@ -783,12 +783,21 @@ int nov_misn_on_day_pass(nov_misn_log *log,
  * (Bible ShipSyst/ShipDude/ShipCount/ShipGoal/ShipBehav).
  * Call after hyper / leave land / accept-in-space. Returns total spawned.
  *
- * PE: FUN_0043f8c0 — subset, placement and friend-or-foe.
+ * `spob_syst` is nov_galaxy's stellar-to-system map, INDEXED BY
+ * `spöb id - 128`. With it, ShipSyst -3 and -4 put the ships in the
+ * mission's travel and return systems, which is where a hundred and four
+ * CE missions want them; without it those two fall back to the player's
+ * own system, which is where they used to go regardless.
+ *
+ * PE: FUN_0043f8c0 — subset, placement and friend-or-foe; ShipSyst -5
+ * (a system adjacent to the one you accepted in) and the government
+ * bands still fall back to the player's system.
  */
 int nov_misn_spawn_specials(nov_misn_log *log,
                             struct nov_traffic *traffic,
                             const nov_store *store,
                             nov_i16 current_syst_id,
+                            const nov_i16 *spob_syst,
                             float player_x,
                             float player_y);
 

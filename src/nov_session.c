@@ -1291,7 +1291,8 @@ void respawn_mission_specials(nov_misn_log *missions,
         return;
     }
     nov_misn_clear_specials_flags(missions);
-    (void)nov_misn_spawn_specials(missions, traffic, store, syst_id, px, py);
+    (void)nov_misn_spawn_specials(missions, traffic, store, syst_id,
+                                  galaxy.spob_syst, px, py);
 }
 
 /*
