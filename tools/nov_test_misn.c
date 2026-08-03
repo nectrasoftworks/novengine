@@ -228,6 +228,86 @@ int main(void)
         expect(m.time_limit == 5, "parse time_limit");
     }
 
+    /*
+     * A mission whose reward is a legal-record pardon (negative PayVal
+     * band) and a CompGovt reward loop, both on completion.
+     */
+    {
+        static nov_legal_map lm;
+        static nov_legal lg2;
+        nov_govt_table gt2;
+        nov_misn_log cl;
+        nov_misn cd;
+        nov_pilot cp;
+        nov_ship_class ch;
+        int done3 = 0;
+        int slot3;
+
+        nov_govt_table_init(&gt2);
+        gt2.g[128].loaded = 1;
+        gt2.g[128].id = 128;
+        gt2.g[128].class_id[0] = gt2.g[128].class_id[1] =
+            gt2.g[128].class_id[2] = gt2.g[128].class_id[3] = -1;
+        gt2.g[128].enemy[0] = 77; /* the enemy govt's class */
+        gt2.g[128].enemy[1] = gt2.g[128].enemy[2] = gt2.g[128].enemy[3] = -1;
+        gt2.g[128].ally[0] = gt2.g[128].ally[1] = gt2.g[128].ally[2] =
+            gt2.g[128].ally[3] = -1;
+        gt2.g[130].loaded = 1;
+        gt2.g[130].id = 130;
+        gt2.g[130].class_id[0] = 77;
+        gt2.g[130].class_id[1] =
+            gt2.g[130].class_id[2] = gt2.g[130].class_id[3] = -1;
+        gt2.g[130].enemy[0] = gt2.g[130].enemy[1] = gt2.g[130].enemy[2] =
+            gt2.g[130].enemy[3] = -1;
+        gt2.g[130].ally[0] = gt2.g[130].ally[1] = gt2.g[130].ally[2] =
+            gt2.g[130].ally[3] = -1;
+
+        memset(&lm, 0, sizeof(lm));
+        lm.syst[5].govt = 128;   /* the hiring government */
+        lm.syst[6].govt = 130;   /* its enemy */
+        lm.count = 7;
+        memset(&lg2, 0, sizeof(lg2));
+        nov_legal_set(&lg2, 5, 0);
+        nov_legal_set(&lg2, 6, 0);
+
+        memset(&ch, 0, sizeof(ch));
+        ch.cargo = 100;
+        nov_pilot_init(&cp, &ch, 1000);
+        cp.cargo_cap = 100;
+        nov_misn_log_init(&cl);
+
+        memset(&cd, 0, sizeof(cd));
+        snprintf(cd.name, sizeof(cd.name), "Pardon Run");
+        cd.id = 480;
+        cd.pay_val = 0;
+        cd.comp_govt = 128;
+        cd.comp_reward = 40;
+        cd.travel_stel = -1;
+        cd.return_stel = 128;
+        cd.can_abort = 1;
+        slot3 = nov_misn_accept(&cl, &cd, &cp,
+                                &(nov_misn_world){.store = NULL,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = NULL});
+        expect(slot3 >= 0, "the CompGovt mission accepts");
+        cl.active[slot3].visited_travel = 1;
+        (void)nov_misn_on_land(&cl, &cp,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 0,
+                                                 .spob_id = 128,
+                                                 .cal = NULL,
+                                                 .legal = &lg2,
+                                                 .legal_map = &lm,
+                                                 .govts = &gt2},
+                               &done3);
+        expect(done3 == 1, "the pardon mission completes");
+        expect(nov_legal_get(&lg2, 5) == 40,
+               "the hiring government's standing rises by CompReward");
+        expect(nov_legal_get(&lg2, 6) == -20,
+               "its enemy's falls by half, truncated");
+    }
+
     /* OnSuccess set expression applied on complete */
     {
         nov_misn_log lg;

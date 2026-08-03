@@ -3146,11 +3146,55 @@ int nov_misn_on_land(nov_misn_log *log,
             }
         }
 
-        if (a->def.pay_val > 0) {
-            int p = (int)a->def.pay_val;
-            pay += p;
+        /*
+         * The reward goes through the PayVal band resolver (PE
+         * FUN_00440750): positive pays credits, but a negative band is
+         * a legal-record pardon or a percentage-of-cash trap — fifty
+         * shipped missions pay nothing but a wiped record, and three
+         * cost the player money.
+         */
+        {
+            int before = pilot != NULL ? pilot->credits : 0;
+
+            nov_misn_award_pay((nov_i32)a->def.pay_val, pilot, world);
             if (pilot != NULL) {
-                pilot->credits += p;
+                pay += pilot->credits - before;
+            }
+        }
+        /*
+         * The CompGovt reward loop (PE FUN_00440410): completing moves
+         * the player's standing with the hiring government up by
+         * CompReward, its enemies down by half, its allies up by half —
+         * the mirror of the fail penalty, and the only reward fifty
+         * pardon missions carry. Halved values truncate.
+         */
+        if (a->def.comp_govt >= 0 && world != NULL &&
+            world->legal != NULL && world->legal_map != NULL) {
+            int full = (int)a->def.comp_reward;
+            int half = full / 2;
+            int si;
+
+            for (si = 0; si < NOV_LEGAL_MAX_SYST; si++) {
+                nov_i16 sg = world->legal_map->syst[si].govt;
+                int delta = 0;
+
+                if (sg < 0) {
+                    continue;
+                }
+                if (sg == a->def.comp_govt) {
+                    delta = full;
+                } else if (nov_govt_enemy(world->govts, sg,
+                                          a->def.comp_govt)) {
+                    delta = -half; /* FUN_0046bdf0 */
+                } else if (nov_govt_classmate(world->govts, sg,
+                                              a->def.comp_govt)) {
+                    delta = half; /* FUN_0046bc90 */
+                }
+                if (delta != 0) {
+                    nov_legal_set(world->legal, (nov_i16)si,
+                                  nov_legal_get(world->legal, (nov_i16)si) +
+                                      delta);
+                }
             }
         }
         printf("Mission complete: \"%s\"  +%d cr\n", a->def.name,
