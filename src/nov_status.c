@@ -554,7 +554,9 @@ static void status_draw_target(SDL_Renderer *ren,
         int pct = 100;
 
         if (tg->max_shields > tg->shields) {
-            pct = (int)(tg->shields * 100.0f / tg->max_shields + 0.5f);
+            /* Truncated, not rounded — the PE's float-to-int here is the
+             * x87 truncate idiom, so 99.6% reads 99. */
+            pct = (int)(tg->shields * 100.0f / tg->max_shields);
         }
         snprintf(buf, sizeof(buf), "Shield: %d%%", pct);
         state = buf;
@@ -566,7 +568,7 @@ static void status_draw_target(SDL_Renderer *ren,
             int pct = 100;
 
             if (tg->max_armor > tg->armor) {
-                pct = (int)(tg->armor * 100.0f / tg->max_armor + 0.5f);
+                pct = (int)(tg->armor * 100.0f / tg->max_armor);
             }
             if (pct < 0) {
                 pct = 0;

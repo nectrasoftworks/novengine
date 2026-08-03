@@ -350,28 +350,56 @@ static char lower_ascii(char c)
 }
 
 /*
- * Does `name` start with `prefix`, ignoring case?
+ * One [a-z0-9] character of `s` from `*i` on, or 0 at the end.
  *
- * PE: FUN_004aab30 [SystemFinder] — subset, the PE first drops everything
- * outside [a-z0-9] from both sides and then measures the common prefix
- * length rather than testing a whole-prefix match.
+ * PE: FUN_004aab30 — subset, its per-character filter.
+ */
+static char alnum_next(const char *s, size_t *i)
+{
+    while (s[*i] != '\0') {
+        char c = lower_ascii(s[*i]);
+
+        (*i)++;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            return c;
+        }
+    }
+    return '\0';
+}
+
+/*
+ * Does `name` start with `prefix`, ignoring case and everything outside
+ * [a-z0-9]?
+ *
+ * The strip applies to BOTH sides. FUN_004aab30 walks the system's own
+ * name a character at a time and keeps only those in [a-z0-9] before
+ * comparing — 298 of the 545 shipped systems carry a space, hyphen or
+ * apostrophe ("Tau Ceti", "Barnard's Star", "HJG-1034"), so comparing
+ * the raw name meant any query spanning a word break found nothing.
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, the strip and a whole-prefix
+ * test; the PE measures the longest common prefix instead.
  */
 int nov_map_name_matches(const char *name, const char *prefix)
 {
-    size_t i;
+    size_t ni = 0;
+    size_t pi = 0;
 
     if (name == NULL || prefix == NULL || prefix[0] == '\0') {
         return 0;
     }
-    for (i = 0; prefix[i] != '\0'; i++) {
-        if (name[i] == '\0') {
-            return 0;
+    for (;;) {
+        char pc = alnum_next(prefix, &pi);
+        char nc;
+
+        if (pc == '\0') {
+            return 1; /* the whole query matched */
         }
-        if (lower_ascii(name[i]) != lower_ascii(prefix[i])) {
+        nc = alnum_next(name, &ni);
+        if (nc == '\0' || nc != pc) {
             return 0;
         }
     }
-    return 1;
 }
 
 /*

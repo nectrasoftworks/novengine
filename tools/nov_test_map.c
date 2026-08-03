@@ -228,6 +228,21 @@ int main(void)
                "the Finder is case-insensitive");
         expect(nov_map_name_matches("Solace", "sol") == 1,
                "it is a prefix match, not an exact one");
+        /*
+         * The strip applies to both sides. 298 of the 545 shipped system
+         * names carry a space, hyphen or apostrophe, so comparing the
+         * raw name lost every query that spanned one.
+         */
+        expect(nov_map_name_matches("Tau Ceti", "tauc") == 1,
+               "a query can span a word break");
+        expect(nov_map_name_matches("Barnard's Star", "barnards") == 1,
+               "and an apostrophe");
+        expect(nov_map_name_matches("HJG-1034", "hjg10") == 1,
+               "and a hyphen, digits included");
+        expect(nov_map_name_matches("Tau Ceti", "tau ceti") == 1,
+               "and the query is stripped the same way");
+        expect(nov_map_name_matches("Tau Ceti", "taud") == 0,
+               "but a wrong letter after the break still misses");
         expect(nov_map_name_matches("Sol", "solace") == 0,
                "a prefix longer than the name does not match");
         expect(nov_map_name_matches("Kania", "sol") == 0, "and misses miss");

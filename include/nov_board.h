@@ -94,11 +94,22 @@ typedef struct nov_board_in {
 void nov_board_roll(const nov_board_in *in, nov_board_loot *out);
 
 /*
- * Capture chance in percent (PE FUN_00484230 tail):
- *   10 × (crew + marines + 0.1 × escort crew) / target crew
- *   +10 when the player's strength exceeds 5× the target's
- *   ±5 jitter, clamped to 1..75; 0 when the target is exempt,
- *   uncapturable, crewless, or the escort roster is full.
+ * Capture chance in percent (PE FUN_00484230 tail).
+ *
+ * Crew and strength are NOT interchangeable here, and this comment used
+ * to have them the wrong way round — it survived the fix to the code and
+ * would have talked the next reader back out of it:
+ *
+ *   crew     = player crew     + 0.1 x escort crew
+ *   strength = player strength + marines + 0.1 x escort strength
+ *   pct      = strength / (target strength x 10) x 100
+ *   +10      when CREW exceeds 5 x the target's crew
+ *   then +5 - rnd(11), clamped to 1..75
+ *
+ * Marines count as strength, not as crew. The result is 0 when the
+ * target is exempt, uncapturable, crewless, or the escort roster is
+ * full. Escorts only contribute when their hull's AiType is above 2, and
+ * a negative ModType-25 outfit adds straight to the percentage.
  *
  * PE: FUN_00484230 [BoardScan] — match, its tail.
  */

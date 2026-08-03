@@ -2171,10 +2171,20 @@ int nov_port_trade_in_full(const nov_ship_class *current,
 /*
  * What selling one unit back returns.
  *
- * PE: FUN_0048ea70 [OutfitShopDialog] — close, PE halves the shelf price
- * it just ran through AdjustPrice; we halve the price recorded at
- * purchase. The halving truncates, as every float-to-int here does: an
- * outfit priced 999 refunds 499.
+ * Half the RAW OutfitPrice, truncated — an outfit priced 999 refunds
+ * 499. The note here used to say "the shelf price it just ran through
+ * AdjustPrice", which is wrong the same way the buy path was: 0048ffd8
+ * calls AdjustPrice and the very next instruction reloads EAX from
+ * 0049000b's OutfitPrice, so the adjusted figure is dead. The 0.5 is the
+ * double at 0x00575940 and the conversion is the truncate idiom.
+ *
+ * One arm is missing, and it needs state this function does not have:
+ * the PE snapshots each owned count when the outfitter opens, and an
+ * outfit whose count now EXCEEDS that snapshot refunds at FULL price
+ * (0049002a jumps past the halving). So selling back something bought in
+ * the same visit costs nothing in the original and half its value here.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its halving arm only.
  */
 int nov_port_sell_refund(nov_i32 unit_price)
 {

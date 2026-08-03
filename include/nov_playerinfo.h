@@ -33,7 +33,15 @@ extern "C" {
  * [268] when `fleet_holds` says the escorts have holds of their own to
  * be empty as well.
  *
- * PE: FUN_0049c050 — match, its first blob.
+ * PE: FUN_0049c050 — subset, its first blob and not all of that. The
+ * PE folds mission cargo into the SAME commodity buckets as the hold
+ * (asStack_710[type] += qty), where this lists one entry per carrying
+ * mission; its header is [362] "Current cargo" plus [365] "in your ship"
+ * or [366] "in your fleet" chosen on whether the escorts add capacity;
+ * it emits nothing at all on an empty hold, where this emits [268]/[269];
+ * it has a two-part free-space clause naming the fleet and the ship
+ * separately; and it suppresses the count and the "ton(s) of" prefix for
+ * a cargo name beginning '*'. #84.
  */
 int nov_playerinfo_cargo(char *out,
                          size_t sz,
