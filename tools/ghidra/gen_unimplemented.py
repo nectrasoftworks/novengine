@@ -78,7 +78,15 @@ def doc_context():
         # every address "appears in a doc" and the filter stops meaning
         # anything. Only narrative docs count as knowing what a function
         # is for.
-        if "functions/auto/" in base or base.endswith("FUNCTION-CENSUS.md"):
+        #
+        # PE-VERIFY-LOG.md is the same shape for a different reason: it
+        # cites an anchor for every claim it has checked, as evidence.
+        # An address there means "this was compared against ours", which
+        # is very nearly the opposite of "this is missing" — scraping it
+        # generated stubs for functions we have implemented and found
+        # wrong, which is a third state the manifest cannot express.
+        if ("functions/auto/" in base or base.endswith("FUNCTION-CENSUS.md")
+                or base.endswith("PE-VERIFY-LOG.md")):
             continue
         for i, line in enumerate(read(f).split("\n"), 1):
             for m in ADDR.finditer(line):
