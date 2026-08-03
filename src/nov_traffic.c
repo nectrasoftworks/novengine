@@ -666,14 +666,16 @@ void nov_player_cloak_step(nov_player_vitals *v, float dt)
      * next reader the search: the level lives at ship +0x64 and is read
      * by IsCloaked (FUN_0046c7a0) and by Decloak (FUN_00468190), but it
      * is not written by anything in the frame. FUN_00419210 is the
-     * frame's whole per-object sweep and every one of its passes has
+     * frame's whole per-object sweep and EVERY one of its passes has now
      * been read: HandleShip, FUN_00428340 (per ship), the HandleShot
-     * walk, then FUN_0042cd10 (stellar sprites), FUN_0042e160 (effects),
+     * walk, FUN_0042cd10 (stellar sprites), FUN_0042e160 (effects),
      * FUN_0042c660 (explosions), FUN_0042c1b0 (debris), FUN_0042d890
-     * (stellar defence fire) and the rest. None touches +0x64. Neither
-     * do FUN_004680d0 (Cloak) or FUN_00468190 (Decloak), which set only
-     * the direction at +0xc8d8, nor FUN_00411d00, which decides whether
-     * to cloak and never how fast.
+     * (stellar defence fire), FUN_00436910 (asteroids), FUN_0042e590
+     * (starfield), FUN_0042eac0 and FUN_0042ede0 (the two bracket
+     * overlays). None touches +0x64. Neither do FUN_004680d0 (Cloak) or
+     * FUN_00468190 (Decloak), which set only the direction at +0xc8d8,
+     * nor FUN_00411d00, which decides whether to cloak and never how
+     * fast.
      *
      * What is left is the sprite layer itself — SpriteWorld — which is
      * where a fade would naturally be integrated and which is a
