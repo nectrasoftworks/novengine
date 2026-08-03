@@ -522,11 +522,11 @@ int nov_misn_roll_ok(const nov_misn *m, const nov_misn_rolls *r)
 }
 
 /*
- * Re-roll every mission's availability. The Bible has this happen on
- * each warp into a system; landing does not move it, which is why the
- * bar looks the same all afternoon and different after a jump.
+ * Re-roll every mission's availability. The rnd(100)+1 fill of
+ * DAT_00734c20 sits at 00458800 inside TryLandOrDock, immediately
+ * before the rebuild call — so landing DOES reroll it, every time.
  *
- * PE: the rnd(100) fill of DAT_00734c20.
+ * PE: the rnd(100) fill of DAT_00734c20 — match.
  */
 void nov_misn_reroll_availability(nov_misn_rolls *r)
 {
@@ -1390,25 +1390,28 @@ static int build_offer_list(nov_misn_offer *out,
         n++;
     }
     /*
-     * Highest DispWeight first (PE MisnRebuildAvailable's repeated
-     * highest-weight sweep over its two lists). Ties keep resource
-     * order, which is what its scan does. This is how the seven
+     * Highest DispWeight first (PE FUN_0043cf00's repeated
+     * highest-weight sweep over its two lists). The sweep emits every
+     * entry at the current threshold in list order before lowering it,
+     * so ties keep resource order — a STABLE descending sort. The
+     * swap-selection loop this replaces was not: on weights [2,3,2,4]
+     * it put the second 2 ahead of the first. This is how the seven
      * tutorial missions, all at weight 100, reach the top of a new
-     * pilot's bar.
+     * pilot's bar in resource order.
      */
     {
         int a;
         int b;
 
-        for (a = 0; a + 1 < n; a++) {
-            for (b = a + 1; b < n; b++) {
-                if (out[b].def.disp_weight > out[a].def.disp_weight) {
-                    nov_misn_offer tmp = out[a];
+        for (a = 1; a < n; a++) {
+            nov_misn_offer tmp = out[a];
 
-                    out[a] = out[b];
-                    out[b] = tmp;
-                }
+            for (b = a;
+                 b > 0 && out[b - 1].def.disp_weight < tmp.def.disp_weight;
+                 b--) {
+                out[b] = out[b - 1];
             }
+            out[b] = tmp;
         }
     }
     return n;
@@ -2355,6 +2358,86 @@ int nov_misn_abort(nov_misn_log *log,
 }
 
 /*
+ * The mission pay resolver. A positive PayVal is credits. The negative
+ * bands do something else entirely:
+ *
+ *   -(10000+G)  raise every negative record in systems of government G
+ *   -(20000+G)  … in systems of G's allies
+ *   -(30000+G)  … in systems of G's classmates
+ *   -40001..-40099  the player LOSES |PayVal|-40000 percent of their
+ *                   credits, the remainder truncated
+ *
+ * Anything else — zero, unhandled negatives — pays nothing. The record
+ * bands only ever raise records that are below zero, and need the
+ * world's legal state and government table; without them they quietly
+ * do nothing.
+ *
+ * PE: FUN_00440750 — match.
+ */
+void nov_misn_award_pay(nov_i32 pay,
+                        nov_pilot *pilot,
+                        const nov_misn_world *world)
+{
+    if (pilot == NULL) {
+        return;
+    }
+    if (pay > 0) {
+        pilot->credits += pay;
+        return;
+    }
+    if (pay <= -40001 && pay >= -40099) {
+        int pct = -pay - 40000;
+
+        pilot->credits = (nov_i32)((double)pilot->credits -
+                                   (double)pilot->credits * (double)pct *
+                                       0.01);
+        return;
+    }
+    if (pay > -10000 || pay < -39999 || world == NULL ||
+        world->legal == NULL || world->legal_map == NULL) {
+        return;
+    }
+    {
+        nov_i16 g;
+        int band = 0;
+        int si;
+
+        if (pay >= -19999) {
+            g = (nov_i16)(-pay - 10000);
+            band = 1; /* that government's own systems */
+        } else if (pay >= -29999) {
+            g = (nov_i16)(-pay - 20000);
+            band = 2; /* its allies */
+        } else {
+            g = (nov_i16)(-pay - 30000);
+            band = 3; /* its classmates */
+        }
+        for (si = 0; si < NOV_LEGAL_MAX_SYST; si++) {
+            nov_i16 sg = world->legal_map->syst[si].govt;
+            int match;
+
+            if (sg < -1) {
+                continue; /* absent system */
+            }
+            switch (band) {
+            case 1:
+                match = sg == g;
+                break;
+            case 2:
+                match = nov_govt_allied(world->govts, sg, g);
+                break;
+            default:
+                match = nov_govt_classmate(world->govts, sg, g);
+                break;
+            }
+            if (match && nov_legal_get(world->legal, (nov_i16)si) < 0) {
+                nov_legal_set(world->legal, (nov_i16)si, 0);
+            }
+        }
+    }
+}
+
+/*
  * PE: FUN_00447d90 — match, with DatePostInc pending its disk offset.
  *
  * Distinct from nov_misn_abort above: the PE's manual abort and its
@@ -2418,15 +2501,17 @@ int nov_misn_auto_abort(nov_misn_log *log,
         nov_calendar_add_days(cal, a->date_post_inc);
     }
 
+    /* The PE's charge is a bare `fuel -= 100.0f`; nothing floors it. */
     if ((flags & NOV_MISN_FLAG_TAKES_FUEL) != 0u && io_fuel != NULL) {
         *io_fuel -= 100;
-        if (*io_fuel < 0) {
-            *io_fuel = 0;
-        }
     }
-    if ((flags2 & NOV_MISN_FLAG2_PAY_ON_ABORT) != 0u && pilot != NULL &&
-        pay > 0) {
-        pilot->credits += pay;
+    /*
+     * The consolation pay goes through the PayVal resolver with no sign
+     * test — a negative PayVal is a record-clearing or a
+     * percentage-of-credits band, not a no-op.
+     */
+    if ((flags2 & NOV_MISN_FLAG2_PAY_ON_ABORT) != 0u && pilot != NULL) {
+        nov_misn_award_pay(pay, pilot, world);
     }
 
     clear_active_slot(log, slot);

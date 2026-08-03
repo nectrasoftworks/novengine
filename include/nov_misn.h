@@ -698,6 +698,18 @@ int nov_misn_abort_first(nov_misn_log *log,
  *
  * PE: FUN_00447d90 — match, with DatePostInc pending its disk offset.
  */
+/*
+ * The mission pay resolver (PE FUN_00440750): positive pays credits;
+ * -(10000/20000/30000+G) raise negative records in systems of
+ * government G / its allies / its classmates; -40001..-40099 take that
+ * many percent minus 40000 of the player's credits, truncated. `world`
+ * (its legal, legal_map and govts) may be NULL, skipping the record
+ * bands.
+ */
+void nov_misn_award_pay(nov_i32 pay,
+                        nov_pilot *pilot,
+                        const nov_misn_world *world);
+
 int nov_misn_auto_abort(nov_misn_log *log,
                         int slot,
                         nov_pilot *pilot,

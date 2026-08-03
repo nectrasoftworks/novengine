@@ -1,6 +1,7 @@
 /*
  * Unit tests for mission cargo + calendar (S1) — pure nov_misn API.
  */
+#include "nov_legal.h"
 #include "nov_misn.h"
 #include "nov_port.h"
 #include "nov_galaxy.h"
@@ -990,12 +991,12 @@ int main(void)
                "Flags2 0x0002 pays the mission anyway");
         expect(acal.day == 3, "DatePostInc advances the calendar");
 
-        /* The fuel charge floors at zero rather than going negative. */
+        /* The PE's charge is a bare subtraction; nothing floors it. */
         a->used = 1;
         a->date_post_inc = 0;
         fuel = 40;
         (void)nov_misn_auto_abort_all(&alog, &apilot, NULL, &fuel, &acal);
-        expect(fuel == 0, "the fuel charge floors at zero");
+        expect(fuel == -60, "the fuel charge is not floored at zero");
 
         /* A mission without the flag stays. */
         a->used = 1;
@@ -1565,6 +1566,132 @@ int main(void)
             expect(nov_misn_offer_next(&pool, NULL, NOV_MISN_LOC_BAR,
                                        NULL) == 1,
                    "the offer scan skips an unplaced destination");
+        }
+    }
+
+    /*
+     * The DispWeight sort is STABLE: the PE emits every entry at the
+     * current weight tier in list order before lowering the threshold,
+     * so ties keep resource order. Weights [2,3,2,4] must come out as
+     * 4, 3, then the two 2s in resource order.
+     */
+    {
+        static nov_u8 wblobs[4][0x7a2];
+        static nov_u32 woffs[5];
+        static nov_u32 wlens[5];
+        static nov_store wst;
+        static struct nov_store_file wsf;
+        static nov_res_ref wrefs[4];
+        static const nov_u8 weights[4] = {2, 3, 2, 4};
+        nov_misn_offer offers[8];
+        nov_type t;
+        int i2;
+        int n;
+
+        memset(wblobs, 0, sizeof(wblobs));
+        for (i2 = 0; i2 < 4; i2++) {
+            wblobs[i2][0] = 0xff; wblobs[i2][1] = 0xff;   /* AvailStel -1 */
+            wblobs[i2][4] = 0; wblobs[i2][5] = 1;         /* AvailLoc bar */
+            wblobs[i2][10] = 0; wblobs[i2][11] = 100;     /* AvailRandom */
+            wblobs[i2][12] = 0xff; wblobs[i2][13] = 0xff; /* TravelStel -1 */
+            wblobs[i2][14] = 0xff; wblobs[i2][15] = 0xff; /* ReturnStel -1 */
+            wblobs[i2][0x7a1] = weights[i2];              /* DispWeight */
+        }
+        wsf.data = (nov_u8 *)wblobs;
+        wsf.size = sizeof(wblobs);
+        wsf.offsets = woffs;
+        wsf.lengths = wlens;
+        wsf.max_index = 4;
+        wst.files = &wsf;
+        wst.file_count = 1;
+        (void)nov_type_parse("misn", &t);
+        for (i2 = 0; i2 < 4; i2++) {
+            woffs[i2 + 1] = (nov_u32)(i2 * 0x7a2);
+            wlens[i2 + 1] = 0x7a2;
+            wrefs[i2].type = t;
+            wrefs[i2].id = (nov_i16)(910 + i2);
+            wrefs[i2].source = 0;
+            wrefs[i2].rez_index = (nov_u32)(i2 + 1);
+            wrefs[i2].length = 0x7a2;
+        }
+        wst.refs = wrefs;
+        wst.ref_count = 4;
+
+        n = nov_misn_build_offers(offers, 8, &wst, 128, NOV_MISN_LOC_BAR,
+                                  NULL);
+        expect(n == 4 && offers[0].def.id == 913 && offers[1].def.id == 911 &&
+                   offers[2].def.id == 910 && offers[3].def.id == 912,
+               "equal weights keep resource order under the sort");
+    }
+
+    /*
+     * The PayVal resolver (PE FUN_00440750) and the auto-abort charges.
+     */
+    {
+        nov_pilot ap;
+        nov_ship_class ah;
+
+        memset(&ah, 0, sizeof(ah));
+        nov_pilot_init(&ap, &ah, 1000);
+
+        nov_misn_award_pay(500, &ap, NULL);
+        expect(ap.credits == 1500, "a positive PayVal pays credits");
+        nov_misn_award_pay(-9000, &ap, NULL);
+        expect(ap.credits == 1500, "an unhandled negative pays nothing");
+        /* -40025: lose 25% of your credits, truncated. */
+        ap.credits = 1002;
+        nov_misn_award_pay(-40025, &ap, NULL);
+        expect(ap.credits == 751,
+               "-40025 takes a quarter of the player's credits");
+
+        /* -1xxxx raises negative records of that government to zero. */
+        {
+            static nov_legal_map lm;
+            static nov_legal lg2;
+            nov_misn_world w2;
+
+            memset(&lm, 0, sizeof(lm));
+            lm.syst[5].govt = 130;
+            lm.syst[6].govt = 131;
+            lm.count = 7;
+            memset(&lg2, 0, sizeof(lg2));
+            nov_legal_set(&lg2, 5, -40);
+            nov_legal_set(&lg2, 6, -40);
+            nov_misn_world_init(&w2, NULL, 0, 128, NULL);
+            w2.legal = &lg2;
+            w2.legal_map = &lm;
+
+            nov_misn_award_pay(-10130, &ap, &w2);
+            expect(nov_legal_get(&lg2, 5) == 0,
+                   "-(10000+G) cleans the record in G's systems");
+            expect(nov_legal_get(&lg2, 6) == -40,
+                   "and leaves other governments' systems alone");
+        }
+
+        /* Auto-abort: the fuel charge has no floor. */
+        {
+            nov_misn_log al;
+            nov_misn ad;
+            int slot2;
+            int fuel = 40;
+
+            nov_misn_log_init(&al);
+            memset(&ad, 0, sizeof(ad));
+            snprintf(ad.name, sizeof(ad.name), "Fuel Sink");
+            ad.id = 700;
+            ad.travel_stel = -1;
+            ad.return_stel = 128;
+            ad.flags = NOV_MISN_FLAG_TAKES_FUEL;
+            ad.can_abort = 1;
+            slot2 = nov_misn_accept(&al, &ad, &ap,
+                                    &(nov_misn_world){.store = NULL,
+                                                      .syst_id = 130,
+                                                      .spob_id = 128,
+                                                      .cal = NULL});
+            expect(slot2 >= 0, "the fuel-charging mission accepts");
+            (void)nov_misn_auto_abort(&al, slot2, &ap, NULL, &fuel, NULL);
+            expect(fuel == -60,
+                   "the 100-unit fuel charge is not floored at zero");
         }
     }
 
