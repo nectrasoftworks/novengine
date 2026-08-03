@@ -453,14 +453,27 @@ static void stamp_shot(nov_shot *s,
         s->vy = 0.0f;
     }
     s->turn_away = 0.0f;
+    /*
+     * The fixed jam draws (PE shot+0x38): one rnd(JamVuln+1) per type,
+     * zero when the weapon is not vulnerable at all. Everything the jam
+     * test will ever decide about this shot is decided here.
+     */
     {
         int k;
 
         for (k = 0; k < 4; k++) {
-            s->jam_vuln[k] = (int)def->jam_vuln[k];
+            s->jam_draw[k] = def->jam_vuln[k] < 1
+                                 ? 0
+                                 : nov_rnd((int)def->jam_vuln[k] + 1);
         }
     }
-    s->frame = 0;
+    /*
+     * PE shot+0x34: a random frame of the 36-frame set unless wëap
+     * Flags 0x0004 pins the start, so shots do not animate in lockstep.
+     */
+    s->frame = (def->flags & NOV_WEAP_FLAG_ANIM_FIRST) != 0u
+                   ? 0
+                   : nov_rnd(36);
 }
 
 /*
@@ -903,12 +916,13 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
 }
 
 /*
- * PE: Bible wëap JamVuln1-4 / Seeker — match, the four jam types rolled
- * against each live seeker and the Seeker outcomes applied.
+ * PE: FUN_00431530 — match, its jam arm: the stamped draws against the
+ * target's strengths, the Seeker 0x0010 pairing for the outcome, and
+ * the independent 1-in-500 attack-parent chance on top.
  */
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
-                             int (*roll100)(void))
+                             int (*rnd)(int))
 {
     int i;
     int hit = 0;
@@ -918,49 +932,33 @@ int nov_combat_apply_jamming(nov_combat *c,
     }
     for (i = 0; i < NOV_MAX_SHOTS; i++) {
         nov_shot *s = &c->shots[i];
-        nov_weap probe;
+        nov_jam_result r;
 
         if (!s->alive || !s->seeking || s->turn_away > 0.0f) {
             continue;
         }
-        /*
-         * Only the fields nov_jam_check reads: the shot already carries
-         * its weapon's Seeker flags and vulnerabilities are looked up
-         * from the loaded slot it came from.
-         */
-        memset(&probe, 0, sizeof(probe));
-        probe.guidance = 1; /* it is seeking, so it is guided */
-        probe.seeker = s->seeker_flags;
-        {
-            int k;
-
-            for (k = 0; k < 4; k++) {
-                probe.jam_vuln[k] = (nov_i16)s->jam_vuln[k];
-            }
+        r = nov_jam_check(s->jam_draw, s->seeker_flags, target_jam);
+        if (r == NOV_JAM_NONE) {
+            continue;
         }
-        switch (nov_jam_check(&probe, target_jam, roll100)) {
-        case NOV_JAM_TURN_AWAY:
+        if (r == NOV_JAM_TURN_AWAY) {
             s->turn_away = 1.0f;
-            hit++;
-            break;
-        case NOV_JAM_ATTACK_PARENT:
-            /*
-             * Bible Seeker 0x8000 "may attack parent ship if jammed":
-             * the shot keeps seeking but its team flips, so it hunts
-             * whoever launched it.
-             */
+        } else {
+            s->seeking = 0;
+        }
+        hit++;
+        /*
+         * Bible Seeker 0x8000 "may attack parent ship if jammed": not
+         * an alternative outcome but a 1-in-500 roll per jammed frame,
+         * on top of whatever the jam already did. The shot keeps
+         * seeking and its team flips, so it hunts whoever launched it.
+         */
+        if ((s->seeker_flags & NOV_SEEK_ATTACK_PARENT) != 0u &&
+            rnd != NULL && rnd(500) == 0) {
             s->team = (s->team == NOV_TEAM_PLAYER) ? NOV_TEAM_ENEMY
                                                    : NOV_TEAM_PLAYER;
+            s->seeking = 1;
             s->turn_away = 0.0f;
-            hit++;
-            break;
-        case NOV_JAM_LOSE_LOCK:
-            s->seeking = 0;
-            hit++;
-            break;
-        case NOV_JAM_NONE:
-        default:
-            break;
         }
     }
     return hit;

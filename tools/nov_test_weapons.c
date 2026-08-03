@@ -5,6 +5,7 @@
 #include "nov_combat.h"
 #include "nov_ship.h"
 #include "nov_store.h"
+#include "nov_rnd.h"
 #include "nov_weap.h"
 
 #include <math.h>
@@ -50,6 +51,12 @@ static int rnd_zero(int n)
 {
     (void)n;
     return 0;
+}
+
+/* Pinned engine RNG: every draw lands on its maximum. */
+static int rnd_max(int n)
+{
+    return n > 0 ? n - 1 : 0;
 }
 
 int main(void)
@@ -199,6 +206,80 @@ int main(void)
                "fuel weapon still fires");
         expect(nov_combat_get_ammo(&c, 0) == -1,
                "fuel weapons keep unlimited rounds");
+        nov_combat_free(&c);
+    }
+
+    /*
+     * Spawn stamps (PE FUN_0041fd30): one fixed jam draw per type,
+     * rnd(JamVuln+1), and a random starting frame of 36 unless wëap
+     * Flags 0x0004 pins it. Pinned RNG: rnd(n) answers n - 1.
+     */
+    {
+        nov_combat c;
+        nov_ship_class hull;
+        int si;
+        const nov_shot *shot = NULL;
+
+        nov_rnd_set(rnd_max);
+        nov_combat_init(&c);
+        memset(&hull, 0, sizeof(hull));
+        hull.weapons[0].weap_id = 200;
+        hull.weapons[0].count = 1;
+        c.weapons[0].loaded = 1;
+        mk(&c.weapons[0].def, NOV_GUIDE_HOMING, -1);
+        c.weapons[0].def.jam_vuln[0] = 60;
+        c.weapons[0].def.jam_vuln[1] = 0;
+        c.weapons[0].ammo = -1;
+
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "the stamped shot fires");
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            if (c.shots[si].alive) {
+                shot = &c.shots[si];
+                break;
+            }
+        }
+        expect(shot != NULL && shot->jam_draw[0] == 60,
+               "the draw is rnd(JamVuln+1), here pinned to its max");
+        expect(shot != NULL && shot->jam_draw[1] == 0,
+               "an invulnerable type draws 0 without rolling");
+        expect(shot != NULL && shot->frame == 35,
+               "the sprite starts on a random frame of 36");
+
+        nov_combat_clear_shots(&c);
+        c.weapons[0].cooldown = 0.0f;
+        c.weapons[0].def.flags |= NOV_WEAP_FLAG_ANIM_FIRST;
+        expect(nov_combat_fire(&c, &hull, NULL, 0, 0, 0, 0, 0, 0,
+                               NOV_TEAM_PLAYER) > 0,
+               "and again with Flags 0x0004");
+        shot = NULL;
+        for (si = 0; si < NOV_MAX_SHOTS; si++) {
+            if (c.shots[si].alive) {
+                shot = &c.shots[si];
+                break;
+            }
+        }
+        expect(shot != NULL && shot->frame == 0,
+               "Flags 0x0004 pins the start to frame 0");
+
+        /*
+         * The stamped draw is what jamming tests, every frame, with the
+         * 0x8000 retarget rolled on top (PE FUN_00431530). Draw 60 v
+         * strength 50: 100 - 60 < 50, jammed. rnd_max never rolls 0, so
+         * the parent is safe; the lock is simply lost.
+         */
+        if (shot != NULL) {
+            int jam[4] = {50, 0, 0, 0};
+            nov_shot *ms = &c.shots[0];
+
+            ms->seeker_flags = NOV_SEEK_ATTACK_PARENT;
+            expect(nov_combat_apply_jamming(&c, jam, nov_rnd) == 1,
+                   "draw 60 loses to strength 50");
+            expect(!ms->seeking && ms->team == NOV_TEAM_PLAYER,
+                   "it loses its lock; the 1-in-500 retarget missed");
+        }
+        nov_rnd_set(NULL);
         nov_combat_free(&c);
     }
 

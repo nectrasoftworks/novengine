@@ -483,7 +483,7 @@ void space_tick(float dt, int win_w, int win_h)
         }
     }
     /* Publish the g_sim.player's own jamming for incoming seekers. */
-    nov_traffic_set_player_jam(&g_sim.traffic, g_sim.pilot.jam, jam_roll);
+    nov_traffic_set_player_jam(&g_sim.traffic, g_sim.pilot.jam, nov_rnd);
     {
         int ti2 =
             nov_traffic_nearest_hostile_at(&g_sim.traffic, g_sim.player.body.x,
@@ -491,14 +491,17 @@ void space_tick(float dt, int win_w, int win_h)
 
         if (ti2 >= 0 && g_sim.traffic.npcs[ti2].alive) {
             const nov_npc *tn2 = &g_sim.traffic.npcs[ti2];
-            int tjam[NOV_JAM_TYPES];
+            int tjam[NOV_JAM_TYPES] = {0, 0, 0, 0};
 
             nov_combat_seek(&g_sim.combat, dt, tn2->body.x, tn2->body.y, 1);
-            nov_jam_from_govt(
-                tn2->gov >= 128 ? nov_govt_get(&govts, tn2->gov)
-                                : NULL,
-                tn2->ai_type, tjam);
-            (void)nov_combat_apply_jamming(&g_sim.combat, tjam, jam_roll);
+            /* A disabled target jams nothing (FUN_00464810's first arm). */
+            if (!tn2->disabled) {
+                nov_jam_strength(tn2->gov >= 128
+                                     ? nov_govt_get(&govts, tn2->gov)
+                                     : NULL,
+                                 &tn2->cls, &store, tjam);
+            }
+            (void)nov_combat_apply_jamming(&g_sim.combat, tjam, nov_rnd);
         }
     }
     /*

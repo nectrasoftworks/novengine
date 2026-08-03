@@ -377,7 +377,7 @@ typedef struct nov_traffic {
      */
     int        player_jam[4];
     int        player_jam_set;
-    int      (*jam_roll)(void);
+    int      (*jam_roll)(int);
     nov_i16    gate_used; /* set when a ship transits; -1 otherwise */
     /*
      * Explosions used to re-scan the resource table and re-decode their
@@ -705,7 +705,7 @@ int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id);
  * PE: none — publishes what PE reads from the outfits at each roll.
  */
 void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
-                                int (*roll100)(void));
+                                int (*rnd)(int));
 
 /*
  * PE mission ship-swap (0041cf40, reached from the hail mission offer

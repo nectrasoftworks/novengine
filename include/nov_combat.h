@@ -133,8 +133,20 @@ typedef struct nov_shot {
     int       seeking;
     float     turn_away;   /* 1 when jammed into fleeing the target */
     nov_u16   seeker_flags;/* the weapon's Seeker bits, for the jam paths */
-    int       jam_vuln[4]; /* wëap JamVuln1-4, carried for the jam roll */
-    int       frame; /* sprite frame */
+    /*
+     * One fixed draw per jamming type, stamped at spawn as
+     * rnd(JamVuln+1) — PE FUN_0041fd30, shot+0x38. The jam test
+     * compares these against the target's strengths every frame, so a
+     * shot's fate against a given jammer is sealed when it leaves the
+     * rail.
+     */
+    int       jam_draw[4];
+    /*
+     * Starting sprite frame: 0 with wëap Flags 0x0004, else rnd(36) —
+     * PE FUN_0041fd30, shot+0x34 — which is why the original's shots
+     * do not animate in lockstep.
+     */
+    int       frame;
 } nov_shot;
 
 typedef struct nov_weapon_runtime {
@@ -281,16 +293,19 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
                      int has_target);
 
 /*
- * Roll the target's jamming against every seeking shot just fired from
- * this pool, applying the Bible's Seeker outcomes. Call it right after
- * firing, with the intended target's four jamming percentages.
- * Returns how many shots were defeated.
+ * Test the target's jamming against every seeking shot in this pool,
+ * applying the Bible's Seeker outcomes. Call it every frame with the
+ * intended target's four jamming percentages: each shot carries fixed
+ * draws from spawn, so the test is deterministic per shot — except the
+ * Seeker 0x8000 attack-parent chance, an independent rnd(500) == 0 roll
+ * per jammed frame, which is what `rnd` is for (pass nov_rnd or a pinned
+ * source; NULL never retargets). Returns how many shots were defeated.
  *
- * PE: Bible wëap JamVuln1-4 / Seeker — match.
+ * PE: FUN_00431530 — match, its jam arm.
  */
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
-                             int (*roll100)(void));
+                             int (*rnd)(int));
 
 /*
  * Bible Seeker 0x0008, "confused by sensor interference": a seeker so

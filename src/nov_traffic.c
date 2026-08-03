@@ -950,14 +950,14 @@ int nov_traffic_launch_defender(nov_traffic *t,
  * (ModTypes 33-36) at each jam roll.
  */
 void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
-                                int (*roll100)(void))
+                                int (*rnd)(int))
 {
     int i;
 
     if (t == NULL) {
         return;
     }
-    t->jam_roll = roll100;
+    t->jam_roll = rnd;
     if (jam == NULL) {
         t->player_jam_set = 0;
         return;
