@@ -373,6 +373,34 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
  * PE first rejects an expression that does not open with a legal token and
  * rewrites "((" as "( (" into its scratch buffer before FUN_00449020.
  */
+/*
+ * The PE refuses an expression that does not START with a legal token.
+ * FUN_00447f20 tests the very first character against a twelve-entry
+ * whitelist and returns false for anything else, before it parses a
+ * thing:
+ *
+ *   if (c != 'b' && c != 'B' && c != '(' && c != '!' && c != 'P' &&
+ *       c != 'p' && c != 'G' && c != 'g' && c != 'O' && c != 'o' &&
+ *       c != 'E' && c != 'e')
+ *     return FALSE;
+ *
+ * Note what is NOT on it: '[' — so a top-level bracket-count expression
+ * is unconditionally false in the original, where eval_primary happily
+ * evaluates one. And an unparsable leading character used to fall
+ * through parse_index to `if (bit < 0) return 1;`, answering TRUE where
+ * the PE answers FALSE.
+ *
+ * Only the leading character is checked; '[' is still legal further in.
+ *
+ * PE: FUN_00447f20 — match, its whitelist and the empty-is-true rule.
+ */
+static int leading_token_ok(char c)
+{
+    return c == 'b' || c == 'B' || c == '(' || c == '!' || c == 'P' ||
+           c == 'p' || c == 'G' || c == 'g' || c == 'O' || c == 'o' ||
+           c == 'E' || c == 'e';
+}
+
 int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 {
     const char *p;
@@ -384,6 +412,13 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
     if (expr == NULL || expr[0] == '\0') {
         return 1;
     }
+    /*
+     * The PE tests expr[0] itself, with no whitespace skip — a leading
+     * space is not a legal token and the expression is refused.
+     */
+    if (!leading_token_ok(expr[0])) {
+        return 0;
+    }
     p = expr;
     skip_ws(&p);
     if (*p == '\0') {
@@ -394,7 +429,11 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 }
 
 /*
- * PE: FUN_00447f20 — match.
+ * PE: FUN_00447f20 — subset; nov_bits_eval_ctx is the anchor's port and
+ * this is a context-free wrapper over it. The `((` rewrite the PE does
+ * before parsing (inserting a space between two adjacent open parens,
+ * so its flat evaluator sees them apart) has no counterpart here and
+ * needs none — our parser is recursive descent and nests them anyway.
  */
 int nov_bits_eval(const nov_bits *b, const char *expr)
 {
@@ -681,7 +720,11 @@ int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 }
 
 /*
- * PE: FUN_00448020 — match.
+ * PE: FUN_00448020 — subset. nov_bits_apply_ctx is the port of the
+ * operator interpreter; the only content this anchor adds beyond it is
+ * the `FUN_0046d4b0` recompute it runs afterwards (00448044), which
+ * rebuilds the cached per-outfit and per-government state a set
+ * expression may have invalidated. We do not do that recompute.
  */
 int nov_bits_apply(nov_bits *b, const char *expr)
 {

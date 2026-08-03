@@ -43,20 +43,31 @@ int main(void)
     fails = 0;
     nov_bits_clear_all(&b);
 
-    /* Legacy bare-number MVP still works */
+    /*
+     * The PE refuses any expression whose FIRST character is not one of
+     * b B ( ! P p G g O o E e (FUN_00447f20), before parsing anything.
+     * A bare digit run is not on that list, so the convenience syntax
+     * these tests used — "7", "3&5" — is false in the original however
+     * the bits are set. All 830 expressions in the shipped data start
+     * with '!', 'b', '(' or 'P', so nothing real is affected.
+     */
     expect(nov_bits_eval(&b, "") == 1, "empty true");
-    expect(nov_bits_eval(&b, "7") == 0, "bit7 unset");
+    expect(nov_bits_eval(&b, "7") == 0,
+           "a bare digit is not a legal leading token");
     nov_bits_set(&b, 7);
     expect(nov_bits_test(&b, 7) == 1, "bit7 set");
-    expect(nov_bits_eval(&b, "7") == 1, "expr 7 true");
-    expect(nov_bits_eval(&b, "!7") == 0, "not 7 false when set");
+    expect(nov_bits_eval(&b, "7") == 0, "and stays false with the bit set");
+    expect(nov_bits_eval(&b, "b7") == 1, "the b-prefixed form is the real one");
+    expect(nov_bits_eval(&b, "!b7") == 0, "not b7 false when set");
     nov_bits_clear(&b, 7);
-    expect(nov_bits_eval(&b, "!7") == 1, "not 7 true when clear");
+    expect(nov_bits_eval(&b, "!b7") == 1, "not b7 true when clear");
     nov_bits_set(&b, 3);
     nov_bits_set(&b, 5);
-    expect(nov_bits_eval(&b, "3&5") == 1, "and both");
-    expect(nov_bits_eval(&b, "3&9") == 0, "and missing");
-    expect(nov_bits_eval(&b, "9|3") == 1, "or one");
+    expect(nov_bits_eval(&b, "b3&b5") == 1, "and both");
+    expect(nov_bits_eval(&b, "b3&b9") == 0, "and missing");
+    expect(nov_bits_eval(&b, "b9|b3") == 1, "or one");
+    /* A leading space is not a legal token either. */
+    expect(nov_bits_eval(&b, " b3") == 0, "a leading space refuses outright");
 
     /* Bible PE-style test expressions (real CE AvailBits shapes) */
     nov_bits_clear_all(&b);
@@ -172,25 +183,25 @@ int main(void)
         nov_bits_set(&cb, 10);
         nov_bits_set(&cb, 11);
         /* Two of the three bits are set. */
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#2") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] =#2)") == 1,
                "bracket count equals two");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#3") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] =#3)") == 0,
                "bracket count is not three");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#1") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] >#1)") == 1,
                "bracket count exceeds one");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#2") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] >#2)") == 0,
                "bracket count does not exceed two");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#3") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] <#3)") == 1,
                "bracket count is below three");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#2") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] <#2)") == 0,
                "bracket count is not below two");
         /* Negation inside a group still counts terms. */
-        expect(nov_bits_eval(&cb, "[b10 !b12] =#2") == 1,
+        expect(nov_bits_eval(&cb, "([b10 !b12] =#2)") == 1,
                "negated terms count when true");
         /* A bare group is true when anything matched. */
-        expect(nov_bits_eval(&cb, "[b10 b12]") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b12])") == 1,
                "a bare bracket group is true when a term matches");
-        expect(nov_bits_eval(&cb, "[b12 b13]") == 0,
+        expect(nov_bits_eval(&cb, "([b12 b13])") == 0,
                "a bare bracket group with no matches is false");
         /* Groups compose with the documented operators. */
         expect(nov_bits_eval(&cb, "b10 & [b10 b11] =#2") == 1,
