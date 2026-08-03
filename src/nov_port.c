@@ -1994,7 +1994,13 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 pilot->interference_mod += item.mod_val * c;
                 break;
             case NOV_MOD_MARINES:
-                pilot->marines += item.mod_val * c;
+                /* Positive marines fight as strength; negative ModVals
+                 * are a flat percentage bonus applied after the odds. */
+                if (item.mod_val >= 0) {
+                    pilot->marines += item.mod_val * c;
+                } else {
+                    pilot->marines_flat += -(int)item.mod_val * c;
+                }
                 break;
             case NOV_MOD_MURK:
                 pilot->murk_mod += item.mod_val * c;

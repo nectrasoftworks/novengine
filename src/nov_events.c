@@ -3872,6 +3872,45 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                           ? (int)g_sim.player.cls.strength
                                           : 100;
                 in->player_marines = g_sim.pilot.marines;
+                in->player_marines_flat = g_sim.pilot.marines_flat;
+                /*
+                 * Escorts help, but only the warships: the PE's sweep
+                 * counts a wingman towards the crew and strength totals
+                 * only when its hull's AiType is above 2.
+                 */
+                {
+                    nov_type ety;
+                    int ei;
+
+                    (void)nov_type_parse("ship", &ety);
+                    for (ei = 0; ei < NOV_ESCORT_MAX; ei++) {
+                        const nov_escort_slot *es =
+                            &g_sim.escorts.slots[ei];
+                        const nov_res_ref *erf;
+                        const nov_u8 *ebl;
+                        nov_u32 eln = 0;
+                        nov_ship_class ecl;
+
+                        if (!es->used) {
+                            continue;
+                        }
+                        erf = nov_store_find(&store, &ety, es->ship_id);
+                        if (erf == NULL) {
+                            continue;
+                        }
+                        ebl = nov_store_data(&store, erf, &eln);
+                        if (ebl == NULL ||
+                            nov_ship_parse(&ecl, es->ship_id, erf->name,
+                                           ebl, (size_t)eln) != NOV_OK) {
+                            continue;
+                        }
+                        if (ecl.inherent_ai <= 2) {
+                            continue;
+                        }
+                        in->escort_crew += (int)ecl.crew;
+                        in->escort_strength += (int)ecl.strength;
+                    }
+                }
                 in->roll = (unsigned)SDL_GetTicks() + (unsigned)bi * 17u;
                 nov_board_roll(in, &g_port.board_loot);
                 g_port.board_loot.capture_pct = nov_board_capture_pct(in);

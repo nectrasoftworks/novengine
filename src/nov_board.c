@@ -89,12 +89,12 @@ int nov_board_risk_triggers(float danger, unsigned roll)
  * fraction 0.1 at 0x00575920, the divisor 10.0 at 0x00575928, the ×100
  * at 0x005758f8, the ±5 jitter and the 1..75 clamp.
  *
- * PE: FUN_00484230 [BoardScan] — close, its tail. Two parts of the PE's
- * accumulation are the caller's here and are not applied: only escorts
- * whose hull AiType is above 2 count towards the totals — a freighter
+ * PE: FUN_00484230 [BoardScan] — match, its tail. The caller supplies
+ * the accumulation with the PE's own rules: only escorts whose hull
+ * AiType is above 2 go into escort_crew / escort_strength — a freighter
  * wingman is no help boarding — and a ModType 25 outfit with a NEGATIVE
- * ModVal adds its magnitude straight to the percentage instead of to
- * strength. Both are on the tracker.
+ * ModVal lands in player_marines_flat, its magnitude added straight to
+ * the finished percentage below instead of to strength.
  */
 int nov_board_capture_pct(const nov_board_in *in)
 {
@@ -130,6 +130,8 @@ int nov_board_capture_pct(const nov_board_in *in)
     if (crew > (float)target_crew * 5.0f) {
         pct += 10.0f;
     }
+    /* Negative ModType 25: a flat addition after the division. */
+    pct += (float)in->player_marines_flat;
     /* PE jitter: +5 − random(11). */
     st = in->roll * 40503u + 13u;
     pct += 5.0f - (float)rnd_below(&st, 11);

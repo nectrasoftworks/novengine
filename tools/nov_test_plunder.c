@@ -187,6 +187,16 @@ int main(void)
                "five times the victim's crew is worth exactly ten points");
         in.player_crew = 1;
         in.escort_crew = 0;
+
+        /*
+         * A negative ModType 25 is a FLAT bonus: its magnitude lands on
+         * the finished percentage after the division, not on strength.
+         */
+        base = nov_board_capture_pct(&in);
+        in.player_marines_flat = 7;
+        expect(nov_board_capture_pct(&in) == base + 7,
+               "negative marines add their magnitude to the percentage");
+        in.player_marines_flat = 0;
     }
     {
         /* Strength bonus: +10 when the player outguns 5x. */

@@ -71,8 +71,14 @@ typedef struct nov_board_in {
     int     player_crew;               /* player hull Crew */
     int     player_strength;           /* player hull Strength */
     int     player_marines;            /* Σ ModType-25 ModVal owned */
-    int     escort_crew;               /* Σ escort hull Crew */
-    int     escort_strength;           /* Σ escort hull Strength */
+    /*
+     * Escort totals: only hulls whose AiType is above 2 count — a
+     * freighter wingman is no help boarding (PE BoardScan sweep).
+     */
+    int     escort_crew;               /* Σ warship-escort hull Crew */
+    int     escort_strength;           /* Σ warship-escort hull Strength */
+    /* Σ |ModVal| of negative ModType 25 — flat percentage bonus. */
+    int     player_marines_flat;
     /*
      * Credits this particular ship carries, or zero to derive them from
      * the hull's cost as every ordinary trader does. A përs sets it from
