@@ -392,7 +392,7 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
  *
  * Only the leading character is checked; '[' is still legal further in.
  *
- * PE: FUN_00447f20 — match, its whitelist and the empty-is-true rule.
+ * PE: FUN_00447f20 — subset, its leading-token whitelist.
  */
 static int leading_token_ok(char c)
 {
@@ -401,6 +401,13 @@ static int leading_token_ok(char c)
            c == 'E' || c == 'e';
 }
 
+/*
+ * Evaluate a control-bit expression.
+ *
+ * PE: FUN_00447f20 — close, its whitelist, the empty-is-true rule and
+ * the parse; the PE's flat left-to-right evaluator has no operator
+ * precedence, where this is recursive descent (#102).
+ */
 int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 {
     const char *p;
