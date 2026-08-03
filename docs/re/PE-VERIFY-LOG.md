@@ -66,13 +66,58 @@ two wrong things at once: rounding where the idiom truncates, and using
 the exact 180/pi where the PE uses a truncated 57.2957795. Those compose
 into a table where atan(1) is 45 in our build and 44 in the original.
 
-What remains is a different kind of work, and worth naming so it is not
-mistaken for done: the 169 `close` and 270 `subset` entries are
-self-declared partials, each carrying a note about what it leaves out.
-Those notes are claims too. Nothing has systematically checked that a
-`subset` really omits only what it says it omits — and three of this
-audit's findings were exactly that failure, a note describing a gap
-narrower than the real one.
+## The close pass
+
+All 169 `close` claims have now been read too, in five slices. A `close`
+note asserts two things — that the function is equivalent apart from the
+deviation it names, and that the named deviation is the only one — and
+the second is where this codebase fails. Of the 169: roughly 30 came back
+ACCURATE, about 20 EXEMPT (rendering), and **the rest were INCOMPLETE or
+WRONG**. It is the highest-yield pass of the whole audit.
+
+"WRONG" here usually does not mean a missed detail. It means the note
+describes a function the anchor is not. A sample: `resolve_default_outfits`
+said the PE reads class default outfits, where the anchor reads a ship
+flag and a roll scaled by the player's combat rating. `nov_traffic_launch_defender`
+said defenders launch stationary; they launch at full speed on a random
+heading. `nov_misn_abort` attributed a pay rule to a function containing
+no such thing, while the anchor's real content — a 64-slot ship teardown
+— went unmentioned. `nov_prefs_load` cited the chär intro-picture reader.
+`hub_step` claimed a "disabled-button skip" in a function that is a draw,
+for a hub the PE gives no keyboard cursor at all.
+
+Two findings from this pass are larger than anything the `match` pass
+turned up. Fifty shipped missions whose entire reward is a wiped criminal
+record deliver nothing, because `FUN_00440750`'s PayVal band table is
+unimplemented and the CompGovt reward loop is absent altogether — so
+completing a mission moves your standing with nobody while failing one
+still penalises you. And every ordinary ship in the game flies on the
+inertialess integrator: `HandleShip` routes `FUN_0043b020` only to
+inertialess hulls and everything else to `FUN_0043b4e0`, which
+accumulates one-sidedly per axis and never clamps total speed.
+
+Three recurring shapes are worth naming, because they are how a wrong
+comment survives:
+
+**A comment that outlives its fix.** `nov_board_capture_pct`'s header
+still carried the transposed crew/strength formula hours after the code
+was corrected, and would have talked the next reader back out of it.
+
+**One misreading, copied.** The x87 truncate-toward-zero idiom has now
+produced six separate findings. Ghidra renders the signed halve as
+`((n + 1) - (n < 0x80000000)) >> 1`, which reads like round-up and is
+not; that alone caused four more. And the same dead AdjustPrice call has
+been misread in three different files.
+
+**A note that names the harmless gap.** `scriptfx_destroy_spob` said the
+PE also spawns an explosion — true, and irrelevant beside the fact that
+the PE reaches the whole galaxy where we reach the current system.
+
+What still has not been checked: the 270 `subset` entries. Those are the
+weakest claims and were deprioritised deliberately — a `subset` usually
+covers ground some `match` or `close` already covers — but the same
+question applies to each of them, and on this pass's hit rate it would be
+unwise to assume they are clean.
 
 On the UI, the review's first job was to separate the exempt from the
 real, because SDL rendering is a deliberate placeholder and UI behaviour
