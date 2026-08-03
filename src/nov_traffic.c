@@ -1374,20 +1374,25 @@ int nov_traffic_target_cycle(const nov_traffic *t,
 }
 
 /*
- * PE: FUN_00462bd0 — subset, the nearest-ship walk without the set it
- * walks over. The PE takes the nearest HOSTILE ship: a candidate counts
- * only if 0040f6d0 says it is alive, undisabled, unbusy and aiming at
- * the player, or if it is in order 4 against a live player escort. We
- * have no hostility test at all, so this returns the nearest object of
- * any kind. The include-disabled flag is also not the whole difference
- * between the PE's two variants — its FUN_00462850 drops the hostility
- * gate as well and adds an exclusion this one lacks, skipping ships
- * still emerging from hyperspace (order 21).
+ * PE: FUN_00462bd0 / FUN_00462850 — close, the two nearest-ship walks.
+ *
+ * Plain R (FUN_00462bd0) takes the nearest HOSTILE: the PE accepts a
+ * candidate only if 0040f6d0 says it is alive, undisabled, unbusy and
+ * aiming at the player, or if it is fighting a live player escort. Our
+ * per-ship model keeps a friend-or-foe standing rather than the PE's
+ * live target links, so "hostile to the player" stands in for both
+ * arms — a passing trader or your own government's patrol is never
+ * offered.
+ *
+ * The `any` variant (FUN_00462850, Alt) drops the hostility gate AND
+ * the disabled test — which is how a derelict gets selected for
+ * boarding — but skips ships still emerging from hyperspace
+ * (order 21, via FUN_004159c0).
  */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,
                                float y,
-                               int include_disabled,
+                               int any,
                                float *out_dist)
 {
     int i;
@@ -1403,7 +1408,13 @@ int nov_traffic_target_nearest(const nov_traffic *t,
         float dy;
         float d2;
 
-        if (!target_ok(o, 0, include_disabled)) {
+        if (!target_ok(o, 0, any)) {
+            continue;
+        }
+        if (!any && o->fof != NOV_FOF_HOSTILE) {
+            continue;
+        }
+        if (any && o->ai_order == NOV_AIO_EMERGE) {
             continue;
         }
         dx = o->body.x - x;

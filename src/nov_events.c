@@ -4473,9 +4473,10 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             nov_player_vitals_refill(&g_sim.vitals);
         } else if (mode == MODE_SPACE) {
             /*
-             * PE 00462bd0: target nearest. Alt (00462850) drops the
-             * disabled test, which is how a derelict gets selected so
-             * it can be boarded.
+             * PE 00462bd0: target nearest HOSTILE. Alt (00462850)
+             * drops the hostility gate and the disabled test — how a
+             * derelict gets selected for boarding — but skips ships
+             * still emerging from hyperspace.
              */
             g_sim.target = nov_traffic_target_nearest(
                 &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y,

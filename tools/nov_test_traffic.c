@@ -688,11 +688,13 @@ int main(void)
         float d = 0.0f;
 
         nov_traffic_init(&tt);
-        /* Slot 1 near, slot 3 far, slot 5 near but cloaked. */
+        /* Slot 1 near, slot 3 far, slot 5 near but cloaked — hostiles. */
         tt.npcs[1].alive = 1;
         tt.npcs[1].body.x = 100.0f;
+        tt.npcs[1].fof = NOV_FOF_HOSTILE;
         tt.npcs[3].alive = 1;
         tt.npcs[3].body.x = 900.0f;
+        tt.npcs[3].fof = NOV_FOF_HOSTILE;
         tt.npcs[5].alive = 1;
         tt.npcs[5].body.x = 10.0f;
         tt.npcs[5].has_cloak = 1;
@@ -724,6 +726,24 @@ int main(void)
                "nearest skips a disabled ship");
         expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 1,
                "alt-nearest selects the derelict so it can be boarded");
+        tt.npcs[1].disabled = 0;
+
+        /*
+         * Plain R takes the nearest HOSTILE (PE 00462bd0): a passing
+         * trader is never offered, however close.
+         */
+        tt.npcs[1].fof = NOV_FOF_NEUTRAL;
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 0, &d) == 3,
+               "R never offers a neutral trader, however close");
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 1,
+               "alt takes the nearest anything");
+        /* And alt skips a ship still emerging from hyperspace. */
+        tt.npcs[1].ai_order = NOV_AIO_EMERGE;
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 3,
+               "alt skips a ship still emerging from hyperspace");
+        tt.npcs[1].ai_order = 0;
+        tt.npcs[1].fof = NOV_FOF_HOSTILE;
+        tt.npcs[1].disabled = 1;
 
         /* Validity: a live slot holds, death releases, cloak does not. */
         expect(nov_traffic_target_valid(&tt, 5) == 1,

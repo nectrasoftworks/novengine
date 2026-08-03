@@ -1045,10 +1045,15 @@ int nov_traffic_target_cycle(const nov_traffic *t,
  * PE: FUN_00462bd0 — match; PE keeps the include-disabled variant as a
  * second function (FUN_00462850).
  */
+/*
+ * Plain R (any = 0) takes the nearest HOSTILE ship; Alt (any = 1)
+ * takes the nearest anything — disabled included, which is how a
+ * derelict gets boarded — except ships still emerging from hyperspace.
+ */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,
                                float y,
-                               int include_disabled,
+                               int any,
                                float *out_dist);
 
 /*
