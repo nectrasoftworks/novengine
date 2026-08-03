@@ -589,6 +589,42 @@ int main(void)
         nov_combat_free(&tc);
     }
 
+    /*
+     * ExplodeType decode (PE FUN_004211d0): a negative spawns NOTHING,
+     * and the 1000 band is the base type plus a blast-radius-scaled
+     * scatter — radius x 0.04 delayed type-1 booms and radius x 0.16
+     * delayed type-0 booms around the main one.
+     */
+    {
+        nov_traffic et;
+        int i2;
+        int live;
+
+        memset(&et, 0, sizeof(et));
+        (void)nov_traffic_spawn_explosion(&et, NULL, 0.0f, 0.0f, -1, 100);
+        live = 0;
+        for (i2 = 0; i2 < NOV_MAX_FX; i2++) {
+            live += et.fx[i2].alive ? 1 : 0;
+        }
+        expect(live == 0, "a negative ExplodeType spawns nothing at all");
+
+        (void)nov_traffic_spawn_explosion(&et, NULL, 0.0f, 0.0f, 500, 100);
+        live = 0;
+        for (i2 = 0; i2 < NOV_MAX_FX; i2++) {
+            live += et.fx[i2].alive ? 1 : 0;
+        }
+        expect(live == 0, "and so does the dead band between 64 and 999");
+
+        /* 1005 with radius 100: 4 + 16 scattered plus the main boom. */
+        (void)nov_traffic_spawn_explosion(&et, NULL, 3.0f, 4.0f, 1005, 100);
+        live = 0;
+        for (i2 = 0; i2 < NOV_MAX_FX; i2++) {
+            live += et.fx[i2].alive ? 1 : 0;
+        }
+        expect(live == 21, "type 1005 at radius 100 is 21 explosions");
+        nov_traffic_free(&et);
+    }
+
     printf("\nhits fails: %d\n", fails);
     return fails ? 1 : 0;
 }

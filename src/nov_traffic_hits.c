@@ -46,7 +46,8 @@ static int spawn_boom_id(nov_traffic *t,
                          const nov_store *store,
                          float x,
                          float y,
-                         nov_i16 boom_id)
+                         nov_i16 boom_id,
+                         int delay_frames)
 {
     nov_type t_boom;
     nov_type t_spin;
@@ -145,7 +146,8 @@ static int spawn_boom_id(nov_traffic *t,
     f->alive = 1;
     f->x = x;
     f->y = y;
-    f->age = 0.0f;
+    /* A delayed boom ages up from below zero and shows nothing until 0. */
+    f->age = -(float)delay_frames / 30.0f;
     f->frame_adv = (float)frame_adv;
     if (f->has_sprite && f->sprite.frame_count > 0) {
         f->duration = (float)f->sprite.frame_count * (100.0f / f->frame_adv) /
@@ -161,32 +163,61 @@ static int spawn_boom_id(nov_traffic *t,
 
 /*
  * Spawn an explosion from an ExplodeType field. wëap, röid and spöb all
- * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063 is
- * the same explosion "plus a random number of type-0 explosions around
- * it". -1 means none, but every caller in the PE that reaches here with a
- * negative value still shows the default bööm 128.
+ * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063
+ * is the same explosion plus a scatter of smaller ones scaled by the
+ * blast radius. A negative or out-of-band value spawns NOTHING — the
+ * guard at the top of FUN_004211d0 — and the "default bööm 128" some
+ * callers want belongs to HandleShot's non-flak expiry path, a
+ * different call site; those callers pass 0.
  *
- * PE: Bible ExplodeType — match, the 0-63 / 1000-1063 mapping shared by
- * wëap, röid and spöb.
+ * The scatter, constants read from the binary (0.04/0.16 counts, 0.5
+ * box, 0.25 back-off): radius x 0.04 type-1 booms inside the
+ * half-radius box offset back a quarter radius, each delayed
+ * rnd(8)+4 frames; then radius x 0.16 type-0 booms inside the
+ * full-radius box offset back half, delayed rnd(16)+8.
+ *
+ * PE: FUN_004211d0 — match, less its param_5 sound arm.
  */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
                                 float x,
                                 float y,
-                                int explode_type)
+                                int explode_type,
+                                int blast_radius)
 {
-    nov_i16 boom_id;
+    int base;
 
     if (t == NULL) {
         return NOV_ERR_ARG;
     }
-    boom_id = (nov_i16)explode_type;
-    if (explode_type < 0) {
-        boom_id = 128;
-    } else if (explode_type < 64) {
-        boom_id = (nov_i16)(128 + explode_type);
+    if (explode_type < 0 || explode_type >= 1064 ||
+        (explode_type >= 64 && explode_type <= 999)) {
+        return NOV_OK;
     }
-    return spawn_boom_id(t, store, x, y, boom_id);
+    base = explode_type;
+    if (explode_type >= 1000) {
+        int n1 = (int)((double)blast_radius * 0.04);
+        int n2 = (int)((double)blast_radius * 0.16);
+        int half = (int)((double)blast_radius * 0.5);
+        float back1 = (float)((double)blast_radius * 0.25);
+        float back2 = (float)((double)blast_radius * 0.5);
+        int k;
+
+        base = explode_type - 1000;
+        for (k = 0; k < n1; k++) {
+            float px = x + (float)nov_rnd(half) - back1;
+            float py = y + (float)nov_rnd(half) - back1;
+
+            (void)spawn_boom_id(t, store, px, py, 129, nov_rnd(8) + 4);
+        }
+        for (k = 0; k < n2; k++) {
+            float px = x + (float)nov_rnd(blast_radius) - back2;
+            float py = y + (float)nov_rnd(blast_radius) - back2;
+
+            (void)spawn_boom_id(t, store, px, py, 128, nov_rnd(16) + 8);
+        }
+    }
+    return spawn_boom_id(t, store, x, y, (nov_i16)(128 + base), 0);
 }
 
 /*
@@ -306,7 +337,7 @@ static void resolve_player_kill(nov_traffic *t,
         nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
         printf("Destroyed %s  (kills=%d)\n", n->name, t->kill_count + 1);
     }
-    (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+    (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133, 0);
     /*
      * A destroyed ship carrying booty spills part of its hold as a
      * floating pickup for the Scoop state.
@@ -444,7 +475,7 @@ static void apply_blast(nov_traffic *t,
                      s->shield_pierce, s->disable_only);
     if (pv->armor <= 0.0f) {
         printf("*** You were destroyed by a weapon blast ***\n");
-        (void)spawn_boom_id(t, store, px, py, 133);
+        (void)spawn_boom_id(t, store, px, py, 133, 0);
         pv->alive = 0;
         pv->deaths++;
     }
@@ -486,7 +517,8 @@ static int apply_player_team_pool(nov_traffic *t,
         if (s->expired) {
             (void)nov_combat_split_shot(combat, store, s, 1);
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                              s->explode_type);
+                                              s->explode_type,
+                                              s->blast_radius);
             apply_blast(t, store, s, NULL, NULL, blast_player, player_x,
                         player_y, owner_is_player);
             s->alive = 0;
@@ -610,7 +642,8 @@ static int apply_player_team_pool(nov_traffic *t,
             }
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                              s->explode_type);
+                                              s->explode_type,
+                                              s->blast_radius);
 
             /*
              * Bible BlastRadius: "the radius of the weapon's blast
@@ -719,7 +752,8 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             if (s->expired) {
                 (void)nov_combat_split_shot(c, store, s, 1);
                 (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                                  s->explode_type);
+                                                  s->explode_type,
+                                                  s->blast_radius);
                 apply_blast(t, store, s, NULL, owner, player, player_x,
                             player_y, 0);
                 s->alive = 0;
@@ -801,7 +835,8 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             }
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                              s->explode_type);
+                                              s->explode_type,
+                                              s->blast_radius);
             /*
              * The shot went off on the player, so the player is the one
              * ship the sweep must not touch again — everyone else
@@ -823,7 +858,7 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                 }
                 printf("*** You were destroyed by %s ***\n",
                        killer_name != NULL ? killer_name : "an unknown attacker");
-                (void)spawn_boom_id(t, store, player_x, player_y, 133);
+                (void)spawn_boom_id(t, store, player_x, player_y, 133, 0);
                 player->alive = 0;
                 player->deaths++;
                 killed = 1;

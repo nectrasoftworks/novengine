@@ -425,11 +425,18 @@ typedef struct nov_traffic {
  *
  * PE: Bible ExplodeType — match.
  */
+/*
+ * ExplodeType 0-63 is bööm 128+type; 1000-1063 the same plus a
+ * blast-radius-scaled scatter of small booms; anything else — negatives
+ * included — spawns NOTHING (FUN_004211d0's guard). Callers wanting the
+ * expiry default pass 0.
+ */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
                                 float x,
                                 float y,
-                                int explode_type);
+                                int explode_type,
+                                int blast_radius);
 
 /*
  * Spawn an asteroid resource box: needs a mining scoop to collect, and

@@ -574,6 +574,10 @@ void draw_fx(SDL_Renderer *ren,
         if (!f->alive) {
             continue;
         }
+        /* A scattered boom with a start delay has not gone off yet. */
+        if (f->age < 0.0f) {
+            continue;
+        }
         if (f->has_sprite && f->sprite.frame_count > 0) {
             /* FrameAdvance 100 → one sprite frame per 1/30 s. */
             float adv = f->frame_adv > 0.0f ? f->frame_adv : 100.0f;

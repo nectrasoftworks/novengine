@@ -574,7 +574,11 @@ int check_bombs(nov_pilot *pil,
             d.text[0] != '\0') {
             nov_log("%s\n", d.text);
         }
-        (void)nov_traffic_spawn_explosion(tr, store, px, py, -1);
+        /*
+         * The bomb's boom is the expiry default, bööm 128 — type 0
+         * here, since a negative now (rightly) spawns nothing.
+         */
+        (void)nov_traffic_spawn_explosion(tr, store, px, py, 0, 0);
         vit->shields = 0.0f;
         vit->armor = 0.0f;
         vit->fuel = 0;
@@ -614,7 +618,7 @@ int check_bombs(nov_pilot *pil,
                tail[0] ? tail : "has exploded!");
     }
     (void)nov_traffic_spawn_explosion(tr, store, px, py,
-                                      pil->nonlethal_boom);
+                                      pil->nonlethal_boom, 0);
     vit->armor *= 0.5f;
     if (vit->armor < 1.0f) {
         vit->armor = 1.0f;

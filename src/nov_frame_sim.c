@@ -588,7 +588,7 @@ void space_tick(float dt, int win_w, int win_h)
                    ws->spob.name);
             (void)nov_traffic_spawn_explosion(&g_sim.traffic, &store,
                                               g_sim.player.body.x,
-                                              g_sim.player.body.y, 5);
+                                              g_sim.player.body.y, 5, 0);
             g_sim.vitals.shields = 0.0f;
             g_sim.vitals.armor = 0.0f;
             g_sim.vitals.alive = 0;
@@ -694,7 +694,7 @@ void space_tick(float dt, int win_w, int win_h)
                     if (g_prefs_weapon_fx && deb.explode_type >= 0) {
                         (void)nov_traffic_spawn_explosion(
                             &g_sim.traffic, &store, deb.x, deb.y,
-                            deb.explode_type);
+                            deb.explode_type, 0);
                     }
                     nov_log("Asteroid destroyed%s%s\n",
                            deb.yield_qty > 0 ? " — ore scattered" : "",
