@@ -498,15 +498,17 @@ int nov_misn_accept(nov_misn_log *log,
                     const nov_misn_world *world);
 
 /*
- * Refuse an offered mission (not yet active): runs Bible OnRefuse set expr
- * via process_set_fx (bits G/D/S/A/F…). Does not touch the mission log.
+ * Refuse an offered mission (not yet active): runs Bible OnRefuse set
+ * expr via process_set_fx (bits G/D/S/A/F…). Does not touch the mission
+ * log. Returns 0 when the mission carries Flags 0x0004 and cannot be
+ * refused — the caller has to accept it instead.
  *
  * PE: FUN_00442510 — subset, the refuse arm of the offer dialog.
  */
-void nov_misn_refuse(nov_misn_log *log,
-                     const nov_misn *def,
-                     nov_pilot *pilot,
-                     const nov_misn_world *world);
+int nov_misn_refuse(nov_misn_log *log,
+                    const nov_misn *def,
+                    nov_pilot *pilot,
+                    const nov_misn_world *world);
 
 /* Abort active slot; runs OnAbort (incl. Sxxx when world->store set). */
 int nov_misn_abort(nov_misn_log *log,

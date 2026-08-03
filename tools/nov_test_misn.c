@@ -1354,6 +1354,42 @@ int main(void)
         }
     }
 
+    /*
+     * A mission the Bible marks non-refusable (Flags 0x0004) cannot be
+     * refused by any route. nov_misn_refuse says so rather than quietly
+     * running OnRefuse, so every UI path has something to branch on.
+     */
+    {
+        nov_misn_log rl;
+        nov_pilot rp;
+        nov_ship_class rh;
+        nov_misn rd;
+
+        memset(&rh, 0, sizeof(rh));
+        nov_pilot_init(&rp, &rh, 0);
+        nov_misn_log_init(&rl);
+
+        memset(&rd, 0, sizeof(rd));
+        snprintf(rd.name, sizeof(rd.name), "You Will Do This");
+        rd.id = 395;
+        rd.ship_goal = -1;
+        rd.travel_stel = -1;
+        rd.return_stel = 128;
+        snprintf(rd.on_refuse, sizeof(rd.on_refuse), "b790");
+
+        rd.flags = NOV_MISN_FLAG_CANT_REFUSE;
+        expect(nov_misn_can_refuse(&rd) == 0, "the flag says no");
+        expect(nov_misn_refuse(&rl, &rd, &rp, NULL) == 0,
+               "and refusing it does not take");
+        expect(nov_bits_test(&rp.bits, 790) == 0,
+               "OnRefuse did not run either");
+
+        rd.flags = 0;
+        expect(nov_misn_can_refuse(&rd) == 1, "without the flag it is optional");
+        expect(nov_misn_refuse(&rl, &rd, &rp, NULL) == 1, "and refusing takes");
+        expect(nov_bits_test(&rp.bits, 790) == 1, "with OnRefuse run");
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

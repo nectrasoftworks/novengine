@@ -1713,19 +1713,24 @@ int nov_misn_accept(nov_misn_log *log,
 
 /*
  * PE: FUN_00442510 — subset, the "refusing mission" arm of the PE's offer
- * dialog.
+ * dialog. Returns 0 when the mission carries Flags 0x0004 and cannot be
+ * refused at all: the PE's dialog has no Refuse button in that case, so
+ * every way of reaching one has to fall through to accepting it.
  */
-void nov_misn_refuse(nov_misn_log *log,
-                     const nov_misn *def,
-                     nov_pilot *pilot,
-                     const nov_misn_world *world)
+int nov_misn_refuse(nov_misn_log *log,
+                    const nov_misn *def,
+                    nov_pilot *pilot,
+                    const nov_misn_world *world)
 {
     char expr[256];
     if (def == NULL || pilot == NULL) {
-        return;
+        return 0;
+    }
+    if (!nov_misn_can_refuse(def)) {
+        return 0;
     }
     if (def->on_refuse[0] == '\0') {
-        return;
+        return 1;
     }
     snprintf(expr, sizeof(expr), "%s", def->on_refuse);
     printf("Mission refused: \"%s\"\n", def->name);
@@ -1735,6 +1740,7 @@ void nov_misn_refuse(nov_misn_log *log,
         (void)nov_bits_apply_ctx(&pilot->bits, expr, &ctx);
         process_set_fx(log, pilot, world, &ctx, -1, 1);
     }
+    return 1;
 }
 
 /*

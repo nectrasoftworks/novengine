@@ -782,9 +782,20 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
                     mw.govts = &govts;
-                    nov_misn_refuse(&g_sim.missions,
-                                    &g_port.offers[g_port.offer_sel].def,
-                                    &g_sim.pilot, &mw);
+                    /*
+                     * A mission the Bible marks non-refusable has no
+                     * Refuse button in the PE's dialog, so every way of
+                     * reaching one here has to accept it instead.
+                     */
+                    if (!nov_misn_refuse(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw)) {
+                        (void)nov_misn_accept(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw);
+                    }
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -2243,9 +2254,20 @@ static void game_keydown(SDL_Event ev)
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
                     mw.govts = &govts;
-                    nov_misn_refuse(&g_sim.missions,
-                                    &g_port.offers[g_port.offer_sel].def,
-                                    &g_sim.pilot, &mw);
+                    /*
+                     * A mission the Bible marks non-refusable has no
+                     * Refuse button in the PE's dialog, so every way of
+                     * reaching one here has to accept it instead.
+                     */
+                    if (!nov_misn_refuse(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw)) {
+                        (void)nov_misn_accept(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw);
+                    }
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -3057,12 +3079,18 @@ nov_map_borders_restart(&map);
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-mw.govts = &govts;
-nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
-printf("Job declined.\n");
-g_port.pending_misn_id = -1;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
+            if (nov_misn_refuse(&g_sim.missions, &g_port.pending_misn,
+                                &g_sim.pilot, &mw)) {
+                printf("Job declined.\n");
+            } else {
+                (void)nov_misn_accept(&g_sim.missions, &g_port.pending_misn,
+                                      &g_sim.pilot, &mw);
+                printf("This one cannot be refused.\n");
+            }
+            g_port.pending_misn_id = -1;
         } else if (mode == MODE_SPACE) {
             /*
              * PE: alt-N drops the target (0044b824), plain N the
@@ -3086,9 +3114,9 @@ g_port.pending_misn_id = -1;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-mw.govts = &govts;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
 if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     &mw) >= 0) {
                 printf("Mission %d accepted.\n",
@@ -3974,9 +4002,9 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
                                     g_sim.landed->spob.id, &g_sim.cal);
                 mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-mw.govts = &govts;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
                 slot = nov_misn_accept(&g_sim.missions, m, &g_sim.pilot, &mw);
                 if (slot < 0) {
                     printf("Cannot accept (log full or no cargo "
@@ -4082,9 +4110,9 @@ mw.govts = &govts;
                                 g_sim.landed ? g_sim.landed->spob.id : 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-mw.govts = &govts;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
             if (nov_misn_abort_first(&g_sim.missions, &g_sim.pilot, &mw) < 0) {
                 printf("No abortable active mission.\n");
             }
