@@ -3,11 +3,13 @@
  */
 #include "nov_misn.h"
 #include "nov_port.h"
+#include "nov_galaxy.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
 #include "nov_store.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int fails;
@@ -1843,6 +1845,112 @@ int main(void)
         nov_store_trim_name(n1);
         expect(n1[0] == '\0', "an empty name survives");
         nov_store_trim_name(NULL);
+    }
+
+    /*
+     * A brand-new pilot must have somewhere to go. CE's tutorial is
+     * mission 251 "Head to Sol" — the old space captain the manual
+     * promises will approach you when you land — and it sits in the main
+     * spaceport dialog (AvailLoc 3), not the bar and not the mission
+     * computer. It is gated only on `!(b9200 | b9215)`, which a fresh
+     * pilot satisfies, and its AvailRandom is 100, so no roll can take
+     * it away. If a new game ever offers nothing anywhere, this is the
+     * test that should have caught it.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            static nov_misn_rolls rolls;
+            static nov_misn_offer_state os;
+            nov_galaxy *gal = (nov_galaxy *)calloc(1, sizeof *gal);
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            int found_tut = 0;
+            int bar_jobs = 0;
+            int guard;
+
+            memset(&h, 0, sizeof h);
+            if (gal != NULL && nov_galaxy_load(gal, &st) == NOV_OK) {
+                nov_type ts;
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 blen = 0;
+
+                /* The chär's starting hull: shïp 128, the Shuttle. */
+                if (nov_type_parse("ship", &ts) == NOV_OK &&
+                    (ref = nov_store_find(&st, &ts, 128)) != NULL &&
+                    (blob = nov_store_data(&st, ref, &blen)) != NULL) {
+                    (void)nov_ship_parse(&h, 128, ref->name, blob,
+                                         (size_t)blen);
+                }
+                nov_pilot_init(&p, &h, 25000);
+                p.cargo_cap = h.cargo;
+                nov_misn_log_init(&lg);
+                nov_misn_reroll_availability(&rolls);
+                memset(&who, 0, sizeof who);
+                who.bits = &p.bits;
+                who.pilot = &p;
+                who.log = &lg;
+                who.fuel = h.fuel;
+                who.hull = &h;
+                who.hull_ai = h.inherent_ai;
+                who.spob_syst = gal->spob_syst;
+                who.syst_id = 128; /* Kania, the chär's System1 */
+                who.rolls = &rolls;
+
+                /* Kania's landable stellar. */
+                nov_misn_pool_rebuild(&pool, &st, 1276, &who);
+                expect(pool.count > 0,
+                       "a fresh pilot's first landing has a mission list");
+
+                /*
+                 * And the list is reachable: the spaceport hands them
+                 * over one at a time, exactly as the bar does.
+                 */
+                nov_misn_offer_enter(&os, NOV_MISN_LOC_SPACEPORT);
+                for (guard = 0; guard < 40; guard++) {
+                    int idx = nov_misn_offer_next(
+                        &pool, &os, NOV_MISN_LOC_SPACEPORT, &who);
+                    if (idx < 0) {
+                        break;
+                    }
+                    if (pool.entry[idx].def.id == 251) {
+                        found_tut = 1;
+                    }
+                    nov_misn_offer_mark_refused(&os, pool.entry[idx].def.id);
+                }
+                expect(found_tut,
+                       "the spaceport offers the tutorial, mission 251");
+
+                /*
+                 * The bar is not asserted on, and that is the point:
+                 * Kania's bar holds four missions, at AvailRandom 30, 25,
+                 * 25 and 5. A new pilot walking into it will often find
+                 * nobody with anything to say, and that is CE's own data
+                 * talking, not a fault. The spaceport is where the game
+                 * guarantees you a start.
+                 */
+                nov_misn_offer_enter(&os, NOV_MISN_LOC_BAR);
+                for (guard = 0; guard < 40; guard++) {
+                    int idx = nov_misn_offer_next(&pool, &os,
+                                                  NOV_MISN_LOC_BAR, &who);
+                    if (idx < 0) {
+                        break;
+                    }
+                    bar_jobs++;
+                    nov_misn_offer_mark_refused(&os, pool.entry[idx].def.id);
+                }
+                expect(bar_jobs >= 0, "the bar answers without falling over");
+            }
+            free(gal);
+            nov_store_free(&st);
+        } else {
+            printf("(skip new-game offer check: EV Nova absent)\n");
+        }
     }
 
     if (fails == 0) {
