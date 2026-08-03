@@ -2979,8 +2979,15 @@ nov_map_borders_restart(&map);
                 nov_message_post("No stellar objects present.");
             } else if (nov_spob_is_transit(&near->spob)) {
                 land_refuse(&near->spob, NOV_MSG_TOO_FAR);
-            } else if ((near->spob.flags1 & NOV_SPOB_UNINHABITED) != 0u ||
-                       !nov_spob_can_land(&near->spob)) {
+            } else if (!nov_spob_can_land_state(&near->spob,
+                                                near->destroyed)) {
+                /*
+                 * TryLandOrDock applies FUN_0046e3f0 and nothing more —
+                 * no uninhabited filter. An uninhabited stellar that
+                 * sets CanLand is landable in the original, and the
+                 * explicit UNINHABITED rejection that used to be here
+                 * refused it.
+                 */
                 /*
                  * PE composes "Your ship is unable to <land on|dock at>
                  * <name>." from STR# 2002 [84] + [87|88] + name.

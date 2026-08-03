@@ -501,6 +501,41 @@ int main(void)
                "v10 tail round-trips the countdowns");
     }
 
+
+    /*
+     * FUN_0046e3f0 is two tests and no more — CanLand, and destroyed
+     * equalling the LAND_IF_DEAD bit. It has no uninhabited term and no
+     * transit term, and TryLandOrDock adds neither, so an uninhabited
+     * stellar that sets CanLand is landable. 61 of the 411 shipped
+     * stellars are in exactly that state (Reflex-ion, Neo New York,
+     * Spica, Pan and 57 more, all Flags1 0x21) and were all refused.
+     */
+    {
+        nov_spob u;
+
+        memset(&u, 0, sizeof(u));
+        u.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_UNINHABITED;
+        expect(nov_spob_can_land_state(&u, 0),
+               "an uninhabited stellar that sets CanLand is landable");
+        expect(nov_spob_is_port_state(&u, 0),
+               "and counts as a port, the PE having no uninhabited term");
+
+        /* The destroyed equality is still both ways round. */
+        u.flags1 = NOV_SPOB_CAN_LAND;
+        expect(nov_spob_can_land_state(&u, 0), "intact ordinary stellar lands");
+        expect(!nov_spob_can_land_state(&u, 1), "and a destroyed one does not");
+        u.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_LAND_IF_DEAD;
+        expect(!nov_spob_can_land_state(&u, 0), "land-if-dead intact does not");
+        expect(nov_spob_can_land_state(&u, 1), "and destroyed does");
+
+        /* is_port still drops transit bodies; can_land_state does not. */
+        u.flags1 = NOV_SPOB_CAN_LAND;
+        u.flags2 = NOV_SPOB2_HYPERGATE;
+        expect(nov_spob_can_land_state(&u, 0),
+               "a hypergate passes the CanLand test itself");
+        expect(!nov_spob_is_port_state(&u, 0), "but is not a port");
+    }
+
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);
     return fails ? 1 : 0;
 }

@@ -306,11 +306,27 @@ int nov_spob_can_land_state(const nov_spob *s, int destroyed)
     if (s == NULL) {
         return 0;
     }
+    /*
+     * These two tests are the WHOLE of FUN_0046e3f0. It has no
+     * uninhabited term and no transit term:
+     *
+     *   if ((spob[0x30] & 1) != 0 &&
+     *       ((IsDestroyed(spob) && (spob[0x30] & 0x80) != 0) ||
+     *        (!IsDestroyed(spob) && (spob[0x30] & 0x80) == 0))) return 1;
+     *
+     * Routing through nov_spob_can_land added both, which made an
+     * uninhabited stellar that sets CanLand unlandable here and landable
+     * there. Every PE caller that wants the uninhabited filter applies it
+     * itself — TryLandOrDock (00457b8d) notably does not.
+     */
+    if ((s->flags1 & NOV_SPOB_CAN_LAND) == 0u) {
+        return 0;
+    }
     wants_dead = ((s->flags1 & NOV_SPOB_LAND_IF_DEAD) != 0u);
     if (!destroyed != !wants_dead) {
         return 0;
     }
-    return nov_spob_can_land(s);
+    return 1;
 }
 
 /*
@@ -330,8 +346,16 @@ int nov_spob_is_port_state(const nov_spob *s, int destroyed)
 }
 
 /*
- * PE: FUN_00457580 [TryLandOrDock] — subset, the CanLand / uninhabited /
- * transit test.
+ * Can the player land here, treating the stellar as intact and
+ * excluding uninhabited rocks and transit bodies?
+ *
+ * The two extra tests are OURS, not the PE's — FUN_0046e3f0 has
+ * neither, and TryLandOrDock does not add them. They are kept here
+ * because most of our callers are the ones that in the PE apply the
+ * uninhabited filter explicitly beside the CanLand call; the star map's
+ * port list is the exception and is tracked as #115.
+ *
+ * PE: none — nov_spob_can_land_state is the port of FUN_0046e3f0.
  */
 int nov_spob_can_land(const nov_spob *s)
 {
