@@ -666,14 +666,14 @@ void enter_landed(const nov_stellar *st,
                               .syst_link_count = NOV_SYST_MAX_HYPER,
                               .rolls = &misn_rolls,
                               .syst_id = sim->world.syst.id});
-        *misn_offer_count = nov_misn_pool_select(&misn_pool,
-                                                 NOV_MISN_LOC_SPACEPORT,
-                                                 misn_offers,
-                                                 NOV_MISN_OFFER_MAX);
+        /*
+         * The spaceport offers on the same timer the bar does — it is
+         * one of the five screens that call MisnOfferOne (00492224,
+         * 00492835). Only the mission computer shows a list.
+         */
+        *misn_offer_count = 0;
         *misn_offer_sel = 0;
-        if (*misn_offer_count > 0) {
-            printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
-        }
+        port_arm_offer(port, NOV_MISN_LOC_SPACEPORT);
     }
 
     if (missions != NULL && pilot != NULL) {
@@ -893,10 +893,16 @@ int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
 }
 
 /*
- * PE 00448670(loc): each port dialog runs the offer chain for its own
- * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
- * and a qualifying mission pops its offer dialog over the shop. Without
- * these three surfaces, 21 campaign missions could never be offered.
+ * Each port dialog offers for its own AvailLoc — trading centre 4,
+ * shipyard 5, outfitter 6 — and a qualifying mission pops its offer
+ * dialog over the shop. Without these three surfaces, 21 campaign
+ * missions could never be offered.
+ *
+ * Entering only arms the approach timer; the offer itself arrives from
+ * the idle pass, as it does in the bar. All five of these screens call
+ * MisnOfferOne from their own dialogs (0048cad3, 0048ed09, 0049315c,
+ * and the spaceport's 00492224); only the mission computer shows a
+ * browsable list.
  *
  * PE: FUN_00448670 — close, PE's per-AvailLoc offer chain; the screen
  * switch and return-screen bookkeeping around it are ours.
@@ -926,9 +932,14 @@ void shop_offers_on_enter(int loc,
      * it — the PE only rebuilds on landing and when a mission changes
      * state, and a shop you walk into is neither.
      */
+    /*
+     * Trade, outfitter and shipyard offer on the timer too — all three
+     * call MisnOfferOne from their own dialogs (0048cad3, 0048ed09,
+     * 0049315c). Nothing here builds a list.
+     */
     *offer_loc = loc;
-    *count = nov_misn_pool_select(&misn_pool, loc, offers,
-                                  NOV_MISN_OFFER_MAX);
+    *count = 0;
+    port_arm_offer(port, loc);
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;

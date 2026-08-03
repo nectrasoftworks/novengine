@@ -746,17 +746,40 @@ int main(int argc, char **argv)
          * 8-16 s. A negative timer means this stellar has no ambient.
          */
         /*
-         * Somebody comes over with a job. The PE's bar dialog fires its
-         * item 6 from the filter proc's null events once the deadline
-         * passes (0047cdb0), which is why sitting in a bar produces
-         * offers rather than a menu of them.
+         * Somebody comes over with a job. Five screens do this — the
+         * spaceport, bar, trade centre, outfitter and shipyard — each
+         * firing MisnOfferOne from its own dialog's null events once
+         * the deadline passes (the bar's is at 0047cdb0). Only the
+         * mission computer shows a browsable list.
          */
-        if (mode == MODE_LANDED && g_port.screen == LAND_BAR &&
-            g_sim.landed != NULL &&
-            port_tick_offer(&g_port, NOV_MISN_LOC_BAR, &store, &g_sim)) {
-            pui.offer_return = LAND_BAR;
-            g_port.screen = LAND_OFFER;
-            nov_log("Bar mission: %s\n", g_port.offers[0].def.name);
+        if (mode == MODE_LANDED && g_sim.landed != NULL) {
+            int oloc = -1;
+
+            switch (g_port.screen) {
+            case LAND_HUB:
+                oloc = NOV_MISN_LOC_SPACEPORT;
+                break;
+            case LAND_BAR:
+                oloc = NOV_MISN_LOC_BAR;
+                break;
+            case LAND_TRADE:
+                oloc = NOV_MISN_LOC_TRADE;
+                break;
+            case LAND_SHIPYARD:
+                oloc = NOV_MISN_LOC_SHIPYARD;
+                break;
+            case LAND_OUTFIT:
+                oloc = NOV_MISN_LOC_OUTFIT;
+                break;
+            default:
+                break;
+            }
+            if (oloc >= 0 &&
+                port_tick_offer(&g_port, oloc, &store, &g_sim)) {
+                pui.offer_return = g_port.screen;
+                g_port.screen = LAND_OFFER;
+                nov_log("A job is offered: %s\n", g_port.offers[0].def.name);
+            }
         }
 
         if (mode == MODE_LANDED && g_sim.landed != NULL &&
