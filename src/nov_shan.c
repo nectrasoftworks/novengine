@@ -193,8 +193,23 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
 /*
  * Which banking set the art should show.
  *
- * PE: Bible shän Flags 0x0001 — close, the half-deflection threshold at
- * which the bank art engages is ours; the Bible does not state it.
+ * The threshold is not ours — it is readable, and there are two of them.
+ * FUN_00433050 sets an NPC's bank state from the accumulator at +0xc8e4:
+ *
+ *   if (4.0f  < bank) state = 1;
+ *   else if (bank <= -4.0f) state = -1;
+ *   else state = 0;
+ *
+ * with the accumulator clamped to +/-8 (0x005754a8, 0x005754b4). The
+ * PLAYER uses a different rule in UpdatePlayer — +/-6 on a +/-16
+ * accumulator (0x005755c8, 0x00575620) — which this cannot express with
+ * one function.
+ *
+ * Note the asymmetry: the positive arm is a strict `4.0 < bank`, so
+ * exactly 4.0 does not bank right, while exactly -4.0 does bank left.
+ *
+ * PE: FUN_00433050 — close, its NPC bank state; the player's thresholds
+ * differ and are not reachable from here.
  */
 int nov_shan_bank_row(const nov_shan *shan, float bank)
 {
@@ -202,11 +217,10 @@ int nov_shan_bank_row(const nov_shan *shan, float bank)
         shan->base_set_count < 3) {
         return 0;
     }
-    /* PE bank state: engage the bank art at half deflection (±4/8). */
     if (bank <= -4.0f) {
         return 1; /* Bible: second set = banking left */
     }
-    if (bank >= 4.0f) {
+    if (bank > 4.0f) {
         return 2; /* Bible: third set = banking right */
     }
     return 0;
@@ -274,9 +288,21 @@ float nov_shan_light_level(const nov_shan *shan, float t_sec, unsigned seed)
     }
     f = t_sec * 30.0f; /* Bible values are in frames (30ths of a second) */
     if (shan->blink_mode == 1) {
-        /* Square wave: A on, B off, C blinks per group, D between groups. */
-        float on = (float)(shan->blink_a > 0 ? shan->blink_a : 1);
-        float gap = (float)(shan->blink_b > 0 ? shan->blink_b : 1);
+        /*
+         * Square wave. B is the ON time and A the OFF time, not the
+         * other way round — FUN_00428340 turns the light on and loads
+         * the timer from BlinkValB (class +0xa16), then turns it off and
+         * loads from BlinkValA (+0xa14):
+         *
+         *   if (light off) { light = 32.0; timer = shan[+0xa16]; }
+         *   else           { light = 0;    timer = shan[+0xa14]; count++; }
+         *
+         * C is the number of blinks in a group and D the gap after it.
+         * Having A and B swapped inverted the duty cycle of every
+         * running light whose two values differ.
+         */
+        float on = (float)(shan->blink_b > 0 ? shan->blink_b : 1);
+        float gap = (float)(shan->blink_a > 0 ? shan->blink_a : 1);
         int per = shan->blink_c > 0 ? shan->blink_c : 1;
         float grp = (float)(shan->blink_d > 0 ? shan->blink_d : 0);
         float cycle = on + gap;
@@ -399,7 +425,8 @@ int nov_shan_skew_frame(const nov_shan *shan, float heading_deg)
     }
     /* No skew art → PE's plain frame calculation (null-table path). */
     if ((shan->flags & NOV_SHAN_SKEW_FIX) == 0u) {
-        frame = (int)(h * (float)frames / 360.0f + 0.5f);
+        /* Truncated: 00428340's conversion is the x87 idiom. */
+        frame = (int)(h * (float)frames / 360.0f);
         return frame % frames;
     }
     /* Bible: Up for headings 0–90 and 270–359, Dn for 91–269. */
@@ -418,6 +445,6 @@ int nov_shan_skew_frame(const nov_shan *shan, float heading_deg)
     while (apparent < 0.0f) {
         apparent += 360.0f;
     }
-    frame = (int)(apparent * (float)frames / 360.0f + 0.5f);
+    frame = (int)(apparent * (float)frames / 360.0f);
     return frame % frames;
 }

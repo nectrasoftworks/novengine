@@ -389,8 +389,16 @@ static int rd_misn(FILE *f, nov_save_misn *m)
  * Store the per-system legal records sparsely — most systems are zero.
  *
  * PE: FUN_004cb260 [PilotFileRead] — close, the CE record holds the
- * same thing as a dense 0x40-entry i16 array at +0xe6ce; this drops the
- * zeroes and caps at 128 entries.
+ * same thing as a dense **0x800**-entry i16 array at **+0x141a**; this
+ * drops the zeroes and caps at 128 entries.
+ *
+ * The offset this note used to give, +0xe6ce, is the 64-slot escort
+ * ship-type roster — 004cb260 reads it with a `% 1000` and an "invalid
+ * escort ship type" warning. Sizing this block from that would have
+ * truncated 2048 systems' records to 64 and landed them on the escort
+ * list. DAT_00733bc8 is confirmed as the legal array by ApplyStartChar,
+ * which walks all 0x800 system slots at stride 0x1fc writing the chär's
+ * per-government starting status into it.
  */
 void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l)
 {
