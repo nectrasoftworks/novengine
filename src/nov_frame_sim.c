@@ -1033,11 +1033,18 @@ void space_tick(float dt, int win_w, int win_h)
          */
         nov_combat_set_cloaked(&g_sim.combat,
                                nov_player_cloaked(&g_sim.vitals));
+        nov_combat_set_ionized(&g_sim.combat,
+                               nov_ion_full(g_sim.vitals.ion,
+                                            g_sim.vitals.ionize_max));
         for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
             nov_npc *pn = &g_sim.traffic.npcs[pi];
 
             nov_combat_set_cloaked(&pn->combat,
                                    pn->alive ? nov_npc_cloaked(pn) : 0);
+            nov_combat_set_ionized(
+                &pn->combat,
+                pn->alive &&
+                    nov_ion_full(pn->ion, (int)pn->cls.ionize_max));
         }
 
         /*

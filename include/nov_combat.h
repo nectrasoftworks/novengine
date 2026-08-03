@@ -185,6 +185,12 @@ typedef struct nov_combat {
     int                 secondary;
     /* The owner is hidden, so most weapons will not fire. */
     int                 cloaked;
+    /*
+     * The owner is FULLY ionized: a weapon whose Seeker word carries
+     * 0x0020 has its reload pinned every frame in the PE (00433254)
+     * and cannot fire until the charge falls back under IonizeMax.
+     */
+    int                 ionized;
     /* Frame counter (PE DAT_00597992): the confused swerve's metronome. */
     int                 frame_no;
 } nov_combat;
@@ -242,6 +248,8 @@ void nov_combat_step(nov_combat *c, float dt);
  * carrying something meant to be fired that way.
  */
 void nov_combat_set_cloaked(nov_combat *c, int cloaked);
+/* Full ionization: Seeker-0x0020 weapons will not fire (PE 00433254). */
+void nov_combat_set_ionized(nov_combat *c, int ionized);
 
 int nov_combat_fire_aimed(nov_combat *c,
                           const nov_ship_class *ship,

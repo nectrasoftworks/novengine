@@ -636,6 +636,14 @@ void nov_combat_set_cloaked(nov_combat *c, int cloaked)
     }
 }
 
+/* PE: 00433254 — the reload pin on Seeker 0x0020 weapons while full. */
+void nov_combat_set_ionized(nov_combat *c, int ionized)
+{
+    if (c != NULL) {
+        c->ionized = ionized ? 1 : 0;
+    }
+}
+
 /*
  * PE: FUN_0041fd30 — close, PE's shot spawner: slot allocation, the
  * ExitType range check and the exit-point cycling match; the inaccuracy
@@ -704,6 +712,16 @@ int nov_combat_fire_aimed(nov_combat *c,
      */
     if (c->cloaked &&
         (wr->def.flags2 & NOV_WEAP2_FIRE_CLOAKED) == 0u) {
+        return 0;
+    }
+
+    /*
+     * A fully ionized ship cannot fire a Seeker-0x0020 weapon: the PE
+     * pins its reload to 1.0 every frame while the charge is at or
+     * above IonizeMax (00433254).
+     */
+    if (c->ionized &&
+        (wr->def.seeker & NOV_SEEK_NO_FIRE_IONIZED) != 0u) {
         return 0;
     }
 

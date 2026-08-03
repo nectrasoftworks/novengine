@@ -19,14 +19,18 @@ float nov_ion_decay_rate(int deionize)
  */
 float nov_ion_add(float charge, int amount, int ionize_max)
 {
-    if (ionize_max < 1) {
-        return 0.0f; /* this hull cannot be ionized */
-    }
+    /*
+     * NO clamp: the only two writers of ship +0x5c are FUN_0046f3f0's
+     * bare add and HandleShip's decay, and neither reads IonizeMax —
+     * it is read only where the fraction divides by it. Sustained ion
+     * fire in the original suppresses a target for as long as it takes
+     * to bleed off an arbitrarily large charge; capping at IonizeMax
+     * put a ceiling on that recovery time, and zeroing on max < 1
+     * wiped charge already present.
+     */
+    (void)ionize_max;
     if (amount > 0) {
         charge += (float)amount;
-    }
-    if (charge > (float)ionize_max) {
-        charge = (float)ionize_max;
     }
     if (charge < 0.0f) {
         charge = 0.0f;
