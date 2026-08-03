@@ -37,6 +37,7 @@ static void mk_pd_weapon(nov_weapon_runtime *wr, nov_i16 guidance)
     wr->def.mass_damage = 1;
     wr->def.energy_damage = 4;
     wr->def.beam_length = 200;
+    wr->def.travel_px = nov_weap_travel_px(NULL, &wr->def);
 }
 
 static void mk_missile(nov_shot *s, int team)
@@ -57,9 +58,28 @@ int main(void)
 
         mk_pd_weapon(&wr, NOV_GUIDE_PD_TURRET);
         travel = nov_weap_speed_cs(&wr.def) * nov_weap_lifetime_s(&wr.def);
-        expect(fabsf(nov_pd_range(&wr.def) -
-                     floorf(travel + 0.5f) * 1.5f) < 0.01f,
+        expect(travel == 180.0f && nov_pd_range(&wr.def) == 270.0f,
                "a PD turret reaches half again as far as it shoots");
+
+        /*
+         * Truncated at both stages (PE 0043a310), not rounded: travel
+         * 100.9 px is 100 whole pixels, and 100 x 1.5 truncates to 150.
+         */
+        wr.def.travel_px = 100.9f;
+        expect(nov_pd_range(&wr.def) == 150.0f,
+               "the reach truncates twice, never rounding up");
+
+        /*
+         * A shot that splits into itself keeps going: SubLimit more
+         * legs of its own length (the loader's self-submunition arm).
+         */
+        mk_pd_weapon(&wr, NOV_GUIDE_PD_TURRET);
+        wr.def.sub_count = 2;
+        wr.def.sub_type = wr.def.id;
+        wr.def.sub_limit = 3;
+        wr.def.travel_px = nov_weap_travel_px(NULL, &wr.def);
+        expect(wr.def.travel_px == 720.0f && nov_pd_range(&wr.def) == 1080.0f,
+               "a self-splitting shot ranges over all its legs");
 
         mk_pd_weapon(&wr, NOV_GUIDE_PD_BEAM);
         expect(nov_pd_range(&wr.def) == 200.0f,

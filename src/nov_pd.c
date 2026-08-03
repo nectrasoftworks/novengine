@@ -14,20 +14,25 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-/* PE: FUN_0043a310 — match, its range derivation. */
+/*
+ * PE: FUN_0043a310 — match, its range derivation: a Guidance-9 turret
+ * TRUNCATES the loader's travel field (weap+0x5c, the whole submunition
+ * chain — see nov_weap_travel_px) to a whole pixel, multiplies by 1.5,
+ * and truncates again; anything else reads its BeamLength.
+ */
 float nov_pd_range(const nov_weap *w)
 {
-    float r;
+    nov_i32 r;
 
     if (w == NULL) {
         return 0.0f;
     }
-    if (w->guidance == NOV_GUIDE_PD_BEAM) {
+    if (w->guidance != NOV_GUIDE_PD_TURRET) {
         return w->beam_length > 0 ? (float)w->beam_length : 0.0f;
     }
-    /* The PE rounds the weapon's own reach to a whole pixel, then × 1.5. */
-    r = nov_weap_speed_cs(w) * nov_weap_lifetime_s(w);
-    return floorf(r + 0.5f) * 1.5f;
+    r = (nov_i32)w->travel_px;
+    r = (nov_i32)((float)r * 1.5f);
+    return (float)r;
 }
 
 /*

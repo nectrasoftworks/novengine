@@ -406,6 +406,23 @@ int main(void)
                        "and passes over asteroids rather than being "
                        "decoyed by them");
             }
+
+            /*
+             * The loader's travel field (PE weap+0x5c) follows the
+             * SubType chain: the Multi-Torp flies 20 x 13 = 260 px
+             * itself, and its Polaron Torpedoes fly 250 x 13 = 3250 px
+             * more, so anything ranging off this weapon sees 3510.
+             */
+            ref = nov_store_find(&st, &wt, 182);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_weap_parse(&cw, 182, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(cw.travel_px == 260.0f,
+                       "parsed alone, the Multi-Torp travels 260 px");
+                expect(nov_weap_travel_px(&st, &cw) == 3510.0f,
+                       "with the store, the whole chain is 3510 px");
+            }
             /*
              * Durability, against the shipped data. It was read from disk
              * +0x5a, which is BurstCount: the two columns are disjoint

@@ -212,6 +212,8 @@ int nov_combat_load_ship(nov_combat *c,
             continue;
         }
         wr->loaded = 1;
+        /* The loader's weap+0x5c pass: fold the submunition chain in. */
+        wr->def.travel_px = nov_weap_travel_px(store, &wr->def);
         /* Unlimited until the caller supplies stores (Bible AmmoType -1). */
         wr->ammo = -1;
         (void)load_weap_sprite(wr, store);

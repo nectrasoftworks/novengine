@@ -7,6 +7,8 @@
 extern "C" {
 #endif
 
+struct nov_store;
+
 typedef struct nov_weap {
     nov_i16 id;
     char    name[256];
@@ -124,6 +126,13 @@ typedef struct nov_weap {
     nov_i16 falloff;     /* +0x34 */
     nov_u32 beam_color;  /* +0x36, 00RRGGBB */
     nov_u32 corona_color; /* +0x3a, 00RRGGBB */
+    /*
+     * How far a shot travels, in pixels — the loader-derived field the
+     * PE keeps at weap+0x5c and point defence ranges from. The parser
+     * seeds it from this weapon alone; nov_weap_travel_px with a store
+     * folds in the submunition chain the way the PE loader does.
+     */
+    float   travel_px;
 } nov_weap;
 
 /* Bible wëap Flags 0x0020: weapon passes through shields (PE ApplyShotDamage
@@ -169,6 +178,18 @@ int nov_weap_parse(nov_weap *out,
 float nov_weap_speed_cs(const nov_weap *w);
 float nov_weap_lifetime_s(const nov_weap *w);
 float nov_weap_reload_s(const nov_weap *w);
+
+/*
+ * The PE loader's weap+0x5c pass (004bd3c0, after every wëap is read):
+ * for Guidance -1/1/4/6/7/8/9, Lifetime × Speed/100 accumulated along
+ * the SubType chain — a link that names itself adds Lifetime × SubLimit
+ * × Speed/100 once more and stops — so a shot that splits reaches as
+ * far as the whole chain does. Guidance 0/3/10 take BeamLength, and
+ * everything else (freefall bombs, fighter bays) is zero. With a NULL
+ * store only the first link is counted. The walk is capped at 256
+ * links; the PE would spin forever on cyclic data, stock data has none.
+ */
+float nov_weap_travel_px(const struct nov_store *store, const nov_weap *w);
 
 /*
  * Bible: Graphic 0–255 → spin resources 3000–3255.

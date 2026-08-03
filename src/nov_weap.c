@@ -2,6 +2,7 @@
 
 #include "nov_endian.h"
 #include "nov_ship.h"
+#include "nov_store.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -165,7 +166,79 @@ int nov_weap_parse(nov_weap *out,
     } else {
         snprintf(out->name, sizeof(out->name), "weap %d", (int)id);
     }
+    /* First link only; whoever holds a store folds the chain in. */
+    out->travel_px = nov_weap_travel_px(NULL, out);
     return NOV_OK;
+}
+
+/*
+ * See nov_weap.h. The accumulation is float at every step, as the PE's
+ * is: (float)Lifetime × the stored Speed/100, added into a float.
+ *
+ * PE: FUN_004bd3c0 — match, its weap+0x5c pass.
+ */
+float nov_weap_travel_px(const struct nov_store *store, const nov_weap *w)
+{
+    float acc = 0.0f;
+    nov_weap cur;
+    int g;
+    int depth;
+
+    if (w == NULL) {
+        return 0.0f;
+    }
+    g = w->guidance;
+    if (g == NOV_GUIDE_BEAM || g == NOV_GUIDE_TURRET_BEAM ||
+        g == NOV_GUIDE_PD_BEAM) {
+        return (float)w->beam_length;
+    }
+    /*
+     * Guidance -1, 1, 4 and 6..9 walk the chain; anything else — the
+     * freefall bombs and the fighter bays — is left at zero.
+     */
+    if (g != NOV_GUIDE_UNGUIDED && g != NOV_GUIDE_HOMING &&
+        g != NOV_GUIDE_TURRET &&
+        !(g >= NOV_GUIDE_ROCKET && g <= NOV_GUIDE_PD_TURRET)) {
+        return 0.0f;
+    }
+    cur = *w;
+    for (depth = 0; depth < 256; depth++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+
+        acc += (float)cur.lifetime * ((float)cur.speed / 100.0f);
+        if (cur.sub_count < 1) {
+            break;
+        }
+        /*
+         * A link that submunitions into itself adds its own leg
+         * SubLimit more times and ends the walk.
+         */
+        if (cur.sub_type == cur.id) {
+            if (cur.sub_limit > 0) {
+                acc += (float)cur.lifetime * (float)cur.sub_limit *
+                       ((float)cur.speed / 100.0f);
+            }
+            break;
+        }
+        if (store == NULL) {
+            break;
+        }
+        (void)nov_type_parse("weap", &t);
+        ref = nov_store_find(store, &t, cur.sub_type);
+        if (ref == NULL) {
+            break;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_weap_parse(&cur, cur.sub_type, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            break;
+        }
+    }
+    return acc;
 }
 
 /*
