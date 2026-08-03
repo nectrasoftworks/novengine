@@ -3,6 +3,7 @@
 #include "nov_endian.h"
 #include "nov_bits.h"
 #include "nov_govt.h"
+#include "nov_ship.h"
 #include "nov_rmap.h"
 
 #include <stdio.h>
@@ -39,6 +40,15 @@ int nov_pers_parse(nov_pers *out,
     out->hail_quote = nov_read_be16s(data + 0x2e);
     out->link_mission = nov_read_be16s(data + 0x30);
     out->flags = nov_read_be16(data + 0x32);
+    {
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            out->weap_type[k] = nov_read_be16s(data + 0x0c + (size_t)k * 2u);
+            out->weap_count[k] = nov_read_be16s(data + 0x14 + (size_t)k * 2u);
+            out->ammo_load[k] = nov_read_be16s(data + 0x1c + (size_t)k * 2u);
+        }
+    }
     if (size > 0x34u) {
         size_t rem = size - 0x34u;
         size_t n = rem < 255u ? rem : 255u;
@@ -110,6 +120,62 @@ int nov_pers_link_ok(const nov_pers *p,
     return 0;
 }
 /* PE: FUN_004235c0 — close; see nov_pers.h for what is and is not here. */
+/* PE: FUN_004235c0 — close, its two 256-slot adds over the class defaults. */
+void nov_pers_apply_weapons(nov_ship_class *cls, const nov_pers *p)
+{
+    int k;
+
+    if (cls == NULL || p == NULL) {
+        return;
+    }
+    for (k = 0; k < 4; k++) {
+        nov_i16 want = p->weap_type[k];
+        int slot = -1;
+        int free_slot = -1;
+        int i;
+
+        if (want < 128) {
+            continue; /* -1 or 0: no weapon */
+        }
+        for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+            if (cls->weapons[i].weap_id == want) {
+                slot = i;
+                break;
+            }
+            if (free_slot < 0 && cls->weapons[i].weap_id < 128) {
+                free_slot = i;
+            }
+        }
+        if (slot < 0) {
+            if (p->weap_count[k] <= 0 || free_slot < 0) {
+                continue; /* nothing to remove, or nowhere to put it */
+            }
+            slot = free_slot;
+            cls->weapons[slot].weap_id = want;
+            cls->weapons[slot].count = 0;
+            cls->weapons[slot].ammo = -1;
+        }
+        cls->weapons[slot].count =
+            (nov_i16)(cls->weapons[slot].count + p->weap_count[k]);
+        if (cls->weapons[slot].count <= 0) {
+            /* Driven to nothing: the Bible's way of removing a mount. */
+            cls->weapons[slot].weap_id = -1;
+            cls->weapons[slot].count = 0;
+            cls->weapons[slot].ammo = -1;
+            continue;
+        }
+        if (p->ammo_load[k] > 0) {
+            cls->weapons[slot].ammo = p->ammo_load[k];
+        }
+    }
+    cls->weapon_count = 0;
+    for (k = 0; k < NOV_SHIP_MAX_WEAPONS; k++) {
+        if (cls->weapons[k].weap_id >= 128 && cls->weapons[k].count > 0) {
+            cls->weapon_count++;
+        }
+    }
+}
+
 /*
  * The retired set. The PE keeps the same fact on its përs table's +0x620
  * byte and writes the table into the pilot file (FUN_004c7dd0), which is

@@ -1328,6 +1328,14 @@ void respawn_mission_specials(nov_misn_log *missions,
                     nov_npc *n = &traffic->npcs[slot];
 
                     n->pers_id = who;
+                    /*
+                     * Their own weapons, on top of whatever the hull
+                     * carries as standard. Applied to this ship's copy
+                     * of the class, so the combat pool has to be built
+                     * again from it.
+                     */
+                    nov_pers_apply_weapons(&n->cls, &pr);
+                    (void)nov_combat_load_ship(&n->combat, store, &n->cls);
                     snprintf(n->name, sizeof(n->name), "%s", pr.name);
                     if (pr.govt >= 128) {
                         n->gov = pr.govt;

@@ -6,6 +6,7 @@
 #include "nov_govt.h"
 #include "nov_pers.h"
 #include "nov_rnd.h"
+#include "nov_ship.h"
 #include "nov_store.h"
 
 #include <stdio.h>
@@ -271,6 +272,66 @@ int main(void)
                 nov_store_free(&rs);
             }
         }
+    }
+
+    /*
+     * A person's loadout is a set of deltas on the hull they fly, not a
+     * replacement for it. The Bible is explicit that a standard weapon
+     * is removed by naming it with the negative of its standard count,
+     * which is the only reason the arithmetic has to be signed.
+     */
+    {
+        nov_ship_class wc;
+        nov_pers wp;
+
+        memset(&wc, 0, sizeof wc);
+        memset(&wp, 0, sizeof wp);
+        wc.weapons[0].weap_id = 128;
+        wc.weapons[0].count = 2;
+        wc.weapons[1].weap_id = 140;
+        wc.weapons[1].count = 1;
+        wc.weapon_count = 2;
+
+        /* Add to something already carried. */
+        wp.weap_type[0] = 128;
+        wp.weap_count[0] = 3;
+        wp.ammo_load[0] = 50;
+        /* Mount something new. */
+        wp.weap_type[1] = 200;
+        wp.weap_count[1] = 1;
+        /* And take a standard mount away entirely. */
+        wp.weap_type[2] = 140;
+        wp.weap_count[2] = -1;
+
+        nov_pers_apply_weapons(&wc, &wp);
+
+        expect(wc.weapons[0].weap_id == 128 && wc.weapons[0].count == 5,
+               "a weapon they already carry gets more of it");
+        expect(wc.weapons[0].ammo == 50, "with the ammunition they bring");
+        expect(wc.weapons[1].weap_id == -1 && wc.weapons[1].count == 0,
+               "a negative count strips a standard mount");
+        {
+            int i;
+            int found = 0;
+
+            for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+                if (wc.weapons[i].weap_id == 200 &&
+                    wc.weapons[i].count == 1) {
+                    found = 1;
+                }
+            }
+            expect(found, "and a weapon the hull lacks takes a free mount");
+        }
+        expect(wc.weapon_count == 2, "the mount count is recounted after");
+
+        /* Nothing named, nothing changed. */
+        memset(&wp, 0, sizeof wp);
+        wp.weap_type[0] = -1;
+        nov_pers_apply_weapons(&wc, &wp);
+        expect(wc.weapons[0].count == 5, "an empty slot changes nothing");
+        nov_pers_apply_weapons(NULL, &wp);
+        nov_pers_apply_weapons(&wc, NULL);
+        expect(1, "and NULL either way is safe");
     }
 
     if (fails == 0) {

@@ -6,6 +6,7 @@
 
 struct nov_govt_table;
 struct nov_bits;
+struct nov_ship_class;
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,6 +48,7 @@ enum { NOV_PERS_FIRST_ID = 128, NOV_PERS_TABLE = 0x3ff };
 /* One bit per table slot, for the retired set the pilot file carries. */
 #define NOV_PERS_RETIRED_BYTES ((NOV_PERS_TABLE + 7) / 8)
 
+
 /* Has this pilot finished with this person? `set` may be NULL. */
 int nov_pers_is_retired(const nov_u8 *set, nov_i16 id);
 void nov_pers_retire(nov_u8 *set, nov_i16 id);
@@ -72,6 +74,15 @@ typedef struct nov_pers {
     nov_i16 govt;         /* government id, or −1 */
     nov_i16 ai_type;      /* 1 wimpy trader, 2 brave, 3 warship, 4 interceptor */
     nov_i16 coward;       /* % shields at which they run */
+    /*
+     * The loadout deltas, disk +0x0c / +0x14 / +0x1c. These are ADDED to
+     * whatever the hull already carries — the Bible is explicit that a
+     * standard weapon can be taken away again by naming it here with the
+     * negative of its standard count.
+     */
+    nov_i16 weap_type[4];
+    nov_i16 weap_count[4];
+    nov_i16 ammo_load[4];
     nov_i32 credits;      /* carried, ±25% */
     nov_i16 shield_mod;   /* % of stock; below zero is invincible */
     nov_i16 comm_quote;   /* index into STR# 7100 */
@@ -91,6 +102,21 @@ int nov_pers_parse(nov_pers *out,
 
 /* Load përs by resource id. */
 int nov_pers_load(nov_pers *out, const nov_store *store, nov_i16 id);
+/*
+ * Fold a person's loadout deltas into the hull they are flying.
+ *
+ * Each named weapon's count is added to the matching mount, a weapon the
+ * hull does not carry takes a free mount, and a mount driven to zero or
+ * below is emptied — which is how the Bible says a standard weapon is
+ * removed. Ammunition is set rather than added, being a load rather than
+ * a delta.
+ *
+ * PE: FUN_004235c0 — close, its two 256-slot adds over the class
+ * defaults; ours works on the four disk slots directly because the
+ * engine keeps no rebased-by-weapon-id array.
+ */
+void nov_pers_apply_weapons(struct nov_ship_class *cls, const nov_pers *p);
+
 
 /*
  * May this person be met in this system?
