@@ -1347,9 +1347,17 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
  * Status draws green, as the screenshots show; the PE reserves that
  * colour for it and leaves the class line in the ordinary text colour.
  *
- * PE: FUN_0047fb70 [CommDialogDraw] — subset, the draw proc
- * FUN_0047e470 hands to the dialog; PE also fills the ship-identifier
- * static text and greys a button its government has disabled.
+ * The button set is not fixed (FUN_004a0bc0). A target whose government
+ * carries Flags2 bit 0 — it takes bribes — switches the items from
+ * {1,2,3} to {1,4,2}: Offer Bribe appears at item 4 and the Greetings
+ * button is not drawn at all. Otherwise the middle button's label
+ * follows the target: Request Assistance with no target or by default,
+ * Beg For Mercy when it is attacking you, Release for your own escort.
+ * Nothing here is ever greyed — the old note claiming the PE greys a
+ * disabled button described something it does not do.
+ *
+ * PE: FUN_0047fb70 [CommDialogDraw] — close, plus FUN_004a0bc0's item
+ * selection; PE also fills the ship-identifier static text.
  */
 void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            nov_port_ui *p,
@@ -1359,6 +1367,8 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            const char *klass,
                            const char *status,
                            nov_i16 portrait_pict,
+                           int bribeable,
+                           int middle_label,
                            const nov_store *store)
 {
     port_dlg *d;
@@ -1395,10 +1405,21 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            1, r.x, r.y, r.w, r.h);
     }
 
-    port_dlg_draw_btn(ren, p, d, NOV_COMM_GREET,
-                      nov_strl_get(&p->btn_labels, NOV_BTN_GREETINGS), 0);
+    if (middle_label <= 0) {
+        middle_label = NOV_BTN_REQUEST_ASSIST;
+    }
+    if (bribeable) {
+        /* Items {1,4,2}: no Greetings; Offer Bribe joins the stack. */
+        port_dlg_draw_btn(ren, p, d, NOV_COMM_BRIBE,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_OFFER_BRIBE),
+                          0);
+    } else {
+        port_dlg_draw_btn(ren, p, d, NOV_COMM_GREET,
+                          nov_strl_get(&p->btn_labels, NOV_BTN_GREETINGS),
+                          0);
+    }
     port_dlg_draw_btn(ren, p, d, NOV_COMM_ASSIST,
-                      nov_strl_get(&p->btn_labels, NOV_BTN_REQUEST_ASSIST), 0);
+                      nov_strl_get(&p->btn_labels, middle_label), 0);
     port_dlg_draw_btn(ren, p, d, NOV_COMM_CLOSE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_CLOSE_CHANNEL), 0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);

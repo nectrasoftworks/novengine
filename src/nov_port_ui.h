@@ -100,6 +100,7 @@ enum {
     NOV_COMM_CLOSE = 1,
     NOV_COMM_ASSIST = 2,
     NOV_COMM_GREET = 3,
+    NOV_COMM_BRIBE = 4, /* only in the bribeable set {1,4,2} */
     NOV_COMM_MSG = 10,
     NOV_COMM_PORTRAIT = 11,
     NOV_COMM_IDENT = 12
@@ -333,6 +334,8 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            const char *klass,
                            const char *status,
                            nov_i16 portrait_pict,
+                           int bribeable,
+                           int middle_label,
                            const nov_store *store);
 
 /*

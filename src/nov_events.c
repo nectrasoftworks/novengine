@@ -3415,6 +3415,21 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         tn->ship_id >= 128
                             ? (nov_i16)(5000 + tn->ship_id - 128)
                             : (nov_i16)-1;
+                    /*
+                     * FUN_004a0bc0's item selection: a bribe-taking
+                     * government swaps the set, and the middle label
+                     * follows the target's state.
+                     */
+                    g_port.comm_bribe =
+                        (hin.target_govt_flags2 & 0x0001u) != 0u;
+                    if (hin.target_hostile) {
+                        g_port.comm_middle = NOV_BTN_BEG_MERCY;
+                    } else if (nov_hail_is_own_escort(tn->role == 1,
+                                                      tn->ai_type)) {
+                        g_port.comm_middle = NOV_BTN_RELEASE;
+                    } else {
+                        g_port.comm_middle = NOV_BTN_REQUEST_ASSIST;
+                    }
                     g_port.comm_npc = ti;
                 }
                 /*

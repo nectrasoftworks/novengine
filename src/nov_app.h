@@ -548,6 +548,10 @@ typedef struct port_state {
     char                  comm_class[96];
     char                  comm_status[64];
     nov_i16               comm_pict;
+    /* Govt Flags2 bit 0: the {1,4,2} bribe item set (FUN_004a0bc0). */
+    int                   comm_bribe;
+    /* STR# 150 label for the middle button: 23 / 25 / 32 (1-based). */
+    int                   comm_middle;
 } port_state;
 
 extern port_state g_port;
