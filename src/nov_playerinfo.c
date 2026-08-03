@@ -1,7 +1,12 @@
 #include "nov_playerinfo.h"
 
+#include "nov_dominate.h"
+#include "nov_escort.h"
 #include "nov_misn.h"
 #include "nov_outf.h"
+#include "nov_rank.h"
+#include "nov_ship.h"
+#include "nov_spob.h"
 #include "nov_strl.h"
 #include "nov_trade.h"
 
@@ -363,6 +368,134 @@ int nov_playerinfo_extras(char *out,
     app(out, sz, " ");
     join(out, sz, store, list, n);
     app(out, sz, ".");
+    return 0;
+}
+
+/*
+ * PE: FUN_0049a540 — match; see nov_playerinfo.h.
+ */
+int nov_playerinfo_daily_expenses(const nov_escort_fleet *fleet,
+                                  const nov_store *store)
+{
+    nov_type t;
+    float total = 0.0f;
+    int i;
+
+    if (fleet == NULL || store == NULL ||
+        nov_type_parse("ship", &t) != NOV_OK) {
+        return 0;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_ship_class cls;
+
+        if (!fleet->slots[i].used) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, fleet->slots[i].ship_id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_ship_parse(&cls, fleet->slots[i].ship_id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (cls.cost <= 0) {
+            continue;
+        }
+        /* Truncated at each step, as the PE accumulates it. */
+        total = (float)(int)(total + (float)cls.cost * 0.01f);
+    }
+    return (int)total;
+}
+
+/*
+ * PE: FUN_0049a540 — match; see nov_playerinfo.h.
+ */
+int nov_playerinfo_daily_income(const nov_store *store,
+                                const nov_pilot *pilot,
+                                const nov_rank_table *ranks)
+{
+    nov_type t;
+    int total = 0;
+    int id;
+
+    if (pilot != NULL && store != NULL && nov_pilot_dominates_any(pilot) &&
+        nov_type_parse("spob", &t) == NOV_OK) {
+        for (id = 128; id < 128 + 0x800; id++) {
+            const nov_res_ref *ref;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_spob sp;
+
+            if (!nov_pilot_spob_dominated(pilot, (nov_i16)id)) {
+                continue;
+            }
+            ref = nov_store_find(store, &t, (nov_i16)id);
+            if (ref == NULL) {
+                continue;
+            }
+            blob = nov_store_data(store, ref, &len);
+            if (blob == NULL ||
+                nov_spob_parse(&sp, (nov_i16)id, ref->name, blob,
+                               (size_t)len) != NOV_OK) {
+                continue;
+            }
+            total += (int)nov_dom_tribute(&sp);
+        }
+    }
+    if (ranks != NULL) {
+        total += (int)nov_rank_daily_salary(
+            ranks, pilot != NULL ? (nov_i32)pilot->credits : 0);
+    }
+    return total;
+}
+
+/*
+ * PE: FUN_0049a540 — match; see nov_playerinfo.h.
+ */
+int nov_playerinfo_finance_line(char *out,
+                                size_t sz,
+                                const nov_store *store,
+                                int income,
+                                int expenses)
+{
+    char num[32];
+
+    if (out == NULL || sz == 0) {
+        return -1;
+    }
+    out[0] = '\0';
+    /* A negative income is a cost; the PE folds it in before deciding. */
+    if (income < 0) {
+        expenses -= income;
+        income = 0;
+    }
+    if (income <= 0 && expenses <= 0) {
+        return 0;
+    }
+    if (income < expenses) {
+        app_str(out, sz, store, 264, "Expenses:");
+        app(out, sz, " ");
+        snprintf(num, sizeof(num), "%d", expenses - income);
+    } else if (expenses == 0) {
+        app_str(out, sz, store, 265, "Income:");
+        app(out, sz, " ");
+        snprintf(num, sizeof(num), "%d", income);
+    } else {
+        app_str(out, sz, store, 266, "Net");
+        app(out, sz, " ");
+        app_str(out, sz, store, 265, "Income:");
+        app(out, sz, " ");
+        snprintf(num, sizeof(num), "%d", income - expenses);
+    }
+    app(out, sz, num);
+    app(out, sz, " ");
+    app_str(out, sz, store, 267, "per day");
     return 0;
 }
 

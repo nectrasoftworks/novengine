@@ -2,7 +2,9 @@
 #define NOV_PLAYERINFO_H
 
 #include "nov_junk.h"
+#include "nov_escort.h"
 #include "nov_misn.h"
+#include "nov_rank.h"
 #include "nov_port.h"
 #include "nov_store.h"
 #include "nov_types.h"
@@ -52,6 +54,46 @@ int nov_playerinfo_extras(char *out,
                           size_t sz,
                           const nov_store *store,
                           const nov_pilot *pilot);
+
+/*
+ * What the fleet costs to keep: one percent of every escort hull's
+ * Cost, per day, truncated as it accumulates.
+ *
+ * PE: FUN_0049a540 — match, its escort sweep (`Cost * _DAT_00575948`,
+ * which is 0.01). The PE skips a fleet ship that belongs to a mission
+ * with ShipBehav 1 — one it was given to protect rather than one it
+ * hired — and our roster only ever holds hired ships, so there is
+ * nothing to skip.
+ */
+int nov_playerinfo_daily_expenses(const struct nov_escort_fleet *fleet,
+                                  const nov_store *store);
+
+/*
+ * What the day pays: tribute from every dominated stellar plus every
+ * active rank's salary, each capped as the rank asks.
+ *
+ * PE: FUN_0049a540 — match, its two income sweeps.
+ */
+int nov_playerinfo_daily_income(const nov_store *store,
+                                const nov_pilot *pilot,
+                                const struct nov_rank_table *ranks);
+
+/*
+ * The Player Info screen's bottom line: "Net Income: 1,234 credits per
+ * day", or Expenses when the balance runs the other way. Writes nothing
+ * and returns 0 when neither side has anything to say.
+ *
+ * PE: FUN_0049a540 — match, its three-way STR# 2002 chain: [264]
+ * "Expenses:" when income is the smaller, [265] "Income:" alone when
+ * there are no expenses, and [266] "Net" ahead of [265] otherwise, all
+ * followed by [267] "per day". A negative income is folded into
+ * expenses first, as the PE does.
+ */
+int nov_playerinfo_finance_line(char *out,
+                                size_t sz,
+                                const nov_store *store,
+                                int income,
+                                int expenses);
 
 /*
  * The names of every owned oütf carrying Flags 0x2000 — the honors the

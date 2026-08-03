@@ -1,4 +1,5 @@
 #include "nov_map.h"
+#include "nov_legal.h"
 #include "nov_port_ui.h"
 #include "nov_bits.h"
 #include "nov_desc_expand.h"
@@ -2461,9 +2462,9 @@ static void draw_port_player(SDL_Renderer *ren,
                              const nov_syst *syst,
                              const nov_store *store,
                              const nov_junk_table *junk_tbl,
-                             const nov_rank_table *ranks)
+                             const nov_rank_table *ranks,
+                             const nov_escort_fleet *fleet)
 {
-    (void)ship_type;
 
     SDL_Rect box;
     char line[128];
@@ -2503,35 +2504,141 @@ static void draw_port_player(SDL_Renderer *ren,
     SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
     nov_font_draw(ren, box.x + 12, y, "Pilot Info", 2);
     y += NOV_FONT_CELL_H + 10;
-    SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
-    if (ship_name != NULL) {
-        snprintf(line, sizeof(line), "Ship: %s", ship_name);
-        nov_font_draw(ren, box.x + 12, y, line, 1);
+
+    /*
+     * The PE's stats pane (0049a540's DAT_007d4ba4 == 1 arm) is two
+     * columns of label/value pairs: identity and standing on the left,
+     * the ship on the right. The labels are its own STR# 2002 entries
+     * rather than words we invented.
+     */
+    {
+        const int lx = box.x + 12;
+        const int lv = box.x + 12 + 96;
+        const int rx = box.x + box.w / 2 + 4;
+        const int rv = box.x + box.w / 2 + 4 + 90;
+        int ry = y;
+        char lab[64];
+
+#define PI_LABEL(px, py, idx, fallback)                                       \
+    do {                                                                      \
+        if (store == NULL ||                                                  \
+            nov_strl_get_one(store, 2002, (idx), lab, sizeof(lab)) != NOV_OK  \
+            || lab[0] == '\0') {                                              \
+            snprintf(lab, sizeof(lab), "%s", (fallback));                     \
+        }                                                                     \
+        SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);                      \
+        nov_font_draw(ren, (px), (py), lab, 1);                               \
+        SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);                      \
+    } while (0)
+
+        /* Left column. */
+        PI_LABEL(lx, y, 251, "Pilot Name:");
+        nov_font_draw(ren, lv, y,
+                      (pilot != NULL && pilot->name[0] != '\0') ? pilot->name
+                                                                : "-",
+                      1);
         y += NOV_FONT_CELL_H + 4;
-    }
-    if (pilot != NULL) {
-        snprintf(line, sizeof(line), "Credits: %d   free mass: %dt   cargo: %d/%d",
-                 pilot->credits, pilot->free_mass, nov_pilot_cargo_used(pilot),
-                 pilot->cargo_cap);
-        nov_font_draw(ren, box.x + 12, y, line, 1);
+
+        PI_LABEL(lx, y, 253, "System:");
+        nov_font_draw(ren, lv, y, syst != NULL ? syst->name : "-", 1);
         y += NOV_FONT_CELL_H + 4;
-    }
-    if (st != NULL) {
-        snprintf(line, sizeof(line), "Docked: %.100s", st->spob.name);
-        nov_font_draw(ren, box.x + 12, y, line, 1);
+
+        /*
+         * STR# 134 "Legal Status", indexed by nov_legal_status_index —
+         * the same eighteen-entry ladder the PE names the record with.
+         */
+        PI_LABEL(lx, y, 326, "Legal Status:");
+        {
+            int rec = pilot != NULL ? pilot->legal : 0;
+            int idx = nov_legal_status_index(
+                rec, 0, pilot != NULL ? nov_pilot_dominates_any(pilot) : 0, 0,
+                0);
+
+            line[0] = '\0';
+            if (store == NULL ||
+                nov_strl_get_one(store, 134, idx + 1, line, sizeof(line)) !=
+                    NOV_OK ||
+                line[0] == '\0') {
+                snprintf(line, sizeof(line), "%d", rec);
+            }
+        }
+        nov_font_draw(ren, lv, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
-    }
-    if (syst != NULL) {
-        snprintf(line, sizeof(line), "System: %.100s", syst->name);
-        nov_font_draw(ren, box.x + 12, y, line, 1);
+
+        PI_LABEL(lx, y, 254, "Combat Rating:");
+        snprintf(line, sizeof(line), "%d",
+                 pilot != NULL ? pilot->combat_rating : 0);
+        nov_font_draw(ren, lv, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
+
+        if (st != NULL) {
+            SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);
+            nov_font_draw(ren, lx, y, "Docked:", 1);
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            nov_font_draw(ren, lv, y, st->spob.name, 1);
+            y += NOV_FONT_CELL_H + 4;
+        }
+
+        /* Right column. */
+        PI_LABEL(rx, ry, 255, "Ship Name:");
+        nov_font_draw(ren, rv, ry, ship_name != NULL ? ship_name : "-", 1);
+        ry += NOV_FONT_CELL_H + 4;
+
+        PI_LABEL(rx, ry, 256, "Ship Class:");
+        nov_font_draw(ren, rv, ry, ship_type != NULL ? ship_type : "-", 1);
+        ry += NOV_FONT_CELL_H + 4;
+
+        if (pilot != NULL) {
+            SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);
+            nov_font_draw(ren, rx, ry, "Credits:", 1);
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            snprintf(line, sizeof(line), "%d", pilot->credits);
+            nov_font_draw(ren, rv, ry, line, 1);
+            ry += NOV_FONT_CELL_H + 4;
+
+            SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);
+            nov_font_draw(ren, rx, ry, "Free mass:", 1);
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            snprintf(line, sizeof(line), "%d t", pilot->free_mass);
+            nov_font_draw(ren, rv, ry, line, 1);
+            ry += NOV_FONT_CELL_H + 4;
+
+            SDL_SetRenderDrawColor(ren, 150, 168, 196, 255);
+            nov_font_draw(ren, rx, ry, "Cargo:", 1);
+            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+            snprintf(line, sizeof(line), "%d / %d",
+                     nov_pilot_cargo_used(pilot), pilot->cargo_cap);
+            nov_font_draw(ren, rv, ry, line, 1);
+            ry += NOV_FONT_CELL_H + 4;
+        }
+        if (ry > y) {
+            y = ry;
+        }
+#undef PI_LABEL
     }
-    if (missions != NULL) {
+
+    /*
+     * The finance line under the two columns, which the PE draws last
+     * in this pane.
+     */
+    if (nov_playerinfo_finance_line(
+            line, sizeof(line), store,
+            nov_playerinfo_daily_income(store, pilot, ranks),
+            nov_playerinfo_daily_expenses(fleet, store)) == 0 &&
+        line[0] != '\0') {
+        y += 2;
+        SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+        nov_font_draw(ren, box.x + 12, y, line, 1);
+        y += NOV_FONT_CELL_H + 6;
+    }
+
+    if (missions != NULL && missions->active_count > 0) {
+        SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
         snprintf(line, sizeof(line), "Active missions: %d",
                  missions->active_count);
         nov_font_draw(ren, box.x + 12, y, line, 1);
         y += NOV_FONT_CELL_H + 4;
-        for (i = 0; i < missions->active_count && i < 4; i++) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
             if (!missions->active[i].used) {
                 continue;
             }
@@ -2833,7 +2940,7 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             } else if (land_screen == LAND_PLAYER) {
                 draw_port_player(ren, pui, win_w, win_h, ship_type,
                                  ship_name, pilot, missions, st, syst, store,
-                                 junk_tbl, ranks);
+                                 junk_tbl, ranks, escort_fleet);
             } else if (land_screen == LAND_MAPINFO) {
                 draw_port_mapinfo(ren, pui, win_w, win_h, syst, galaxy);
             } else if (land_screen == LAND_ESCORTS) {

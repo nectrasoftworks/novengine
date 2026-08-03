@@ -1095,6 +1095,84 @@ int main(void)
                "both ends of the range are there");
     }
 
+    /*
+     * The Player Info screen's finance line (PE 0049a540). Escorts cost
+     * one percent of their hull's Cost per day; income is tribute from
+     * dominated stellars plus every active rank's salary. The three
+     * wordings are the PE's, chosen the way it chooses them.
+     */
+    {
+        char fl[128];
+
+        expect(nov_playerinfo_finance_line(fl, sizeof(fl), NULL, 0, 0) == 0 &&
+                   fl[0] == '\0',
+               "a pilot with neither says nothing");
+
+        (void)nov_playerinfo_finance_line(fl, sizeof(fl), NULL, 5000, 0);
+        expect(strstr(fl, "Income:") != NULL && strstr(fl, "5000") != NULL &&
+                   strstr(fl, "Net") == NULL,
+               "income alone reads Income, not Net Income");
+        expect(strstr(fl, "per day") != NULL, "and it is per day");
+
+        (void)nov_playerinfo_finance_line(fl, sizeof(fl), NULL, 0, 700);
+        expect(strstr(fl, "Expenses:") != NULL && strstr(fl, "700") != NULL,
+               "expenses alone read Expenses");
+
+        (void)nov_playerinfo_finance_line(fl, sizeof(fl), NULL, 5000, 700);
+        expect(strstr(fl, "Net") != NULL && strstr(fl, "Income:") != NULL &&
+                   strstr(fl, "4300") != NULL,
+               "both sides read Net Income of the difference");
+
+        (void)nov_playerinfo_finance_line(fl, sizeof(fl), NULL, 700, 5000);
+        expect(strstr(fl, "Expenses:") != NULL && strstr(fl, "4300") != NULL,
+               "and the other way round reads Expenses of the difference");
+
+        /* A negative income is a cost, folded in before the choice. */
+        (void)nov_playerinfo_finance_line(fl, sizeof(fl), NULL, -300, 200);
+        expect(strstr(fl, "Expenses:") != NULL && strstr(fl, "500") != NULL,
+               "a negative income becomes an expense");
+    }
+
+    /* The two halves, against CE data. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_escort_fleet fleet;
+            nov_type sht;
+            const nov_res_ref *r;
+            const nov_u8 *b;
+            nov_u32 bl = 0;
+            nov_ship_class c;
+
+            nov_escort_init(&fleet);
+            expect(nov_playerinfo_daily_expenses(&fleet, &st) == 0,
+                   "an empty roster costs nothing");
+
+            (void)nov_type_parse("ship", &sht);
+            r = nov_store_find(&st, &sht, 128);
+            if (r != NULL && (b = nov_store_data(&st, r, &bl)) != NULL &&
+                nov_ship_parse(&c, 128, r->name, b, (size_t)bl) == NOV_OK) {
+                int want = (int)((float)c.cost * 0.01f);
+
+                fleet.slots[0].used = 1;
+                fleet.slots[0].ship_id = 128;
+                fleet.count = 1;
+                expect(nov_playerinfo_daily_expenses(&fleet, &st) == want,
+                       "one escort costs one percent of its hull");
+                fleet.slots[1].used = 1;
+                fleet.slots[1].ship_id = 128;
+                fleet.count = 2;
+                expect(nov_playerinfo_daily_expenses(&fleet, &st) >= want,
+                       "and two cost at least as much as one");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: escort upkeep against CE data\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_outf: ALL PASS\n");
         return 0;
