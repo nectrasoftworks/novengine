@@ -208,7 +208,8 @@ int nov_playerinfo_cargo(char *out,
                          const nov_store *store,
                          const nov_pilot *pilot,
                          const nov_junk_table *junk,
-                         const nov_misn_log *missions)
+                         const nov_misn_log *missions,
+                         int fleet_holds)
 {
     pi_entry list[NOV_CARGO_TYPES + NOV_JUNK_MAX + NOV_MISN_ACTIVE_MAX];
     int n = 0;
@@ -273,6 +274,16 @@ int nov_playerinfo_cargo(char *out,
         app_str(out, sz, store, 362, "You are carrying");
         app(out, sz, " ");
         join(out, sz, store, list, n);
+        app(out, sz, ".");
+    } else {
+        /*
+         * The PE's empty cargo pane: STR# 2002 [269] for a lone ship,
+         * [268] when the fleet has holds of its own to be empty too.
+         */
+        app_str(out, sz, store, fleet_holds ? 268 : 269,
+                fleet_holds ? "You don't have any cargo aboard your fleet's "
+                              "ships"
+                            : "You don't have any cargo aboard your ship");
         app(out, sz, ".");
     }
 
@@ -361,6 +372,9 @@ int nov_playerinfo_extras(char *out,
         n++;
     }
     if (n == 0) {
+        /* PE STR# 2002 [270], the empty extras pane. */
+        app_str(out, sz, store, 270, "You don't have any extras on your ship");
+        app(out, sz, ".");
         return 0;
     }
     sort_entries(list, n);

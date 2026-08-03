@@ -683,12 +683,19 @@ int main(void)
         nov_pilot_init(&pi, &pihull, 0);
         pi.cargo_cap = 40;
 
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL, 0) == 0 &&
                    strstr(para, "40 more tons") != NULL,
                "an empty hold reports its free space");
+        /* And says so in the PE's words, one way for a lone ship... */
+        expect(strstr(para, "any cargo aboard your ship") != NULL,
+               "an empty hold says it is empty");
+        (void)nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL,
+                                   1);
+        expect(strstr(para, "any cargo aboard your fleet's ships") != NULL,
+               "and another when there is a fleet to be empty too");
         pi.cargo[0] = 1;  /* Food */
         pi.cargo[4] = 12; /* Metal */
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL, 0) == 0 &&
                    strstr(para, "a ton of Food") != NULL &&
                    strstr(para, "12 tons of Metal") != NULL &&
                    strstr(para, "and") != NULL,
@@ -696,7 +703,7 @@ int main(void)
         expect(strstr(para, ", and") == NULL,
                "two entries take no serial comma");
         pi.cargo[2] = 3;
-        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL) == 0 &&
+        expect(nov_playerinfo_cargo(para, sizeof(para), NULL, &pi, NULL, NULL, 0) == 0 &&
                    strstr(para, ", and") != NULL,
                "three entries do");
         expect(strstr(para, "three tons of Medical Supplies") != NULL,
@@ -743,7 +750,7 @@ int main(void)
                                                     .spob_id = 128,
                                                     .cal = NULL});
             (void)nov_playerinfo_cargo(para, sizeof(para), NULL, &mp, NULL,
-                                       &ml);
+                                       &ml, 0);
             expect(strstr(para, "two tons of Food") != NULL &&
                        strstr(para, "7 tons of Food") != NULL,
                    "two food deliveries read as two piles");

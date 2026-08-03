@@ -29,7 +29,9 @@ extern "C" {
  *
  * Mission cargo is listed too, one entry per carrying mission, since
  * each mission owns its own tonnage rather than sharing the commodity
- * hold.
+ * hold. An empty hold says so in the PE's words — STR# 2002 [269], or
+ * [268] when `fleet_holds` says the escorts have holds of their own to
+ * be empty as well.
  *
  * PE: FUN_0049c050 — match, its first blob.
  */
@@ -38,7 +40,8 @@ int nov_playerinfo_cargo(char *out,
                          const nov_store *store,
                          const nov_pilot *pilot,
                          const nov_junk_table *junk,
-                         const struct nov_misn_log *missions);
+                         const struct nov_misn_log *missions,
+                         int fleet_holds);
 
 /*
  * "You have …": the outfits aboard, folded by LCName, ordered by
