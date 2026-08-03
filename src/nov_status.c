@@ -684,14 +684,22 @@ void nov_status_draw(SDL_Renderer *ren,
     /* Weapons */
     weap1[0] = '\0';
     weap2[0] = '\0';
+    /*
+     * The panel is the secondary weapon's, not a list of both triggers:
+     * "the name of the currently-selected secondary weapon appears on the
+     * status display ... along with the amount of ammunition remaining
+     * for that weapon, if applicable" (manual, Weapon Systems). Primary
+     * weapons never appear here — they all fire at once and there is
+     * nothing to select.
+     */
     if (combat != NULL) {
-        int p = combat->primary;
         int s = combat->secondary;
-        if (p >= 0 && p < NOV_SHIP_MAX_WEAPONS && combat->weapons[p].loaded) {
-            snprintf(weap1, sizeof(weap1), "1 %s", combat->weapons[p].def.name);
-        }
         if (s >= 0 && s < NOV_SHIP_MAX_WEAPONS && combat->weapons[s].loaded) {
-            snprintf(weap2, sizeof(weap2), "2 %s", combat->weapons[s].def.name);
+            int ammo = nov_combat_get_ammo(combat, s);
+            snprintf(weap1, sizeof(weap1), "%s", combat->weapons[s].def.name);
+            if (ammo >= 0) {
+                snprintf(weap2, sizeof(weap2), "%d", ammo);
+            }
         }
     }
     status_draw_text_area(ren, sb, &sb->intf.weap, &sb->intf.bright_text, weap1,

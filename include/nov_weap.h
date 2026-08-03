@@ -192,6 +192,20 @@ int nov_weap_is_turret(const nov_weap *w);
 int nov_weap_is_point_defense(const nov_weap *w);
 
 /*
+ * Is this weapon fired by the second trigger?
+ *
+ * Bible wëap Flags 0x0002, "Weapon fired by second trigger", and the
+ * manual's account of what that means at the stick: "pressing the primary
+ * trigger key will fire all primary weapons at once", while secondary
+ * weapons "have to be selected individually by pressing the weapon
+ * selection button". Every stock missile, torpedo and bomb sets it; no
+ * stock gun, turret or beam does.
+ *
+ * PE: Bible wëap Flags 0x0002 — match.
+ */
+int nov_weap_is_secondary(const nov_weap *w);
+
+/*
  * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit
  * planet-type ships or destroyable stellars". PE 00437e20 tests this
  * before letting a shot touch a stellar's Strength — CE ships no such

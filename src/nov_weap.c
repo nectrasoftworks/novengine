@@ -232,6 +232,15 @@ int nov_weap_is_point_defense(const nov_weap *w)
                : 0;
 }
 
+/* PE: Bible wëap Flags 0x0002 — match. */
+int nov_weap_is_secondary(const nov_weap *w)
+{
+    if (w == NULL) {
+        return 0;
+    }
+    return (w->flags & NOV_WEAP_FLAG_SECOND_TRIG) != 0u;
+}
+
 /*
  * PE: Bible wëap Guidance 99 — match.
  */

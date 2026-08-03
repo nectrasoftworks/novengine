@@ -219,15 +219,25 @@ int nov_combat_load_ship(nov_combat *c,
                wr->has_sprite ? "" : " (no sprite)");
     }
 
+    /*
+     * Which trigger a weapon sits on is the weapon's own business, not
+     * its slot's: Flags 0x0002 puts it on the second trigger. `primary`
+     * is kept as the representative primary — the AI and the range
+     * readouts want one weapon to reason about — but the pilot's primary
+     * trigger fires all of them, so nothing here decides what shoots.
+     */
     c->primary = -1;
     c->secondary = -1;
-    for (i = 0; i < 4; i++) {
-        if (c->weapons[i].loaded) {
-            if (c->primary < 0) {
-                c->primary = i;
-            } else if (c->secondary < 0) {
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        if (!c->weapons[i].loaded) {
+            continue;
+        }
+        if (nov_weap_is_secondary(&c->weapons[i].def)) {
+            if (c->secondary < 0) {
                 c->secondary = i;
             }
+        } else if (c->primary < 0) {
+            c->primary = i;
         }
     }
     if (c->primary < 0) {
@@ -239,9 +249,11 @@ int nov_combat_load_ship(nov_combat *c,
 /*
  * PE: 0044eab4 — match, the secondary cycle.
  *
- * Walks forward from the current secondary and takes the next loaded
- * slot that is not the primary, wrapping. A ship with one usable weapon
- * has no secondary to offer and reports -1; the primary keeps it.
+ * Walks forward from the current secondary and takes the next mounted
+ * weapon that sits on the second trigger (Flags 0x0002), wrapping. The
+ * manual is explicit about what this key is for: "if you can't find it
+ * with the W key, then it's safe to assume it's a primary weapon". A
+ * ship carrying nothing but guns has no secondary to offer.
  */
 int nov_combat_next_secondary(nov_combat *c)
 {
@@ -251,20 +263,18 @@ int nov_combat_next_secondary(nov_combat *c)
     if (c == NULL) {
         return -1;
     }
-    start = (c->secondary >= 0) ? c->secondary : c->primary;
-    if (start < 0) {
-        start = 0;
-    }
+    start = (c->secondary >= 0) ? c->secondary : 0;
     for (i = 1; i <= NOV_SHIP_MAX_WEAPONS; i++) {
         int k = (start + i) % NOV_SHIP_MAX_WEAPONS;
 
-        if (!c->weapons[k].loaded || k == c->primary) {
+        if (!c->weapons[k].loaded ||
+            !nov_weap_is_secondary(&c->weapons[k].def)) {
             continue;
         }
         c->secondary = k;
         return k;
     }
-    /* Nothing else is mounted: leave the trigger where it was. */
+    /* Nothing on the second trigger: leave it where it was. */
     return c->secondary;
 }
 

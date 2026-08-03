@@ -407,25 +407,38 @@ void update_player(player_frame *pf)
                                 pilot, store, &combat->weapons[wi].def));
                     }
                 }
-                if ((*fire_primary) && combat->primary >= 0) {
-                    int pre = nov_combat_get_ammo(combat, combat->primary);
-                    if (nov_combat_fire_aimed(
-                            combat, &player->cls, &player->shan,
-                            combat->primary, player->body.x, player->body.y,
-                            player->body.heading_deg, player->body.vx,
-                            player->body.vy, NOV_TEAM_PLAYER, aim_bearing,
-                            aim_have) > 0) {
-                        int post =
-                            nov_combat_get_ammo(combat, combat->primary);
-                        play_weapon_sound(combat, combat->primary);
-                        (*fuel_tenths) += nov_combat_fuel_cost_tenths(
-                            combat, combat->primary);
-                        /* PE spends rounds from the owned ammo outfit. */
-                        if (pre > 0 && post >= 0 && post < pre) {
-                            (void)nov_pilot_consume_ammo(
-                                pilot, store,
-                                &combat->weapons[combat->primary].def,
-                                pre - post);
+                /*
+                 * "Pressing the primary trigger key will fire all
+                 * primary weapons at once" (manual, Weapon Systems). A
+                 * primary weapon is any mounted weapon that does not
+                 * carry Flags 0x0002 — the trigger is a property of the
+                 * weapon, not of which slot it happens to sit in.
+                 */
+                if (*fire_primary) {
+                    int pi;
+                    for (pi = 0; pi < NOV_SHIP_MAX_WEAPONS; pi++) {
+                        int pre;
+                        if (!combat->weapons[pi].loaded ||
+                            nov_weap_is_secondary(&combat->weapons[pi].def)) {
+                            continue;
+                        }
+                        pre = nov_combat_get_ammo(combat, pi);
+                        if (nov_combat_fire_aimed(
+                                combat, &player->cls, &player->shan, pi,
+                                player->body.x, player->body.y,
+                                player->body.heading_deg, player->body.vx,
+                                player->body.vy, NOV_TEAM_PLAYER,
+                                aim_bearing, aim_have) > 0) {
+                            int post = nov_combat_get_ammo(combat, pi);
+                            play_weapon_sound(combat, pi);
+                            (*fuel_tenths) +=
+                                nov_combat_fuel_cost_tenths(combat, pi);
+                            /* PE spends rounds from the owned ammo outfit. */
+                            if (pre > 0 && post >= 0 && post < pre) {
+                                (void)nov_pilot_consume_ammo(
+                                    pilot, store, &combat->weapons[pi].def,
+                                    pre - post);
+                            }
                         }
                     }
                 }

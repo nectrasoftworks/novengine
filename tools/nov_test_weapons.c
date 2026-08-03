@@ -374,7 +374,12 @@ int main(void)
         }
     }
 
-    /* Next secondary weapon (PE 0044eab4). */
+    /*
+     * Next secondary weapon (PE 0044eab4). The W key cycles among the
+     * weapons that sit on the second trigger — Flags 0x0002 — and only
+     * those. The manual: "if you can't find it with the W key, then it's
+     * safe to assume it's a primary weapon".
+     */
     {
         nov_combat nc;
         int i;
@@ -382,27 +387,35 @@ int main(void)
         nov_combat_init(&nc);
         for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
             nc.weapons[i].loaded = 0;
+            nc.weapons[i].def.flags = 0u;
         }
         nc.primary = 0;
         nc.secondary = -1;
 
-        /* One weapon: there is no secondary to offer. */
+        /* A gun. Nothing on the second trigger yet. */
         nc.weapons[0].loaded = 1;
         expect(nov_combat_next_secondary(&nc) == -1,
-               "one weapon has no secondary");
+               "a ship carrying only guns has no secondary");
 
-        /* Two: the cycle reports the only other slot, and stays there. */
+        /* Another gun changes nothing — slot order is not the rule. */
+        nc.weapons[1].loaded = 1;
+        expect(nov_combat_next_secondary(&nc) == -1,
+               "and a second gun is still not a secondary weapon");
+
+        /* A launcher is. */
         nc.weapons[2].loaded = 1;
+        nc.weapons[2].def.flags = NOV_WEAP_FLAG_SECOND_TRIG;
         expect(nov_combat_next_secondary(&nc) == 2,
-               "the second weapon becomes the secondary");
+               "the one second-trigger weapon becomes the secondary");
         expect(nov_combat_next_secondary(&nc) == 2,
-               "with only two, cycling reports the same slot");
+               "with only one, cycling reports the same slot");
 
-        /* Three: it rotates through the non-primary slots. */
+        /* Two launchers rotate between themselves. */
         nc.weapons[3].loaded = 1;
-        expect(nov_combat_next_secondary(&nc) == 3, "cycles on to the third");
+        nc.weapons[3].def.flags = NOV_WEAP_FLAG_SECOND_TRIG;
+        expect(nov_combat_next_secondary(&nc) == 3, "cycles on to the next");
         expect(nov_combat_next_secondary(&nc) == 2, "and wraps back");
-        expect(nc.primary == 0, "the primary is never taken as secondary");
+        expect(nc.primary == 0, "the guns are never offered");
 
         expect(nov_combat_next_secondary(NULL) == -1, "NULL is safe");
         nov_combat_free(&nc);
