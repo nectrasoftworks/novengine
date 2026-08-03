@@ -1293,6 +1293,60 @@ void respawn_mission_specials(nov_misn_log *missions,
     nov_misn_clear_specials_flags(missions);
     (void)nov_misn_spawn_specials(missions, traffic, store, syst_id,
                                   galaxy.spob_syst, px, py);
+    /*
+     * And somebody you might have heard of. FUN_004235c0 runs the same
+     * draw whenever a system is populated, so this belongs on the same
+     * hook: CE ships 516 named characters and until now not one of them
+     * had ever been in the sky.
+     */
+    {
+        nov_i16 present[NOV_MAX_NPCS];
+        int np = 0;
+        int i;
+        nov_i16 who;
+
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic->npcs[i].alive && traffic->npcs[i].pers_id >= 128) {
+                present[np++] = traffic->npcs[i].pers_id;
+            }
+        }
+        who = nov_pers_pick(store, syst_id, g_sim.world.syst.government,
+                            &govts, &g_sim.pilot.bits, present, np, nov_rnd);
+        if (who >= 128) {
+            nov_pers pr;
+
+            if (nov_pers_load(&pr, store, who) == NOV_OK &&
+                pr.ship_type >= 128) {
+                int slot = nov_traffic_spawn_special(
+                    traffic, store, pr.ship_type,
+                    px + (float)(nov_rnd(2000) - 1000),
+                    py + (float)(nov_rnd(2000) - 1000),
+                    (float)nov_rnd(360), NOV_FOF_NEUTRAL, 0);
+
+                if (slot >= 0) {
+                    nov_npc *n = &traffic->npcs[slot];
+
+                    n->pers_id = who;
+                    snprintf(n->name, sizeof(n->name), "%s", pr.name);
+                    if (pr.govt >= 128) {
+                        n->gov = pr.govt;
+                    }
+                    /*
+                     * ShieldMod is a percentage of the stock hull, and
+                     * anything below zero means invincible — the PE
+                     * scales the loaded shields and armour by it.
+                     */
+                    if (pr.shield_mod > 0) {
+                        n->max_shields *= (float)pr.shield_mod / 100.0f;
+                        n->shields = n->max_shields;
+                        n->max_armor *= (float)pr.shield_mod / 100.0f;
+                        n->armor = n->max_armor;
+                    }
+                    nov_log("%s is here.\n", pr.name);
+                }
+            }
+        }
+    }
 }
 
 /*

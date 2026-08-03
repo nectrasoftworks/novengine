@@ -2,7 +2,10 @@
  * përs (special ship) parsing + hail mission-offer rule.
  * PE loader block in FUN_004bd3c0; hail gate 00454910.
  */
+#include "nov_bits.h"
+#include "nov_govt.h"
 #include "nov_pers.h"
+#include "nov_rnd.h"
 #include "nov_store.h"
 
 #include <stdio.h>
@@ -152,6 +155,74 @@ int main(void)
         expect(nov_pers_link_ok(&lp, 130, 129, NULL) == 1,
                "band 20000 is anybody but that government");
         expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 0, "and not them");
+    }
+
+    /*
+     * Choosing somebody to meet. FUN_004235c0 does not pick among the
+     * candidates — it draws one uniform index over the whole 0x3ff-entry
+     * table and places that person only if the draw happened to land on
+     * a candidate. So a rare person stays rare however few rivals they
+     * have, and most draws come back with nobody.
+     */
+    {
+        static nov_store ps;
+
+        if (nov_store_load_game_dir(&ps, "EV Nova") == NOV_OK) {
+            static nov_govt_table pgt;
+            nov_bits pb;
+            int hits = 0;
+            int k2;
+            nov_i16 seen = -1;
+
+            (void)nov_govt_table_load(&pgt, &ps);
+            nov_bits_clear_all(&pb);
+
+            for (k2 = 0; k2 < 400; k2++) {
+                nov_i16 who = nov_pers_pick(&ps, 128, 128, &pgt, &pb, NULL, 0,
+                                            nov_rnd);
+                if (who >= 128) {
+                    hits++;
+                    seen = who;
+                }
+            }
+            expect(hits > 0,
+                   "four hundred draws in Kania meet somebody at least once");
+            expect(hits < 400,
+                   "and most of them meet nobody, which is the point");
+
+            if (seen >= 128) {
+                nov_pers sp;
+
+                expect(nov_pers_load(&sp, &ps, seen) == NOV_OK &&
+                           sp.ship_type >= 128,
+                       "whoever turned up has a hull to fly");
+            }
+
+            /*
+             * Somebody already out there is not placed again. Feeding
+             * every id back as present must silence it completely.
+             */
+            {
+                static nov_i16 all[NOV_PERS_TABLE];
+                int n2;
+
+                for (n2 = 0; n2 < NOV_PERS_TABLE; n2++) {
+                    all[n2] = (nov_i16)(NOV_PERS_FIRST_ID + n2);
+                }
+                hits = 0;
+                for (k2 = 0; k2 < 200; k2++) {
+                    if (nov_pers_pick(&ps, 128, 128, &pgt, &pb, all,
+                                      NOV_PERS_TABLE, nov_rnd) >= 128) {
+                        hits++;
+                    }
+                }
+                expect(hits == 0,
+                       "and nobody already in the sky is placed twice");
+            }
+            nov_store_free(&ps);
+        } else {
+            printf("(skip përs draw checks: EV Nova absent)\n");
+        }
     }
 
     if (fails == 0) {

@@ -1,6 +1,7 @@
 #include "nov_pers.h"
 
 #include "nov_endian.h"
+#include "nov_bits.h"
 #include "nov_govt.h"
 #include "nov_rmap.h"
 
@@ -38,6 +39,16 @@ int nov_pers_parse(nov_pers *out,
     out->hail_quote = nov_read_be16s(data + 0x2e);
     out->link_mission = nov_read_be16s(data + 0x30);
     out->flags = nov_read_be16(data + 0x32);
+    if (size > 0x34u) {
+        size_t rem = size - 0x34u;
+        size_t n = rem < 255u ? rem : 255u;
+        size_t k;
+
+        for (k = 0; k < n && data[0x34 + k] != 0; k++) {
+            out->active_on[k] = (char)data[0x34 + k];
+        }
+        out->active_on[k] = '\0';
+    }
     /* PE: ids below 0x80 mean "unset"; otherwise they are 128-based. */
     if (out->link_mission < 0x80) {
         out->link_mission = -1;
@@ -98,6 +109,51 @@ int nov_pers_link_ok(const nov_pers *p,
     }
     return 0;
 }
+/* PE: FUN_004235c0 — close; see nov_pers.h for what is and is not here. */
+nov_i16 nov_pers_pick(const nov_store *store,
+                      nov_i16 syst_id,
+                      nov_i16 syst_govt,
+                      const nov_govt_table *govts,
+                      const nov_bits *bits,
+                      const nov_i16 *present,
+                      int present_count,
+                      int (*rnd)(int))
+{
+    nov_type t;
+    nov_i16 pick;
+    nov_pers p;
+    int i;
+
+    if (store == NULL || rnd == NULL ||
+        nov_type_parse("pers", &t) != NOV_OK) {
+        return -1;
+    }
+    /*
+     * The rejection sample: one uniform draw over the whole table, and
+     * the person appears only if that draw landed on a candidate.
+     */
+    pick = (nov_i16)(NOV_PERS_FIRST_ID + rnd(NOV_PERS_TABLE));
+    if (nov_pers_load(&p, store, pick) != NOV_OK) {
+        return -1;
+    }
+    if (p.ship_type < 128 || p.ai_type <= 0) {
+        return -1;
+    }
+    if (!nov_pers_link_ok(&p, syst_id, syst_govt, govts)) {
+        return -1;
+    }
+    if (p.active_on[0] != '\0' && bits != NULL &&
+        !nov_bits_eval(bits, p.active_on)) {
+        return -1;
+    }
+    for (i = 0; i < present_count && present != NULL; i++) {
+        if (present[i] == pick) {
+            return -1; /* already out there */
+        }
+    }
+    return pick;
+}
+
 
 /*
  * Read one përs by resource id.

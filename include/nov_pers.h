@@ -5,6 +5,7 @@
 #include "nov_types.h"
 
 struct nov_govt_table;
+struct nov_bits;
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,6 +37,13 @@ extern "C" {
  * checked against the shïp table ("refers to nonexistent ship type").
  */
 
+/*
+ * The përs table the PE walks: 0x3ff entries from resource id 128, and
+ * the draw in FUN_004235c0 is over all of them whether they exist or
+ * not — which is exactly why a person is rare.
+ */
+enum { NOV_PERS_FIRST_ID = 128, NOV_PERS_TABLE = 0x3ff };
+
 /* Bible/PE përs Flags (mem +0x14), verified at their use sites. */
 #define NOV_PERS_FLAG_NO_HAIL_MISN 0x0200u /* skip the hail mission offer */
 #define NOV_PERS_FLAG_DISABLE_AFTER 0x0100u /* clear the përs once used */
@@ -62,6 +70,8 @@ typedef struct nov_pers {
     nov_i16 comm_quote;   /* index into STR# 7100 */
     nov_i16 hail_quote;   /* index into STR# 7101 */
     nov_i16 link_mission; /* mïsn id offered when hailed, or −1 */
+    /* ActiveOn, disk +0x34: a control-bit test, blank when unused. */
+    char    active_on[256];
     nov_u16 flags;
     nov_i16 aggression;
 } nov_pers;
@@ -89,6 +99,35 @@ int nov_pers_link_ok(const nov_pers *p,
                      nov_i16 syst_id,
                      nov_i16 syst_govt,
                      const struct nov_govt_table *govts);
+
+/*
+ * Choose somebody to meet in this system, or -1 for nobody.
+ *
+ * FUN_004235c0 builds a candidate flag per përs, strikes out anyone
+ * whose kind is already flying here, and then — this is the part worth
+ * knowing — picks a UNIFORM RANDOM INDEX OVER THE WHOLE TABLE and places
+ * that person only if the index happens to be a candidate. It is a
+ * rejection sample, not a choice among candidates, so the chance of
+ * meeting anybody at all is (candidates / table size) per call and a
+ * rare person stays rare no matter how few rivals they have.
+ *
+ * `present` lists the përs ids already flying here, so the same person —
+ * and anyone sharing their kind — is not placed twice. `rnd` takes an
+ * exclusive bound.
+ *
+ * PE: FUN_004235c0 — close, its eligibility chain and its rejection
+ * sample; the PE's two extra enable bytes (+0x622, +0x623) and the
+ * same-kind test on the memory record's +0x624 / +0x78a are not
+ * reproduced, so the kind test here is by përs id alone.
+ */
+nov_i16 nov_pers_pick(const nov_store *store,
+                      nov_i16 syst_id,
+                      nov_i16 syst_govt,
+                      const struct nov_govt_table *govts,
+                      const struct nov_bits *bits,
+                      const nov_i16 *present,
+                      int present_count,
+                      int (*rnd)(int));
 
 /*
  * Does hailing this përs offer its mission? PE (00454910): the përs
