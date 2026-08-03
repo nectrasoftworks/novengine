@@ -389,6 +389,59 @@ int main(void)
     }
 
     /*
+     * Bible wëap Flags2 0x1000, "weapon can disable but not destroy".
+     * The PE marks the shot at spawn and hands the mark to
+     * ApplyShotDamage as the same argument a boarding party's fire uses,
+     * which floors the victim's armor at one. Four CE weapons carry it:
+     * both Ion Cannons, a Fusion Pulse Turret and a Radar Missile. Every
+     * one of them could kill.
+     */
+    {
+        nov_traffic dt;
+        nov_combat dc;
+        nov_ship_class dship;
+
+        nov_traffic_init(&dt);
+        nov_combat_init(&dc);
+        memset(&dship, 0, sizeof dship);
+
+        dt.npcs[0].alive = 1;
+        dt.npcs[0].cls = dship;
+        dt.npcs[0].body.x = 0.0f;
+        dt.npcs[0].body.y = 0.0f;
+        dt.npcs[0].radius = 20.0f;
+        dt.npcs[0].shields = 0.0f;
+        dt.npcs[0].max_shields = 10.0f;
+        dt.npcs[0].armor = 5.0f;
+        dt.npcs[0].max_armor = 100.0f;
+
+        dc.shots[0].alive = 1;
+        dc.shots[0].team = NOV_TEAM_PLAYER;
+        dc.shots[0].x = 0.0f;
+        dc.shots[0].y = 0.0f;
+        dc.shots[0].mass_damage = 500.0f;
+        dc.shots[0].explode_type = -1;
+        dc.shots[0].disable_only = 1;
+        dc.shot_count = 1;
+
+        (void)nov_traffic_apply_hits(&dt, &dc, NULL, NULL, 0.0f, 0.0f);
+        expect(dt.npcs[0].armor == 1.0f,
+               "an overkill hit from a disabling weapon stops at one armor");
+        expect(dt.npcs[0].alive, "and leaves a hulk, not a wreck");
+
+        /* The same shot without the mark goes straight through. */
+        dt.npcs[0].alive = 1;
+        dt.npcs[0].armor = 5.0f;
+        dc.shots[0].alive = 1;
+        dc.shots[0].disable_only = 0;
+        (void)nov_traffic_apply_hits(&dt, &dc, NULL, NULL, 0.0f, 0.0f);
+        expect(!dt.npcs[0].alive, "and without it, the same hit kills");
+
+        nov_combat_free(&dc);
+        nov_traffic_free(&dt);
+    }
+
+    /*
      * Flak. Bible wëap Flags 0x8000, "shot detonates at the end of its
      * lifespan": HandleShot 00435830 puts up the explosion and runs the
      * whole blast sweep where the shot died. Without the bit the shot

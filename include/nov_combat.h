@@ -46,6 +46,13 @@ typedef struct nov_shot {
      * each generation. SubLimit is measured against it (PE shot +0x36).
      */
     int       sub_depth;
+    /*
+     * Flags2 0x1000, "weapon can disable but not destroy": the PE marks
+     * the shot (+0x44) at spawn and hands it to ApplyShotDamage as the
+     * same argument a boarding party's fire uses, which floors the
+     * victim's armor at one rather than letting it through zero.
+     */
+    int       disable_only;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;

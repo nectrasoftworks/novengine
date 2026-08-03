@@ -414,7 +414,7 @@ static void apply_blast(nov_traffic *t,
                               (int)bn->cls.ionize_max);
         nov_damage_apply(&bn->shields, &bn->armor, bn->max_shields,
                          (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
-                         s->shield_pierce, 0);
+                         s->shield_pierce, s->disable_only);
         resolve_player_kill(t, store, bn);
     }
 
@@ -435,7 +435,7 @@ static void apply_blast(nov_traffic *t,
                           pv->ionize_max);
     nov_damage_apply(&pv->shields, &pv->armor, pv->max_shields,
                      (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
-                     s->shield_pierce, 0);
+                     s->shield_pierce, s->disable_only);
     if (pv->armor <= 0.0f) {
         printf("*** You were destroyed by a weapon blast ***\n");
         (void)spawn_boom_id(t, store, px, py, 133);
@@ -555,7 +555,7 @@ static int apply_player_team_pool(nov_traffic *t,
                 if (mm < 0.0f) { mm = 0.0f; }
                 nov_damage_apply(&n->shields, &n->armor, n->max_shields,
                                  (nov_i16)em, (nov_i16)mm, s->shield_pierce,
-                                 0);
+                                 s->disable_only);
             }
             /*
              * PE grudge (+0x96): a hit from the player's side is
@@ -745,9 +745,12 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                   (nov_i16)(em * (float)hm),
                                   (nov_i16)(mm * (float)hm),
                                   s->shield_pierce,
-                                  /* PE param_9: boarders shoot to
-                                   * disable, never to kill. */
-                                  killer_disables_only);
+                                  /*
+                                   * PE param_9: boarders shoot to
+                                   * disable, never to kill — and so does
+                                   * any weapon carrying Flags2 0x1000.
+                                   */
+                                  killer_disables_only || s->disable_only);
             }
 
             /*

@@ -246,6 +246,8 @@ int nov_weap_decay_loss(int decay_frames, float age_s);
  * weapon, so in the shipping scenario no stellar can be shot down.
  */
 /* Bible wëap Flags2 0x0020: don't launch submunitions when the shot expires. */
+/* Bible wëap Flags2 0x1000: "weapon can disable but not destroy". */
+#define NOV_WEAP2_DISABLE_ONLY 0x1000u
 #define NOV_WEAP2_NO_SUB_EXPIRE 0x0020u
 #define NOV_WEAP2_PLANET_TYPE  0x0400u
 /* "Weapon can disable but not destroy." */
