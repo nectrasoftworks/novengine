@@ -384,6 +384,7 @@ static void stamp_shot(nov_shot *s,
     s->disable_only = (def->flags2 & NOV_WEAP2_DISABLE_ONLY) != 0u;
     s->weap_flags2 = def->flags2;
     s->health = def->durability > 0 ? (int)def->durability : 0;
+    s->pd_round = def->guidance == NOV_GUIDE_PD_TURRET;
     s->decay = def->decay;
     s->age_s = 0.0f;
     s->expired = 0;
@@ -916,6 +917,12 @@ int nov_combat_apply_interference(nov_combat *c,
             continue;
         }
         s->seeking = 0;
+        /*
+         * PE shot +0x30: a confused missile stops homing AND drops off
+         * point defence's list. It is no longer coming for anybody, so
+         * nobody spends a round on it.
+         */
+        s->confused = 1;
         hit++;
     }
     return hit;

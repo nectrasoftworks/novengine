@@ -151,12 +151,19 @@ int main(void)
         inc.shots[0].y = 0.0f;
         inc.shot_count = 1;
 
-        expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f,
-                          0, pools, 2, NULL, 0, NULL,
-                          NULL) == 1,
-               "the pass engages a missile inside its reach");
-        expect(!inc.shots[0].alive, "and the missile is gone");
-        expect(def.weapons[0].cooldown > 0.0f, "and the turret is reloading");
+        {
+            int slot = -1;
+            float bear = 0.0f;
+
+            expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f,
+                              90.0f, 0, pools, 2, NULL, 0, &slot,
+                              &bear) == 1 && slot == 0,
+                   "the pass engages a missile inside its reach");
+            expect(fabsf(bear - 90.0f) < 0.01f,
+                   "and reports the bearing to fire on");
+            expect(inc.shots[0].alive,
+                   "the missile is still there until the round reaches it");
+        }
 
         /* Out of reach, nothing happens. */
         def.weapons[0].cooldown = 0.0f;
@@ -184,30 +191,58 @@ int main(void)
         expect(inc.shots[0].alive, "and that missile gets through");
 
         /*
-         * Durability. The PE takes the damage off a shot whose
-         * Durability is still above zero and lets it fly on regardless,
-         * destroying it on the NEXT hit — so a Durability of one is two
-         * hits, not one. Damage is mass plus half the energy: 1 + 4/2.
+         * Durability, settled the way the PE settles it: the round is
+         * fired, flies, and the collision callback takes "100% of mass
+         * damage plus 50% of energy damage" off the target. The PE lets
+         * a shot whose Durability is still above zero fly on regardless
+         * and destroys it on the NEXT hit, so a Durability of one is two
+         * hits. This weapon does 1 + 4/2 = 3.
          */
         def.weapons[0].def.flags = 0u;
-        def.weapons[0].cooldown = 0.0f;
+        nov_combat_clear_shots(&def);
+        nov_combat_clear_shots(&inc);
         mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
         inc.shots[0].x = 50.0f;
         inc.shots[0].health = 10;
-        (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 90.0f, 0,
-                         pools, 2, NULL, 0, NULL,
-                          NULL);
-        expect(inc.shots[0].alive && inc.shots[0].health == 7,
-               "a durable shot takes mass plus half the energy and flies on");
-
-        /* Four hits take it to -2, and the fifth is the one that kills. */
+        inc.shot_count = 1;
         {
             int guard;
-            for (guard = 0; guard < 4 && inc.shots[0].alive; guard++) {
+
+            for (guard = 0; guard < 8 && inc.shots[0].alive; guard++) {
+                int slot = -1;
+                float bear = 0.0f;
+
                 def.weapons[0].cooldown = 0.0f;
-                (void)nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f,
-                                 90.0f, 0, pools, 2, NULL, 0, NULL,
-                          NULL);
+                if (nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f,
+                               90.0f, 0, pools, 2, NULL, 0, &slot,
+                               &bear) == 1) {
+                    /* Put the round on the missile and let them meet. */
+                    nov_shot *r = NULL;
+                    int k;
+
+                    for (k = 0; k < NOV_MAX_SHOTS; k++) {
+                        if (!def.shots[k].alive) {
+                            r = &def.shots[k];
+                            break;
+                        }
+                    }
+                    if (r != NULL) {
+                        memset(r, 0, sizeof(*r));
+                        r->alive = 1;
+                        r->team = NOV_TEAM_PLAYER;
+                        r->pd_round = 1;
+                        r->x = inc.shots[0].x;
+                        r->y = inc.shots[0].y;
+                        r->mass_damage = 1;
+                        r->energy_damage = 4;
+                    }
+                }
+                (void)nov_pd_resolve(pools, 2);
+                if (guard == 0) {
+                    expect(inc.shots[0].alive && inc.shots[0].health == 7,
+                           "a durable shot takes mass plus half the "
+                           "energy and flies on");
+                }
             }
             expect(!inc.shots[0].alive,
                    "and goes down once its Durability is spent");
@@ -311,22 +346,86 @@ int main(void)
         ships[0].hostile = 1;
 
         /*
-         * A missile always comes first. With both in reach the shot is
-         * taken and the ship is not even reported.
+         * A missile always comes first. With both in reach the missile
+         * is the one reported, and the ship is not.
          */
+        nov_combat_clear_shots(&inc);
         mk_missile(&inc.shots[0], NOV_TEAM_ENEMY);
         inc.shots[0].x = 0.0f;
         inc.shots[0].y = -40.0f;
         inc.shot_count = 1;
         slot = -1;
+        bear = 999.0f;
+        def.weapons[0].cooldown = 0.0f;
         expect(nov_pd_run(&def, &hull, NOV_TEAM_PLAYER, 0.0f, 0.0f, 0.0f, 0,
                           pools, 2, ships, 1, &slot, &bear) == 1,
                "an incoming missile comes before any ship");
-        expect(slot == -1, "and the ship is not offered");
-        expect(!inc.shots[0].alive, "the missile is the one that dies");
+        expect(fabsf(bear) < 0.01f,
+               "and the bearing is the missile's, not the ship's");
+
+        /*
+         * A confused missile — PE shot +0x30, a guided weapon that lost
+         * its lock to sensor interference — is left alone. It is no
+         * longer coming for anybody, so nobody spends a round on it.
+         */
+        inc.shots[0].confused = 1;
+        expect(nov_pd_shot_targetable(&inc.shots[0], NOV_TEAM_PLAYER) == 0,
+               "a missile confused by interference is not worth a round");
 
         nov_combat_free(&inc);
         nov_combat_free(&def);
+    }
+
+    /*
+     * The round in flight. LAB_00438630 fires only against the
+     * homing-shot category, so a point-defence round passes straight
+     * through anything else — and is spent whether or not the missile
+     * dies of it.
+     */
+    {
+        nov_combat a;
+        nov_combat b;
+        nov_combat *pools[2];
+
+        nov_combat_init(&a);
+        nov_combat_init(&b);
+        pools[0] = &a;
+        pools[1] = &b;
+
+        a.shots[0].alive = 1;
+        a.shots[0].team = NOV_TEAM_PLAYER;
+        a.shots[0].pd_round = 1;
+        a.shots[0].x = 0.0f;
+        a.shots[0].y = 0.0f;
+        a.shots[0].mass_damage = 1;
+        a.shots[0].energy_damage = 4;
+
+        mk_missile(&b.shots[0], NOV_TEAM_ENEMY);
+        b.shots[0].x = 3.0f;
+        b.shots[0].y = 4.0f; /* five away, inside the radius */
+
+        expect(nov_pd_resolve(pools, 2) == 1, "the round takes the missile");
+        expect(!b.shots[0].alive, "which is destroyed");
+        expect(!a.shots[0].alive, "and the round is spent");
+
+        /* Out of reach it flies on. */
+        a.shots[0].alive = 1;
+        a.shots[0].x = 0.0f;
+        a.shots[0].y = 0.0f;
+        mk_missile(&b.shots[0], NOV_TEAM_ENEMY);
+        b.shots[0].x = 40.0f;
+        expect(nov_pd_resolve(pools, 2) == 0, "a near miss is a miss");
+        expect(a.shots[0].alive && b.shots[0].alive, "and both fly on");
+
+        /* An unguided shot is not something point defence can hit. */
+        b.shots[0].x = 0.0f;
+        b.shots[0].seeking = 0;
+        expect(nov_pd_resolve(pools, 2) == 0,
+               "a round passes straight through an unguided shot");
+        expect(a.shots[0].alive, "without being spent on it");
+
+        nov_combat_free(&b);
+        nov_combat_free(&a);
     }
 
     printf("\nnov_test_pd: %s\n", fails ? "FAIL" : "ALL PASS");

@@ -64,6 +64,20 @@ typedef struct nov_shot {
      * hit.
      */
     int       health;
+    /*
+     * A point-defence round in flight. The PE marks a Guidance 9 shot by
+     * registering it with the collision callback at LAB_00438630, which
+     * fires only against the homing-shot category; this flag is that
+     * registration, and nov_pd_resolve is that callback.
+     */
+    int       pd_round;
+    /*
+     * Confused by sensor interference (PE shot +0x30, set to 999 at
+     * spawn when a guided weapon carries Seeker 0x0008 and the roll
+     * against the system's interference succeeds). Such a shot does not
+     * home, and point defence will not spend a round on it.
+     */
+    int       confused;
     float     age_s;   /* seconds in flight */
     nov_i16   weap_id;
     nov_i16   mass_damage;

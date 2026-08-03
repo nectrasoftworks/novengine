@@ -72,15 +72,8 @@ int nov_pd_pick_weapon(const nov_combat *c, int cloaked);
  * hold something worth shooting at — every combatant's but the
  * defender's own. Returns 1 if a shot was engaged.
  *
- * PE: FUN_0043a310 — close. The selection, the reach, the blind-spot
- * refusal and the reload are the PE's, and so is what happens to the
- * missile: LAB_00438630 is the collision callback a Guidance 9 shot is
- * registered with, and it takes "100% of mass damage plus 50% of energy
- * damage" off the target's Durability, exactly as the Bible says under
- * that field. What is elided is the projectile in between. The PE fires
- * a real round and lets the sprite layer bring the two together; we
- * settle it at the moment of firing, so the interception is instant
- * rather than taking the round's flight time.
+ * PE: FUN_0043a310 — match, its selection, reach, blind-spot refusal and
+ * hand-off to the shot spawner.
  */
 /*
  * A ship point defence might shoot at, as the caller sees it. `hostile`
@@ -110,17 +103,43 @@ int nov_pd_ship_targetable(const nov_pd_ship *s);
 /*
  * Run one ship's point-defence pass.
  *
- * Returns 0 for nothing to do, 1 when a missile was engaged — which this
- * settles itself — and 2 when the only thing in reach was a ship, in
- * which case `*out_slot` and `*out_bearing` say which weapon to fire and
- * where, and the caller fires it. The PE spawns that round itself and
- * then charges the same reload either way; routing it back out means the
- * ordinary fire path handles the shot, the ammunition and the reload,
- * which is where all of that already lives.
+ * Returns 1 when there is something to shoot at, with `*out_slot` and
+ * `*out_bearing` saying which weapon to fire and where, and 0 otherwise.
+ * A missile and a ship are handled the same way, because the PE handles
+ * them the same way: it spawns a real round at whichever it picked and
+ * charges the same reload either way. Routing the round back out means
+ * the ordinary fire path deals with the shot, the ammunition and the
+ * reload, which is where all of that already lives.
  *
  * `pools` are the shot pools that can hold something worth shooting at.
  * `ships` may be NULL, in which case only missiles are considered.
  */
+/*
+ * How close a point-defence round has to come to a missile to take it.
+ *
+ * The PE has no such number: a Guidance 9 shot is registered with the
+ * collision callback at LAB_00438630 and the sprite layer decides when
+ * the two overlap. Sprite collision is a placeholder here, so this
+ * stands in for it.
+ */
+#define NOV_PD_HIT_RADIUS 8.0f
+
+/*
+ * Settle the point-defence rounds in flight against the missiles they
+ * were fired at. Returns how many missiles were destroyed.
+ *
+ * This is LAB_00438630, the collision callback a Guidance 9 shot is
+ * registered with by the spawner: it fires only against homing shots,
+ * takes "100% of mass damage plus 50% of energy damage" off the target's
+ * Durability — the Bible's own words under that field — and spends the
+ * round. A shot whose Durability is still above zero flies on regardless
+ * and is destroyed by the NEXT hit, so a Durability of one is two hits.
+ *
+ * PE: LAB_00438630 — close; the sprite overlap it is called on is a
+ * fixed radius here.
+ */
+int nov_pd_resolve(nov_combat **pools, int pool_count);
+
 int nov_pd_run(nov_combat *defender,
                const nov_ship_class *hull,
                int team,

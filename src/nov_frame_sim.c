@@ -1024,7 +1024,7 @@ void space_tick(float dt, int win_w, int win_h)
                            NOV_TEAM_PLAYER, g_sim.player.body.x,
                            g_sim.player.body.y,
                            g_sim.player.body.heading_deg, 0, pools, np,
-                           pdships, ns, &pdslot, &pdbear) == 2 &&
+                           pdships, ns, &pdslot, &pdbear) == 1 &&
                 pdslot >= 0) {
                 (void)nov_combat_fire_aimed(
                     &g_sim.combat, &g_sim.player.cls, &g_sim.player.shan,
@@ -1048,7 +1048,7 @@ void space_tick(float dt, int win_w, int win_h)
             if (nov_pd_run(&pn->combat, &pn->cls, team, pn->body.x,
                            pn->body.y, pn->body.heading_deg,
                            nov_npc_cloaked(pn), pools, np, pdships, ns,
-                           &pdslot, &pdbear) == 2 &&
+                           &pdslot, &pdbear) == 1 &&
                 pdslot >= 0) {
                 (void)nov_combat_fire_aimed(
                     &pn->combat, &pn->cls, &pn->shan, pdslot, pn->body.x,
@@ -1057,6 +1057,8 @@ void space_tick(float dt, int win_w, int win_h)
             }
             pdships[pi].hostile = pn->fof == NOV_FOF_HOSTILE;
         }
+        /* And the rounds already in flight meet what they were sent at. */
+        (void)nov_pd_resolve(pools, np);
     }
 
     (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store,

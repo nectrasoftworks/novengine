@@ -47,6 +47,10 @@ int nov_pd_shot_targetable(const nov_shot *s, int defender_team)
     if ((s->weap_flags & NOV_WEAP_FLAG_NO_PD) != 0u) {
         return 0;
     }
+    /* PE shot +0x30 must be zero: a confused missile is left alone. */
+    if (s->confused) {
+        return 0;
+    }
     return s->team != defender_team ? 1 : 0;
 }
 
@@ -122,7 +126,6 @@ int nov_pd_run(nov_combat *defender,
     float best2 = 0.0f;
     nov_shot *best = NULL;
     int p;
-    int dmg;
 
     if (out_slot != NULL) {
         *out_slot = -1;
@@ -231,36 +234,88 @@ int nov_pd_run(nov_combat *defender,
     }
 
     /*
-     * LAB_00438630, the collision callback a Guidance 9 shot is
-     * registered with: "100% of mass damage plus 50% of energy damage",
-     * in the Bible's own words under Durability. Note the order — the
-     * PE takes the damage off a shot whose Durability is still above
-     * zero and lets it fly on regardless, and destroys it on the NEXT
-     * hit. So a Durability of one is two hits, not one, and a Durability
-     * of zero is one hit, which is every guided weapon CE ships.
+     * The round is routed back out exactly as a ship target is: the PE
+     * fires a real projectile at the missile and lets the collision
+     * callback at LAB_00438630 settle it when the two meet, which is
+     * what nov_pd_resolve does.
      */
-    dmg = (int)w->mass_damage + (int)w->energy_damage / 2;
-    if (best->health > 0) {
-        best->health -= dmg;
-    } else {
-        best->alive = 0;
-        best->expired = 0;
+    if (out_slot != NULL) {
+        *out_slot = slot;
     }
-
-    /*
-     * PE FUN_0043a310 adds the reload rather than assigning it, and
-     * divides by the number mounted exactly as an ordinary bank does.
-     */
-    {
-        int mounts = 1;
-        if (hull != NULL && hull->weapons[slot].count > 0) {
-            mounts = (int)hull->weapons[slot].count;
-        }
-        defender->weapons[slot].cooldown +=
-            nov_weap_reload_s(w) / (float)mounts;
-    }
-    if (defender->weapons[slot].ammo > 0) {
-        defender->weapons[slot].ammo--;
+    if (out_bearing != NULL) {
+        *out_bearing = bearing_to(x, y, best->x, best->y);
     }
     return 1;
+}
+
+/*
+ * PE: LAB_00438630 — close, the collision callback a Guidance 9 shot is
+ * registered with; the sprite overlap it is called on is a fixed radius
+ * here.
+ */
+int nov_pd_resolve(nov_combat **pools, int pool_count)
+{
+    int p;
+    int kills = 0;
+
+    if (pools == NULL || pool_count <= 0) {
+        return 0;
+    }
+    for (p = 0; p < pool_count; p++) {
+        int i;
+
+        if (pools[p] == NULL) {
+            continue;
+        }
+        for (i = 0; i < NOV_MAX_SHOTS; i++) {
+            nov_shot *r = &pools[p]->shots[i];
+            int q;
+            int done = 0;
+
+            if (!r->alive || !r->pd_round) {
+                continue;
+            }
+            for (q = 0; q < pool_count && !done; q++) {
+                int j;
+
+                if (pools[q] == NULL || q == p) {
+                    continue;
+                }
+                for (j = 0; j < NOV_MAX_SHOTS; j++) {
+                    nov_shot *m = &pools[q]->shots[j];
+                    float dx;
+                    float dy;
+
+                    if (!nov_pd_shot_targetable(m, r->team)) {
+                        continue;
+                    }
+                    dx = m->x - r->x;
+                    dy = m->y - r->y;
+                    if (dx * dx + dy * dy >
+                        NOV_PD_HIT_RADIUS * NOV_PD_HIT_RADIUS) {
+                        continue;
+                    }
+                    /*
+                     * "100% of mass damage plus 50% of energy damage",
+                     * and the PE lets a shot whose Durability is still
+                     * above zero fly on regardless, destroying it on the
+                     * next hit. The round is spent either way.
+                     */
+                    if (m->health > 0) {
+                        m->health -= (int)r->mass_damage +
+                                     (int)r->energy_damage / 2;
+                    } else {
+                        m->alive = 0;
+                        m->expired = 0;
+                        kills++;
+                    }
+                    r->alive = 0;
+                    r->expired = 0;
+                    done = 1;
+                    break;
+                }
+            }
+        }
+    }
+    return kills;
 }
