@@ -1588,23 +1588,23 @@ int main(void)
         nov_misn_offer_state_init(&st);
         nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
 
-        a = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR);
+        a = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL);
         expect(a == 0, "the first bar job comes first");
-        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_COMPUTER) == 1,
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_COMPUTER, NULL) == 1,
                "and the computer gets its own");
 
         /* Turn the first one down: the next approach brings the other. */
         nov_misn_offer_mark_refused(&st, 300);
-        b = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR);
+        b = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL);
         expect(b == 2, "a refused job is not offered again here");
         nov_misn_offer_mark_refused(&st, 302);
-        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR) == -1,
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL) == -1,
                "and when both are refused nobody comes over");
 
         /* Walking somewhere else forgets it... */
         nov_misn_offer_enter(&st, NOV_MISN_LOC_OUTFIT);
         nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
-        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR) == 0,
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL) == 0,
                "leaving and coming back offers it again");
 
         /*
@@ -1616,9 +1616,35 @@ int main(void)
         pool.entry[0].def.avail_loc = NOV_MISN_LOC_SPACEPORT;
         nov_misn_offer_mark_refused(&st, 300);
         nov_misn_offer_enter(&st, NOV_MISN_LOC_SPACEPORT);
-        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_SPACEPORT) == -1,
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_SPACEPORT, NULL) == -1,
                "the spaceport remembers what the bar was told");
         pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+
+        /*
+         * And the gate is re-asked at offer time, not only when the
+         * list was built. A mission whose AvailBits went false while
+         * you stood in the bar is not offered; one whose bit was set by
+         * the job you just took is.
+         */
+        {
+            nov_bits ob;
+            nov_misn_avail who;
+
+            nov_bits_clear_all(&ob);
+            memset(&who, 0, sizeof(who));
+            who.bits = &ob;
+            nov_misn_offer_state_init(&st);
+            nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+            snprintf(pool.entry[0].def.avail_bits,
+                     sizeof(pool.entry[0].def.avail_bits), "b900");
+
+            expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, &who) == 2,
+                   "a job whose bit is clear is passed over");
+            nov_bits_set(&ob, 900);
+            expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, &who) == 0,
+                   "and offered the moment the bit is set");
+            pool.entry[0].def.avail_bits[0] = '\0';
+        }
 
         /* Accepting takes it out of the list for good. */
         nov_misn_pool_remove(&pool, 300);

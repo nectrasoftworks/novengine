@@ -638,7 +638,8 @@ void misn_pool_refresh(const nov_store *store, sim_state *sim,
 void port_arm_offer(port_state *port, int avail_loc);
 
 /* One idle pass: put an offer on screen if one is due. */
-int port_tick_offer(port_state *port, int avail_loc);
+int port_tick_offer(port_state *port, int avail_loc,
+                    const nov_store *store, sim_state *sim);
 
 void shop_offers_on_enter(int loc, int ret_screen,
                           const nov_store *store, const nov_stellar *st,

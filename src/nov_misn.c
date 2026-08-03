@@ -939,11 +939,67 @@ void nov_misn_offer_enter(nov_misn_offer_state *s, int avail_loc)
 }
 
 /*
- * PE: FUN_00448670 — match, its scan.
+ * Everything MisnAvail asks about the *player*, re-asked. The location,
+ * the stellar and the availability roll were settled when the list was
+ * built and do not change while you stand there; a control bit does,
+ * and that is exactly what the PE's re-test is for.
+ *
+ * PE: FUN_00441b40 called with param_2 = 1 — match, the arm that
+ * refreshes the cached AvailBits byte before the gate runs again.
+ */
+int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who)
+{
+    const nov_pilot *pilot;
+
+    if (m == NULL) {
+        return 0;
+    }
+    if (who == NULL) {
+        return 1;
+    }
+    pilot = who->pilot;
+    if (who->bits != NULL && m->avail_bits[0] != '\0' &&
+        !nov_bits_eval(who->bits, m->avail_bits)) {
+        return 0;
+    }
+    if (who->contrib != NULL && (m->require[0] != 0u || m->require[1] != 0u) &&
+        ((m->require[0] & who->contrib[0]) != m->require[0] ||
+         (m->require[1] & who->contrib[1]) != m->require[1])) {
+        return 0;
+    }
+    if (pilot != NULL) {
+        if (!nov_misn_avail_record_ok(m->avail_record, pilot->legal,
+                                      nov_pilot_spob_dominated(pilot,
+                                                               who->spob_govt),
+                                      nov_pilot_dominates_any(pilot))) {
+            return 0;
+        }
+        if (!nov_misn_avail_rating_ok(m->avail_rating, pilot->combat_rating)) {
+            return 0;
+        }
+        if (!nov_misn_offer_fits_hold(m, pilot) ||
+            !nov_misn_offer_affordable(m, pilot)) {
+            return 0;
+        }
+    }
+    if (!nov_misn_offer_wants_fuel(m, who->fuel) ||
+        !nov_misn_offer_ship_ok(m, who->hull_ai)) {
+        return 0;
+    }
+    if (who->hull != NULL && !nov_misn_avail_ship_ok(m, who->hull)) {
+        return 0;
+    }
+    return !nov_misn_is_running(who->log, m->id);
+}
+
+/*
+ * PE: FUN_00448670 — match, its scan, including the MisnAvail re-test
+ * on every candidate.
  */
 int nov_misn_offer_next(const nov_misn_pool *pool,
                         const nov_misn_offer_state *s,
-                        int avail_loc)
+                        int avail_loc,
+                        const nov_misn_avail *who)
 {
     int i;
 
@@ -958,6 +1014,9 @@ int nov_misn_offer_next(const nov_misn_pool *pool,
         }
         if (s != NULL && id >= 0 && id < NOV_MISN_POOL_MAX &&
             s->refused[id]) {
+            continue;
+        }
+        if (!nov_misn_offer_still_ok(&pool->entry[i].def, who)) {
             continue;
         }
         return i;

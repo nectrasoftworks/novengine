@@ -545,7 +545,17 @@ void nov_misn_offer_enter(nov_misn_offer_state *s, int avail_loc);
  */
 int nov_misn_offer_next(const nov_misn_pool *pool,
                         const nov_misn_offer_state *s,
-                        int avail_loc);
+                        int avail_loc,
+                        const nov_misn_avail *who);
+
+/*
+ * Does this mission still pass everything MisnAvail asks about the
+ * player? The location, stellar and roll were settled at list-build;
+ * a control bit set since then has not been.
+ *
+ * PE: FUN_00441b40 with param_2 = 1 — match.
+ */
+int nov_misn_offer_still_ok(const nov_misn *m, const nov_misn_avail *who);
 
 /* Refused here: do not offer it again until the location changes. */
 void nov_misn_offer_mark_refused(nov_misn_offer_state *s, nov_i16 misn_id);

@@ -753,7 +753,7 @@ int main(int argc, char **argv)
          */
         if (mode == MODE_LANDED && g_port.screen == LAND_BAR &&
             g_sim.landed != NULL &&
-            port_tick_offer(&g_port, NOV_MISN_LOC_BAR)) {
+            port_tick_offer(&g_port, NOV_MISN_LOC_BAR, &store, &g_sim)) {
             pui.offer_return = LAND_BAR;
             g_port.screen = LAND_OFFER;
             nov_log("Bar mission: %s\n", g_port.offers[0].def.name);

@@ -852,11 +852,12 @@ void port_arm_offer(port_state *port, int avail_loc)
  * re-test and its re-arm; the PE's re-test is FUN_00441b40 with
  * param_2 = 1, which also refreshes the cached AvailBits byte.
  */
-int port_tick_offer(port_state *port, int avail_loc)
+int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
+                    sim_state *sim)
 {
     int idx;
 
-    if (port == NULL || SDL_GetTicks() < port->offer_due_ms) {
+    if (port == NULL || sim == NULL || SDL_GetTicks() < port->offer_due_ms) {
         return 0;
     }
     /* Re-arm first: an empty list must not spin on the deadline. */
@@ -864,7 +865,24 @@ int port_tick_offer(port_state *port, int avail_loc)
                          (unsigned)(nov_rnd(NOV_MISN_OFFER_GAP_TICKS) +
                                     NOV_MISN_OFFER_GAP_TICKS) *
                              1000u / 60u;
-    idx = nov_misn_offer_next(&misn_pool, &port->offer_state, avail_loc);
+    {
+        nov_u32 contrib[2];
+
+        player_contrib_mask(st, sim, contrib);
+        idx = nov_misn_offer_next(
+            &misn_pool, &port->offer_state, avail_loc,
+            &(nov_misn_avail){.bits = &sim->pilot.bits,
+                              .pilot = &sim->pilot,
+                              .contrib = contrib,
+                              .log = &sim->missions,
+                              .fuel = sim->vitals.fuel,
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .hull = &sim->player.cls,
+                              .spob_govt = sim->landed != NULL
+                                               ? sim->landed->spob.government
+                                               : (nov_i16)-1,
+                              .govts = &govts});
+    }
     if (idx < 0) {
         return 0;
     }
