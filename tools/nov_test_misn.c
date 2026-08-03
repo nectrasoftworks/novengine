@@ -2148,6 +2148,62 @@ int main(void)
         }
     }
 
+    /*
+     * A government-banded destination lands on that government's world.
+     * The bands name a government by index, so a delivery for the
+     * Federation — TravelStel 10000 — must resolve to a Federation
+     * stellar and not to whatever the raw number 0 happened to mean,
+     * which was nothing at all.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_govt_table gt;
+            nov_misn d;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_log lg;
+            nov_misn_offer off[NOV_MISN_OFFER_MAX];
+            int n;
+            int i2;
+            int checked = 0;
+
+            (void)nov_govt_table_load(&gt, &st);
+            memset(&h, 0, sizeof h);
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+            (void)d;
+
+            n = nov_misn_build_offers(
+                off, NOV_MISN_OFFER_MAX, &st, 137, NOV_MISN_LOC_COMPUTER,
+                &(nov_misn_avail){.bits = &p.bits,
+                                  .pilot = &p,
+                                  .log = &lg,
+                                  .govts = &gt,
+                                  .spob_govt = spob_govt_of(&st, 137)});
+            expect(n > 0, "Port Kane's computer has work");
+            for (i2 = 0; i2 < n; i2++) {
+                nov_i16 code = off[i2].def.travel_stel;
+                nov_i16 dest = off[i2].travel_spob;
+
+                if (code < 9999 || code > 10255 || dest < 128) {
+                    continue;
+                }
+                checked++;
+                expect(spob_govt_of(&st, dest) ==
+                           (nov_i16)(code - 10000 + 128),
+                       "a Federation run resolves to a Federation world");
+            }
+            printf("  %d banded destination(s) checked\n", checked);
+            nov_store_free(&st);
+        } else {
+            printf("(skip banded destination check: EV Nova absent)\n");
+        }
+    }
+
     if (fails == 0) {
         printf("nov_test_misn: ALL PASS\n");
         return 0;

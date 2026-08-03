@@ -1472,30 +1472,34 @@ static nov_i16 resolve_stel(nov_i16 code,
      * random stellar standing in some relation to it; we used to send
      * the player to any inhabited world at all, so a run for the
      * Federation could land you on an Auroran one.
+     *
+     * The government is named by INDEX here exactly as it is in
+     * AvailStel, so avail_stel_govt does the rebase — pick_random_stel
+     * compares against the stellar's raw gövt id.
      */
     if (code >= 9999 && code <= 10255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_IS,
-                                (nov_i16)(code - 10000), gt);
+                                avail_stel_govt(code, 10000), gt);
     }
     if (code >= 15000 && code <= 15255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_ALLY,
-                                (nov_i16)(code - 15000), gt);
+                                avail_stel_govt(code, 15000), gt);
     }
     if (code >= 20000 && code <= 20255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT,
-                                (nov_i16)(code - 20000), gt);
+                                avail_stel_govt(code, 20000), gt);
     }
     if (code >= 25000 && code <= 25255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_ENEMY,
-                                (nov_i16)(code - 25000), gt);
+                                avail_stel_govt(code, 25000), gt);
     }
     if (code >= 30000 && code <= 30255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_CLASS,
-                                (nov_i16)(code - 30000), gt);
+                                avail_stel_govt(code, 30000), gt);
     }
     if (code >= 31000 && code <= 31255) {
         return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT_CLASS,
-                                (nov_i16)(code - 31000), gt);
+                                avail_stel_govt(code, 31000), gt);
     }
     return -1;
 }
