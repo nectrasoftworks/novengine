@@ -89,11 +89,14 @@ int nov_escort_can_hire(const nov_escort_fleet *f)
 }
 
 /*
- * Take on an escort, charging the player.
+ * Take on an escort, charging the player a TENTH of the hull's adjusted
+ * price. The hire arm subtracts AdjustPrice(cost) x 0.1 (0x00575950 =
+ * 0.1, through the truncate idiom), not the full price — the same tenth
+ * a sold escort refunds (nov_escort_settle_orders) — and re-rolls the
+ * hull's hire availability afterward. We charged a quarter with a
+ * 1000-credit floor.
  *
- * PE: FUN_00492f30 [ShipyardDialog] — close, PE hires through the
- * shipyard in hire mode and charges the hull's adjusted price; the
- * cost ÷ 4 default here is ours.
+ * PE: FUN_00492f30 [ShipyardDialog] — match, its hire-mode charge.
  */
 int nov_escort_hire(nov_escort_fleet *f,
                     const nov_store *store,
@@ -125,9 +128,10 @@ int nov_escort_hire(nov_escort_fleet *f,
         }
     }
     if (price <= 0) {
-        price = cls.cost > 0 ? (int)(cls.cost / 4) : 10000;
-        if (price < 1000) {
-            price = 1000;
+        /* A tenth of the hull's cost, truncated (PE 0x00575950). */
+        price = cls.cost > 0 ? (int)((float)cls.cost * 0.1f) : 1000;
+        if (price < 1) {
+            price = 1;
         }
     }
     if (credits != NULL) {

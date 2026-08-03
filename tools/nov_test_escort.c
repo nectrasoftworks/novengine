@@ -43,6 +43,38 @@ int main(void)
     expect(nov_escort_can_hire(&f) == 0, "cannot hire full");
     expect(nov_escort_hire(&f, NULL, 140, 1000, &credits) < 0, "hire denied");
 
+    /*
+     * With no explicit cost the default charge is a TENTH of the hull's
+     * Cost, not a quarter (PE 0x00575950 = 0.1). A synthetic store gives
+     * a hull a known cost.
+     */
+    {
+        /* One shïp blob: Cost i32 at disk +0x30. */
+        static nov_u8 sb[0x50];
+        static nov_u32 offs[2] = {0, 0};
+        static nov_u32 lens[2] = {0, 0x50};
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref ref;
+        nov_escort_fleet hf;
+        int purse = 100000;
+
+        memset(sb, 0, sizeof(sb));
+        sb[0x30] = 0; sb[0x31] = 0; sb[0x32] = 0x27; sb[0x33] = 0x10; /* 10000 */
+        sf.data = sb; sf.size = sizeof(sb);
+        sf.offsets = offs; sf.lengths = lens; sf.max_index = 1;
+        st.files = &sf; st.file_count = 1;
+        (void)nov_type_parse("ship", &ref.type);
+        ref.id = 300; ref.source = 0; ref.rez_index = 1; ref.length = 0x50;
+        st.refs = &ref; st.ref_count = 1;
+
+        nov_escort_init(&hf);
+        expect(nov_escort_hire(&hf, &st, 300, 0, &purse) >= 0,
+               "a cost-0 hire falls back to the hull price");
+        expect(purse == 99000,
+               "the default charge is a tenth of the hull's Cost");
+    }
+
     expect(nov_escort_dismiss(&f, 0) == 1, "dismiss");
     expect(f.count == 5, "count 5");
     expect(nov_escort_can_hire(&f) == 1, "can hire again");
