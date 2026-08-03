@@ -316,6 +316,28 @@ int main(void)
                     expect(ok, k_status[k].want);
                 }
             }
+    /*
+     * STR# text is MacRoman and the PE copies it whole and unexamined.
+     * Both readers here used to replace anything outside [32,127) with a
+     * space, damaging 2486 shipped strings — curly apostrophes, quotes,
+     * bullets, a degree sign and 37 embedded carriage returns. STR# 7100
+     * is the përs comm-quote pool, so "you've been tampering" rendered as
+     * "you ve been tampering". The text layer takes UTF-8, so the bytes
+     * are translated rather than discarded.
+     */
+    {
+        char line[256];
+
+        if (nov_strl_get_one(&store, 2002, 258, line, sizeof(line)) == NOV_OK) {
+            expect(strcmp(line, "\xc2\xb0/sec") == 0,
+                   "MacRoman 0xa1 becomes U+00B0 DEGREE SIGN, not a space");
+        }
+        if (nov_strl_get_one(&store, 129, 48, line, sizeof(line)) == NOV_OK) {
+            expect(strcmp(line, "\xe2\x80\x99") == 0,
+                   "and 0xd5 becomes U+2019 RIGHT SINGLE QUOTE");
+        }
+    }
+
             nov_store_free(&store);
         }
     } else {
