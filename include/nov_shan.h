@@ -73,7 +73,13 @@ typedef struct nov_shan {
      * 0x92, 0x94, 0x96): added after rotation and compression,
      * unscaled.
      */
-    nov_i16 pos_z[4];
+    /*
+     * PosZ per exit POINT: the loader copies SIXTEEN shorts at disk
+     * +0x90..+0xae and the muzzle placer indexes them class*4 + point
+     * (FUN_004b4ee0 / FUN_0046c5c0). 246 of 288 shipped shän set one,
+     * and they differ within a class.
+     */
+    nov_i16 pos_z[4][4];
 } nov_shan;
 
 /* Parse a 192-byte (typical) shän resource. PE: FUN_004b4ee0 — subset. */

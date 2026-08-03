@@ -113,10 +113,15 @@ int nov_shan_parse(nov_shan *out, const nov_u8 *data, size_t size)
         out->dn_compress_x = v[2];
         out->dn_compress_y = v[3];
     }
-    /* PosZ per class (disk 0x90, 0x92, 0x94, 0x96). */
-    if (size >= 0x98u) {
+    /* PosZ per exit POINT: sixteen shorts, disk +0x90..+0xae. */
+    if (size >= 0xb0u) {
+        int p;
+
         for (i = 0; i < 4; i++) {
-            out->pos_z[i] = nov_read_be16s(data + 0x90 + (size_t)i * 2u);
+            for (p = 0; p < 4; p++) {
+                out->pos_z[i][p] = nov_read_be16s(
+                    data + 0x90 + ((size_t)i * 4u + (size_t)p) * 2u);
+            }
         }
     }
     return NOV_OK;
@@ -151,34 +156,32 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
         return;
     }
 
-    /* Bible: +x right, +y down when nose-up. Our +forward is −Y. */
+    /*
+     * The PE (FUN_0046c5c0) composes the muzzle by two add_polar calls:
+     * ExitY along the heading, then ExitX at heading+90. A POSITIVE
+     * ExitY is FORWARD — the Leviathan's y [70,70,70,70] is a nose
+     * cannon, and 2933 of the shipped exit points are positive against
+     * 628 negative — so at heading 0 the muzzle is (exit_x, -exit_y)
+     * in a world whose +Y is down-screen.
+     */
     lx = (float)shan->exit_x[exit_class][point];
-    ly = -(float)shan->exit_y[exit_class][point];
+    ly = (float)shan->exit_y[exit_class][point];
     rad = heading_deg * (float)(M_PI / 180.0);
     c = cosf(rad);
     s = sinf(rad);
-    /* heading 0 = up: (lx, -ly) → (lx, exit_y) in screen/world */
-    *out_dx = lx * c + ly * s;
-    *out_dy = lx * s - ly * c;
+    *out_dx = c * lx + s * ly;
+    *out_dy = s * lx - c * ly;
     /*
-     * Bible compression: heading 0–90 or 270–359 ("up") uses
-     * UpCompressX/Y, 91–269 ("down") uses DnCompressX/Y. Values are
-     * /100 and multiplied into the ROTATED x/y; 0 reads as 100.
+     * Compression is chosen on the sign of the ROTATED y — above the
+     * centre uses UpCompress, below DnCompress — not on a heading
+     * band; the two agree for a nose exit and invert for the 628
+     * rear-mounted ones. Values are /100 into the rotated x/y.
      */
     {
-        float h = heading_deg;
-        int up;
-        float cx;
-        float cy;
-        while (h < 0.0f) {
-            h += 360.0f;
-        }
-        while (h >= 360.0f) {
-            h -= 360.0f;
-        }
-        up = (h <= 90.0f || h >= 270.0f);
-        cx = up ? shan->up_compress_x : shan->dn_compress_x;
-        cy = up ? shan->up_compress_y : shan->dn_compress_y;
+        int up = *out_dy < 0.0f;
+        float cx = up ? shan->up_compress_x : shan->dn_compress_x;
+        float cy = up ? shan->up_compress_y : shan->dn_compress_y;
+
         if (cx > 0.0f) {
             *out_dx *= cx;
         }
@@ -186,8 +189,11 @@ void nov_shan_gun_world_offset(const nov_shan *shan,
             *out_dy *= cy;
         }
     }
-    /* Bible PosZ: added after rotation + compression, unscaled. */
-    *out_dy += (float)shan->pos_z[exit_class];
+    /*
+     * PosZ is SUBTRACTED after compression — the Bible's "positive
+     * values move up the screen" — and indexed per exit point.
+     */
+    *out_dy -= (float)shan->pos_z[exit_class][point];
 }
 
 /*

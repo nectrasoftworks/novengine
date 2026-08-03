@@ -308,18 +308,22 @@ int main(void)
                    nov_shan_alt_set(&al, 2.1f) == 0);
         }
 
-        /* Bible weapon exit points: per-class (x,y), compress, PosZ. */
+        /*
+         * Bible weapon exit points: a POSITIVE ExitY is forward (the
+         * Leviathan's nose cannon is y=70), compression follows the
+         * sign of the rotated y, and PosZ subtracts per exit point.
+         */
         {
             nov_shan ex;
             float dx = 0.0f, dy = 0.0f;
             memset(&ex, 0, sizeof(ex));
             ex.up_compress_x = 1.0f; ex.up_compress_y = 1.0f;
             ex.dn_compress_x = 1.0f; ex.dn_compress_y = 1.0f;
-            ex.exit_x[0][0] = 0;  ex.exit_y[0][0] = -10; /* Gun point 0 */
-            ex.exit_x[0][1] = 4;  ex.exit_y[0][1] = -10; /* Gun point 1 */
-            ex.exit_x[1][0] = 6;  ex.exit_y[1][0] = 0;   /* Turret */
+            ex.exit_x[0][0] = 0;  ex.exit_y[0][0] = 10; /* nose gun */
+            ex.exit_x[0][1] = 4;  ex.exit_y[0][1] = 10; /* Gun point 1 */
+            ex.exit_x[1][0] = 6;  ex.exit_y[1][0] = 0;  /* Turret */
             nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
-            expect("gun exit forward at heading 0",
+            expect("a positive ExitY leaves from the NOSE at heading 0",
                    dx > -0.01f && dx < 0.01f && dy > -10.01f && dy < -9.99f);
             nov_shan_gun_world_offset(&ex, 1, 0, 0.0f, &dx, &dy);
             expect("turret exit uses its own class point",
@@ -330,7 +334,7 @@ int main(void)
             nov_shan_gun_world_offset(&ex, 0, 0, 90.0f, &dx, &dy);
             expect("exit rotates with the hull",
                    dx > 9.99f && dx < 10.01f);
-            /* UpCompressY 50 halves the rotated y while pointing up. */
+            /* UpCompressY 50 halves the rotated y while it sits above. */
             ex.up_compress_y = 0.5f;
             nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
             expect("UpCompressY 0.5 halves the exit offset",
@@ -339,17 +343,25 @@ int main(void)
             nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
             expect("compress 1.0 means no compression",
                    dy > -10.01f && dy < -9.99f);
-            /* Down heading uses DnCompress instead. */
+            /*
+             * The choice follows the ROTATED y, not the heading band:
+             * at heading 180 the nose exit swings below the centre and
+             * DnCompress applies.
+             */
             ex.dn_compress_y = 0.5f;
             nov_shan_gun_world_offset(&ex, 0, 0, 180.0f, &dx, &dy);
-            expect("DnCompress applies past 90 degrees",
+            expect("DnCompress follows the rotated y below the centre",
                    dy > 4.99f && dy < 5.01f);
-            /* PosZ is added unscaled, after compression. */
+            /* PosZ SUBTRACTS unscaled, per exit point. */
             ex.dn_compress_y = 1.0f;
-            ex.pos_z[0] = 3;
+            ex.pos_z[0][0] = 3;
             nov_shan_gun_world_offset(&ex, 0, 0, 0.0f, &dx, &dy);
-            expect("PosZ adds unscaled after compression",
-                   dy > -7.01f && dy < -6.99f);
+            expect("PosZ moves the muzzle up the screen, per point",
+                   dy > -13.01f && dy < -12.99f);
+            ex.pos_z[0][1] = -12;
+            nov_shan_gun_world_offset(&ex, 0, 1, 0.0f, &dx, &dy);
+            expect("its neighbour keeps its own Z",
+                   dy > 1.99f && dy < 2.01f);
             expect("out-of-range exit class is refused",
                    (nov_shan_gun_world_offset(&ex, 4, 0, 0.0f, &dx, &dy),
                     dx == 0.0f && dy == 0.0f));
