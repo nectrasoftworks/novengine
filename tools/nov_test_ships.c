@@ -428,6 +428,40 @@ int main(void)
                nov_ship_inertialess(NULL, 1, 0) == 0);
     }
 
+    /*
+     * InherentAI (Bible @0x42): the AI a hull flies with as your
+     * escort, and the pair missions gate on — 1 and 2 carry cargo,
+     * 3 and 4 fight (Flags 0x2000 / 0x4000). Every CE hull sets it, so
+     * a sweep is the check: a wrong offset would show up as zeroes.
+     */
+    {
+        int id;
+        int seen = 0;
+        int out_of_band = 0;
+
+        for (id = 128; id < 512; id++) {
+            const nov_res_ref *r = nov_store_find(&store, &t_ship, (nov_i16)id);
+            const nov_u8 *b;
+            nov_u32 bl = 0;
+            nov_ship_class c;
+
+            if (r == NULL) {
+                continue;
+            }
+            b = nov_store_data(&store, r, &bl);
+            if (b == NULL || nov_ship_parse(&c, (nov_i16)id, r->name, b,
+                                            (size_t)bl) != NOV_OK) {
+                continue;
+            }
+            seen++;
+            if (c.inherent_ai < 1 || c.inherent_ai > 4) {
+                out_of_band++;
+            }
+        }
+        expect("CE hulls swept", seen > 200);
+        expect("every CE hull's InherentAI is 1-4", out_of_band == 0);
+    }
+
     nov_store_free(&store);
     if (fails != 0) {
         fprintf(stderr, "nov_test_ships: %d fail(s)\n", fails);

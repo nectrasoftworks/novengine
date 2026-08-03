@@ -586,6 +586,24 @@ int nov_misn_offer_affordable(const nov_misn *m, const nov_pilot *pilot)
 }
 
 /*
+ * PE: FUN_00441b40 — match, its two InherentAI tests (`< 3` for the
+ * cargo hulls, `> 2` for the warships) against the player's class.
+ */
+int nov_misn_offer_ship_ok(const nov_misn *m, nov_i16 inherent_ai)
+{
+    if (m == NULL) {
+        return 1;
+    }
+    if ((m->flags & NOV_MISN_FLAG_NO_CARGO_SHIP) != 0u && inherent_ai < 3) {
+        return 0;
+    }
+    if ((m->flags & NOV_MISN_FLAG_NO_WARSHIP) != 0u && inherent_ai > 2) {
+        return 0;
+    }
+    return 1;
+}
+
+/*
  * PE: FUN_00441b40 — match, the sixteen-slot walk that ends it.
  */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
@@ -630,6 +648,7 @@ int nov_misn_build_offers(nov_misn_offer *out,
     const nov_u32 *contrib = who != NULL ? who->contrib : NULL;
     const nov_misn_log *log = who != NULL ? who->log : NULL;
     int fuel = who != NULL ? who->fuel : 0;
+    nov_i16 hull_ai = who != NULL ? who->hull_ai : 0;
 
     if (out == NULL || store == NULL || max_out <= 0) {
         return 0;
@@ -699,6 +718,9 @@ int nov_misn_build_offers(nov_misn_offer *out,
         }
         if (pilot != NULL && (!nov_misn_offer_fits_hold(&m, pilot) ||
                               !nov_misn_offer_affordable(&m, pilot))) {
+            continue;
+        }
+        if (who != NULL && !nov_misn_offer_ship_ok(&m, hull_ai)) {
             continue;
         }
         if (nov_misn_is_running(log, m.id)) {

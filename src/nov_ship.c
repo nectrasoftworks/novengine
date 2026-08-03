@@ -197,6 +197,7 @@ int nov_ship_parse(nov_ship_class *out,
     }
     out->availability[0] = '\0';
     if (size >= 76u) {
+        out->inherent_ai = nov_read_be16s(data + 0x42);
         out->crew = nov_read_be16s(data + 68);
         out->strength = nov_read_be16s(data + 70);
         out->flags = nov_read_be16(data + 74);

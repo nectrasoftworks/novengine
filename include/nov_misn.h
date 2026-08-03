@@ -278,6 +278,8 @@ int nov_misn_parse(nov_misn *out,
 #define NOV_MISN_FLAG_NO_ARROWS 0x0002u
 #define NOV_MISN_FLAG_CANT_REFUSE 0x0004u
 #define NOV_MISN_FLAG_TAKES_FUEL 0x0008u
+#define NOV_MISN_FLAG_NO_CARGO_SHIP 0x2000u
+#define NOV_MISN_FLAG_NO_WARSHIP 0x4000u
 #define NOV_MISN_FLAG2_NEED_HOLD 0x0001u
 #define NOV_MISN_FLAG2_PAY_ON_ABORT 0x0002u
 #define NOV_MISN_FLAG2_FAIL_IF_DISABLED 0x0004u
@@ -314,6 +316,7 @@ typedef struct nov_misn_avail {
     const nov_u32      *contrib; /* Require vs the player's Contribute */
     const nov_misn_log *log;     /* missions already running */
     int                 fuel;    /* jump fuel, for Flags 0x0008 */
+    nov_i16             hull_ai; /* the player hull's InherentAI, 0 = unknown */
 } nov_misn_avail;
 
 /* Flags 0x0008: not offered below 100 units of fuel. 1 = offer it. */
@@ -328,6 +331,13 @@ int nov_misn_offer_fits_hold(const nov_misn *m, const nov_pilot *pilot);
  */
 int nov_misn_offer_cost(const nov_misn *m);
 int nov_misn_offer_affordable(const nov_misn *m, const nov_pilot *pilot);
+
+/*
+ * Flags 0x2000 and 0x4000 gate on the hull's InherentAI: 0x2000 hides
+ * the mission from a cargo ship (AI 1 or 2), 0x4000 from a warship
+ * (3 or 4). 1 = offer it.
+ */
+int nov_misn_offer_ship_ok(const nov_misn *m, nov_i16 inherent_ai);
 
 /* 1 when this mission id already occupies a slot. */
 int nov_misn_is_running(const nov_misn_log *log, nov_i16 id);

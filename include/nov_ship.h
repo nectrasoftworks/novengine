@@ -60,6 +60,12 @@ typedef struct nov_ship_class {
     nov_i16 max_tur;
     nov_i16 tech_level;
     nov_i32 cost; /* purchase price */
+    /*
+     * Bible InherentAI @0x42, the AI a ship flies with as your escort:
+     * 1 and 2 are the cargo carriers, 3 and 4 the warships. Missions
+     * gate on the pair (Flags 0x2000 / 0x4000). Every CE hull sets it.
+     */
+    nov_i16 inherent_ai;
     nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
     nov_i16 strength; /* Bible Strength @70; capture odds weight */
     /*

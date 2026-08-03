@@ -634,7 +634,8 @@ void enter_landed(const nov_stellar *st,
                               .pilot = pilot,
                               .contrib = contrib,
                               .log = missions,
-                              .fuel = vitals != NULL ? vitals->fuel : 0});
+                              .fuel = vitals != NULL ? vitals->fuel : 0,
+                              .hull_ai = sim->player.cls.inherent_ai});
         *misn_offer_sel = 0;
         if (*misn_offer_count > 0) {
             printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
@@ -791,7 +792,9 @@ void shop_offers_on_enter(int loc,
                                        .pilot = pilot,
                                        .contrib = contrib,
                                        .log = &sim->missions,
-                                       .fuel = sim->vitals.fuel});
+                                       .fuel = sim->vitals.fuel,
+                                       .hull_ai =
+                                           sim->player.cls.inherent_ai});
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -993,7 +996,8 @@ void activate_hub_service(int svc,
                               .pilot = pilot,
                               .contrib = contrib,
                               .log = missions,
-                              .fuel = vitals != NULL ? vitals->fuel : 0});
+                              .fuel = vitals != NULL ? vitals->fuel : 0,
+                              .hull_ai = sim->player.cls.inherent_ai});
         *misn_offer_sel = 0;
         printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
         return;
@@ -1012,7 +1016,8 @@ void activate_hub_service(int svc,
                               .pilot = pilot,
                               .contrib = contrib,
                               .log = missions,
-                              .fuel = vitals != NULL ? vitals->fuel : 0});
+                              .fuel = vitals != NULL ? vitals->fuel : 0,
+                              .hull_ai = sim->player.cls.inherent_ai});
         {
             int nb = nov_misn_build_offers(
                 misn_offers + *misn_offer_count,
@@ -1025,7 +1030,8 @@ void activate_hub_service(int svc,
                     .pilot = pilot,
                     .contrib = contrib,
                     .log = missions,
-                    .fuel = vitals != NULL ? vitals->fuel : 0});
+                    .fuel = vitals != NULL ? vitals->fuel : 0,
+                    .hull_ai = sim->player.cls.inherent_ai});
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;

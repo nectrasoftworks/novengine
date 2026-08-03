@@ -1058,6 +1058,24 @@ int main(void)
         expect(nov_misn_is_running(&lg, 802) == 1, "802 is running");
         expect(nov_misn_is_running(&lg, 803) == 0, "803 is not");
 
+        /*
+         * Flags 0x2000 / 0x4000 gate on the hull's InherentAI (Bible:
+         * 1 and 2 carry cargo, 3 and 4 fight). Ten CE missions refuse a
+         * cargo hull; none refuses a warship, but the flag is there.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 804;
+        d.flags = NOV_MISN_FLAG_NO_CARGO_SHIP;
+        expect(nov_misn_offer_ship_ok(&d, 2) == 0, "a freighter is turned away");
+        expect(nov_misn_offer_ship_ok(&d, 3) == 1, "a warship is not");
+        d.flags = NOV_MISN_FLAG_NO_WARSHIP;
+        expect(nov_misn_offer_ship_ok(&d, 4) == 0, "and the other way round");
+        expect(nov_misn_offer_ship_ok(&d, 1) == 1, "freighter welcome");
+        d.flags = 0;
+        expect(nov_misn_offer_ship_ok(&d, 4) == 1 &&
+                   nov_misn_offer_ship_ok(&d, 1) == 1,
+               "without either flag any hull will do");
+
         (void)offers;
         nov_store_free(&store);
     }
