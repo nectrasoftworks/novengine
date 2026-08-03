@@ -576,6 +576,61 @@ int main(void)
     }
 
     /*
+     * How much of a bank goes off on one pull, and what it costs.
+     * FUN_0046f2c0 answers the first: without Flags 0x0040 exactly one
+     * gun fires, with it the whole bank. FUN_00414550 answers the
+     * second: a simultaneous bank waits the whole Reload, anything else
+     * waits `fired * Reload / mounts`. The two together mean a stream
+     * and a volley put out the same fire, arranged differently — and we
+     * were firing the volley for everybody.
+     */
+    {
+        nov_combat fc;
+        nov_ship_class fs;
+        float reload;
+
+        memset(&fs, 0, sizeof fs);
+        fs.weapons[0].weap_id = 1;
+        fs.weapons[0].count = 3;
+        fs.weapon_count = 1;
+
+        nov_combat_init(&fc);
+        fc.weapons[0].loaded = 1;
+        fc.weapons[0].ammo = -1;
+        fc.weapons[0].def.id = 1;
+        fc.weapons[0].def.reload = 30; /* one second at 30 Hz */
+        fc.weapons[0].def.lifetime = 30;
+        fc.weapons[0].def.speed = 100;
+        fc.weapons[0].def.guidance = -1;
+        fc.weapons[0].def.exit_type = -1;
+        reload = nov_weap_reload_s(&fc.weapons[0].def);
+
+        expect(nov_combat_fire_aimed(&fc, &fs, NULL, 0, 0.0f, 0.0f, 0.0f,
+                                     0.0f, 0.0f, NOV_TEAM_PLAYER, 0.0f,
+                                     0) == 1,
+               "a bank of three fires one gun at a time");
+        expect(fabsf(fc.weapons[0].cooldown - reload / 3.0f) < 0.0001f,
+               "and reloads in a third of the time for it");
+
+        /* Wound the clock forward and the next gun in the bank comes up. */
+        nov_combat_step(&fc, 1.0f);
+        expect(fc.weapons[0].mount_turn == 1,
+               "the bank walks round its mounts");
+
+        nov_combat_clear_shots(&fc);
+        fc.weapons[0].cooldown = 0.0f;
+        fc.weapons[0].def.flags = NOV_WEAP_FLAG_SIMULTANEOUS;
+        expect(nov_combat_fire_aimed(&fc, &fs, NULL, 0, 0.0f, 0.0f, 0.0f,
+                                     0.0f, 0.0f, NOV_TEAM_PLAYER, 0.0f,
+                                     0) == 3,
+               "with Flags 0x0040 the whole bank goes at once");
+        expect(fabsf(fc.weapons[0].cooldown - reload) < 0.0001f,
+               "and pays the full reload for it");
+
+        nov_combat_free(&fc);
+    }
+
+    /*
      * Next secondary weapon (PE 0044eab4). The W key cycles among the
      * weapons that sit on the second trigger — Flags 0x0002 — and only
      * those. The manual: "if you can't find it with the W key, then it's

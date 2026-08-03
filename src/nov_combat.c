@@ -555,6 +555,7 @@ int nov_combat_fire_aimed(nov_combat *c,
     float speed;
     float life;
     int mounts;
+    int volley;
     int n = 0;
     int m;
     static int fire_seq;
@@ -579,10 +580,16 @@ int nov_combat_fire_aimed(nov_combat *c,
         return 0; /* out of rounds */
     }
 
+    /*
+     * How many of the bank go off on one pull. FUN_0046f2c0 answers
+     * this: without Flags 0x0040 it is one, and with it the whole bank.
+     * The cooldown below is the other half of the same rule — a bank
+     * firing one gun at a time reloads in Reload/mounts, so the stream
+     * comes out at the same rate a simultaneous volley would, spread
+     * out instead of stacked. Six CE weapons carry the bit.
+     */
     mounts = slot->count > 0 ? (int)slot->count : 1;
-    if (mounts > 4) {
-        mounts = 4;
-    }
+    volley = (wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u ? mounts : 1;
 
     /*
      * Turret modes aim off the hull (Bible Guidance 3/4/7/8/9/10); plain
@@ -599,7 +606,7 @@ int nov_combat_fire_aimed(nov_combat *c,
 
     fire_seq++;
 
-    for (m = 0; m < mounts; m++) {
+    for (m = 0; m < volley; m++) {
         nov_shot *s = alloc_shot(c);
         float h;
         float rad;
@@ -620,8 +627,9 @@ int nov_combat_fire_aimed(nov_combat *c,
          */
         if (wr->def.exit_type >= 0) {
             /* Successive shots cycle the class's four exit points. */
-            nov_shan_gun_world_offset(shan, wr->def.exit_type, m & 3,
-                                      heading_deg, &ox, &oy);
+            nov_shan_gun_world_offset(shan, wr->def.exit_type,
+                                      (wr->mount_turn + m) & 3, heading_deg,
+                                      &ox, &oy);
         }
 
         /*
@@ -647,10 +655,25 @@ int nov_combat_fire_aimed(nov_combat *c,
     }
 
     if (n > 0) {
-        wr->cooldown = nov_weap_reload_s(&wr->def);
-        /* One round per volley (PE decrements the ammo weapon's supply). */
+        float reload = nov_weap_reload_s(&wr->def);
+
+        /*
+         * PE FUN_00414550: a simultaneous bank waits the whole Reload;
+         * anything else waits `fired * Reload / mounts`, which for the
+         * single shot it just took is Reload/mounts.
+         */
+        if ((wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u) {
+            wr->cooldown = reload;
+        } else {
+            wr->cooldown = (float)n * reload / (float)mounts;
+        }
+        wr->mount_turn = (wr->mount_turn + n) % (mounts > 0 ? mounts : 1);
+        /* The PE spends one round per gun that actually fired. */
         if (wr->ammo > 0) {
-            wr->ammo--;
+            wr->ammo -= n;
+            if (wr->ammo < 0) {
+                wr->ammo = 0;
+            }
         }
     }
     return n;

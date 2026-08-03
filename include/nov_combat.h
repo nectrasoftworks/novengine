@@ -126,6 +126,12 @@ typedef struct nov_weapon_runtime {
      * cost through nov_combat_fuel_cost_tenths instead.
      */
     int         ammo;
+    /*
+     * Which of the bank's mounts fires next. A bank without Flags 0x0040
+     * fires one gun at a time, so the exit point has to walk round on
+     * its own rather than being indexed by a volley counter.
+     */
+    int         mount_turn;
 } nov_weapon_runtime;
 
 typedef struct nov_combat {
