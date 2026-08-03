@@ -27,7 +27,13 @@ void nov_escort_init(nov_escort_fleet *f)
 /*
  * Is there room for one more escort?
  *
- * PE: FUN_00468920 [CanHireEscort] — match.
+ * PE: FUN_00468920 [CanHireEscort] — close. The limit of six is the
+ * PE's, but what it counts is not what we count. The PE sweeps the live
+ * ship array and counts ships that are alive, parented to the player
+ * (+0x9a == 0), in escort state (+0x88 == 6) and NOT linked to a mission
+ * (+0xc8d2 == -1). So a mission's escort does not use up a hire slot,
+ * and a roster entry with no ship in the sky does not either. We count
+ * roster entries, which is neither.
  */
 int nov_escort_can_hire(const nov_escort_fleet *f)
 {

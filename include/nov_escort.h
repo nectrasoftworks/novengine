@@ -33,7 +33,11 @@ typedef struct nov_escort_fleet {
 
 void nov_escort_init(nov_escort_fleet *f);
 
-/* PE FUN_00468920 clean-room: 1 if count < NOV_ESCORT_MAX. */
+/*
+ * Room for one more? PE FUN_00468920 counts live ships parented to the
+ * player and not linked to a mission; we count roster entries. Six either
+ * way, but the two disagree when mission escorts are out.
+ */
 int nov_escort_can_hire(const nov_escort_fleet *f);
 
 /*
