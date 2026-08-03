@@ -289,7 +289,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 }
                 break;
             }
-            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks);
+            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks,
+                                 &galaxy, &store);
             mode = MODE_SPACE;
             break;
         case NOV_MAP_ITEM_ZOOM_IN:
@@ -2323,7 +2324,8 @@ static void game_keydown(SDL_Event ev)
     case SDLK_ESCAPE:
         if (mode == MODE_MAP) {
             /* PE FUN_004a8080: hop 1 becomes the destination. */
-            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks);
+            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks,
+                                 &galaxy, &store);
             mode = MODE_SPACE;
             printf("Map closed.\n");
         } else if (mode == MODE_LANDED) {

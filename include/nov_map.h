@@ -276,7 +276,12 @@ int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id);
 
 void nov_map_route_clear(nov_map_state *m);
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);
-void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
+struct nov_galaxy;
+struct nov_store;
+void nov_map_route_commit(nov_map_state *m,
+                          const nov_i16 *links,
+                          const struct nov_galaxy *g,
+                          const struct nov_store *store);
 
 /*
  * Arriving in `syst_id` consumes the leading hop of a plotted route and
@@ -287,7 +292,9 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
-                         const nov_i16 *links);
+                         const nov_i16 *links,
+                         const struct nov_galaxy *g,
+                         const struct nov_store *store);
 
 #ifdef __cplusplus
 }

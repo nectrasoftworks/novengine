@@ -311,7 +311,7 @@ int main(void)
         expect(m.route_len == 2, "two hops planned");
 
         /* Closing the map turns hop 1 into the destination. */
-        nov_map_route_commit(&m, links);
+        nov_map_route_commit(&m, links, NULL, NULL);
         expect(nov_map_dest_syst(&m, links) == 145,
                "the first hop becomes the jump destination");
 
@@ -322,6 +322,40 @@ int main(void)
                "the route is capped at 32 hops");
         nov_map_route_clear(&m);
         expect(m.route_len == 0, "and can be cleared");
+    }
+
+    /*
+     * A hop that is not reachable from here leaves every field alone.
+     * FUN_004a8080 writes nav_mode, nav_index and its redraw flag only
+     * on a match and falls off the end otherwise — it does not clear the
+     * destination and it never touches the selection. Routing through
+     * nov_map_select did both, producing nav_mode HYPER with nav_index
+     * -1, a state the original cannot reach.
+     */
+    {
+        nov_map_state m;
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[3] = 145;
+
+        nov_map_init(&m);
+        expect(nov_map_route_add(&m, 145) == 1, "plot a reachable hop");
+        nov_map_route_commit(&m, links, NULL, NULL);
+        expect(m.nav_index == 3 && m.nav_mode == NOV_NAV_HYPER,
+               "a reachable hop arms the jump");
+
+        /* Now plot one that is not a neighbour and re-commit. */
+        nov_map_route_clear(&m);
+        (void)nov_map_route_add(&m, 999);
+        nov_map_route_commit(&m, links, NULL, NULL);
+        expect(m.nav_index == 3 && m.nav_mode == NOV_NAV_HYPER,
+               "an unreachable hop leaves the armed destination alone");
+        expect(m.selected != 999,
+               "and does not move the selection, which the PE never does here");
     }
 
 
@@ -348,22 +382,22 @@ int main(void)
         expect(nov_map_route_add(&m, 300), "second hop plots");
         expect(m.route_len == 2, "the course is two hops");
 
-        nov_map_route_commit(&m, links_a);
+        nov_map_route_commit(&m, links_a, NULL, NULL);
         expect(nov_map_dest_syst(&m, links_a) == 200,
                "closing the map makes hop 1 the destination");
 
         /* Arriving somewhere off the course changes nothing. */
-        expect(nov_map_route_arrive(&m, 999, links_b) == 0,
+        expect(nov_map_route_arrive(&m, 999, links_b, NULL, NULL) == 0,
                "arriving off-course consumes no hop");
         expect(m.route_len == 2, "and leaves the course intact");
 
-        expect(nov_map_route_arrive(&m, 200, links_b) == 1,
+        expect(nov_map_route_arrive(&m, 200, links_b, NULL, NULL) == 1,
                "arriving at hop 1 consumes it");
         expect(m.route_len == 1, "leaving one hop");
         expect(nov_map_dest_syst(&m, links_b) == 300,
                "and the next hop becomes the destination");
 
-        expect(nov_map_route_arrive(&m, 300, links_b) == 1,
+        expect(nov_map_route_arrive(&m, 300, links_b, NULL, NULL) == 1,
                "arriving at the last hop consumes it too");
         expect(m.route_len == 0, "the course is complete");
         expect(nov_map_dest_syst(&m, links_b) == -1,

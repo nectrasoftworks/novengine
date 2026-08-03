@@ -91,6 +91,30 @@ int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id)
  */
 static int resolve_index(const nov_galaxy *g,
                          const nov_store *store,
+                         nov_i16 syst_id);
+
+/*
+ * Resolve any system id to the canonical id of its duplicate group, or
+ * -1. With no galaxy or store the id stands for itself.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the same resolution done by
+ * galaxy position over our compacted table.
+ */
+int nov_galaxy_resolve(const nov_galaxy *g,
+                       const nov_store *store,
+                       nov_i16 syst_id)
+{
+    int i;
+
+    if (g == NULL) {
+        return (int)syst_id;
+    }
+    i = resolve_index(g, store, syst_id);
+    return (i >= 0 && i < g->count) ? (int)g->sys[i].id : -1;
+}
+
+static int resolve_index(const nov_galaxy *g,
+                         const nov_store *store,
                          nov_i16 syst_id)
 {
     int i;

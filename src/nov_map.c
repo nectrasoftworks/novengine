@@ -1,4 +1,6 @@
 #include "nov_map.h"
+
+#include "nov_galaxy.h"
 #include "nov_govt.h"
 
 #include <math.h>
@@ -519,15 +521,56 @@ int nov_map_route_add(nov_map_state *m, nov_i16 syst_id)
  * Turn the route's first hop into the jump destination, which the PE does
  * as the map closes.
  *
+ * Two things the old version got wrong, both visible in the anchor:
+ *
+ *   sVar1 = FUN_0046b920(DAT_00735406);          // resolve the head
+ *   ...
+ *   sVar2 = links[i];
+ *   if (sVar2 != -1 && (sVar2 = FUN_0046b920(sVar2), sVar2 == sVar1)) {
+ *     player[0x6a] = 3; player[0x6c] = i; DAT_00596d20 = 1; return;
+ *   }
+ *
+ * BOTH sides go through SystResolve, so a hop that names a non-head
+ * member of a duplicate group still matches its neighbour. And on no
+ * match the function writes NOTHING — it does not clear the destination
+ * and it never touches the selection. Routing through nov_map_select
+ * did both: it set `selected`, which the PE does not do here, and it
+ * cleared nav_index while leaving nav_mode at HYPER, a state the
+ * original cannot produce.
+ *
+ * `g` and `store` may be NULL, in which case ids compare raw.
+ *
  * PE: FUN_004a8080 [RouteToNavTarget] — match.
  */
-void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
+void nov_map_route_commit(nov_map_state *m,
+                          const nov_i16 *links,
+                          const nov_galaxy *g,
+                          const nov_store *store)
 {
-    if (m == NULL || m->route_len <= 0) {
+    int want;
+    int i;
+
+    if (m == NULL || m->route_len <= 0 || links == NULL) {
         return;
     }
-    /* PE FUN_004a8080: the first hop becomes the hyperspace destination. */
-    nov_map_select(m, m->route[0], links);
+    want = nov_galaxy_resolve(g, store, m->route[0]);
+    if (want < 0) {
+        return;
+    }
+    for (i = 0; i < 16; i++) {
+        int got;
+
+        if (links[i] < 0) {
+            continue;
+        }
+        got = nov_galaxy_resolve(g, store, links[i]);
+        if (got >= 0 && got == want) {
+            m->nav_mode = NOV_NAV_HYPER;
+            m->nav_index = i;
+            return;
+        }
+    }
+    /* No match: the PE leaves every field alone. */
 }
 
 /*
@@ -540,7 +583,9 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
-                         const nov_i16 *links)
+                         const nov_i16 *links,
+                         const nov_galaxy *g,
+                         const nov_store *store)
 {
     int i;
 
@@ -552,7 +597,7 @@ int nov_map_route_arrive(nov_map_state *m,
     }
     m->route_len--;
     if (m->route_len > 0) {
-        nov_map_route_commit(m, links);
+        nov_map_route_commit(m, links, g, store);
     } else {
         /* Course complete: the destination is reached, so clear it. */
         m->nav_index = -1;

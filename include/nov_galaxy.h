@@ -92,6 +92,18 @@ void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id);
 /* Index of system id, or -1. */
 int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id);
 
+/*
+ * Resolve any system id to the canonical id of its duplicate group — the
+ * entry our loader kept for that galaxy position — or -1 when the id
+ * names nothing. A NULL galaxy returns the id unchanged, so a caller
+ * without one degrades to raw comparison.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close; see nov_galaxy.c.
+ */
+int nov_galaxy_resolve(const nov_galaxy *g,
+                       const struct nov_store *store,
+                       nov_i16 syst_id);
+
 /* 1 if dest is a hyperlink of from (by id). */
 int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id);
 

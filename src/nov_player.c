@@ -363,8 +363,9 @@ void update_player(player_frame *pf)
                              * Consume this hop so the next J continues the
                              * plotted course instead of stopping here.
                              */
-                            (void)nov_map_route_arrive(map, world->syst.id,
-                                                       world->syst.hyperlinks);
+                            (void)nov_map_route_arrive(
+                                map, world->syst.id,
+                                world->syst.hyperlinks, galaxy, store);
                             hyper_dests_build(hyper, store, &world->syst);
                             /* "Jumping into the Sol system on ..." */
                             post_arrival_message(store, world->syst.name, cal,
