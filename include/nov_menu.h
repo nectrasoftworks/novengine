@@ -136,7 +136,17 @@ void nov_menu_layout_buttons6(int view_w,
  *
  * PE: FUN_00475e20 [SpritePtInMask] — close, the PE tests the pixel mask.
  */
-int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6]);
+/*
+ * Which button is under the cursor. With `sprites`, the hit is tested
+ * against the button art's pixel mask — the PE's SpritePtInMask
+ * (FUN_00475e20) — so the gaps between the shaped buttons are misses.
+ * NULL sprites (or a button with no art) fall back to the rectangle.
+ */
+struct nov_sprite;
+int nov_menu_hit_button6(int mx,
+                         int my,
+                         const nov_menu_btn_rect rects[6],
+                         const struct nov_sprite *sprites);
 
 /*
  * Map PE-style lowercase hotkey to NOV_MENU_* or -1.

@@ -324,6 +324,8 @@ void space_tick(float dt, int win_w, int win_h)
     sbar.radar_blank = nov_interf_blank(
         (int)g_sim.world.syst.interference, g_sim.pilot.interference_mod,
         jam_roll);
+    sbar.radar_interf = nov_interf_effective(
+        (int)g_sim.world.syst.interference, g_sim.pilot.interference_mod);
     /*
      * ModType 32: chain into the next hop of the course while the
      * multi-jump allowance lasts.

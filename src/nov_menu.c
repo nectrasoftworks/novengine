@@ -1,6 +1,7 @@
 #include "nov_menu.h"
 
 #include "nov_endian.h"
+#include "nov_rle.h"
 #include "nov_rmap.h"
 
 #include <math.h>
@@ -412,24 +413,42 @@ void nov_menu_layout_buttons6(int view_w,
 }
 
 /*
- * Which button is under the cursor, by rectangle.
- *
- * PE: FUN_00475e20 [SpritePtInMask] — close, the PE hit-tests the button
- * sprite's pixel mask, so the gaps between the shaped buttons are misses.
- * main.c does the same against the rlëD alpha and falls back to this.
+ * PE: FUN_00475e20 [SpritePtInMask] — match: the hit is the button
+ * art's pixel mask, so the gaps between the shaped buttons are misses;
+ * a button with no art falls back to its rectangle.
  */
-int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6])
+int nov_menu_hit_button6(int mx,
+                         int my,
+                         const nov_menu_btn_rect rects[6],
+                         const struct nov_sprite *sprites)
 {
     int i;
     if (rects == NULL) {
         return -1;
     }
     for (i = 0; i < 6; i++) {
+        const nov_sprite *sp;
+        const nov_u8 *fr;
+        int sx;
+        int sy;
         int x1 = rects[i].x;
         int y1 = rects[i].y;
         int x2 = x1 + rects[i].w;
         int y2 = y1 + rects[i].h;
-        if (mx >= x1 && mx < x2 && my >= y1 && my < y2) {
+
+        if (!(mx >= x1 && mx < x2 && my >= y1 && my < y2)) {
+            continue;
+        }
+        sp = sprites != NULL ? &sprites[i] : NULL;
+        if (sp == NULL || sp->pixels == NULL || sp->width <= 0 ||
+            sp->height <= 0 || (fr = nov_sprite_frame(sp, 0)) == NULL) {
+            return i; /* no mask available — rect hit */
+        }
+        sx = (mx - x1) * sp->width / rects[i].w;
+        sy = (my - y1) * sp->height / rects[i].h;
+        if (sx >= 0 && sx < sp->width && sy >= 0 && sy < sp->height &&
+            fr[((size_t)sy * (size_t)sp->width + (size_t)sx) * 4u + 3u] !=
+                0) {
             return i;
         }
     }

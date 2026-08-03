@@ -601,6 +601,16 @@ int nov_port_dlg_hit(const port_dlg *d, int mx, int my)
     }
     for (i = d->ditl.count; i >= 1; i--) {
         SDL_Rect r;
+
+        /*
+         * The Mac Dialog Manager only reports ENABLED items: a static
+         * text, a picture well or a DITL-disabled button under the
+         * cursor is not a hit. The parser has always carried the flag;
+         * nothing consulted it.
+         */
+        if (!d->ditl.items[i - 1].enabled) {
+            continue;
+        }
         nov_port_dlg_item_rect(d, i, &r);
         if (r.w <= 0 || r.h <= 0) {
             continue;

@@ -659,6 +659,17 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit >= NOV_GMB_PICK0 &&
                        hit <= NOV_GMB_PICK0 + 3) {
                 /*
+                 * The play is guarded (PE 0047dc50): only with no pick
+                 * showing does a click play — a second click while the
+                 * result is on the table CLEARS the pick and the house
+                 * card instead of playing another round.
+                 */
+                if (pui.gmb.pick != -1 && pui.gmb.phase != 0) {
+                    pui.gmb.pick = -1;
+                    pui.gmb.house = -1;
+                    return;
+                }
+                /*
                  * PE 0047dc50: a plain pick wagers min(credits, 1000);
                  * with the modifier held the amount prompt opens at up
                  * to min(credits, 10000).

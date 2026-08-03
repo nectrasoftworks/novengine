@@ -1,4 +1,6 @@
 #include "nov_status.h"
+
+#include "nov_rnd.h"
 #include "nov_font.h"
 #include "nov_pict.h"
 #include "nov_rmap.h"
@@ -276,11 +278,12 @@ static void status_fill_fuel(SDL_Renderer *ren,
 /*
  * The radar scope: stellars, then ships, then the player at the centre.
  *
- * PE: FUN_0045d600 [RadarDraw] — subset. Colour by IFF (ModType 14) and
- * the fat blip for Mass >= 100 with a density scanner are the PE's; the
- * blip blink and the per-contact interference dropout are not ported, and
- * the range here is a fixed 2400 units. The whole-frame blanking flag is
- * rolled by FUN_0045d030.
+ * PE: FUN_0045d600 [RadarDraw] — close. Colour by IFF (ModType 14),
+ * the fat blip for Mass >= 100 with a density scanner, and the
+ * per-contact interference dropout — each contact rolls against the
+ * effective Interference every frame, which is what makes blips BLINK
+ * in a noisy system — are the PE's; the range here is a fixed 2400
+ * units. The whole-frame blanking flag is rolled by FUN_0045d030.
  */
 static void status_draw_radar(SDL_Renderer *ren,
                               const nov_status_bar *sb,
@@ -363,6 +366,15 @@ static void status_draw_radar(SDL_Renderer *ren,
             if (nov_npc_cloaked(n) &&
                 ((unsigned)n->cloak_mod_val & NOV_CLOAK_ON_RADAR) == 0 &&
                 (pilot == NULL || (pilot->cloak_scan & 0x0001) == 0)) {
+                continue;
+            }
+            /*
+             * The per-contact dropout: under interference each blip
+             * rolls for itself every frame, so contacts blink in and
+             * out rather than the whole scope holding steady.
+             */
+            if (sb->radar_interf > 0 &&
+                nov_rnd(100) + 1 <= sb->radar_interf) {
                 continue;
             }
             dx = n->body.x - px;

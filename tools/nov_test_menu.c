@@ -65,11 +65,11 @@ int main(void)
         expect(r[0].w == 120 && r[0].h == 61, "btn0 PE spin 600 size");
         expect(r[1].w == 99 && r[1].h == 60, "btn1 PE spin 601 size");
         expect(r[3].y == r[0].y, "btn3 same row as btn0 (2-col fallback)");
-        hi = nov_menu_hit_button6(r[0].x + r[0].w / 2, r[0].y + r[0].h / 2, r);
+        hi = nov_menu_hit_button6(r[0].x + r[0].w / 2, r[0].y + r[0].h / 2, r, NULL);
         expect(hi == NOV_MENU_NEW, "hit New");
-        hi = nov_menu_hit_button6(r[5].x + 2, r[5].y + 2, r);
+        hi = nov_menu_hit_button6(r[5].x + 2, r[5].y + 2, r, NULL);
         expect(hi == NOV_MENU_ABOUT, "hit About");
-        hi = nov_menu_hit_button6(0, 0, r);
+        hi = nov_menu_hit_button6(0, 0, r, NULL);
         expect(hi < 0, "miss outside");
     }
 

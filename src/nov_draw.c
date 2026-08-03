@@ -1384,7 +1384,16 @@ void draw_target_brackets(SDL_Renderer *ren,
                (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
                 traffic->npcs[n->parent].role == 1)) {
         band = 2;
-    } else if (n->fof == NOV_FOF_HOSTILE) {
+    } else if (n->fof == NOV_FOF_HOSTILE &&
+               n->ai_order == NOV_AIO_FIGHTSH) {
+        /*
+         * The PE's red test is 0040f6d0 — the ship is CURRENTLY coming
+         * for you or an escort, timers run and AI state permitting —
+         * not mere government hostility. Our per-ship model has no
+         * live target links, so "hostile and in the fight order"
+         * stands in: a hostile ship minding its own business brackets
+         * yellow.
+         */
         band = 0;
     } else {
         band = 1;
@@ -1396,7 +1405,8 @@ void draw_target_brackets(SDL_Renderer *ren,
         int w = n->sprite.width * scale;
         int h = n->sprite.height * scale;
 
-        half = ((w > h ? w : h) + 1) / 2 + (int)g_disp.target_flash;
+        /* PE half-extent: max(w,h) >> 1, no rounding up. */
+        half = ((w > h ? w : h) >> 1) + (int)g_disp.target_flash;
     }
     draw_corner_brackets(ren, &ship_corners, band, cx, cy, half);
 }

@@ -19,42 +19,77 @@
 #include <math.h>
 
 /*
- * Prefix match over known system names, case-insensitive, as the Finder
- * does. On a hit the system is selected and the map centres on it.
+ * The system finder, the PE's way: the typed text is stripped to
+ * [a-z0-9], every KNOWN system's name likewise, and the winner is the
+ * candidate sharing the LONGEST common prefix with the query — ties go
+ * to the shorter name — with a beep instead of a selection when the
+ * best prefix is under two characters.
  *
- * PE: FUN_004aab30 [SystemFinder, DLOG 3005] — close, the PE strips the
- * typed text to [a-z0-9], keeps the longest common prefix rather than the
- * first hit, breaks ties by the shorter name, and beeps when the best
- * prefix is under two characters (docs/re/map.md §11).
+ * PE: FUN_004aab30 [SystemFinder, DLOG 3005] — match
+ * (docs/re/map.md §11).
  */
+static int find_strip(const char *in, char *out, size_t out_sz)
+{
+    size_t n = 0;
+
+    for (; *in != '\0' && n + 1 < out_sz; in++) {
+        char c = *in;
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            out[n++] = c;
+        }
+    }
+    out[n] = '\0';
+    return (int)n;
+}
+
 void map_find_apply(nov_map_state *m,
                            const nov_galaxy *gal,
                            const char *text,
                            const nov_i16 *links)
 {
-    size_t n;
+    char q[64];
     int i;
+    int best = -1;
+    int best_len = 0;
+    int best_name = 0;
 
     if (m == NULL || gal == NULL || text == NULL) {
         return;
     }
-    n = strlen(text);
-    if (n == 0) {
+    if (find_strip(text, q, sizeof(q)) == 0) {
         return;
     }
     for (i = 0; i < gal->count; i++) {
+        char nm[64];
+        int nl;
+        int cl = 0;
+
         if (!gal->sys[i].visited) {
             continue; /* you cannot find what you have not heard of */
         }
-        if (nov_map_name_matches(gal->sys[i].name, text)) {
-            nov_map_select(m, gal->sys[i].id, links);
-            m->pan_x = gal->sys[i].gx;
-            m->pan_y = gal->sys[i].gy;
-            printf("Found %s.\n", gal->sys[i].name);
-            return;
+        nl = find_strip(gal->sys[i].name, nm, sizeof(nm));
+        while (q[cl] != '\0' && nm[cl] != '\0' && q[cl] == nm[cl]) {
+            cl++;
+        }
+        if (cl > best_len || (cl == best_len && best >= 0 && nl < best_name)) {
+            best = i;
+            best_len = cl;
+            best_name = nl;
         }
     }
-    printf("No known system starts with \"%s\".\n", text);
+    if (best < 0 || best_len < 2) {
+        printf("\a");
+        printf("No known system matches \"%s\".\n", text);
+        return;
+    }
+    nov_map_select(m, gal->sys[best].id, links);
+    m->pan_x = gal->sys[best].gx;
+    m->pan_y = gal->sys[best].gy;
+    printf("Found %s.\n", gal->sys[best].name);
 }
 
 
