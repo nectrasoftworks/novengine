@@ -708,6 +708,8 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->courage = 0.35f;
     n->role = 0;
     n->misn_slot = -1;
+    n->misn_id = -1;
+    n->misn_ordinal = 0;
     n->parent = -1;
     n->pers_id = -1;
     n->dock_dwell = 0.0f;

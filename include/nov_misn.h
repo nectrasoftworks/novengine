@@ -610,6 +610,7 @@ void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
                            int npc_role,
                            int npc_misn_slot,
+                           int npc_misn_ordinal,
                            const nov_misn_world *world);
 
 /* Advance calendar and fail timed-out missions (e.g. after hyper). */

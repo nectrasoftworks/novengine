@@ -3698,7 +3698,8 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
                     nov_misn_note_boarded(&g_sim.missions, &g_sim.pilot,
-                                          bn->role, bn->misn_slot, &mw);
+                                          bn->role, bn->misn_slot,
+                                          (int)bn->misn_ordinal, &mw);
                 }
             }
         } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&

@@ -2036,6 +2036,29 @@ void nov_misn_update_special_goals(nov_misn_log *log,
             traffic->misn_kills[i] = 0;
         }
     }
+    /*
+     * Release the specials of any mission that has ended. The PE's
+     * terminal paths hand them back to ordinary traffic; leaving them
+     * tagged would let a mission that inherits the freed slot claim
+     * ships it never spawned, which is why the tag carries the mission
+     * id and not only the slot number. A ship with no id tag is one a
+     * test built by hand; it keeps its slot.
+     */
+    for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
+        nov_npc *n = &traffic->npcs[ni];
+        int owner = n->misn_slot;
+
+        if (n->role != 2 || owner < 0 || owner >= NOV_MISN_ACTIVE_MAX) {
+            continue;
+        }
+        if (!log->active[owner].used ||
+            (n->misn_id > 0 && log->active[owner].def.id != n->misn_id)) {
+            n->misn_slot = -1;
+            n->misn_id = -1;
+            n->misn_ordinal = 0;
+            n->role = 0;
+        }
+    }
     for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
         nov_misn_active *a = &log->active[i];
         if (!a->used) {
@@ -2170,6 +2193,7 @@ void nov_misn_note_boarded(nov_misn_log *log,
                            nov_pilot *pilot,
                            int npc_role,
                            int npc_misn_slot,
+                           int npc_misn_ordinal,
                            const nov_misn_world *world)
 {
     int i;
@@ -2198,7 +2222,8 @@ void nov_misn_note_boarded(nov_misn_log *log,
                 continue;
             }
             a->special_prog++;
-            printf("Mission \"%s\": boarded special (%d/%d)\n", a->def.name,
+            printf("Mission \"%s\" [%d]: boarded special %d (%d/%d)\n",
+                   a->def.name, (int)a->def.id, npc_misn_ordinal,
                    a->special_prog, a->special_quota);
             if (a->special_prog >= a->special_quota) {
                 a->combat_goal_done = 1;
@@ -2549,6 +2574,8 @@ int nov_misn_spawn_specials(nov_misn_log *log,
                  * compares against its own slot before counting a ship.
                  */
                 traffic->npcs[slot].misn_slot = i;
+                traffic->npcs[slot].misn_id = a->def.id;
+                traffic->npcs[slot].misn_ordinal = (nov_i16)(k + 1);
                 /*
                  * The name and subtitle the accept path rolled. The
                  * target display shows them ahead of the përs name and

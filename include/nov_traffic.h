@@ -81,8 +81,16 @@ typedef struct nov_npc {
      * +0xc8d2: every goal check compares it against the slot being
      * tested, so a ship only ever advances its own mission. Two
      * simultaneous board missions do not feed each other.
+     *
+     * misn_id is the owning mission's resource id and misn_ordinal is
+     * which of its ShipCount ships this is, counted from one. The id
+     * makes the link survive slot reuse: a mission that ends frees its
+     * slot, and an auto-started one can take it the same frame, so the
+     * slot number alone would hand the old ships to the new mission.
      */
     int            misn_slot;
+    nov_i16        misn_id;
+    nov_i16        misn_ordinal;
     int            disabled;   /* 1 when armor below PE disable threshold */
     /*
      * PE AI layer (docs/re/ai-and-npcs.md): AiType selects the handler,

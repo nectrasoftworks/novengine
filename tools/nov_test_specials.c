@@ -134,13 +134,52 @@ int main(void)
             }
         }
         expect(friendly >= 1, "escort specials FRIENDLY");
-        /* Every one of them belongs to the mission that spawned it. */
-        for (i = 0; i < NOV_MAX_NPCS; i++) {
-            if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
-                expect(traffic.npcs[i].misn_slot == eslot,
-                       "special carries its owning slot");
-                break;
+        /*
+         * Every one of them names its mission and its place in the
+         * fleet, and the tag survives the slot being reused.
+         */
+        {
+            int ord_seen = 0;
+            int tagged = 0;
+
+            for (i = 0; i < NOV_MAX_NPCS; i++) {
+                const nov_npc *sp = &traffic.npcs[i];
+
+                if (!sp->alive || sp->role != 2) {
+                    continue;
+                }
+                tagged++;
+                if (sp->misn_slot == eslot && sp->misn_id == 900 &&
+                    sp->misn_ordinal >= 1 && sp->misn_ordinal <= 2) {
+                    ord_seen |= 1 << (sp->misn_ordinal - 1);
+                }
             }
+            expect(tagged >= 1, "specials spawned");
+            expect(ord_seen == 3,
+                   "both specials name mission 900, ordinals one and two");
+        }
+
+        /*
+         * When the mission ends its ships go back to being traffic. The
+         * PE's terminal paths hand them over; leaving them tagged would
+         * let whichever mission inherits the freed slot claim them.
+         */
+        {
+            int still_special = 0;
+
+            (void)nov_misn_abort(&log, eslot, &pilot,
+                                 &(nov_misn_world){.store = &store,
+                                                   .syst_id = 130,
+                                                   .spob_id = 128,
+                                                   .cal = &cal});
+            nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+            for (i = 0; i < NOV_MAX_NPCS; i++) {
+                if (traffic.npcs[i].alive && traffic.npcs[i].role == 2) {
+                    still_special++;
+                }
+            }
+            expect(still_special == 0,
+                   "an aborted mission leaves no specials behind");
         }
     }
 
