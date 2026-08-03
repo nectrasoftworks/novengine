@@ -202,6 +202,19 @@ int main(void)
         expect(nov_trade_click_qty(tp.credits, nov_pilot_cargo_free(&tp), 0) ==
                    3,
                "three credits buy three tons at a credit each");
+
+        /*
+         * The fleet's hold counts too (PE FUN_00469760): escorts add
+         * their capacity, and the total clamps at 32000.
+         */
+        expect(nov_pilot_cargo_free_fleet(&tp, 100) == 130,
+               "a freighter escort's hold adds to the free figure");
+        expect(nov_pilot_cargo_free_fleet(&tp, 40000) == 32000,
+               "and the fleet total clamps at 32000");
+        tp.misn_cargo = 25;
+        expect(nov_pilot_cargo_free_fleet(&tp, 100) == 105,
+               "what is aboard comes off the fleet figure");
+        tp.misn_cargo = 0;
     }
 
     /* Names / abbreviations exist for every commodity. */

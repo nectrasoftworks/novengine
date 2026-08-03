@@ -118,6 +118,26 @@ int nov_pilot_cargo_free(const nov_pilot *p)
 }
 
 /*
+ * PE: FUN_00469760 minus FUN_0046a5d0 — match: the fleet's whole
+ * capacity, clamped at 32000, less what is already aboard.
+ */
+int nov_pilot_cargo_free_fleet(const nov_pilot *p, int escort_cap)
+{
+    int cap;
+    int free;
+
+    if (p == NULL) {
+        return 0;
+    }
+    cap = p->cargo_cap + (escort_cap > 0 ? escort_cap : 0);
+    if (cap > 32000) {
+        cap = 32000;
+    }
+    free = cap - nov_pilot_cargo_used(p);
+    return free > 0 ? free : 0;
+}
+
+/*
  * Bible ModType 27 "increase maximum": every owned outfit pointing at
  * `outf_id` multiplies that item's Max.
  *
@@ -2214,9 +2234,12 @@ static int outf_price_for_weap(const nov_store *store,
  * then half of every owned outfit's *current* value: the PE re-prices
  * each one through OutfitPrice against the hull it is bolted to, so a
  * mass-proportional outfit (Flags 0x0200) is worth what it would cost
- * on this ship rather than what you paid on the last one. Outfits the
- * Bible marks unsellable (Flags 0x0008) are skipped, and the running
- * total is truncated at each step.
+ * on this ship rather than what you paid on the last one. The skip is
+ * the byte at outf+0x378, which the loader (004bf5xx) sets from Flags
+ * 0x0004 — the PERSISTENT bit, not the 0x0008 can't-sell this read as
+ * before the loader was checked: a persistent outfit comes with you to
+ * the new ship, so it is not part of the trade. The running total is
+ * truncated at each step.
  */
 int nov_port_trade_in_full(const nov_ship_class *current,
                            const nov_pilot *pilot,
@@ -2268,7 +2291,7 @@ int nov_port_trade_in_full(const nov_ship_class *current,
                            (size_t)len) != NOV_OK) {
             continue;
         }
-        if ((item.flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
+        if ((item.flags & NOV_OUTF_FLAG_PERSISTENT) != 0) {
             continue;
         }
         p = (int)nov_outf_price(&item, mass_field);

@@ -66,6 +66,16 @@ static void hub_step(int dir)
  *
  * PE: FUN_00482940 [BoardDialog] — match, its capture arm.
  */
+/*
+ * The trade center's free hold counts the freighter escorts' capacity
+ * (PE FUN_00469760 - FUN_0046a5d0).
+ */
+static int trade_free_hold(void)
+{
+    return nov_pilot_cargo_free_fleet(
+        &g_sim.pilot, nov_escort_cargo_capacity(&g_sim.escorts, &store));
+}
+
 static void capture_finish(int take_prize)
 {
     char msg[160];
@@ -1477,7 +1487,7 @@ static void trade_apply(int selling, int qty)
                trade_row_name(g_port.trade_sel), price * qty,
                trade_row_held(g_port.trade_sel), g_sim.pilot.credits);
     } else {
-        int freeh = nov_pilot_cargo_free(&g_sim.pilot);
+        int freeh = trade_free_hold();
 
         if (qty > freeh) {
             qty = freeh;
@@ -1961,7 +1971,7 @@ static void trade_qty_start(int selling)
             return;
         }
     } else {
-        int freeh = nov_pilot_cargo_free(&g_sim.pilot);
+        int freeh = trade_free_hold();
         int afford = g_sim.pilot.credits / price;
 
         if (freeh < 1) {
@@ -3996,7 +4006,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     if (price <= 0) {
                         printf("Trade: not available: %s\n",
                                trade_row_name(g_port.trade_sel));
-                    } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
+                    } else if (trade_free_hold() < 1) {
                         printf("Trade: hold full (%d/%d)\n",
                                nov_pilot_cargo_used(&g_sim.pilot),
                                g_sim.pilot.cargo_cap);
@@ -4005,8 +4015,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     } else {
                         trade_apply(0, nov_trade_click_qty(
                                            g_sim.pilot.credits / price,
-                                           nov_pilot_cargo_free(&g_sim.pilot),
-                                           0));
+                                           trade_free_hold(), 0));
                     }
                 }
             } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {

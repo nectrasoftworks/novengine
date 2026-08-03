@@ -242,6 +242,13 @@ void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left);
 int nov_pilot_cargo_used(const nov_pilot *p);
 int nov_pilot_cargo_free(const nov_pilot *p);
 
+/*
+ * The trade center's free hold: the player's capacity plus what the
+ * freighter escorts carry (nov_escort_cargo_capacity), the total
+ * clamped at 32000 as FUN_00469760 clamps it, minus the cargo aboard.
+ */
+int nov_pilot_cargo_free_fleet(const nov_pilot *p, int escort_cap);
+
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
 
 /*

@@ -11,6 +11,50 @@
 #endif
 
 /*
+ * PE: FUN_00469760 — match, its escort sweep: only a hull whose class
+ * AiType is below 3 adds its Cargo, so the freighter wingmen carry for
+ * you and the warships do not. The 32000 clamp is the caller's, taken
+ * with the player's own hold.
+ */
+int nov_escort_cargo_capacity(const nov_escort_fleet *f,
+                              const nov_store *store)
+{
+    nov_type t;
+    int i;
+    int total = 0;
+
+    if (f == NULL || store == NULL ||
+        nov_type_parse("ship", &t) != NOV_OK) {
+        return 0;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_ship_class cls;
+
+        if (!f->slots[i].used) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, f->slots[i].ship_id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_ship_parse(&cls, f->slots[i].ship_id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (cls.inherent_ai >= 3) {
+            continue;
+        }
+        total += (int)cls.cargo;
+    }
+    return total;
+}
+
+/*
  * Empty the roster.
  *
  * PE: none — PE keeps one global 16-slot roster; ours is caller-owned

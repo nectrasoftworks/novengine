@@ -85,6 +85,14 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
                              int *out_sold,
                              int *out_upgraded);
 
+/*
+ * The fleet's contribution to the trade hold: every hired hull whose
+ * class AiType is below 3 — the freighters — adds its class Cargo (PE
+ * FUN_00469760's sweep; warships carry nothing for you).
+ */
+int nov_escort_cargo_capacity(const nov_escort_fleet *f,
+                              const nov_store *store);
+
 /* Spawn fleet as friendly NPCs near (px,py). Returns spawned count. */
 int nov_escort_spawn_in_space(nov_escort_fleet *f,
                               nov_traffic *t,
