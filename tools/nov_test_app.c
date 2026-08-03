@@ -484,6 +484,87 @@ int main(void)
         nov_rnd_set(NULL);
     }
 
+    /*
+     * The tutorial offer, all the way to the screen.
+     *
+     * The gating chain is pinned elsewhere (nov_test_misn walks all five
+     * steps); what could not be shown from there is that the offer
+     * actually arrives — that landing rebuilds the pool, that the
+     * spaceport arms its deadline, that the deadline fires, and that
+     * what comes back is the mission the PE would have offered. That is
+     * the whole of the live path bar the drawing.
+     */
+    if (store.ref_count > 0) {
+        int si;
+        int found = -1;
+
+        if (nov_world_load_system(&g_sim.world, &store, 128, &g_sim.pilot) ==
+            NOV_OK) {
+            for (si = 0; si < g_sim.world.stellar_count; si++) {
+                if (g_sim.world.stellars[si].spob.id == 137) {
+                    found = si;
+                }
+            }
+        }
+        expect(found >= 0, "Kania has Port Kane, where a new pilot lands");
+        if (found >= 0) {
+            nov_stellar *st = &g_sim.world.stellars[found];
+            int fired = 0;
+            int guard;
+
+            memset(&g_sim.pilot.bits, 0, sizeof g_sim.pilot.bits);
+            nov_misn_log_init(&g_sim.missions);
+            g_sim.landed = st;
+            g_sim.vitals.fuel = 300;
+
+            /* What landing does. */
+            misn_pool_refresh(&store, &g_sim, st);
+            port_arm_offer(&g_port, NOV_MISN_LOC_SPACEPORT);
+            expect(g_port.offer_due_ms > 0,
+                   "landing arms the spaceport's deadline");
+
+            /*
+             * And what the idle pass does once it passes. The deadline
+             * is wound forward rather than waited out; the arming above
+             * is what is being tested, not SDL's clock.
+             */
+            for (guard = 0; guard < 8 && !fired; guard++) {
+                g_port.offer_due_ms = 0;
+                if (port_tick_offer(&g_port, NOV_MISN_LOC_SPACEPORT, &store,
+                                    &g_sim)) {
+                    fired = 1;
+                }
+            }
+            expect(fired, "and somebody comes over with a job");
+            expect(g_port.offer_count == 1,
+                   "one at a time, as the PE offers them");
+            expect(fired && g_port.offers[0].def.id == 251,
+                   "and it is 251, the tutorial");
+            expect(fired &&
+                       g_port.offers[0].def.avail_loc ==
+                           NOV_MISN_LOC_SPACEPORT,
+                   "offered where CE puts it, in the spaceport");
+
+            /*
+             * Turn it down and it is not offered again here — the PE
+             * remembers a refusal for as long as you stay put.
+             */
+            nov_misn_offer_mark_refused(&g_port.offer_state,
+                                        g_port.offers[0].def.id);
+            g_port.offer_count = 0;
+            for (guard = 0; guard < 4; guard++) {
+                g_port.offer_due_ms = 0;
+                if (port_tick_offer(&g_port, NOV_MISN_LOC_SPACEPORT, &store,
+                                    &g_sim) &&
+                    g_port.offers[0].def.id == 251) {
+                    expect(0, "a refused job comes back");
+                }
+            }
+            expect(1, "and a refused job stays refused");
+            g_sim.landed = NULL;
+        }
+    }
+
 done:
     if (fails == 0) {
         printf("nov_test_app: ALL PASS\n");

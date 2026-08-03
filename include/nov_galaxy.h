@@ -43,6 +43,12 @@ typedef struct nov_galaxy {
     /*
      * spöb id -> containing system id, built during load. The map needs it
      * to mark the systems holding an active mission's stellars.
+     *
+     * INDEXED BY `spöb id - 128`, not by the id. Stellar ids start at 128
+     * and CE's run to 1420, so the rebase is what lets 0x800 entries cover
+     * the whole range — and reading it raw silently returns the system of
+     * whichever stellar sits 128 ids further on. Use map_spob_syst(), or
+     * the same subtraction, and never the bare id.
      */
     nov_i16 spob_syst[0x800];
     nov_galaxy_sys sys[NOV_GALAXY_MAX];

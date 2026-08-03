@@ -575,12 +575,34 @@ int nov_misn_avail_ship_ok(const nov_misn *m, const nov_ship_class *hull)
 }
 
 /*
+ * The government an AvailStel band names.
+ *
+ * The bands count from a base in the PE's own government INDEX space,
+ * where index 0 is the first gövt resource, id 128 — so AvailStel 10000
+ * is the Federation and 10001 the Auroran Empire, not governments 0 and
+ * 1, which do not exist. One below the base is the independent slot.
+ *
+ * Getting this wrong is not a rounding error: 340 of CE's missions sit
+ * in these bands, 126 of them on 10000 alone, and comparing an index
+ * against a stellar's raw gövt id means none of them ever matches.
+ *
+ * PE: FUN_00441b40 [MisnAvail] — match, its govt-band arithmetic against
+ * a table its loader has already rebased.
+ */
+static nov_i16 avail_stel_govt(nov_i16 v, int base)
+{
+    int idx = (int)v - base;
+
+    return idx < 0 ? (nov_i16)-1 : (nov_i16)(idx + NOV_GOVT_FIRST_ID);
+}
+
+/*
  * The Bible's whole AvailStel table:
  *
  *   -1           any inhabited stellar
  *   128-2175     this stellar
  *   5000-7047    a stellar in a system adjacent to system (v - 5000)
- *   9999-10255   a stellar of government (v - 10000)
+ *   9999-10255   a stellar of government index (v - 10000)
  *   15000-15255  a stellar of that government's ally
  *   20000-20255  a stellar of anybody but that government
  *   25000-25255  a stellar of that government's enemy
@@ -629,23 +651,26 @@ int nov_misn_avail_stel_ok(const nov_misn *m, const nov_misn_place *where)
         return 0;
     }
     if (v >= 9999 && v <= 10255) {
-        return govt == (nov_i16)(v - 10000);
+        return govt == avail_stel_govt(v, 10000);
     }
     if (v >= 15000 && v <= 15255) {
-        return gt != NULL && nov_govt_allied(gt, (nov_i16)(v - 15000), govt);
+        return gt != NULL &&
+               nov_govt_allied(gt, avail_stel_govt(v, 15000), govt);
     }
     if (v >= 20000 && v <= 20255) {
-        return govt != (nov_i16)(v - 20000);
+        return govt != avail_stel_govt(v, 20000);
     }
     if (v >= 25000 && v <= 25255) {
-        return gt != NULL && nov_govt_enemy(gt, (nov_i16)(v - 25000), govt);
+        return gt != NULL &&
+               nov_govt_enemy(gt, avail_stel_govt(v, 25000), govt);
     }
     if (v >= 30000 && v <= 30255) {
-        return gt != NULL && nov_govt_classmate(gt, (nov_i16)(v - 30000), govt);
+        return gt != NULL &&
+               nov_govt_classmate(gt, avail_stel_govt(v, 30000), govt);
     }
     if (v >= 31000 && v <= 31255) {
         return gt == NULL ||
-               !nov_govt_classmate(gt, (nov_i16)(v - 31000), govt);
+               !nov_govt_classmate(gt, avail_stel_govt(v, 31000), govt);
     }
     return 0;
 }
@@ -788,7 +813,8 @@ int nov_misn_offer_dest_elsewhere(const nov_misn *m,
         if (stel[k] < 128 || stel[k] > 2175) {
             continue; /* a band, not a stellar; resolved later */
         }
-        sy = spob_syst[stel[k]];
+        /* Rebased: the map is indexed by `spöb id - 128`. */
+        sy = spob_syst[stel[k] - 128];
         if (sy >= 0 && sy == syst_id) {
             return 0;
         }

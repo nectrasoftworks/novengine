@@ -24,6 +24,34 @@ static void expect(int cond, const char *msg)
     }
 }
 
+/*
+ * A stellar's owning government, for the AvailStel bands. Those compare
+ * against a real gövt id, so a fixture that leaves it zero is asking
+ * about a government that does not exist.
+ */
+static nov_i16 spob_govt_of(const nov_store *st, nov_i16 spob_id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_spob sp;
+
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return -1;
+    }
+    ref = nov_store_find(st, &t, spob_id);
+    if (ref == NULL) {
+        return -1;
+    }
+    blob = nov_store_data(st, ref, &len);
+    if (blob == NULL ||
+        nov_spob_parse(&sp, spob_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return -1;
+    }
+    return sp.government;
+}
+
 /* Load one mïsn straight out of the store, for the chain walks below. */
 static int misn_load_by_id(const nov_store *st, nov_i16 id, nov_misn *out)
 {
@@ -1096,8 +1124,14 @@ int main(void)
             for (k = 0; k < 0x800; k++) {
                 map[k] = -1;
             }
-            map[200] = 42; /* stellar 200 sits in system 42 */
-            map[201] = 43;
+            /*
+             * The map is indexed by `spöb id - 128`, not by the id, so
+             * stellar 200 is slot 72. Reading it raw is exactly the bug
+             * this test now guards: it would have answered with whatever
+             * sits at stellar 328 instead.
+             */
+            map[200 - 128] = 42; /* stellar 200 sits in system 42 */
+            map[201 - 128] = 43;
 
             memset(&d, 0, sizeof(d));
             d.id = 805;
@@ -1239,20 +1273,34 @@ int main(void)
         expect(nov_misn_avail_stel_ok(&d, &at) == 0,
                "and not next door to system 99");
 
-        /* 9999-10255: a named government's stellar. */
-        d.avail_stel = 10000 + 140;
+        /*
+         * 9999-10255: a named government's stellar — named by INDEX, not
+         * by gövt id. Index 0 is the first government resource, id 128,
+         * so this stellar's government of 140 is index 12 and the band
+         * value that names it is 10012. Comparing the raw index against
+         * the id is the bug this pins: it made all 340 of CE's
+         * government-banded missions unofferable, 126 of them on 10000
+         * alone, which is the Federation.
+         */
+        d.avail_stel = 10000 + (140 - 128);
         expect(nov_misn_avail_stel_ok(&d, &at) == 1, "govt 140's own stellar");
-        d.avail_stel = 10000 + 141;
+        d.avail_stel = 10000 + (141 - 128);
         expect(nov_misn_avail_stel_ok(&d, &at) == 0, "but not 141's");
+        d.avail_stel = 10000 + 140;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "and the raw id names a different government entirely");
+        d.avail_stel = 9999;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "one below the base is the independent slot");
 
         /* 20000-20255: anybody but that government. */
-        d.avail_stel = 20000 + 140;
+        d.avail_stel = 20000 + (140 - 128);
         expect(nov_misn_avail_stel_ok(&d, &at) == 0, "anybody but 140, here");
-        d.avail_stel = 20000 + 141;
+        d.avail_stel = 20000 + (141 - 128);
         expect(nov_misn_avail_stel_ok(&d, &at) == 1, "anybody but 141, here");
 
         /* Without a place the bands fall open, as the fixtures expect. */
-        d.avail_stel = 10000 + 141;
+        d.avail_stel = 10000 + (141 - 128);
         expect(nov_misn_avail_stel_ok(&d, NULL) == 1,
                "no place, no government test");
 
@@ -1441,7 +1489,9 @@ int main(void)
 
             n = nov_misn_build_offers(
                 offers, NOV_MISN_OFFER_MAX, &st, 128, NOV_MISN_LOC_BAR,
-                &(nov_misn_avail){.bits = &p.bits, .pilot = &p});
+                &(nov_misn_avail){.bits = &p.bits,
+                                  .pilot = &p,
+                                  .spob_govt = spob_govt_of(&st, 128)});
             expect(n > 0, "the bar has something on offer");
 
             for (i2 = 0; i2 < n; i2++) {
@@ -1924,8 +1974,9 @@ int main(void)
                 who.syst_id = 128; /* Kania, the chär's System1 */
                 who.rolls = &rolls;
 
-                /* Kania's landable stellar. */
-                nov_misn_pool_rebuild(&pool, &st, 1276, &who);
+                /* Kania's landable stellar: Port Kane. */
+                who.spob_govt = spob_govt_of(&st, 137);
+                nov_misn_pool_rebuild(&pool, &st, 137, &who);
                 expect(pool.count > 0,
                        "a fresh pilot's first landing has a mission list");
 
@@ -2001,7 +2052,7 @@ int main(void)
             nov_misn_avail who;
             /* id, the stellar it is offered at, and the screen. */
             struct { nov_i16 id; nov_i16 spob; int loc; } step[5] = {
-                {251, 1276, NOV_MISN_LOC_SPACEPORT},
+                {251, 137, NOV_MISN_LOC_SPACEPORT},
                 {630, 128, NOV_MISN_LOC_TRADE},
                 {631, 137, NOV_MISN_LOC_TRADE},
                 {632, 138, NOV_MISN_LOC_TRADE},
@@ -2041,7 +2092,8 @@ int main(void)
                     int found = 0;
                     int i2;
 
-                    who.syst_id = gal->spob_syst[step[k].spob];
+                    who.syst_id = gal->spob_syst[step[k].spob - 128];
+                    who.spob_govt = spob_govt_of(&st, step[k].spob);
                     nov_misn_pool_rebuild(&pool, &st, step[k].spob, &who);
                     for (i2 = 0; i2 < pool.count; i2++) {
                         if (pool.entry[i2].def.id == step[k].id &&
@@ -2077,8 +2129,9 @@ int main(void)
                     if (misn_load_by_id(&st, 251, &d) == NOV_OK) {
                         (void)nov_bits_apply(&p.bits, d.on_refuse);
                     }
-                    who.syst_id = gal->spob_syst[1276];
-                    nov_misn_pool_rebuild(&pool, &st, 1276, &who);
+                    who.syst_id = gal->spob_syst[137 - 128];
+                    who.spob_govt = spob_govt_of(&st, 137);
+                    nov_misn_pool_rebuild(&pool, &st, 137, &who);
                     for (i2 = 0; i2 < pool.count; i2++) {
                         if (pool.entry[i2].def.id == 251) {
                             still = 1;

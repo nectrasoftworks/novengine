@@ -510,7 +510,8 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
             if (sp < 128) {
                 continue;
             }
-            sy = (sp < 0x800) ? g->spob_syst[sp] : (nov_i16)-1;
+            sy = (sp >= 128 && sp <= 2175) ? g->spob_syst[sp - 128]
+                                           : (nov_i16)-1;
             if (sy >= 0) {
                 return sy;
             }
@@ -518,8 +519,8 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
         for (k = 0; k < 8; k++) {
             nov_i16 sp = gate->hyper_links[k];
 
-            if (sp >= 128 && sp < 0x800 && g->spob_syst[sp] >= 0) {
-                return g->spob_syst[sp];
+            if (sp >= 128 && sp <= 2175 && g->spob_syst[sp - 128] >= 0) {
+                return g->spob_syst[sp - 128];
             }
         }
         return -1;
@@ -554,8 +555,9 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
             if ((sp.flags2 & NOV_SPOB2_WORMHOLE) == 0u) {
                 continue;
             }
-            sy = (r->id >= 0 && r->id < 0x800) ? g->spob_syst[r->id]
-                                               : (nov_i16)-1;
+            sy = (r->id >= 128 && r->id <= 2175)
+                     ? g->spob_syst[r->id - 128]
+                     : (nov_i16)-1;
             if (sy < 0 || sy == cur_syst) {
                 continue;
             }
