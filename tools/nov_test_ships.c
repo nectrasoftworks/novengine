@@ -396,6 +396,27 @@ int main(void)
                        sc2.inherent_combat_govt == 6);
         }
 
+        /*
+         * AppearOn (disk +0x16b) gates whether a class exists in the
+         * universe, separate from Availability. A blank expression is
+         * always true; a set one follows the control bits.
+         */
+        {
+            nov_ship_class ac;
+            nov_bits ab;
+
+            memset(&ac, 0, sizeof(ac));
+            nov_bits_clear_all(&ab);
+            expect("a blank AppearOn always appears",
+                   nov_ship_appears(&ac, &ab) == 1);
+            snprintf(ac.appear_on, sizeof(ac.appear_on), "!b333");
+            expect("AppearOn !b333 appears while b333 is clear",
+                   nov_ship_appears(&ac, &ab) == 1);
+            nov_bits_set(&ab, 333);
+            expect("and vanishes once b333 is set",
+                   nov_ship_appears(&ac, &ab) == 0);
+        }
+
         /* Verified CE shän flag usage (scan of every shän resource). */
         {
             static nov_store fs;

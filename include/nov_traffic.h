@@ -403,6 +403,8 @@ typedef struct nov_traffic {
      * rating_points mirrors DAT_00735444 (Σ Strength of kills).
      */
     const nov_govt_table *govts;
+    /* Player control bits, for the AppearOn gate on spawned classes. */
+    const struct nov_bits *bits;
     int     player_strength;   /* player class Strength */
     int     base_strength;     /* shïp 128 Strength (rating scale base) */
     int     rating_points;     /* Σ Strength of ships the player killed */
@@ -601,7 +603,10 @@ void nov_traffic_clear_crimes(nov_traffic *t);
 /*
  * PE: FUN_004b0c20 — subset, the ship-table reset.
  */
+struct nov_bits;
 void nov_traffic_init(nov_traffic *t);
+/* Supply the player bits the AppearOn spawn gate consults. */
+void nov_traffic_set_bits(nov_traffic *t, const struct nov_bits *bits);
 /*
  * PE: none — releases our decoded sprites.
  */

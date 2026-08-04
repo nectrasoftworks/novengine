@@ -230,19 +230,28 @@ int nov_flet_roster(const nov_flet *f,
         return 0;
     }
     out[n++] = f->lead_ship;
-    for (i = 0; i < NOV_FLET_ESCORTS && n < max_out; i++) {
-        int span;
-        int count;
+    for (i = 0; i < NOV_FLET_ESCORTS; i++) {
+        int span = f->max[i] - f->min[i] + 1;
+        int count = f->min[i];
+        int draw;
         int k;
 
+        if (span < 1) {
+            span = 1;
+        }
+        /*
+         * The PE takes an UNCONDITIONAL rnd(span) per slot — a disabled
+         * slot has min/max zeroed, so span is 1 and the draw is 0, but
+         * FUN_004683b0 still advances the Lehmer state. Skipping the draw
+         * on disabled slots desynchronised the shared RNG stream after
+         * about one slot in five (512 PE draws over the shipped flëts,
+         * we took 408).
+         */
+        draw = rnd != NULL ? rnd(span) : 0;
         if (f->escort[i] < 128) {
             continue;
         }
-        span = f->max[i] - f->min[i] + 1;
-        count = f->min[i];
-        if (span > 1 && rnd != NULL) {
-            count += rnd(span);
-        }
+        count += draw;
         for (k = 0; k < count && n < max_out; k++) {
             out[n++] = f->escort[i];
         }

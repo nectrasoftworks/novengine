@@ -55,6 +55,13 @@ void nov_traffic_set_player_record(nov_traffic *t, int kills,
 /*
  * PE: none — same, for the terms CalcAIOdds reads out of globals.
  */
+void nov_traffic_set_bits(nov_traffic *t, const struct nov_bits *bits)
+{
+    if (t != NULL) {
+        t->bits = bits;
+    }
+}
+
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,
@@ -1627,6 +1634,20 @@ int nov_traffic_spawn_system(nov_traffic *t,
         }
         {
             int k = nov_traffic_spawn_ship(t, store, ship_id, x, y, h);
+            /*
+             * AppearOn (PE class +0xa41, evaluated at 00448514 and read
+             * to zero the spawn weight at 00426380): a class whose
+             * AppearOn expression is false does not exist in the
+             * universe at all. 135 shipped classes set it — the whole
+             * Rebel navy, the cloaked Polaris variants, the "you already
+             * bought one" pirate hulls — so a fresh pilot must not meet
+             * them before the story unlocks them.
+             */
+            if (k >= 0 && t->bits != NULL &&
+                !nov_ship_appears(&t->npcs[k].cls, t->bits)) {
+                nov_traffic_despawn(t, k);
+                k = -1;
+            }
             if (k >= 0) {
                 spawned++;
                 {

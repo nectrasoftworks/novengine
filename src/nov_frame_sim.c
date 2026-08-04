@@ -844,6 +844,7 @@ void space_tick(float dt, int win_w, int win_h)
     nov_profile_end(4);
 
     nov_profile_begin(3); /* Traffic */
+    nov_traffic_set_bits(&g_sim.traffic, &g_sim.pilot.bits);
     nov_traffic_set_player_info(&g_sim.traffic, &govts,
                                 g_sim.player.cls.strength,
                                 base_ship_strength);
