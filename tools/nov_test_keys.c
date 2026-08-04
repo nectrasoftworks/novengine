@@ -82,13 +82,16 @@ int main(void)
         expect(nov_keys_action(&m, 'l') == NOV_KEY_COUNT,
                "the old key stops doing anything");
 
-        /* Taking a key that another action holds frees it from that one. */
+        /*
+         * The PE's commit has no de-duplication: binding a key another
+         * action holds leaves BOTH bound to it (each dispatches on its
+         * own slot), which is what the original does.
+         */
         nov_keys_bind(&m, NOV_KEY_BOARD, nov_keys_default_for(NOV_KEY_THRUST));
-        expect(nov_keys_action(&m, nov_keys_default_for(NOV_KEY_THRUST)) ==
-                   NOV_KEY_BOARD,
-               "the thrust key now boards");
-        expect(m.key[NOV_KEY_THRUST] == 0,
-               "and thrust is left unbound rather than sharing the key");
+        expect(m.key[NOV_KEY_BOARD] == nov_keys_default_for(NOV_KEY_THRUST),
+               "board takes the thrust key");
+        expect(m.key[NOV_KEY_THRUST] == nov_keys_default_for(NOV_KEY_THRUST),
+               "and thrust keeps it too — sharing is allowed");
     }
 
     /*

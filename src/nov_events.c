@@ -34,7 +34,10 @@ static void plunder_action(int item);
  * offer. The PE greys those buttons rather than removing them, so the
  * cursor has to step over them instead of landing on one.
  *
- * PE: FUN_004a0220 — close, its disabled-button skip.
+ * PE: none. FUN_004a0220 is the hub DRAW (seven rects, three-way paint)
+ * and carries no cursor at all — the PE selects by mouse rollover
+ * (FUN_0049fe10), so this keyboard cursor is an engine addition with no
+ * PE counterpart to be close to.
  */
 static void hub_step(int dir)
 {
@@ -2407,10 +2410,14 @@ static void target_announce(void)
  * so every case keeps reading naturally while honouring the g_sim.player's
  * bindings. Keys bound to nothing pass through unchanged.
  *
- * PE: FUN_0044b120 — close, PE's in-flight key dispatcher (the per-key
- * sites are tabulated in docs/re/keys.md). Ours also serves the map and
- * the landed screens, which PE gives their own modal loops, and carries
- * the NOV_DEBUG-only development keys.
+ * PE: FUN_0044b120 — subset. The anchor is not a key dispatcher: it is
+ * the whole per-frame player-ship update, with key tests interleaved
+ * with GetMaxSpeed/GetAccel/AddPolar. Two behaviours it carries and we
+ * do not: every action is EDGE-LATCHED on a per-key DAT_007cabXX byte,
+ * so press-and-hold cannot repeat; and the read honours a global
+ * keys-disabled flag and blacklists the five escort-group keys while a
+ * menu is up (nov_keys_gate_allows models the predicate, not the latch).
+ * The per-key sites are tabulated in docs/re/keys.md.
  */
 static void game_keydown(SDL_Event ev)
 {

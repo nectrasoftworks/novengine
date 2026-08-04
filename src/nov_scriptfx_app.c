@@ -137,9 +137,11 @@ static void scriptfx_rename_ship(nov_i16 str_id)
  * world's own destruction and regeneration state, so the day tick's
  * DeadTime countdown and OnRegen string carry on from here.
  *
- * PE: FUN_00449370 case 'Y' — close; the PE also spawns the explosion
- * when the stellar is in the current system, which our destruction path
- * does from the damage side rather than the script.
+ * PE: FUN_00449370 case 'Y' — match. Like case 'U' (#93), it indexes the
+ * GLOBAL spöb array by id - 0x80, so it reaches any stellar in the
+ * galaxy; the pilot's life map carries a kill in a system not currently
+ * loaded. The explosion the PE also spawns for an in-system stellar is
+ * driven from our damage side rather than the script.
  */
 static void scriptfx_destroy_spob(nov_i16 spob_id)
 {

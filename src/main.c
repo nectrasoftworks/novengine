@@ -238,8 +238,9 @@ int main(int argc, char **argv)
     }
     /*
      * PE registers named profiler slots and brackets each phase of the
-     * frame with Begin/End (0046fde0 / 0046fe20 / 0046fe80). Same slots,
-     * same nesting.
+     * frame with Begin/End (0046fde0 / 0046fe20 / 0046fe80). The PE names
+     * 21 slots; we bracket the five that matter for our loop shape, with
+     * the same nesting for those five.
      */
     nov_profile_reset();
     nov_profile_register(0, "GameLoop");
@@ -759,9 +760,9 @@ int main(int argc, char **argv)
             fps_frames++;
             if (fnow - fps_since >= 2000u) {
                 char fbuf[32];
+                /* The PE TRUNCATES the FPS figure, not rounds it. */
                 int n = (int)((float)fps_frames * 1000.0f /
-                                  (float)(fnow - fps_since) +
-                              0.5f);
+                              (float)(fnow - fps_since));
 
                 if (nov_strl_get_one(&store, 2002, 283, fbuf,
                                      sizeof(fbuf)) != NOV_OK) {
@@ -917,11 +918,15 @@ int main(int argc, char **argv)
                 /*
                  * PE GameLoop 00417aa3: the star scroll delta is DOUBLED
                  * (_DAT_005751f8 = 2.0) while DAT_00596d34 is set, which
-                 * is the "x2 warp" selector — true whenever the longer
-                 * Warp up.x2 sound is the one playing, i.e. during a
-                 * hyperspace departure that is still more than 10 degrees
-                 * off its departure vector. It makes the field streak
-                 * harder exactly while the ship is swinging round.
+                 * is the "x2 warp" selector — true during a hyperspace
+                 * departure still more than 10 degrees off its vector.
+                 *
+                 * The PE does MORE than double the streak: it runs a
+                 * SECOND whole FrameSimUpdate(0) that frame, so the world
+                 * itself advances twice. We only streak the stars, so a
+                 * departure covers half the sim time the original does;
+                 * recorded here as the gap to close when the frame sim is
+                 * safely re-entrant from this loop.
                  */
                 float sdx = star_prev_x - g_sim.player.body.x;
                 float sdy = star_prev_y - g_sim.player.body.y;

@@ -924,8 +924,10 @@ int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
  * and the spaceport's 00492224); only the mission computer shows a
  * browsable list.
  *
- * PE: FUN_00448670 — close, PE's per-AvailLoc offer chain; the screen
- * switch and return-screen bookkeeping around it are ours.
+ * PE: none for the enter hook. FUN_00448670 is not the offer chain —
+ * it sets *count = 0, calls a timer, then tests if (*count > 0), which
+ * is dead. The actual offering is the idle pass (port_tick_offer); this
+ * function only arms the approach timer.
  */
 void shop_offers_on_enter(int loc,
                           int ret_screen,
@@ -1296,9 +1298,13 @@ void after_hyper_calendar(nov_misn_log *missions,
 /*
  * Mission special ships (Bible ShipSyst/Dude) after jump / lift.
  *
- * PE: FUN_0041cf40 [MisnShipSpawn] — close, PE spawns the same ships from
- * its per-frame mission tick (frame slot 14, 0041d6e0); we re-seed them
- * once per system entry instead.
+ * PE: FUN_0041af90 — subset. The PE spawns mission ships ON ARRIVAL, the
+ * same hook we use (FUN_0041cf40 is the per-ship spawn it calls, not the
+ * scheduler). Its arrival loop carries filters we do not: it requires
+ * mission+0x4b < 0, and for ShipSyst == -6 with +0xc == 1 it subtracts
+ * already-live mission-linked ships from ShipCount; +0x55 & 1 forces an
+ * auto-abort. Our per-entry nov_pers_pick also stands in for the PE's
+ * once-per-slot rnd(7) == 0 draw.
  */
 void respawn_mission_specials(nov_misn_log *missions,
                                     nov_traffic *traffic,

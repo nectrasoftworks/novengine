@@ -172,17 +172,16 @@ nov_key_action nov_keys_action(const nov_keymap *m, int keycode)
  */
 void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode)
 {
-    int i;
-
     if (m == NULL || (int)action < 0 || (int)action >= NOV_KEY_COUNT) {
         return;
     }
-    /* A key drives one action, so taking it frees it from the other. */
-    for (i = 0; i < NOV_KEY_COUNT; i++) {
-        if (i != (int)action && m->key[i] == keycode) {
-            m->key[i] = 0;
-        }
-    }
+    /*
+     * Just write the one slot. The PE's binding commit (FUN_00466a30) is
+     * 34 straight copies with NO de-duplication — two actions can share
+     * a key, and each dispatches on its own binding — so clearing the
+     * key from whatever else held it, as we used to, is something the
+     * original cannot do.
+     */
     m->key[action] = keycode;
 }
 
