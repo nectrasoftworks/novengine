@@ -603,14 +603,15 @@ int nov_port_dlg_hit(const port_dlg *d, int mx, int my)
         SDL_Rect r;
 
         /*
-         * The Mac Dialog Manager only reports ENABLED items: a static
-         * text, a picture well or a DITL-disabled button under the
-         * cursor is not a hit. The parser has always carried the flag;
-         * nothing consulted it.
+         * Do NOT gate on the DITL enabled flag here. EV Nova draws its
+         * dialog controls as custom userItems and hit-tests their rects
+         * in its own filter procs; the Mac Dialog Manager's
+         * report-only-enabled rule never governs them. The whole "Single
+         * Mission" DITL 1016 is disabled userItems, so gating on the flag
+         * made every click — Accept and Cancel included — a dead miss.
+         * The callers already act only on the button ordinals, so a hit
+         * on a static text or picture well is a harmless no-op.
          */
-        if (!d->ditl.items[i - 1].enabled) {
-            continue;
-        }
         nov_port_dlg_item_rect(d, i, &r);
         if (r.w <= 0 || r.h <= 0) {
             continue;
@@ -2375,7 +2376,41 @@ static void draw_port_offer(SDL_Renderer *ren,
     }
     d = p->offer.loaded ? &p->offer : NULL;
     if (d != NULL) {
-        port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+        SDL_Rect panel;
+
+        /*
+         * FUN_00442510 draws a PICTURE-LESS mission offer (mission PICT
+         * id < 0x80) on DLOG 1016 with the three-slice "Mission offer"
+         * panel, PICTs 8521-8523 — NO picture well. The "Single mission
+         * + pict" art (PICT 8528), which carries the vertical divider for
+         * a portrait well, is reserved for DLOG 1020 and only used when a
+         * mission ships a picture. We parse no mission picture and have
+         * no slice-stretch path, so every offer is the pictless case:
+         * render a flat panel here (as the generic briefing does) instead
+         * of blitting 8528, so no stray divider shows. The DITL item
+         * rects from DLOG 1016 still place the text and the two buttons.
+         */
+        nov_port_dlg_layout(d, view_w, view_h);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);
+        {
+            SDL_Rect full;
+            full.x = 0;
+            full.y = 0;
+            full.w = view_w;
+            full.h = view_h;
+            SDL_RenderFillRect(ren, &full);
+        }
+        panel.x = d->ox;
+        panel.y = d->oy;
+        panel.w = d->sw > 0 ? d->sw
+                            : (int)((float)d->dlog.width * d->sx + 0.5f);
+        panel.h = d->sh > 0 ? d->sh
+                            : (int)((float)d->dlog.height * d->sy + 0.5f);
+        SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
+        SDL_RenderFillRect(ren, &panel);
+        SDL_SetRenderDrawColor(ren, 120, 140, 180, 255);
+        SDL_RenderDrawRect(ren, &panel);
         nov_port_dlg_item_rect(d, NOV_OFF_TEXT, &text);
     } else {
         SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
