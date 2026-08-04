@@ -1149,7 +1149,7 @@ void activate_hub_service(int svc,
                                        nov_rank_price_mult(
                                            &ranks, &govts,
                                            (*landed)->spob.government),
-                                       contrib);
+                                       contrib, 0);
         }
         if (ship_shop->count > 0) {
             *land_screen = LAND_SHIPYARD;

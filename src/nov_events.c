@@ -584,11 +584,13 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                  mx, my) == NOV_SINF_DONE) {
                 g_port.screen = LAND_SHIPYARD;
             }
-        } else if (g_port.screen == LAND_SHIPYARD &&
+        } else if ((g_port.screen == LAND_SHIPYARD ||
+                    g_port.screen == LAND_HIRE) &&
                    pui.shipyard.loaded && g_port.ship_shop.count > 0) {
+            int hiring = g_port.screen == LAND_HIRE;
             int hit = nov_port_dlg_hit(&pui.shipyard, mx, my);
             if (hit == NOV_SHY_DONE) {
-                g_port.screen = LAND_HUB;
+                g_port.screen = hiring ? LAND_BAR : LAND_HUB;
             } else if (hit == NOV_SHY_INFO) {
                 g_port.screen = LAND_SHIPINFO;
             } else if (hit == NOV_SHY_UP) {
@@ -601,11 +603,32 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     g_port.ship_shop.selected += 4;
                 }
             } else if (hit == NOV_SHY_BUY) {
-                SDL_Event ke;
-                memset(&ke, 0, sizeof(ke));
-                ke.type = SDL_KEYDOWN;
-                ke.key.keysym.sym = SDLK_RETURN;
-                SDL_PushEvent(&ke);
+                if (hiring) {
+                    const nov_ship_class *sc =
+                        &g_port.ship_shop.items[g_port.ship_shop.selected];
+                    int slot = nov_escort_hire(&g_sim.escorts, &store,
+                                               sc->id, 0,
+                                               &g_sim.pilot.credits);
+
+                    if (slot < 0) {
+                        printf("Hire: cannot hire %s (cash or roster).\n",
+                               sc->name);
+                    } else {
+                        printf("Hire: %s joins for %d cr (%d/%d).\n",
+                               g_sim.escorts.slots[slot].name,
+                               g_sim.escorts.slots[slot].hire_cost,
+                               g_sim.escorts.count, NOV_ESCORT_MAX);
+                        if (!nov_escort_can_hire(&g_sim.escorts)) {
+                            g_port.screen = LAND_BAR;
+                        }
+                    }
+                } else {
+                    SDL_Event ke;
+                    memset(&ke, 0, sizeof(ke));
+                    ke.type = SDL_KEYDOWN;
+                    ke.key.keysym.sym = SDLK_RETURN;
+                    SDL_PushEvent(&ke);
+                }
             } else if (hit == NOV_SHY_LIST) {
                 /* The list is the PE's 4-by-5 icon grid. */
                 SDL_Rect lr;
@@ -819,28 +842,28 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                            g_sim.escorts.count);
                 } else {
                     /*
-                     * Bible HireRandom: who is recruiting
-                     * varies by day and by the stellar's tech.
+                     * The PE opens the SHIPYARD dialog with its hire
+                     * flag raised and the list built from HireRandom,
+                     * rather than hiring an unseen hull outright.
                      */
-                    nov_i16 hull = -1;
-                    int slot;
+                    nov_u32 contrib[2];
 
-                    if (g_sim.landed != NULL) {
-                        hull = nov_port_pick_hireable(
-                            &store, &g_sim.landed->spob);
-                    }
-                    if (hull < 128) {
-                        hull = 128;
-                    }
-                    slot = nov_escort_hire(&g_sim.escorts, &store, hull,
-                                           0, &g_sim.pilot.credits);
-                    if (slot < 0) {
-                        printf("Bar: cannot hire (cash?).\n");
+                    nov_port_player_contribute(&store, &g_sim.player.cls,
+                                               &g_sim.pilot, &ranks,
+                                               contrib);
+                    (void)nov_port_build_ships(
+                        &g_port.ship_shop, &store,
+                        &g_sim.landed->spob, &g_sim.pilot.bits,
+                        nov_rank_price_mult(&ranks, &govts,
+                                            g_sim.landed->spob.government),
+                        contrib, 1);
+                    g_port.ship_shop.selected = 0;
+                    if (g_port.ship_shop.count > 0) {
+                        g_port.screen = LAND_HIRE;
                     } else {
-                        printf("Bar: hired %s for %d cr (%d/%d).\n",
-                               g_sim.escorts.slots[slot].name,
-                               g_sim.escorts.slots[slot].hire_cost,
-                               g_sim.escorts.count, NOV_ESCORT_MAX);
+                        /* STR# 2002 [224]: nobody is recruiting today. */
+                        printf("Bar: there are no ships available for "
+                               "hire.\n");
                     }
                 }
             } else if (hit == NOV_BAR_PLAYER) {
@@ -2498,7 +2521,8 @@ static void game_keydown(SDL_Event ev)
                        g_port.screen == LAND_NEWS ||
                        g_port.screen == LAND_PLAYER ||
                        g_port.screen == LAND_MAPINFO ||
-                       g_port.screen == LAND_ESCORTS) {
+                       g_port.screen == LAND_ESCORTS ||
+                       g_port.screen == LAND_HIRE) {
                 g_port.screen = LAND_BAR;
             } else if (g_port.screen != LAND_HUB) {
                 if (g_port.screen == LAND_OUTFIT) {
@@ -2718,7 +2742,8 @@ nov_map_borders_restart(&map);
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (g_port.screen == LAND_SHIPYARD &&
+            } else if ((g_port.screen == LAND_SHIPYARD ||
+                        g_port.screen == LAND_HIRE) &&
                        g_port.ship_shop.count > 0) {
                 g_port.ship_shop.selected =
                     (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
@@ -2783,7 +2808,8 @@ nov_map_borders_restart(&map);
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (g_port.screen == LAND_SHIPYARD &&
+            } else if ((g_port.screen == LAND_SHIPYARD ||
+                        g_port.screen == LAND_HIRE) &&
                        g_port.ship_shop.count > 0) {
                 g_port.ship_shop.selected =
                     (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;

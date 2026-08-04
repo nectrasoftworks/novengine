@@ -462,7 +462,8 @@ int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_spob *spob,
                          const nov_bits *bits,
                          float price_mult,
-                         const nov_u32 *contrib);
+                         const nov_u32 *contrib,
+                         int hire);
 
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);

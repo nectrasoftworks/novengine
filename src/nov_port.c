@@ -965,7 +965,8 @@ int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_spob *spob,
                          const nov_bits *bits,
                          float price_mult,
-                         const nov_u32 *contrib)
+                         const nov_u32 *contrib,
+                         int hire)
 {
     nov_type t;
     int id;
@@ -998,8 +999,16 @@ int nov_port_build_ships(nov_port_ship_list *list,
         if (cls.tech_level < 0 || !nov_spob_offers_tech(spob, cls.tech_level)) {
             continue;
         }
-        /* The daily stock roll; BuyRandom 0 never sells. */
-        if (!nov_port_ship_in_stock(cls.id, (int)cls.buy_random)) {
+        /*
+         * The daily roll. BuyRandom 0 never sells; the hire list reads
+         * the OTHER counter, HireRandom (shïp +0xa26 against the +0xa2a
+         * roll), which is what FUN_00469e90's hire mode does.
+         */
+        if (hire) {
+            if (!nov_port_ship_for_hire(cls.id, (int)cls.hire_random)) {
+                continue;
+            }
+        } else if (!nov_port_ship_in_stock(cls.id, (int)cls.buy_random)) {
             continue;
         }
         /* shïp +0x9ec 0x200: the hull's Require bits gate the catalog. */

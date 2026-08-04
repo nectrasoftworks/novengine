@@ -76,7 +76,14 @@ enum {
     LAND_MAPINFO = 10,
     LAND_ESCORTS = 11,
     LAND_SHIPINFO = 12,
-    LAND_BRIEF = 13
+    LAND_BRIEF = 13,
+    /*
+     * The bar's Hire Escort page. The PE runs it through the SHIPYARD
+     * dialog with its hire flag raised (DAT_007d4bae in FUN_004948b0):
+     * same DLOG 1004, item 1 captioned "Hire Escort", and a one-row
+     * price block instead of the three-row purchase one.
+     */
+    LAND_HIRE = 14
 };
 
 /*

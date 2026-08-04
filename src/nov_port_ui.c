@@ -1954,7 +1954,8 @@ static void draw_port_shipyard(SDL_Renderer *ren,
                                const nov_store *store,
                                int trade_in,
                                int credits,
-                               const nov_bits *bits)
+                               const nov_bits *bits,
+                               int hire)
 {
     port_dlg *d;
     SDL_Rect list;
@@ -2089,13 +2090,21 @@ static void draw_port_shipyard(SDL_Renderer *ren,
          * at +0x18, [227] Cost at +0x30, and [217] the player's credits
          * at +0x48.
          */
-        static const int ys[4] = { 0xc, 0x18, 0x30, 0x48 };
+        static const int buy_ys[4] = { 0xc, 0x18, 0x30, 0x48 };
+        /*
+         * Hire mode (FUN_004948b0's DAT_007d4bae arm) shows only two
+         * rows: [228] "Hiring Price:" — the hull's cost times the double
+         * 0.1 at 0x00575950 — at +0xc, and [217] "You Have:" at +0x24.
+         */
+        static const int hire_ys[4] = { 0xc, 0x24, 0, 0 };
+        const int *ys = hire ? hire_ys : buy_ys;
+        int nrows = hire ? 2 : 4;
         int vals[4];
 
-        rows[0].idx = 225;
-        rows[0].val = cost;
-        rows[1].idx = 226;
-        rows[1].val = trade_in;
+        rows[0].idx = hire ? 228 : 225;
+        rows[0].val = hire ? (int)((double)cost * 0.1) : cost;
+        rows[1].idx = hire ? 217 : 226;
+        rows[1].val = hire ? credits : trade_in;
         rows[2].idx = 227;
         rows[2].val = cost - trade_in > 0 ? cost - trade_in : 0;
         nov_port_dlg_item_rect(d, NOV_SHY_STATS, &st_r);
@@ -2110,16 +2119,16 @@ static void draw_port_shipyard(SDL_Renderer *ren,
         vals[1] = rows[1].val;
         vals[2] = rows[2].val;
         vals[3] = credits;
-        for (k = 0; k < 4; k++) {
+        for (k = 0; k < nrows; k++) {
             int idx2 = k < 3 ? rows[k].idx : 217;
 
             if (nov_strl_get_one(store, 2002, idx2, lbl,
                                  sizeof(lbl)) != NOV_OK) {
                 snprintf(lbl, sizeof(lbl), "%s",
-                         k == 0   ? "Ship Price:"
-                         : k == 1 ? "Trade-In:"
-                         : k == 2 ? "Cost:"
-                                  : "You have:");
+                         k == 0   ? (hire ? "Hiring Price:" : "Ship Price:")
+                         : k == 1 ? (hire ? "You Have:" : "Trade-In:")
+                         : k == 2 ? "Final Price:"
+                                  : "You Have:");
             }
             sy = st_r.y + ys[k];
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
@@ -2131,8 +2140,15 @@ static void draw_port_shipyard(SDL_Renderer *ren,
         }
     }
 
+    /*
+     * Item 1's caption is conditional — nov_pe_row_shipyard's
+     * NOV_PE_CAPTION_HIRE_ESCORT: "Buy Ship" buying, "Hire Escort"
+     * hiring (STR# 150 [4] and [13]).
+     */
     port_dlg_draw_btn(ren, p, d, NOV_SHY_BUY,
-                      nov_strl_get(&p->btn_labels, NOV_BTN_BUY_SHIP), 0);
+                      nov_strl_get(&p->btn_labels,
+                                   hire ? NOV_BTN_HIRE : NOV_BTN_BUY_SHIP),
+                      0);
     port_dlg_draw_btn(ren, p, d, NOV_SHY_DONE,
                       nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
     port_dlg_draw_btn(ren, p, d, NOV_SHY_INFO,
@@ -3645,18 +3661,21 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
             outfits->count > 0) {
             draw_port_outfit(ren, pui, win_w, win_h, outfits, store,
                              pilot != NULL ? &pilot->bits : NULL, pilot);
-        } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
-                   ships != NULL && ships->count > 0) {
+        } else if ((land_screen == LAND_SHIPYARD ||
+                    land_screen == LAND_HIRE) &&
+                   pui->shipyard.loaded && ships != NULL &&
+                   ships->count > 0) {
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
                                credits,
-                               pilot != NULL ? &pilot->bits : NULL);
+                               pilot != NULL ? &pilot->bits : NULL,
+                               land_screen == LAND_HIRE);
         } else if (land_screen == LAND_SHIPINFO && ships != NULL &&
                    ships->count > 0 && ships->selected >= 0 &&
                    ships->selected < ships->count) {
             /* The shipyard stays behind it; this is a modal over it. */
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
                                credits,
-                               pilot != NULL ? &pilot->bits : NULL);
+                               pilot != NULL ? &pilot->bits : NULL, 0);
             draw_port_shipinfo(ren, pui, win_w, win_h,
                                &ships->items[ships->selected], store);
         } else if (land_screen == LAND_MISSIONS && pui->mission.loaded) {
