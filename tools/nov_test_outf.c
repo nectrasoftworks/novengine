@@ -795,6 +795,24 @@ int main(void)
                 expect(strstr(para, "light blasters") != NULL,
                        "two of a kind take the plural name");
                 /*
+                 * ModType 24 (Interference) in a SECONDARY mod slot must
+                 * still count: "Physical Sense" (252) carries it at
+                 * ModVal 50 in slot 1, dropped before the all-slot scan
+                 * (#51).
+                 */
+                {
+                    nov_pilot ip;
+                    nov_ship_class ic;
+
+                    memset(&ip, 0, sizeof(ip));
+                    (void)nov_pilot_add_outf(&ip, 252, 1, 0);
+                    if (nov_port_rebuild_ship(&ic, &st, 128, &ip) == NOV_OK) {
+                        expect(ip.interference_mod == 50,
+                               "a secondary-slot ModType-24 outfit lowers "
+                               "interference");
+                    }
+                }
+                /*
                  * No CE outfit sets Flags 0x2000, so every owned item —
                  * licences included — belongs in the extras list and the
                  * honors arm comes back empty. The split itself is

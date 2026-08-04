@@ -2135,6 +2135,22 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
             default:
                 break;
             }
+            /*
+             * The interference modifier is summed over ALL four mod
+             * slots (PE FUN_0046abb0 walks +4+slot*2), not just the
+             * primary one: "Physical Sense" (252) and "Sigma Electrical
+             * Rewiring" (334) carry ModType 24 in a secondary slot, and
+             * their contribution was silently dropped. #51.
+             */
+            {
+                int k;
+
+                for (k = 0; k < 3; k++) {
+                    if (item.mod_type2[k] == NOV_MOD_INTERFERENCE) {
+                        pilot->interference_mod += item.mod_val2[k] * c;
+                    }
+                }
+            }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
             for (j = 0; j < c; j++) {
                 (void)nov_port_apply_outf(&base, &item);
