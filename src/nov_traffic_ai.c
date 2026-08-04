@@ -133,9 +133,17 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     if (r->already_blocked) {
         return 0;
     }
-    /* A ship that is not losing does not call for help — unless the
-     * call is forced, which skips the tolerance entirely. */
-    if (!r->force && (r->odds <= 0.0f || r->odds <= r->odds_threshold)) {
+    /*
+     * Two separate odds gates. The first — odds at or below zero — is
+     * unconditional: the PE tests player+0xc914 <= 0 BEFORE the ally
+     * check and the force flag never reaches it. Only the second, the
+     * fleet-MaxOdds tolerance further down, is what a forced call (the
+     * hail path at 0047f5f4) skips. #51.
+     */
+    if (r->odds <= 0.0f) {
+        return 0;
+    }
+    if (!r->force && r->odds <= r->odds_threshold) {
         return 0;
     }
     /*

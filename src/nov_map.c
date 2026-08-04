@@ -31,7 +31,8 @@ void nov_map_init(nov_map_state *m)
  * The one transform the whole map is built on: centre + (v - pan) / SCALE.
  *
  * PE: FUN_004a8100 [MapDrawSpace] — match; the same expression appears in
- * FUN_004a3aa0 and FUN_004a51f0 (docs/re/map.md §2).
+ * FUN_004a3aa0 and FUN_004a51f0 (docs/re/map.md §2). The cast TRUNCATES
+ * toward zero (x87 FIST idiom), it does not round to nearest. #51.
  */
 void nov_map_project(const nov_map_state *m,
                      int cx,
@@ -49,10 +50,10 @@ void nov_map_project(const nov_map_state *m,
     /* PE sanity floor: a non-positive scale is forced to 1.0. */
     s = (m->scale > 0.0f) ? m->scale : 1.0f;
     if (out_x != NULL) {
-        *out_x = cx + (int)floorf((float)(gx - m->pan_x) / s + 0.5f);
+        *out_x = cx + (int)((float)(gx - m->pan_x) / s);
     }
     if (out_y != NULL) {
-        *out_y = cy + (int)floorf((float)(gy - m->pan_y) / s + 0.5f);
+        *out_y = cy + (int)((float)(gy - m->pan_y) / s);
     }
 }
 
@@ -317,7 +318,7 @@ int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2)
     }
     k = ((govt_flags2 & NOV_GOVT2_MINOR_BORDER) != 0u) ? 0.4 : 0.2;
     v = (double)(r2 - d2) * k * (double)((scale > 0.0f) ? scale : 1.0f);
-    w = (int)(v + 0.5);
+    w = (int)v; /* PE FIST truncate, not round */
     if (w < 1) {
         w = 1;
     }
@@ -493,6 +494,8 @@ int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id)
             return 1;
         }
     }
+    /* A miss clears the whole nav selection, not just the index. */
+    m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
     return 0;
 }

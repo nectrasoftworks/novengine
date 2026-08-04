@@ -254,7 +254,12 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field)
         return mass;
     }
     if ((item->flags & NOV_OUTF_FLAG_MASS_X_SHIP) != 0 && ship_mass_field > 0) {
-        scaled = (int)((float)(mass * (int)ship_mass_field) * 0.01f);
+        /*
+         * The scale is the DOUBLE 0.01 (0x00575738), not 0.01f. 0.01f is
+         * below 0.01, so any product that is an exact multiple of 100
+         * truncated one ton low (13 x 100 gave 12, not 13). #51.
+         */
+        scaled = (int)((double)(mass * (int)ship_mass_field) * 0.01);
         if (scaled > mass) {
             mass = scaled;
         }
