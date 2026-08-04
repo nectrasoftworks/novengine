@@ -186,9 +186,14 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
  * store when the id still resolves, so a plug-in's edited On* strings
  * take effect on load; the saved copy is the fallback.
  *
- * PE: FUN_004cb260 [PilotFileRead] — close, the PE restores the runtime
- * image it saved rather than re-reading the mïsn, and validates ids by
- * warning and zeroing rather than falling back.
+ * PE: FUN_004cb260 [PilotFileRead] — subset. Two things the anchor's
+ * per-slot tail does and we do not: it re-fetches both mission quote
+ * strings and RE-ROLLS each of the sixteen slots' ship-name timer
+ * (+0x69 = rnd(0x46) + 0x46, +0x67 = 0) — sixteen RNG draws every load,
+ * so our stream sits sixteen draws ahead of the original's. The
+ * warn-and-zero id validation belongs to the stellar/system/ship/outfit
+ * fields of this function, NOT to missions, which fall back to the saved
+ * copy. Modelling the re-roll waits on a mission ship-name timer field.
  */
 void nov_save_unpack_missions(const nov_save_blob *blob,
                               nov_misn_log *log,

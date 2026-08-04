@@ -132,7 +132,18 @@ int nov_pers_link_ok(const nov_pers *p,
     if (v < 0) {
         return 1; /* anywhere */
     }
-    if (v >= 128 && v <= 2175) {
+    /*
+     * The PE's second arm compares LinkSyst to the 0-based system INDEX
+     * (id - 128) with no range test, on top of the id match — so a
+     * person whose LinkSyst is itself a valid index is met in TWO
+     * systems: the one their LinkSyst names and the one whose index
+     * equals it. 29 shipped përs sit in that overlap.
+     */
+    if (v == (int)syst_id - 128) {
+        return 1;
+    }
+    /* The id band runs to 9999 in the PE, not 2175. */
+    if (v >= 128 && v < 9999) {
         return syst_id == (nov_i16)v;
     }
     if (v >= 9999 && v < 15000) {
@@ -260,10 +271,15 @@ nov_i16 nov_pers_pick(const nov_store *store,
         return -1;
     }
     /*
-     * The rejection sample: one uniform draw over the whole table, and
-     * the person appears only if that draw landed on a candidate.
+     * The rejection sample: one uniform draw over the table, and the
+     * person appears only if that draw landed on a candidate. The PE
+     * draws over 0x3fe (1022), one short of the 1023-slot scan, so the
+     * very last table slot is never picked — we drew the full 0x3ff.
+     * (The PE also strikes out a candidate whose government carries flag
+     * 0x800 when its caller's second argument is set; we have no such
+     * parameter, so that gate is not applied.)
      */
-    pick = (nov_i16)(NOV_PERS_FIRST_ID + rnd(NOV_PERS_TABLE));
+    pick = (nov_i16)(NOV_PERS_FIRST_ID + rnd(NOV_PERS_TABLE - 1));
     if (nov_pers_is_retired(retired, pick)) {
         return -1;
     }

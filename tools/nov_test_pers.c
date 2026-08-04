@@ -143,6 +143,13 @@ int main(void)
         expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 1,
                "a system id is that system");
         expect(nov_pers_link_ok(&lp, 131, 128, NULL) == 0, "and not another");
+        /*
+         * The PE also matches LinkSyst against the 0-based system INDEX
+         * (id - 128), so LinkSyst 130 is met in system 258 too — the
+         * two-system reach 29 shipped përs have.
+         */
+        expect(nov_pers_link_ok(&lp, 258, 128, NULL) == 1,
+               "and in the system whose index equals LinkSyst");
 
         lp.link_syst = 10000; /* the Federation, gövt 128 */
         expect(nov_pers_link_ok(&lp, 130, 128, NULL) == 1,
