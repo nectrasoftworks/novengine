@@ -3669,8 +3669,16 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                          * when the g_sim.player is disabled.
                          */
                         nov_npc *an = &g_sim.traffic.npcs[ti];
-                        nov_hail_dispatch dsp =
-                            nov_hail_dispatch_for(!g_sim.vitals.alive);
+                        /*
+                         * The PE dispatches Repair on IsDisabled(player),
+                         * not on death — a disabled-but-alive hulk (armour
+                         * at or below zero) needs the repair ship, not a
+                         * refueller. Passing "not alive" gave a live hulk
+                         * the wrong helper.
+                         */
+                        nov_hail_dispatch dsp = nov_hail_dispatch_for(
+                            !g_sim.vitals.alive ||
+                            g_sim.vitals.armor <= 0.0f);
                         an->took_damage = 0;
                         an->ai_state = NOV_AI_CRUISE;
                         an->fof = NOV_FOF_FRIENDLY;

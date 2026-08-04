@@ -540,9 +540,14 @@ void player_contrib_mask(const nov_store *st,
  * and pay the day's salary/tribute/cröns, roll the spaceport's own
  * mission offers and settle any mission that lands here.
  *
- * PE: FUN_00455e10 — subset, the half before PE hands off to its
- * spaceport dialog. The day tick (00466cb0) and the AvailLoc 3 offer
- * chain (00448670) are PE's, but it runs them from inside 00491f30.
+ * PE: FUN_00455e10 — subset. One ORDERING difference stands: the PE runs
+ * the day tick (00466cb0) on TAKEOFF, after the spaceport dialog returns
+ * (called from 00455e10 at the lift, not the landing), so a crön that
+ * fires changes prices and opens missions on the NEXT landing, and the
+ * day's tribute is not spendable until then. We advance the date here on
+ * landing instead. The AvailLoc 3 offer chain (00448670) is likewise
+ * the PE's, run from inside its own dialog. Moving the tick to takeoff
+ * is invasive enough to leave as a known divergence.
  */
 void enter_landed(const nov_stellar *st,
                   sim_state *sim,
