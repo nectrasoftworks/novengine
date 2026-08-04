@@ -21,7 +21,12 @@
  *            flag; +6 is the mission linkage handed to FUN_0043f080.
  *   +0x295e  16 x 0x8e6 mission RUNTIME images. From FUN_004cb260's
  *            fix-up loop, the load-bearing fields of an active slot are:
- *              +0x45  mission linkage / id (→ FUN_0043f080)
+ *              +0x45  a DAY OFFSET, not the id: FUN_0043f080 is a
+ *                     date-advance helper that writes current-date +
+ *                     misn[+0x45] days into the status block's +6 date
+ *                     field. The mission RESOURCE id (needed to re-parse
+ *                     the def) is elsewhere in the image and is not yet
+ *                     located — the blocker for the import.
  *              +0x47  STR# id and +0x49 1-based index → ship name
  *              +0x4f  STR# id and +0x51 1-based index → subtitle
  *              +0x55  flags; bit 0x10 copies +0x61 into +0x6b
