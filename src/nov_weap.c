@@ -378,7 +378,14 @@ int nov_weap_decay_loss(int decay_frames, float age_s)
     return (int)(frames / (float)(decay_frames + 1));
 }
 
-/* PE: FUN_00436ff0 / FUN_0042f270 — match. */
+/*
+ * PE: FUN_0042f270 — match, its asteroid-hit damage (FUN_00436ff0 is the
+ * ship-hit handler and never touches asteroids). One PE step is left
+ * out: a global "double damage" cheat (DAT_00596d34, a GameLoop pref/key
+ * toggle) that would multiply this by 2. It is 0 in normal play, so
+ * omitting it changes nothing unless that cheat is modelled — which it
+ * is not here. #51.
+ */
 int nov_weap_asteroid_damage(int mass_damage,
                              int energy_damage,
                              unsigned flags2,

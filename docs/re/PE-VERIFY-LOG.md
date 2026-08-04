@@ -408,3 +408,49 @@ the fixes that landed, and the claims found faithful, follow.
 - **`nov_port_ship_in_stock`** — the extra `buy_random>=1` guard is
   redundant with `buy_random>=roll` (roll in [1,100]) for zero and
   negative BuyRandom; behaviour is identical.
+
+## Low-severity band (second agent pass)
+
+A follow-up pass decompiled six functions the first sweep had flagged
+only as notes. Two were genuine, one is an inactive cheat, three held.
+
+### Fixed
+
+- **`nov_playerinfo_extra_outfits` / `_honor_outfits`** — iterated
+  `pilot->inv` (pickup order) with an unstable sort. FUN_0049c050 sweeps
+  the dense resource-indexed outfit array: extras come out descending
+  DispWeight with an ascending-index tie-break and a group's rank is its
+  lowest-id (leader) member's; honors come out in plain ascending-index
+  order with no weight sort. Now sweeps in ascending outfit id, sorts
+  extras with a stable descending insertion sort, and emits honors
+  unsorted.
+- **`nov_body_thrust_write_additive_pf`** — guarded every axis on the
+  cap. FUN_0043b4e0 applies the cap only when step and cap components are
+  both strictly positive or both strictly negative; otherwise (the only
+  reachable case being a zero cap with a non-zero step — MaxSpeed 0 while
+  thrusting off-axis) it adds the step unconditionally. Reproduced the
+  three-way branch, so a MaxSpeed-0 hull now accelerates unbounded as the
+  engine does.
+
+### Documented (inactive cheat)
+
+- **`nov_weap_asteroid_damage`** — the PE (FUN_0042f270) multiplies
+  asteroid damage by 2 when the DAT_00596d34 "double damage" cheat is on.
+  It is 0 in normal play and needs a cheat global we do not carry;
+  omission noted in the anchor.
+
+### Reviewed, no divergence
+
+- **`outfit_apply_buy` / outfitter checkout** — the PE's per-unit order
+  (apply+add, then charge, ship recalc once after) yields the same final
+  credits/inventory/ship as our charge-then-apply-then-rebuild, since
+  neither reads the other's quantity and the rebuild is idempotent. The
+  PE's cash-underflow clamp is unreachable dead code (every unit is gated
+  on full price first), matching our per-unit stop.
+- **`nov_misn_avail_stel_ok`** — every AvailStel band matches; our
+  narrower id bounds map the extra ranges to non-matching ids, so both
+  reject identically. The one unmodelled arm (DAT_00773eea auto-pass) is
+  a caller-context global, outside this pure predicate.
+- **`nov_menu_anim_init`** — the 0.5 stagger (_DAT_00575938) and the CE
+  -1/-6/-11 slide counts reproduce FUN_0048bc90 exactly; the
+  DAT_00735489 snap-to-end arm is handled by our tick's skip path.
