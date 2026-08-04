@@ -111,6 +111,35 @@ int main(void)
     expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 0, "P unregistered");
     ctx.paid = 1;
     expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 1, "P registered");
+    /* With a real progress counter the argument decides. */
+    ctx.paid = 0;
+    ctx.paid_count = 20;
+    expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 1,
+           "P30 passes past a counter of 20");
+    expect(nov_bits_eval_ctx(&b, "P10", &ctx) == 0,
+           "P10 fails within a counter of 20");
+    ctx.paid_count = 0;
+    ctx.paid = 1;
+
+    /*
+     * The parser must not short-circuit past the unread operand: the
+     * "and not" half of a gate stays live even when the first disjunct
+     * is already true.
+     */
+    nov_bits_clear_all(&b);
+    nov_bits_set(&b, 217); /* first disjunct true */
+    nov_bits_set(&b, 324);
+    expect(nov_bits_eval_ctx(&b, "(b217 | b316) & b324", &ctx) == 1,
+           "the AND after a settled OR is still evaluated (true)");
+    nov_bits_clear(&b, 324);
+    expect(nov_bits_eval_ctx(&b, "(b217 | b316) & b324", &ctx) == 0,
+           "and gates the whole expression false when it fails");
+    nov_bits_set(&b, 1301); /* first disjunct true */
+    nov_bits_set(&b, 1302); /* the negated bit is set → !b1302 is false */
+    expect(nov_bits_eval_ctx(&b, "(b1301 | b319) & !b1302", &ctx) == 0,
+           "an 'and not' after a true OR is not skipped");
+    nov_bits_clear_all(&b);
+    ctx.paid = 1;
     /* CE outf Availability shape */
     expect(nov_bits_eval_ctx(&b, "b78 & P30", &ctx) == 0, "b78&P30 need b78");
     nov_bits_set(&b, 78);

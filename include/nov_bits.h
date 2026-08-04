@@ -19,9 +19,20 @@ typedef struct nov_bits {
  */
 enum { NOV_BITS_FX_MAX = 32 };
 
+/* P<n> gates all n when no real counter is supplied. */
+#define NOV_BITS_PAID_ALL 0x7fffffff
+
 typedef struct nov_bits_ctx {
     int gender; /* 0 female, 1 male; default 1 if <0 */
     int paid;   /* 1 if registered; default 1 if <0 */
+    /*
+     * The shareware progress counter P<n> compares against
+     * (DAT_0059799e): an unregistered player fails P<n> while n is at
+     * or below it. 0 (the default) means "every P<n> is gated" — the
+     * pre-argument behaviour — since no caller supplies the real
+     * counter yet; a positive value engages the comparison.
+     */
+    int paid_count;
 
     /* Test Oxxx / Exxx — return 1 if true. */
     int (*has_outfit)(void *user, int outf_id);

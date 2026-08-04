@@ -88,6 +88,7 @@ void nov_bits_ctx_init(nov_bits_ctx *ctx)
     memset(ctx, 0, sizeof(*ctx));
     ctx->gender = 1;
     ctx->paid = 1;
+    ctx->paid_count = 0;
     /* Zero is a real hull and a real system, so "none" has to be said. */
     ctx->ship_change = -1;
     ctx->move_syst = -1;
@@ -182,6 +183,7 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     int val;
     int gender = 1;
     int paid = 1;
+    int paid_count = NOV_BITS_PAID_ALL;
 
     if (ctx != NULL) {
         if (ctx->gender >= 0) {
@@ -189,6 +191,9 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         if (ctx->paid >= 0) {
             paid = ctx->paid ? 1 : 0;
+        }
+        if (ctx->paid_count > 0) {
+            paid_count = ctx->paid_count;
         }
     }
 
@@ -265,12 +270,19 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     }
 
     if (*p == 'P' || *p == 'p') {
-        int days;
+        int n;
         p++;
-        days = parse_index(&p);
-        (void)days;
+        n = parse_index(&p);
         *pp = p;
-        return paid;
+        /*
+         * PE: false ONLY when unregistered AND n <= the shareware
+         * progress counter (class+0xab8 == 0 && n <= DAT_0059799e);
+         * true otherwise. A registered player passes regardless of n.
+         */
+        if (!paid && n >= 0 && n <= paid_count) {
+            return 0;
+        }
+        return 1;
     }
 
     if (*p == 'O' || *p == 'o') {
@@ -341,7 +353,17 @@ static int eval_and(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         p++;
         *pp = p;
-        left = left && eval_not(b, pp, ctx);
+        /*
+         * The parser must ALWAYS advance — the PE (FUN_00449020) is a
+         * flat left-to-right accumulator. C's && would skip eval_not
+         * when left is already false, parking the cursor before the
+         * unread operand and truncating the rest of the expression.
+         */
+        {
+            int right = eval_not(b, pp, ctx);
+
+            left = left && right;
+        }
     }
     return left;
 }
@@ -361,7 +383,12 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         p++;
         *pp = p;
-        left = left || eval_and(b, pp, ctx);
+        /* Always advance the parser (see eval_and): no C || short-cut. */
+        {
+            int right = eval_and(b, pp, ctx);
+
+            left = left || right;
+        }
     }
     return left;
 }
