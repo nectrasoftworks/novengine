@@ -2305,8 +2305,13 @@ int nov_misn_refuse(nov_misn_log *log,
 }
 
 /*
- * PE: FUN_00440aa0 — close, "aborting mission"; the PE also applies the
- * Flags2 0x0002 pay-on-abort rule and its date increment.
+ * PE: FUN_00440aa0 — subset, "aborting mission". The Flags2 0x0002
+ * pay-on-abort and the date increment are NOT here — they live in
+ * FUN_00447d90, the auto-abort (see nov_misn_auto_abort); the old note
+ * contradicted its neighbour. What this anchor holds and we do not is a
+ * 64-slot mission-ship teardown: clearing +0xc8d2 where it matches,
+ * restoring +0x88 from the ship class, FUN_00410670, and an outright
+ * despawn when DAT_007d2b78 is set — recorded for its adopter.
  */
 int nov_misn_abort(nov_misn_log *log,
                    int slot,
@@ -2868,6 +2873,15 @@ void nov_misn_update_special_goals(nov_misn_log *log,
          * at the player's kill total, so shooting passing traffic does
          * nothing for a bounty.
          */
+        /*
+         * The PE wraps every goal arm in an arrival gate (misn+0x2c <
+         * quota → not done): a ShipBehav-1 mission whose ships trickle
+         * in cannot complete before they all arrive. Our per-arm counts
+         * encode that implicitly — a destroy needs quota kills, a
+         * disable quota disabled ships present — except the DISABLE arm,
+         * which could otherwise satisfy on a partial wave that has since
+         * flown off; gate it on the full quota ever having arrived.
+         */
         if (a->def.ship_goal == NOV_MISN_GOAL_DESTROY && a->special_quota > 0) {
             if (a->specials_destroyed >= a->special_quota) {
                 a->combat_goal_done = 1;
@@ -2887,7 +2901,13 @@ void nov_misn_update_special_goals(nov_misn_log *log,
                 fail_mission(log, i, pilot, "special destroyed", world);
                 continue;
             }
-            if (disabled_n >= a->special_quota) {
+            /*
+             * A disable goal needs the whole quota disabled AT ONCE and
+             * present — disabled_n counts only currently-alive disabled
+             * specials, so a wave that arrived, was disabled, and left
+             * cannot satisfy it prematurely.
+             */
+            if (disabled_n >= a->special_quota && a->specials_spawned) {
                 a->combat_goal_done = 1;
                 a->special_prog = disabled_n;
                 printf("Mission \"%s\": disable goal met (%d)\n", a->def.name,

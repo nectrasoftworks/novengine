@@ -636,8 +636,12 @@ void nov_misn_world_init(nov_misn_world *w,
  * If pickup at start, reserves cargo on pilot (fails if no space).
  * Sets deadline from cal when time_limit > 0. Runs OnAccept via world.
  *
- * PE: FUN_0043f100 [MisnBegin] — close, the PE also prints the briefing
- * and starts the mission's special ships.
+ * PE: FUN_0043f100 [MisnBegin] — subset, the PE also prints the briefing
+ * and, at 0043f5a5, zeroes the accepted mission's availability-roll slot
+ * (DAT_00734c20). The claim that it starts the special ships here is
+ * wrong — FUN_0046a870, the only candidate, is a screen redraw; the
+ * ships are spawned elsewhere. The roll-slot zero waits on the rolls
+ * table being threaded through accept.
  */
 /*
  * Accept an offer, using the destinations and cargo the offer list

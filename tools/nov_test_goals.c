@@ -241,6 +241,8 @@ int main(void)
 
         traffic.npcs[0].disabled = 1;
         traffic.npcs[0].armor = 5.0f;
+        /* The ship has arrived, so the arrival gate is open. */
+        log.active[slot].specials_spawned = 1;
         nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
         expect(log.active[slot].combat_goal_done == 1, "disabled special yes");
 
