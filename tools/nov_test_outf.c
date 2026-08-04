@@ -813,6 +813,32 @@ int main(void)
                     }
                 }
                 /*
+                 * Base-stat mods in secondary slots apply too: "Sigma
+                 * Electrical Rewiring" (334) is Shield +100 (primary),
+                 * ShieldRech +50 (secondary 0) and Interference +20
+                 * (secondary 1). The rech and interference were dropped
+                 * before the all-slot pass. #51.
+                 */
+                {
+                    nov_pilot bp;
+                    nov_pilot sp;
+                    nov_ship_class bc;
+                    nov_ship_class sc;
+
+                    memset(&bp, 0, sizeof(bp));
+                    memset(&sp, 0, sizeof(sp));
+                    (void)nov_pilot_add_outf(&sp, 334, 1, 0);
+                    if (nov_port_rebuild_ship(&bc, &st, 128, &bp) == NOV_OK &&
+                        nov_port_rebuild_ship(&sc, &st, 128, &sp) == NOV_OK) {
+                        expect(sc.shields - bc.shields == 100,
+                               "the primary Shield mod applies (+100)");
+                        expect(sc.shield_rech - bc.shield_rech == 50,
+                               "and the secondary-slot ShieldRech mod (+50)");
+                        expect(sp.interference_mod == 20,
+                               "and its secondary-slot interference (+20)");
+                    }
+                }
+                /*
                  * No CE outfit sets Flags 0x2000, so every owned item —
                  * licences included — belongs in the extras list and the
                  * honors arm comes back empty. The split itself is

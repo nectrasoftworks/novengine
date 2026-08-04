@@ -1875,45 +1875,69 @@ int nov_pilot_consume_ammo(nov_pilot *p,
  * rescans the inventory when it is asked for (GetMaxShield 00463550,
  * GetMaxArmor 004637a0, GetMaxFuel 00463a20).
  */
-int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
+/* Apply one (ModType, ModVal) pair to the hull. */
+static int apply_one_stat_mod(nov_ship_class *cls, int mt, int mv)
 {
-    if (cls == NULL || item == NULL) {
-        return 0;
-    }
-    switch (item->mod_type) {
+    switch (mt) {
     case NOV_MOD_WEAPON:
-        return append_weapon_slot(cls, item->mod_val, 1);
+        return append_weapon_slot(cls, (nov_i16)mv, 1);
     case NOV_MOD_CARGO:
-        cls->cargo = (nov_i16)(cls->cargo + item->mod_val);
+        cls->cargo = (nov_i16)(cls->cargo + mv);
         return 1;
     case NOV_MOD_SHIELD:
-        cls->shields = (nov_i16)(cls->shields + item->mod_val);
+        cls->shields = (nov_i16)(cls->shields + mv);
         return 1;
     case NOV_MOD_SHIELD_RECH:
-        cls->shield_rech = (nov_i16)(cls->shield_rech + item->mod_val);
+        cls->shield_rech = (nov_i16)(cls->shield_rech + mv);
         return 1;
     case NOV_MOD_ARMOR_RECH:
         /* PE 004638e0: ModType 29 adds ModVal×0.001/frame, same units. */
-        cls->armor_rech = (nov_i16)(cls->armor_rech + item->mod_val);
+        cls->armor_rech = (nov_i16)(cls->armor_rech + mv);
         return 1;
     case NOV_MOD_ARMOR:
-        cls->armor = (nov_i16)(cls->armor + item->mod_val);
+        cls->armor = (nov_i16)(cls->armor + mv);
         return 1;
     case NOV_MOD_ACCEL:
-        cls->accel = (nov_i16)(cls->accel + item->mod_val);
+        cls->accel = (nov_i16)(cls->accel + mv);
         return 1;
     case NOV_MOD_SPEED:
-        cls->speed = (nov_i16)(cls->speed + item->mod_val);
+        cls->speed = (nov_i16)(cls->speed + mv);
         return 1;
     case NOV_MOD_TURN:
-        cls->turn = (nov_i16)(cls->turn + item->mod_val);
+        cls->turn = (nov_i16)(cls->turn + mv);
         return 1;
     case NOV_MOD_FUEL:
-        cls->fuel = (nov_i16)(cls->fuel + item->mod_val);
+        cls->fuel = (nov_i16)(cls->fuel + mv);
         return 1;
     default:
         return 0;
     }
+}
+
+int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
+{
+    int applied = 0;
+    int slot;
+
+    if (cls == NULL || item == NULL) {
+        return 0;
+    }
+    /*
+     * Every one of the outfit's four mod slots contributes its base-stat
+     * modifier — the PE applies them uniformly. Reading only the primary
+     * dropped the Shield/Armor/Accel/Speed/Turn/Fuel mods that combo
+     * outfits place in a secondary slot (ModType 8 alone is in a
+     * secondary slot on 39 shipped outfits). #51.
+     */
+    for (slot = 0; slot < 4; slot++) {
+        int mt = slot == 0 ? item->mod_type : item->mod_type2[slot - 1];
+        int mv = slot == 0 ? item->mod_val : item->mod_val2[slot - 1];
+
+        if (apply_one_stat_mod(cls, mt, mv)) {
+            applied = 1;
+        }
+    }
+    return applied;
 }
 
 /*
@@ -2008,147 +2032,152 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                 continue;
             }
             c = (int)pilot->inv[i].count;
-            if (item.mod_type == NOV_MOD_IFF) {
-                pilot->has_iff = 1;
-            }
-            if (item.mod_type == NOV_MOD_DENSITY_SCAN) {
-                pilot->has_density = 1;
-            }
-            if (item.mod_type == NOV_MOD_AUTOREFUEL) {
-                pilot->has_autorefuel = 1;
-            }
-            if (item.mod_type == NOV_MOD_FAST_JUMP) {
-                pilot->has_fastjump = 1;
-            }
+            c = (int)pilot->inv[i].count;
             /*
-             * The rest of the Bible's ModType table. Flags for the ones
-             * documented as having no ModVal; ModVal x count for the ones
-             * that scale, since owning two of an outfit doubles its effect.
-             */
-            switch (item.mod_type) {
-            case NOV_MOD_GRAVITY_RESIST:
-                pilot->has_grav_resist = 1;
-                break;
-            case NOV_MOD_DEADLY_RESIST:
-                pilot->has_deadly_resist = 1;
-                break;
-            case NOV_MOD_ESCAPE_POD:
-                pilot->has_escape_pod = 1;
-                break;
-            case NOV_MOD_AUTOEJECT:
-                /*
-                 * PE FUN_00464700 is a bare presence walk over the
-                 * outfits and nothing more — it does not check for the
-                 * escape pod the Bible says is required. Its one caller
-                 * is the ship-destroyed handler, so the flag is all
-                 * there is. Recording it the same way.
-                 */
-                pilot->has_autoeject = 1;
-                break;
-            case NOV_MOD_MINING_SCOOP:
-                pilot->has_mining_scoop = 1;
-                break;
-            case NOV_MOD_REPAIR_SYS:
-                pilot->has_repair_sys = 1;
-                break;
-            case NOV_MOD_INERTIAL_DAMP:
-                pilot->has_inertial_damp = 1;
-                break;
-            case NOV_MOD_MAP:
-                if (item.mod_val > pilot->map_jumps) {
-                    pilot->map_jumps = item.mod_val;
-                }
-                break;
-            case NOV_MOD_HYPER_SPEED:
-                pilot->hyper_speed_mod += item.mod_val * c;
-                break;
-            case NOV_MOD_INTERFERENCE:
-                pilot->interference_mod += item.mod_val * c;
-                break;
-            case NOV_MOD_MARINES:
-                /* Positive marines fight as strength; negative ModVals
-                 * are a flat percentage bonus applied after the odds. */
-                if (item.mod_val >= 0) {
-                    pilot->marines += item.mod_val * c;
-                } else {
-                    pilot->marines_flat += -(int)item.mod_val * c;
-                }
-                break;
-            case NOV_MOD_MURK:
-                pilot->murk_mod += item.mod_val * c;
-                break;
-            case NOV_MOD_CLOAK_SCAN:
-                pilot->cloak_scan |= item.mod_val;
-                break;
-            case NOV_MOD_CLOAK:
-                /* The nibbles do not add; the best device wins. */
-                if (item.mod_val > pilot->cloak_mod_val) {
-                    pilot->cloak_mod_val = item.mod_val;
-                }
-                break;
-            case NOV_MOD_MULTI_JUMP:
-                pilot->multi_jump += item.mod_val * c;
-                break;
-            case NOV_MOD_JAM1:
-            case NOV_MOD_JAM2:
-            case NOV_MOD_JAM3:
-            case NOV_MOD_JAM4:
-                pilot->jam[item.mod_type - NOV_MOD_JAM1] +=
-                    item.mod_val * c;
-                break;
-            case NOV_MOD_ION_DISSIPATE:
-                pilot->ion_dissipate += item.mod_val * c;
-                break;
-            case NOV_MOD_ION_ABSORB:
-                pilot->ion_capacity += item.mod_val * c;
-                break;
-            case NOV_MOD_MAX_GUNS:
-                pilot->max_gun_mod += item.mod_val * c;
-                break;
-            case NOV_MOD_MAX_TURRETS:
-                pilot->max_tur_mod += item.mod_val * c;
-                break;
-            case NOV_MOD_BOMB:
-                /* PE 0046d4b0: only a ModVal above zero arms it. */
-                if (item.mod_val > 0) {
-                    pilot->bomb_desc = item.mod_val;
-                    pilot->bomb_kind = 1;
-                    pilot->bomb_outf = item.id;
-                }
-                break;
-            case NOV_MOD_NONLETHAL_BOMB:
-                pilot->nonlethal_boom = item.mod_val;
-                /* A lethal bomb already aboard takes precedence. */
-                if (pilot->bomb_kind < 1) {
-                    pilot->bomb_kind = 2;
-                    pilot->bomb_outf = item.id;
-                }
-                break;
-            case NOV_MOD_REINF_INHIBIT:
-                /* -1 is a real value ("everyone"), so the unset marker
-                 * has to be something else. */
-                pilot->reinf_inhibit = item.mod_val;
-                break;
-            case NOV_MOD_IFF_SCRAMBLE:
-                pilot->iff_scramble = item.mod_val;
-                break;
-            default:
-                break;
-            }
-            /*
-             * The interference modifier is summed over ALL four mod
-             * slots (PE FUN_0046abb0 walks +4+slot*2), not just the
-             * primary one: "Physical Sense" (252) and "Sigma Electrical
-             * Rewiring" (334) carry ModType 24 in a secondary slot, and
-             * their contribution was silently dropped. #51.
+             * The PE applies EVERY one of an outfit's four mod slots
+             * uniformly (each slot is a (ModType, ModVal) pair). We
+             * used to read the primary slot alone, dropping any mod
+             * that a combo outfit places in a secondary slot — the
+             * shipped data puts Interference, Murk, Jam, IonDissipate
+             * and MaxTurrets there. Run the whole per-mod handling once
+             * per slot. #51.
              */
             {
-                int k;
+                int slot;
 
-                for (k = 0; k < 3; k++) {
-                    if (item.mod_type2[k] == NOV_MOD_INTERFERENCE) {
-                        pilot->interference_mod += item.mod_val2[k] * c;
+                for (slot = 0; slot < 4; slot++) {
+                    nov_i16 mt = slot == 0 ? item.mod_type
+                                           : item.mod_type2[slot - 1];
+                    nov_i16 mv = slot == 0 ? item.mod_val
+                                           : item.mod_val2[slot - 1];
+
+                if (mt == NOV_MOD_IFF) {
+                    pilot->has_iff = 1;
+                }
+                if (mt == NOV_MOD_DENSITY_SCAN) {
+                    pilot->has_density = 1;
+                }
+                if (mt == NOV_MOD_AUTOREFUEL) {
+                    pilot->has_autorefuel = 1;
+                }
+                if (mt == NOV_MOD_FAST_JUMP) {
+                    pilot->has_fastjump = 1;
+                }
+                /*
+                 * The rest of the Bible's ModType table. Flags for the ones
+                 * documented as having no ModVal; ModVal x count for the ones
+                 * that scale, since owning two of an outfit doubles its effect.
+                 */
+                switch (mt) {
+                case NOV_MOD_GRAVITY_RESIST:
+                    pilot->has_grav_resist = 1;
+                    break;
+                case NOV_MOD_DEADLY_RESIST:
+                    pilot->has_deadly_resist = 1;
+                    break;
+                case NOV_MOD_ESCAPE_POD:
+                    pilot->has_escape_pod = 1;
+                    break;
+                case NOV_MOD_AUTOEJECT:
+                    /*
+                     * PE FUN_00464700 is a bare presence walk over the
+                     * outfits and nothing more — it does not check for the
+                     * escape pod the Bible says is required. Its one caller
+                     * is the ship-destroyed handler, so the flag is all
+                     * there is. Recording it the same way.
+                     */
+                    pilot->has_autoeject = 1;
+                    break;
+                case NOV_MOD_MINING_SCOOP:
+                    pilot->has_mining_scoop = 1;
+                    break;
+                case NOV_MOD_REPAIR_SYS:
+                    pilot->has_repair_sys = 1;
+                    break;
+                case NOV_MOD_INERTIAL_DAMP:
+                    pilot->has_inertial_damp = 1;
+                    break;
+                case NOV_MOD_MAP:
+                    if (mv > pilot->map_jumps) {
+                        pilot->map_jumps = mv;
                     }
+                    break;
+                case NOV_MOD_HYPER_SPEED:
+                    pilot->hyper_speed_mod += mv * c;
+                    break;
+                case NOV_MOD_INTERFERENCE:
+                    pilot->interference_mod += mv * c;
+                    break;
+                case NOV_MOD_MARINES:
+                    /* Positive marines fight as strength; negative ModVals
+                     * are a flat percentage bonus applied after the odds. */
+                    if (mv >= 0) {
+                        pilot->marines += mv * c;
+                    } else {
+                        pilot->marines_flat += -(int)mv * c;
+                    }
+                    break;
+                case NOV_MOD_MURK:
+                    pilot->murk_mod += mv * c;
+                    break;
+                case NOV_MOD_CLOAK_SCAN:
+                    pilot->cloak_scan |= mv;
+                    break;
+                case NOV_MOD_CLOAK:
+                    /* The nibbles do not add; the best device wins. */
+                    if (mv > pilot->cloak_mod_val) {
+                        pilot->cloak_mod_val = mv;
+                    }
+                    break;
+                case NOV_MOD_MULTI_JUMP:
+                    pilot->multi_jump += mv * c;
+                    break;
+                case NOV_MOD_JAM1:
+                case NOV_MOD_JAM2:
+                case NOV_MOD_JAM3:
+                case NOV_MOD_JAM4:
+                    pilot->jam[mt - NOV_MOD_JAM1] +=
+                        mv * c;
+                    break;
+                case NOV_MOD_ION_DISSIPATE:
+                    pilot->ion_dissipate += mv * c;
+                    break;
+                case NOV_MOD_ION_ABSORB:
+                    pilot->ion_capacity += mv * c;
+                    break;
+                case NOV_MOD_MAX_GUNS:
+                    pilot->max_gun_mod += mv * c;
+                    break;
+                case NOV_MOD_MAX_TURRETS:
+                    pilot->max_tur_mod += mv * c;
+                    break;
+                case NOV_MOD_BOMB:
+                    /* PE 0046d4b0: only a ModVal above zero arms it. */
+                    if (mv > 0) {
+                        pilot->bomb_desc = mv;
+                        pilot->bomb_kind = 1;
+                        pilot->bomb_outf = item.id;
+                    }
+                    break;
+                case NOV_MOD_NONLETHAL_BOMB:
+                    pilot->nonlethal_boom = mv;
+                    /* A lethal bomb already aboard takes precedence. */
+                    if (pilot->bomb_kind < 1) {
+                        pilot->bomb_kind = 2;
+                        pilot->bomb_outf = item.id;
+                    }
+                    break;
+                case NOV_MOD_REINF_INHIBIT:
+                    /* -1 is a real value ("everyone"), so the unset marker
+                     * has to be something else. */
+                    pilot->reinf_inhibit = mv;
+                    break;
+                case NOV_MOD_IFF_SCRAMBLE:
+                    pilot->iff_scramble = mv;
+                    break;
+                default:
+                    break;
+                }
                 }
             }
             mass_used += nov_outf_mass_tons(&item, smass) * c;
