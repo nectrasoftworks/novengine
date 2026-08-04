@@ -44,30 +44,43 @@ int main(void)
         memset(&f, 0, sizeof(f));
         memset(&h, 0, sizeof(h));
         memset(&neu, 0, sizeof(neu));
+        /*
+         * The PE's four NPC blip categories: a disabled ship is grey, a
+         * ship attacking the player is pure red, the player's escort is
+         * green, everything else is pure BLUE (no neutral yellow).
+         */
         e.alive = 1;
-        e.role = 1;
-        e.fof = NOV_FOF_FRIENDLY;
+        e.role = 1; /* the player's escort */
         f.alive = 1;
         f.role = 0;
         f.fof = NOV_FOF_FRIENDLY;
         h.alive = 1;
         h.role = 0;
         h.fof = NOV_FOF_HOSTILE;
+        h.ai_state = NOV_AI_ENGAGE; /* attacking the player */
         neu.alive = 1;
         neu.role = 0;
         neu.fof = NOV_FOF_NEUTRAL;
         nov_radar_blip_rgb(&e, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "escort radar green");
+        expect(r == 0 && g == 220 && b == 0, "escort radar green");
         nov_radar_blip_rgb(&f, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "friendly traffic radar green");
+        expect(r == 0 && g == 0 && b == 255,
+               "ordinary friendly traffic is blue, not green");
         nov_radar_blip_rgb(&h, &r, &g, &b);
-        expect(r == 220 && g == 60 && b == 50, "hostile radar red");
+        expect(r == 255 && g == 0 && b == 0, "an attacker is pure red");
         nov_radar_blip_rgb(&neu, &r, &g, &b);
-        expect(r == 220 && g == 200 && b == 60, "neutral radar amber");
-        /* Escort must not use hostile red even if fof mis-set. */
-        e.fof = NOV_FOF_HOSTILE;
-        nov_radar_blip_rgb(&e, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "role=1 escort always green");
+        expect(r == 0 && g == 0 && b == 255,
+               "neutral traffic is blue, not amber");
+        /* A disabled hostile is grey, not red. */
+        h.disabled = 1;
+        nov_radar_blip_rgb(&h, &r, &g, &b);
+        expect(r == 128 && g == 128 && b == 128, "a disabled ship is grey");
+        h.disabled = 0;
+        /* A hostile that is NOT engaging the player reads as blue. */
+        h.ai_state = NOV_AI_CRUISE;
+        nov_radar_blip_rgb(&h, &r, &g, &b);
+        expect(r == 0 && g == 0 && b == 255,
+               "government hostility alone is not the red category");
     }
 
     /*

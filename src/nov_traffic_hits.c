@@ -1046,8 +1046,10 @@ int nov_traffic_board_attempt(nov_traffic *t,
         /* Boarding is a crime against the victim's government. */
         nov_traffic_push_crime(t, n->gov, NOV_CRIME_BOARD);
 
+        /* PE FUN_00482940 item 7: roll <= pct, not < — one point more
+         * generous to the player than a strict compare every attempt. */
         r = seed % 100u;
-        if ((int)r < capture_pct) {
+        if ((int)r <= capture_pct) {
             return 1; /* capture */
         }
         /*

@@ -216,7 +216,10 @@ int nov_traffic_hyper_churn(nov_traffic *t,
         }
         dx = n->body.x - cx;
         dy = n->body.y - cy;
-        if (dx * dx + dy * dy > 2200.0f * 2200.0f) {
+        /* The PE's departure radius is 1000 px (_DAT_00575098 = 1e6,
+         * the squared threshold), not 2200 — traffic vanished at more
+         * than twice the distance here. */
+        if (dx * dx + dy * dy > 1000.0f * 1000.0f) {
             int fi;
             printf("%s jumped out of the system.\n", n->name);
             /*
@@ -280,16 +283,31 @@ void nov_traffic_clear_crimes(nov_traffic *t)
  */
 void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b)
 {
-    int r = 220, g = 60, b = 50; /* hostile default */
+    /*
+     * The PE's five categories (FUN_00465f00), in its order — the player
+     * (cyan) is drawn separately, so an NPC blip is one of four: a
+     * DISABLED ship (a preference triple, a mid grey stand-in here); one
+     * currently ATTACKING the player (FUN_0040f6d0, pure red — NOT mere
+     * government FOF); the player's own ESCORT (a preference triple,
+     * green stand-in); or everything else (pure BLUE). There is no
+     * "neutral yellow" — that category was ours.
+     */
+    int r = 0, g = 0, b = 255; /* default: pure blue */
+
     if (n != NULL) {
-        if (n->role == 1 || n->fof == NOV_FOF_FRIENDLY) {
-            r = 80;
+        if (n->disabled) {
+            r = 128;
+            g = 128;
+            b = 128; /* DAT_00733b5c preference; grey stand-in */
+        } else if (n->fof == NOV_FOF_HOSTILE &&
+                   n->ai_state == NOV_AI_ENGAGE) {
+            r = 255;
+            g = 0;
+            b = 0; /* is-attacking-the-player (0040f6d0 stand-in) */
+        } else if (n->role == 1) {
+            r = 0;
             g = 220;
-            b = 120;
-        } else if (n->fof == NOV_FOF_NEUTRAL) {
-            r = 220;
-            g = 200;
-            b = 60;
+            b = 0; /* DAT_00733b32 preference; escort green stand-in */
         }
     }
     if (out_r) {
