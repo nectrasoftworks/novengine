@@ -434,8 +434,10 @@ static int legal_walk(nov_legal *l,
 }
 
 /*
- * PE: FUN_00466fc0 — subset, the record half; the PE also wakes nearby
- * patrols and can revoke ranks over the same crime.
+ * PE: FUN_00466fc0 — subset, the record half. The rank-revocation half
+ * (flags 0x0040 any-crime, 0x0004 affiliated-kill) is now applied at the
+ * crime drain in nov_frame_sim via nov_rank_on_crime; the patrol-waking
+ * half — spawning nearby police to respond — still has no counterpart.
  */
 int nov_legal_apply(nov_legal *l,
                     const nov_legal_map *map,

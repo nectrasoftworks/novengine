@@ -1412,8 +1412,11 @@ int nov_traffic_nearest_ship_at(const nov_traffic *t,
  * is what lets `alt` reach a derelict you mean to board.
  *
  * PE: FUN_00461bd0 — subset, the candidate test: alive (ship+0xb8), not
- * cloaked, escorts only when the modifier asks. PE also requires the
- * candidate to be in the player's system and not dying.
+ * cloaked, escorts only when the modifier asks. The PE's two further
+ * gates — the candidate in the player's system and not in its death
+ * throes — have no counterpart state here: our pool is a single system
+ * and a ship is removed the frame it dies, so there is no dying-but-
+ * targetable window to exclude.
  */
 static int target_ok(const nov_npc *o, int include_escorts,
                      int include_disabled)

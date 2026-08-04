@@ -1152,10 +1152,23 @@ void space_tick(float dt, int win_w, int win_h)
     if (g_sim.traffic.crime_count > 0) {
         int ci;
         for (ci = 0; ci < g_sim.traffic.crime_count; ci++) {
+            nov_i16 vg = g_sim.traffic.crimes[ci].victim_govt;
+            const nov_govt *vgv =
+                vg >= 128 ? nov_govt_get(&govts, vg) : NULL;
+            int no_record =
+                vgv != NULL && (vgv->flags & NOV_GOVT_NO_RECORD) != 0u;
+
             (void)nov_legal_apply(&g_sim.legal, &legal_map, &govts,
-                                  g_sim.world.syst.id,
-                                  g_sim.traffic.crimes[ci].victim_govt,
+                                  g_sim.world.syst.id, vg,
                                   g_sim.traffic.crimes[ci].crime);
+            /*
+             * The same crime can cost a rank (PE 00466fc0's rank half):
+             * flag 0x0040 revokes on any crime, 0x0004 on disabling or
+             * destroying an affiliated ship. A no-record government's
+             * crime revokes nothing.
+             */
+            nov_rank_on_crime(&ranks, g_sim.traffic.crimes[ci].crime, 0,
+                              no_record);
         }
         nov_traffic_clear_crimes(&g_sim.traffic);
         /* Existing gates read g_sim.pilot.legal for the current system. */
@@ -1200,11 +1213,19 @@ void space_tick(float dt, int win_w, int win_h)
                 }
             }
         }
+        /*
+         * PE hyper-countdown knockback suppression: while a jump is
+         * spinning up, a hit still damages but must not shove the player
+         * off the departure vector. Passing NULL velocity pointers
+         * suppresses every knockback and tractor nudge for the frame.
+         */
+        float *kvx = g_sim.hyper_state.active ? NULL : &g_sim.player.body.vx;
+        float *kvy = g_sim.hyper_state.active ? NULL : &g_sim.player.body.vy;
+
         if (nov_traffic_apply_hits_player(
                 &g_sim.traffic, &g_sim.vitals, g_sim.player.body.x,
-                g_sim.player.body.y, &g_sim.player.body.vx,
-                &g_sim.player.body.vy, (float)g_sim.player.cls.mass, knock_cap,
-                &store)) {
+                g_sim.player.body.y, kvx, kvy,
+                (float)g_sim.player.cls.mass, knock_cap, &store)) {
             player_destroyed();
         }
     }

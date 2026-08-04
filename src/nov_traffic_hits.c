@@ -723,7 +723,10 @@ int nov_traffic_apply_hits(nov_traffic *t,
  *
  * PE: FUN_00435830 [HandleShot] — close, the same hit pass aimed at the
  * player, with damage through 004192d0 and the afterburner-aware
- * knockback clamp; PE's hyper-countdown knockback suppression is missing.
+ * knockback clamp. The hyper-countdown knockback suppression is applied
+ * at the caller, which passes NULL velocity pointers while a jump spins
+ * up so a hit damages without shoving the player off the departure
+ * vector.
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
