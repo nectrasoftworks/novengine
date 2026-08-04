@@ -1566,13 +1566,18 @@ static void player_refit_rebuild(void)
     nov_combat_free(&g_sim.combat);
     nov_combat_init(&g_sim.combat);
     (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+    /*
+     * The PE's refit rebuild (FUN_00463260) touches only the weapon and
+     * ammo arrays and the owned-outfit re-add — it never re-inits or
+     * clamps shields, armour or fuel. Re-init gives us the new maxes,
+     * but the CURRENT charges are restored exactly as they were, without
+     * a clamp: selling an armour or shield outfit does not truncate what
+     * you are carrying (the surplus bleeds off naturally).
+     */
     nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-    g_sim.vitals.shields =
-        sh > g_sim.vitals.max_shields ? g_sim.vitals.max_shields : sh;
-    g_sim.vitals.armor =
-        ar > g_sim.vitals.max_armor ? g_sim.vitals.max_armor : ar;
-    g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel ? g_sim.vitals.max_fuel
-                                                     : fuel;
+    g_sim.vitals.shields = sh;
+    g_sim.vitals.armor = ar;
+    g_sim.vitals.fuel = fuel;
     g_sim.vitals.deaths = deaths;
 }
 
@@ -1598,6 +1603,9 @@ static void outfit_apply_sell(int qty)
     o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
     for (i = 0; i < qty; i++) {
         nov_i16 dep = -1;
+        nov_i16 sm = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
+                                               : g_sim.player.cls.free_mass;
+        int unit_price = (int)nov_outf_price(o, sm);
         nov_port_sell_verdict v = nov_port_outfit_can_sell(
             &store, &g_sim.player.cls, &g_sim.pilot, o, 1, &dep);
         int owned;
@@ -1641,11 +1649,17 @@ static void outfit_apply_sell(int qty)
          * snapshot, half below it. The price is the ADJUSTED one the
          * shelf shows today, not what was once paid.
          */
+        /*
+         * The refund is the MASS-SCALED price (FUN_0046e910), the same
+         * function buying uses — a Flags 0x0200 outfit refunds cost x
+         * ship mass, not the raw cost. Full above the door snapshot,
+         * half below it (DAT_00575940).
+         */
         if (slot >= 0 && slot < 0x200 &&
             owned > (int)g_port.outfit_open_owned[slot]) {
-            refund = (int)o->cost;
+            refund = unit_price;
         } else {
-            refund = (int)((float)o->cost * 0.5f); /* DAT_00575940 */
+            refund = (int)((float)unit_price * 0.5f);
         }
         (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1, NULL);
         g_sim.pilot.credits += refund;

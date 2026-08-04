@@ -438,10 +438,12 @@ int nov_menu_hit_button6(int mx,
         int sy;
         int x1 = rects[i].x;
         int y1 = rects[i].y;
+        /* The PE's bounds test (FUN_00475e20) is INCLUSIVE at both
+         * ends, so the right and bottom edge pixel is inside. */
         int x2 = x1 + rects[i].w;
         int y2 = y1 + rects[i].h;
 
-        if (!(mx >= x1 && mx < x2 && my >= y1 && my < y2)) {
+        if (!(mx >= x1 && mx <= x2 && my >= y1 && my <= y2)) {
             continue;
         }
         sp = sprites != NULL ? &sprites[i] : NULL;

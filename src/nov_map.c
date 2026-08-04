@@ -578,8 +578,12 @@ void nov_map_route_commit(nov_map_state *m,
  * next jump continues the same course.
  *
  * PE: FUN_004a7e80 [RouteCompact] — close, the PE drops leading -1 entries
- * from a fixed 32-slot array on the next map open rather than shifting the
- * route down on arrival; the visible effect is the same.
+ * from a fixed 32-slot array (whose slot 0 is the CURRENT system) on the
+ * next map open rather than shifting on arrival; the visible effect is
+ * the same. The PE's second arm — wipe the whole route when its slot 1
+ * is -1 — is measured against that current-included layout, which our
+ * hops-only array does not share, so porting it verbatim would drop a
+ * live final destination a hop early; left as it stands.
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
