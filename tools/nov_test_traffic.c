@@ -617,8 +617,9 @@ int main(void)
 
     /*
      * Disabled has three arms before the armour fraction (PE
-     * FUN_004687b0): an undisableable government, a stellar defender,
-     * and only then a third of MaxArmor.
+     * FUN_004687b0): a DERELICT government (Flags 0x0800) is ALWAYS
+     * disabled, a stellar defender NEVER is, and only then a third of
+     * MaxArmor decides.
      */
     {
         nov_npc dn;
@@ -630,17 +631,19 @@ int main(void)
         dn.def_stellar = -1;
         expect(nov_npc_is_disabled(&dn) == 1,
                "a battered ordinary ship is disabled at a third armour");
-        dn.no_disable = 1;
-        expect(nov_npc_is_disabled(&dn) == 0,
-               "an undisableable government's ship never is");
+        dn.armor = 300.0f; /* full armour */
+        dn.no_disable = 1;  /* gövt Flags 0x0800: a derelict */
+        expect(nov_npc_is_disabled(&dn) == 1,
+               "a derelict-government ship is a hulk even at full armour");
         dn.no_disable = 0;
+        dn.armor = 50.0f;
         dn.def_stellar = 200;
         expect(nov_npc_is_disabled(&dn) == 0,
-               "nor is a stellar's own defender");
+               "but a stellar's own defender is never hulked");
         dn.def_stellar = -1;
         dn.armor = 120.0f; /* above a third of 300 */
         expect(nov_npc_is_disabled(&dn) == 0,
-               "and above a third it flies on");
+               "and an ordinary ship above a third flies on");
     }
 
     if (fails == 0) {
