@@ -470,10 +470,20 @@ int land_status_ok(const nov_spob *sp,
                           const nov_misn_log *missions,
                           const nov_rank_table *rt,
                           const nov_govt_table *gt,
-                          int legal_record)
+                          int legal_record,
+                          int is_dominated)
 {
     int i;
 
+    /*
+     * A dominated stellar clears you outright (TryLandOrDock 0045929d
+     * reads spöb +0x46 and grants landing on it): conquering a planet
+     * is exactly what buys you landing rights when your record would
+     * otherwise refuse you.
+     */
+    if (is_dominated) {
+        return 1;
+    }
     if (sp->min_status == 32767) {
         /* fall through to the overrides */
     } else if (sp->min_status == -32767 ||

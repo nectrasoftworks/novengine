@@ -46,14 +46,16 @@ int main(void)
         nov_govt_table_init(&gt);
 
         make_spob(&sp, 128, 100);
-        expect(land_status_ok(&sp, &log, &rt, &gt, 100) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, 100, 0) == 1,
                "a record exactly at MinStatus lands");
-        expect(land_status_ok(&sp, &log, &rt, &gt, 500) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, 500, 0) == 1,
                "a better record lands");
-        expect(land_status_ok(&sp, &log, &rt, &gt, 99) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, 99, 0) == 0,
                "one point short is refused");
-        expect(land_status_ok(&sp, &log, &rt, &gt, -400) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -400, 0) == 0,
                "a criminal is refused");
+        expect(land_status_ok(&sp, &log, &rt, &gt, -400, 1) == 1,
+               "but a criminal who has dominated the world lands anyway");
 
         /*
          * MinStatus 0 is not "no requirement" — it demands a record that
@@ -61,9 +63,9 @@ int main(void)
          * off ordinary worlds.
          */
         make_spob(&sp, 128, 0);
-        expect(land_status_ok(&sp, &log, &rt, &gt, 0) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, 0, 0) == 1,
                "MinStatus 0 admits a clean record");
-        expect(land_status_ok(&sp, &log, &rt, &gt, -1) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -1, 0) == 0,
                "and turns away the barely criminal");
     }
 
@@ -79,11 +81,11 @@ int main(void)
         nov_govt_table_init(&gt);
 
         make_spob(&sp, 128, -32767);
-        expect(land_status_ok(&sp, &log, &rt, &gt, -30000) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -30000, 0) == 1,
                "MinStatus -32767 always admits");
 
         make_spob(&sp, 128, 32767);
-        expect(land_status_ok(&sp, &log, &rt, &gt, 30000) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, 30000, 0) == 0,
                "MinStatus 32767 refuses even a saint");
     }
 
@@ -105,26 +107,26 @@ int main(void)
         nov_misn_log_init(&log);
         log.active[0].used = 1;
         log.active[0].travel_spob = 200;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 1,
                "a mission travel stellar overrides MinStatus");
 
         nov_misn_log_init(&log);
         log.active[0].used = 1;
         log.active[0].return_spob = 200;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 1,
                "so does a mission return stellar");
 
         nov_misn_log_init(&log);
         log.active[0].used = 1;
         log.active[0].travel_spob = 201; /* a different world */
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 0,
                "a mission elsewhere opens no doors here");
 
         /* An unused slot naming this stellar must not count. */
         nov_misn_log_init(&log);
         log.active[0].used = 0;
         log.active[0].travel_spob = 200;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 0,
                "a finished mission does not keep the door open");
     }
 
@@ -150,18 +152,18 @@ int main(void)
         rt.rank[0].id = 128;
         rt.rank[0].govt = 128;
         rt.rank[0].flags = NOV_RANK_F_IGNORE_MINSTATUS;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 1,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 1,
                "a rank that ignores MinStatus opens a sealed world");
 
         /* The same rank, not actually held, must not help. */
         rt.active[0] = 0;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 0,
                "a rank you have not earned does not");
 
         /* Held, but for a different government. */
         rt.active[0] = 1;
         rt.rank[0].govt = 129;
-        expect(land_status_ok(&sp, &log, &rt, &gt, -5000) == 0,
+        expect(land_status_ok(&sp, &log, &rt, &gt, -5000, 0) == 0,
                "nor one from another government");
     }
 

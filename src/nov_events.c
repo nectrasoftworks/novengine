@@ -2923,7 +2923,9 @@ nov_map_borders_restart(&map);
                 (nov_spob_is_hypergate(&transit->spob) ||
                  nov_spob_is_wormhole(&transit->spob)) &&
                 !land_status_ok(&transit->spob, &g_sim.missions,
-                                &ranks, &govts, g_sim.pilot.legal)) {
+                                &ranks, &govts, g_sim.pilot.legal,
+                                nov_pilot_spob_dominated(&g_sim.pilot,
+                                                         transit->spob.id))) {
                 /*
                  * PE TryLandOrDock: the MinStatus gate runs
                  * before the dispatch on stellar type, so a
@@ -3033,7 +3035,10 @@ nov_map_borders_restart(&map);
             } else if (g_sim.land_tgt != NULL &&
                        !land_status_ok(&g_sim.land_tgt->spob, &g_sim.missions,
                                        &ranks, &govts,
-                                       g_sim.pilot.legal)) {
+                                       g_sim.pilot.legal,
+                                       nov_pilot_spob_dominated(
+                                           &g_sim.pilot,
+                                           g_sim.land_tgt->spob.id))) {
                 /*
                  * PE TryLandOrDock: status below MinStatus →
                  * denial line and no approach.

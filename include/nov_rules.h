@@ -114,7 +114,8 @@ int land_status_ok(const nov_spob *sp,
                    const nov_misn_log *missions,
                    const nov_rank_table *rt,
                    const nov_govt_table *gt,
-                   int legal_record);
+                   int legal_record,
+                   int is_dominated);
 void land_status_deny(const nov_store *store, const nov_spob *sp);
 
 /* Bible bomb outfits: tick the fuse, then detonate. */

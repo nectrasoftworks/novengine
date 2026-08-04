@@ -3148,13 +3148,23 @@ int nov_misn_on_land(nov_misn_log *log,
         }
 
         if (a->travel_spob > 0 && spob_id == a->travel_spob) {
-            a->visited_travel = 1;
-            printf("Mission \"%s\": reached travel goal.\n", a->def.name);
+            int pickup_here = mission_needs_cargo(a) &&
+                              a->def.pickup_mode == NOV_MISN_PICK_TRAVEL &&
+                              !a->cargo_picked;
 
-            /* Pickup at TravelStel */
-            if (mission_needs_cargo(a) &&
-                a->def.pickup_mode == NOV_MISN_PICK_TRAVEL && !a->cargo_picked) {
-                (void)try_add_mission_cargo(a, pilot);
+            /*
+             * The PE sets the travel-reached byte INSIDE the cargo-add
+             * success branch (FUN_004438d0). A pickup that fails because
+             * the hold is full does NOT reach the travel goal — arriving
+             * with a full hold must block it, not silently complete it.
+             */
+            if (pickup_here && !try_add_mission_cargo(a, pilot)) {
+                printf("Mission \"%s\": no room in the hold for the "
+                       "cargo.\n", a->def.name);
+            } else {
+                a->visited_travel = 1;
+                printf("Mission \"%s\": reached travel goal.\n",
+                       a->def.name);
             }
             /* Dropoff at TravelStel */
             if (mission_needs_cargo(a) && a->cargo_picked && !a->cargo_dropped &&
