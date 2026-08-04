@@ -198,7 +198,10 @@ enum {
     NOV_MIS_SCROLL = 3,
     NOV_MIS_TEXT = 4,
     NOV_MIS_TITLE = 5,
-    NOV_MIS_CANCEL = 7
+    NOV_MIS_CANCEL = 7,
+    /* FUN_00441620 draws these two itself: the header line and the date. */
+    NOV_MIS_HEADER = 8,
+    NOV_MIS_DATE = 11
 };
 
 enum {
@@ -469,7 +472,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const char *news_text,
                              nov_i16 news_pict,
                              const struct nov_rank_table *ranks,
-                             int trade_in);
+                             int trade_in,
+                             const nov_calendar *cal);
 
 #ifdef __cplusplus
 }

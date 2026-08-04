@@ -2193,7 +2193,8 @@ static void draw_port_missions(SDL_Renderer *ren,
                                int offer_count,
                                int offer_sel,
                                const nov_misn_log *missions,
-                               const nov_store *store)
+                               const nov_store *store,
+                               const nov_calendar *cal)
 {
     port_dlg *d;
     SDL_Rect list;
@@ -2209,6 +2210,38 @@ static void draw_port_missions(SDL_Renderer *ren,
     }
     d = &p->mission;
     port_dlg_draw_chrome(ren, d, view_w, view_h, 110);
+
+    /*
+     * The header bar (item 8) and the date (item 11), which the PE draws
+     * before anything else: FUN_00441620 puts STR# 2002 [0x167] "The
+     * following missions are available here:" at (item8.left,
+     * item8.top + 0xc) and the FormatDate string (FUN_00468450, our
+     * nov_calendar_format) at (item11.left, item11.bottom) in a dimmer
+     * colour of its own (DAT_00733b5c vs DAT_00733b50).
+     */
+    {
+        SDL_Rect hdr;
+        char buf[96];
+
+        nov_port_dlg_item_rect(d, NOV_MIS_HEADER, &hdr);
+        if (hdr.w > 4 &&
+            nov_strl_get_one(store, 2002, 359, buf, sizeof(buf)) == NOV_OK) {
+            SDL_SetRenderDrawColor(ren, 225, 232, 245, 255);
+            nov_font_draw_clip(ren, hdr.x + 2, hdr.y + 2, buf, 1, hdr.x,
+                               hdr.y, hdr.w, hdr.h);
+        }
+        nov_port_dlg_item_rect(d, NOV_MIS_DATE, &hdr);
+        if (hdr.w > 4 && cal != NULL) {
+            buf[0] = '\0';
+            (void)nov_calendar_format(cal, store, buf, sizeof(buf));
+            if (buf[0] != '\0') {
+                SDL_SetRenderDrawColor(ren, 150, 156, 168, 255);
+                nov_font_draw_clip(ren, hdr.x + 2,
+                                   hdr.y + hdr.h - NOV_FONT_CELL_H - 1, buf,
+                                   1, hdr.x, hdr.y, hdr.w, hdr.h);
+            }
+        }
+    }
     nov_port_dlg_item_rect(d, NOV_MIS_LIST, &list);
 
     row_h = NOV_FONT_CELL_H + 4;
@@ -2243,11 +2276,12 @@ static void draw_port_missions(SDL_Renderer *ren,
             row.w = list.w - 4;
             row.h = row_h - 1;
             if (idx == offer_sel) {
-                SDL_SetRenderDrawColor(ren, 40, 100, 60, 255);
+                /* The PE's list hilite is the same red the buttons use. */
+                SDL_SetRenderDrawColor(ren, 150, 20, 20, 255);
                 SDL_RenderFillRect(ren, &row);
             }
-            snprintf(line, sizeof(line), "%s  +%d", offers[idx].def.name,
-                     (int)offers[idx].def.pay_val);
+            /* The PE lists the mission NAME alone; pay is in the brief. */
+            snprintf(line, sizeof(line), "%.90s", offers[idx].def.name);
             SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
             nov_font_draw_clip(ren, row.x + 4, row.y + 1, line, 1, row.x, row.y,
                                row.w - 2, row.h);
@@ -2268,9 +2302,10 @@ static void draw_port_missions(SDL_Renderer *ren,
                 SDL_RenderFillRect(ren, &text_r);
             }
             snprintf(line, sizeof(line), "%.95s", offers[offer_sel].def.name);
-            SDL_SetRenderDrawColor(ren, 220, 240, 220, 255);
+            SDL_SetRenderDrawColor(ren, 235, 242, 250, 255);
             if (title_r.w > 4) {
-                nov_font_draw_clip(ren, title_r.x + 4, title_r.y + 4, line, 1,
+                /* The PE sets a LARGER face for the title well. */
+                nov_font_draw_clip(ren, title_r.x + 4, title_r.y + 2, line, 2,
                                    title_r.x, title_r.y, title_r.w, title_r.h);
             }
             memset(&desc, 0, sizeof(desc));
@@ -2299,10 +2334,15 @@ static void draw_port_missions(SDL_Renderer *ren,
         }
     }
 
+    /*
+     * The BBS button row is {1: Accept, 7: Leave} — nov_pe_row_bbs, from
+     * FUN_004a1290's table, captions 25 and 0 (STR# 150 [26] and [1]).
+     * Item 7 was captioned "Done", which is a different string.
+     */
     port_dlg_draw_btn(ren, p, d, NOV_MIS_ACCEPT,
                       nov_strl_get(&p->btn_labels, NOV_BTN_ACCEPT), 0);
     port_dlg_draw_btn(ren, p, d, NOV_MIS_CANCEL,
-                      nov_strl_get(&p->btn_labels, NOV_BTN_DONE), 0);
+                      nov_strl_get(&p->btn_labels, NOV_BTN_LEAVE), 0);
     if (missions != NULL && missions->active_count > 0) {
         snprintf(line, sizeof(line), "Active: %d", missions->active_count);
         SDL_SetRenderDrawColor(ren, 220, 210, 140, 255);
@@ -3545,7 +3585,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const char *news_text,
                              nov_i16 news_pict,
                              const nov_rank_table *ranks,
-                             int trade_in)
+                             int trade_in,
+                             const nov_calendar *cal)
 {
     SDL_Rect panel;
     int i;
@@ -3609,7 +3650,8 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                                &ships->items[ships->selected], store);
         } else if (land_screen == LAND_MISSIONS && pui->mission.loaded) {
             draw_port_missions(ren, pui, win_w, win_h, misn_offers,
-                               misn_offer_count, misn_offer_sel, missions, store);
+                               misn_offer_count, misn_offer_sel, missions,
+                               store, cal);
         } else if ((land_screen == LAND_BAR || bar_nested) && pui->bar.loaded) {
             pui->bar_can_hire =
                 escort_fleet != NULL ? nov_escort_can_hire(escort_fleet) : 1;
