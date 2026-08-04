@@ -149,7 +149,9 @@ void run_cron_day(nov_cron_table *ct,
                   nov_world *world,
                   const nov_store *store,
                   const nov_calendar *cal,
-                  nov_pilot *pilot);
+                  nov_pilot *pilot,
+                  nov_u32 base_lo,
+                  nov_u32 base_hi);
 
 /* Tribute from stellars the player has dominated. */
 nov_i32 pay_daily_tribute(const nov_store *store, nov_pilot *pilot);

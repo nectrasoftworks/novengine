@@ -402,6 +402,16 @@ int nov_cron_day_tick(nov_cron_table *t,
  * PE: FUN_0046cca0 — subset, the crön half; the PE also ORs the player's
  * shipclass, ränk and oütf Contribute fields into the same pair.
  */
+/*
+ * The crön half of GetPlayerContribute: OR every active crön's
+ * Contribute into the pair. The PE's FUN_0046cca0 also ORs the
+ * player's shipclass, ränk and oütf Contribute — those are added by the
+ * caller (run_cron_day now ORs nov_port_player_contribute in), so the
+ * crön day-tick's Require tests see the same full mask mission
+ * availability does.
+ *
+ * PE: FUN_0046cca0 — subset, the crön arm.
+ */
 void nov_cron_contribute(const nov_cron_table *t,
                          nov_u32 *out_lo,
                          nov_u32 *out_hi)

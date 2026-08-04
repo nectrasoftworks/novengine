@@ -756,7 +756,9 @@ void run_cron_day(nov_cron_table *ct,
                   nov_world *world,
                   const nov_store *store,
                   const nov_calendar *cal,
-                  nov_pilot *pilot)
+                  nov_pilot *pilot,
+                  nov_u32 base_lo,
+                  nov_u32 base_hi)
 {
     nov_u32 lo = 0;
     nov_u32 hi = 0;
@@ -829,6 +831,15 @@ void run_cron_day(nov_cron_table *ct,
     }
     if (ct != NULL && ct->count != 0) {
         nov_cron_contribute(ct, &lo, &hi);
+        /*
+         * GetPlayerContribute (0046cca0) ORs the player's shipclass,
+         * ränk and oütf Contribute into the same pair the crön half
+         * fills, so a crön Require test sees the WHOLE mask — the same
+         * one mission availability sees. Passing only the crön half made
+         * a Require on a ship/rank/outfit bit read differently here.
+         */
+        lo |= base_lo;
+        hi |= base_hi;
         (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
                                 &pilot->bits, lo, hi, cron_rnd100);
     }

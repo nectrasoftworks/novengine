@@ -356,7 +356,16 @@ void update_player(player_frame *pf)
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(cron_tbl, oops_tbl, world, store, cal, pilot);
+                                    {
+                                        nov_u32 base[2] = {0, 0};
+
+                                        nov_port_player_contribute(
+                                            store, &player->cls, pilot,
+                                            rank_tbl, base);
+                                        run_cron_day(cron_tbl, oops_tbl,
+                                                     world, store, cal, pilot,
+                                                     base[0], base[1]);
+                                    }
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");
