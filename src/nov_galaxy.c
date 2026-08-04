@@ -519,11 +519,21 @@ void nov_galaxy_select_delta(nov_galaxy *g,
 }
 
 /*
- * PE: FUN_00456ca0 — match.
+ * PE: FUN_00456ca0 — close.
  *
- * The rejection loops are kept, with a bounded fallback so a broken rnd
- * cannot hang: the PE counts candidates first, so its unbounded rolls
- * always terminate, and so do these.
+ * The linked branch matches: a random one of the gate's own links,
+ * retried until it resolves, and the true no-candidate case returns -1
+ * for the caller to fizzle (the PE shows STR# 2002 idx 0x54/0x56 and
+ * plays a sound; the caller prints the "not connected" line).
+ *
+ * The UNLINKED branch deviates on purpose. The PE picks ONE random
+ * wormhole out of the whole galaxy — linked or not — and if that single
+ * pick happens to land on a LINKED wormhole it does not retry: sVar5
+ * stays -1 and the tail sets the destination to the CURRENT system, so
+ * the jump plays out but lands you where you started. We instead build
+ * the list of only-unlinked wormholes and pick uniformly among them, so
+ * an unlinked gate always delivers a real destination and never a
+ * jump-to-self. A bounded fallback keeps a broken rnd from hanging. #51.
  */
 nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
                                  const nov_store *store,
