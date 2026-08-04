@@ -7,7 +7,6 @@
 #include "nov_rnd.h"
 
 #include "nov_dude.h"
-#include "nov_outf.h"
 #include "nov_board.h"
 #include "nov_legal.h"
 #include "nov_endian.h"
@@ -812,11 +811,16 @@ static void resolve_default_outfits(nov_traffic *t, nov_npc *n,
                            (size_t)len) != NOV_OK) {
             continue;
         }
-        if (item.mod_type == NOV_MOD_CLOAK) {
-            n->has_cloak = 1;
-            n->cloak_fuel_drain = (item.mod_val >> 4) & 0xf;
-            n->cloak_shield_drain = (item.mod_val >> 8) & 0xf;
-            n->cloak_mod_val = item.mod_val;
+        {
+            /* Any of the four mod slots may carry the cloak (#51). */
+            nov_i16 cv = 0;
+
+            if (nov_outf_find_mod(&item, NOV_MOD_CLOAK, &cv)) {
+                n->has_cloak = 1;
+                n->cloak_fuel_drain = (cv >> 4) & 0xf;
+                n->cloak_shield_drain = (cv >> 8) & 0xf;
+                n->cloak_mod_val = cv;
+            }
         }
     }
 }
