@@ -17,8 +17,22 @@
  *   +0x12    fuel
  *   +0x1a    0x800 x i16 per-system known/explored flags -> syst +0x90
  *   +0x141a  0x800 x i16 per-system LEGAL RECORD -> DAT_00733bc8
- *   +0x281e  16 x 0x14 mission status blocks
- *   +0x295e  16 x 0x8e6 mission runtime images
+ *   +0x281e  16 x 0x14 mission STATUS blocks. Byte 0 is the active
+ *            flag; +6 is the mission linkage handed to FUN_0043f080.
+ *   +0x295e  16 x 0x8e6 mission RUNTIME images. From FUN_004cb260's
+ *            fix-up loop, the load-bearing fields of an active slot are:
+ *              +0x45  mission linkage / id (→ FUN_0043f080)
+ *              +0x47  STR# id and +0x49 1-based index → ship name
+ *              +0x4f  STR# id and +0x51 1-based index → subtitle
+ *              +0x55  flags; bit 0x10 copies +0x61 into +0x6b
+ *              +0x67  zeroed on load
+ *              +0x69  re-randomised to rnd(0x46) + 0x46
+ *              +0x6d, +0xad  the two resolved 63-char strings
+ *            The bulk of the image is the parsed mïsn, re-derivable from
+ *            the store — so a faithful import reads the status block's
+ *            active flag and the id at image +0x45, re-parses the def,
+ *            and restores the per-instance state. Not yet mapped in
+ *            full; the import step is #46.
  *   +0xe6ce  64 x i16 escort ship types (the comment here used to call
  *            this the legal record; the legal record is +0x141a)
  *   +0xe74e  64 x i16 fighter ship types, then three 64-entry flag runs
