@@ -179,18 +179,26 @@ const nov_oops *nov_oops_active_at(const nov_oops_table *t,
                                    int commodity)
 {
     int i;
+    const nov_oops *last = NULL;
 
     if (t == NULL || spob_id < 128) {
         return NULL;
     }
+    /*
+     * The PE scans every slot and, for each disaster hitting this
+     * commodity here, resets the price to base and re-adds that
+     * disaster's delta — so when two disasters overlap on one commodity
+     * the LAST one in slot order wins, not the first. Keep scanning and
+     * return the last match. #51.
+     */
     for (i = 0; i < NOV_OOPS_MAX; i++) {
         if (t->loaded[i] && t->st[i].days_left > 0 &&
             t->st[i].active_spob == spob_id &&
             (int)t->def[i].commodity == commodity) {
-            return &t->def[i];
+            last = &t->def[i];
         }
     }
-    return NULL;
+    return last;
 }
 
 /*
