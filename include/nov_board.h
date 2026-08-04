@@ -32,6 +32,11 @@ extern "C" {
 /* Escorts lend 10 % of their crew and strength (DAT_00575920). */
 #define NOV_BOARD_ESCORT_FRAC   0.1f
 /* Capture odds divisor (DAT_00575928) and cap (PE 0x4b). */
+/*
+ * The divisor under the victim's STRENGTH, not its crew: the PE's
+ * 10.0 at 0x00575928. The name is a leftover from when this was read as
+ * a crew ratio.
+ */
 #define NOV_BOARD_CREW_FACTOR   10.0f
 #define NOV_BOARD_CAPTURE_MAX   75
 
@@ -66,8 +71,21 @@ typedef struct nov_board_in {
     int     player_crew;               /* player hull Crew */
     int     player_strength;           /* player hull Strength */
     int     player_marines;            /* Σ ModType-25 ModVal owned */
-    int     escort_crew;               /* Σ escort hull Crew */
-    int     escort_strength;           /* Σ escort hull Strength */
+    /*
+     * Escort totals: only hulls whose AiType is above 2 count — a
+     * freighter wingman is no help boarding (PE BoardScan sweep).
+     */
+    int     escort_crew;               /* Σ warship-escort hull Crew */
+    int     escort_strength;           /* Σ warship-escort hull Strength */
+    /* Σ |ModVal| of negative ModType 25 — flat percentage bonus. */
+    int     player_marines_flat;
+    /*
+     * Credits this particular ship carries, or zero to derive them from
+     * the hull's cost as every ordinary trader does. A përs sets it from
+     * its own Credits field, +/- 25% — and the Bible reads zero there as
+     * "ignored (no credits)", which is the same thing.
+     */
+    int     carried_credits;
     unsigned roll;                     /* pseudo-random seed for the roll */
 } nov_board_in;
 
@@ -77,16 +95,41 @@ typedef struct nov_board_in {
  * cargo is 50–100 % of the victim's hold of a random flagged commodity;
  * fuel is a random multiple of 10 up to the hull's capacity.
  *
- * PE: FUN_00484230 [BoardScan] — subset, no përs booty, no outfit roll.
+ * PE: FUN_00484230 [BoardScan] — subset; a përs's own outfit grant is
+ * nov_board_grant, and the general plunderable-outfit roll is not ported.
  */
 void nov_board_roll(const nov_board_in *in, nov_board_loot *out);
 
 /*
- * Capture chance in percent (PE FUN_00484230 tail):
- *   10 × (crew + marines + 0.1 × escort crew) / target crew
- *   +10 when the player's strength exceeds 5× the target's
- *   ±5 jitter, clamped to 1..75; 0 when the target is exempt,
- *   uncapturable, crewless, or the escort roster is full.
+ * Resolve a përs's GrantClass/GrantProb/GrantCount into a granted outfit
+ * (see nov_board.c). Needs the store to enumerate outfits by ItemClass.
+ */
+struct nov_store;
+void nov_board_grant(const struct nov_store *store,
+                     int grant_class,
+                     int grant_prob,
+                     int grant_count,
+                     unsigned roll,
+                     nov_i16 *out_id,
+                     int *out_count);
+
+/*
+ * Capture chance in percent (PE FUN_00484230 tail).
+ *
+ * Crew and strength are NOT interchangeable here, and this comment used
+ * to have them the wrong way round — it survived the fix to the code and
+ * would have talked the next reader back out of it:
+ *
+ *   crew     = player crew     + 0.1 x escort crew
+ *   strength = player strength + marines + 0.1 x escort strength
+ *   pct      = strength / (target strength x 10) x 100
+ *   +10      when CREW exceeds 5 x the target's crew
+ *   then +5 - rnd(11), clamped to 1..75
+ *
+ * Marines count as strength, not as crew. The result is 0 when the
+ * target is exempt, uncapturable, crewless, or the escort roster is
+ * full. Escorts only contribute when their hull's AiType is above 2, and
+ * a negative ModType-25 outfit adds straight to the percentage.
  *
  * PE: FUN_00484230 [BoardScan] — match, its tail.
  */

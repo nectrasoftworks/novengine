@@ -10,6 +10,69 @@
 #include <string.h>
 
 /*
+ * Strip a resource name's trailing designer comment.
+ *
+ * Nova's authors write `Recover Stolen Art;Special Klavs 03b` and the
+ * game shows `Recover Stolen Art`: everything from the last semicolon
+ * on is a note to themselves. 700 of CE's 8477 named resources carry
+ * one — 578 of the 791 missions, 26 of the 31 ranks, 55 ships, 18
+ * outfits — so this is not a curiosity, it is most of the text the
+ * player reads.
+ *
+ * The PE walks the Pascal string backwards: the first `;` it meets ends
+ * the name, and it then keeps shortening across trailing spaces and any
+ * further semicolons until it finds a real character.
+ *
+ * PE: FUN_004cd230 — match, called from the resource loader
+ * (FUN_004bd3c0, ten sites) and the mission loader (0043c1fc), so every
+ * name in the game arrives already trimmed.
+ */
+void nov_store_trim_name(char *name)
+{
+    size_t len;
+    int found = 0;
+
+    if (name == NULL) {
+        return;
+    }
+    len = strlen(name);
+    while (len > 0) {
+        char c = name[len - 1];
+
+        if (!found) {
+            if (c != ';') {
+                break;
+            }
+            found = 1;
+            len--;
+        } else if (c == ' ' || c == ';') {
+            len--;
+        } else {
+            break;
+        }
+    }
+    if (found) {
+        name[len] = '\0';
+        return;
+    }
+    /*
+     * No trailing semicolon, so look for one inside: the comment runs
+     * from the last `;` to the end.
+     */
+    {
+        char *semi = strrchr(name, ';');
+
+        if (semi == NULL) {
+            return;
+        }
+        while (semi > name && (semi[-1] == ' ' || semi[-1] == ';')) {
+            semi--;
+        }
+        *semi = '\0';
+    }
+}
+
+/*
  * PE: none — the PE's equivalent is the lazily created archive list
  * DAT_00864f38 (FUN_004ff850, first call into LoadResourceMap); this
  * engine hands the store around explicitly instead of using a global.
@@ -246,6 +309,8 @@ int nov_store_add_rez(nov_store *store, const char *path)
         ref->type = e->type;
         ref->id = e->id;
         memcpy(ref->name, e->name, 256);
+        ref->name[255] = '\0';
+        nov_store_trim_name(ref->name);
         ref->source = (nov_u32)file_i;
         ref->rez_index = e->rez_index;
         ref->length = len;

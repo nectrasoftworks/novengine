@@ -33,7 +33,11 @@ typedef struct nov_escort_fleet {
 
 void nov_escort_init(nov_escort_fleet *f);
 
-/* PE FUN_00468920 clean-room: 1 if count < NOV_ESCORT_MAX. */
+/*
+ * Room for one more? PE FUN_00468920 counts live ships parented to the
+ * player and not linked to a mission; we count roster entries. Six either
+ * way, but the two disagree when mission escorts are out.
+ */
 int nov_escort_can_hire(const nov_escort_fleet *f);
 
 /*
@@ -80,6 +84,14 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
                              int *io_credits,
                              int *out_sold,
                              int *out_upgraded);
+
+/*
+ * The fleet's contribution to the trade hold: every hired hull whose
+ * class AiType is below 3 — the freighters — adds its class Cargo (PE
+ * FUN_00469760's sweep; warships carry nothing for you).
+ */
+int nov_escort_cargo_capacity(const nov_escort_fleet *f,
+                              const nov_store *store);
 
 /* Spawn fleet as friendly NPCs near (px,py). Returns spawned count. */
 int nov_escort_spawn_in_space(nov_escort_fleet *f,

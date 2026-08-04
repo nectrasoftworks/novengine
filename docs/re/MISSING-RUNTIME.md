@@ -26,20 +26,57 @@ Fields seen so far, all found while reversing something else:
 | Offset | Meaning | Seen at |
 |--------|---------|---------|
 | `+0x0a` | state; `5` means "this escort/ship is disabled-for-capture" | `FUN_004687b0` |
-| `+0x12` | a ship index, `-1` when unset | `FUN_0041f330` |
-| `+0x14` | crew or strength count | `FUN_0041f330` |
-| `+0x32`, `+0x33` | two flags the jettison path clears | `FUN_0041f330` |
-| `+0x55` | flags; bit `0x400` suppresses a message | `FUN_0041f330` |
-| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) | `FUN_0045f530` |
-| `+0xad` | **mission ship subtitle** (same convention) | `FUN_0045f530` |
+| `+0x12` | **mission cargo type**, `-1` when the mission carries none | `FUN_0041f330` |
+| `+0x14` | **mission cargo quantity** in tons | `FUN_0041f330` |
+| `+0x32` | the cargo is aboard | `FUN_0041f330` |
+| `+0x33` | the slot is live | `FUN_0041f330` |
+| `+0x55` | flags; bit `0x400` suppresses the "cargo lost" message, `0x10` makes the load re-arm on reload | `FUN_0041f330`, `FUN_004ca120` |
+| `+0x67`, `+0x69` | a counter the pilot load clears and re-arms to rnd(70)+70 | `FUN_004ca120` |
+| `+0x20` | **DatePostInc** — days the calendar jumps on completion or auto-abort (disk `0x65e`) | `FUN_0043f8c0` |
+| `+0x26` | specials destroyed so far | `FUN_00443c60` |
+| `+0x28` | specials boarded so far | `FUN_00443c60` |
+| `+0x2a` | specials disabled so far | `FUN_00443c60` |
+| `+0x2c` | specials still owed a spawn | `FUN_0043f8c0`, `FUN_00443c60` |
+| `+0x2e` | specials that jumped out | `FUN_00443c60` |
+| `+0x30` | ShipCount, the goal target | `FUN_0043f8c0` |
+| `+0x47`, `+0x49` | ShipNameID and the STR# line index rolled from it | `FUN_0043f8c0` |
+| `+0x4f`, `+0x51` | ShipSubtitle and its rolled line index | `FUN_0043f8c0` |
+| `+0x6d` | **mission ship name** (C string, `> 0` first byte means present) — rolled at accept from the ShipNameID STR# (disk +42) | `FUN_0043f8c0`, `FUN_0045f530` |
+| `+0xad` | **mission ship subtitle** (same convention) — from ShipSubtitle (disk +50) | `FUN_0043f8c0`, `FUN_0045f530` |
 
-**Blocks:** the target display's name chain. The PE shows a mission ship's
-own name over the përs name over the hull class (`0045f530`); we do the
-last two. A story ship that should read as itself reads as its hull.
+**`FUN_0043f8c0` is the accept path** and fills most of the record from
+the mïsn resource. Reading it settled three things the engine had wrong:
 
-**To reverse:** the writer. `FUN_0041d6e0` (the mission-ship spawn tick,
-frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) populate it; the accept
-path fills the rest. `list_xrefs` on `DAT_005914b4` gives the full set.
+1. The ship name and subtitle are rolled **once, here**, and the chosen
+   line index is kept at `+0x49`/`+0x51`. A ship keeps its name across
+   system re-entries; rolling at spawn renamed it every visit.
+2. The roll is `rnd(count) + 1` over the STR#'s *own* string count, read
+   from the resource header — not a fixed range.
+3. DatePostInc's disk offset is `0x65e`, immediately ahead of the sixth
+   description string at `0x660`. Five CE missions set it: 172 (180
+   days), 609 and 610 (14), 659 (185, the Auroran training) and 608
+   (`-1`, which the Bible's "greater than zero" makes inert).
+
+`FUN_00443c60` is the goal tick, and it decides every ShipGoal against
+the mission's **own** counters, never the player's kill total:
+
+| Goal | Test |
+|------|------|
+| 0 destroy | `ShipCount <= +0x26` |
+| 1 disable | `ShipCount <= +0x2a`, and `+0x26 > 0` **fails** it outright |
+| 2 board / 5 rescue | `ShipCount <= +0x28` |
+| 3 escort | fails on `+0x26` or `+0x2a` above zero, else met while one is alive |
+| 6 chase | `ShipCount <= +0x2e + +0x26` |
+| −1 none | met on sight; the mission asks nothing of its ships |
+
+Every comparison is `<=`, so a goal with ShipCount 0 is met the moment it
+is looked at — there is no floor of one.
+
+**Still to reverse:** `+0x2c` and `+0x2e`, the still-owed and jumped-out
+counts. We track destroyed and disabled now, but derive chase progress by
+scanning live traffic each tick, which agrees on the outcome and not on
+ships that leave offscreen. `FUN_0041d6e0` (the mission-ship spawn tick,
+frame slot 14) and `FUN_0041cf40` (MisnShipSpawn) are the writers.
 
 ## escort slots — `DAT_005914b8`, stride `0x14`
 
@@ -65,26 +102,19 @@ the type record; find the write that feeds the info dialog's Length row.
 
 ## jünk — specialised commodities (23 resources)
 
-**Not a runtime table: a whole trading subsystem that is absent while
-being listed as implemented.**
+**PORTED** (nov_junk + pilot.junk holdings): the parser, the exchange's
+two seated rows (PE DAT_007d4bb2/B4 — bought-here at base × spread with
+BuyOn, sold-here at base ÷ spread with SellOn, last table match wins),
+cargo accounting (GetCargoUsed 0046a5d0's jünk loop) and a v8 save tail.
+The PE runtime is the 0x80 × 0x526 table at DAT_005914bc, loader pass
+004c58c5, holdings column +0x22.
 
-The Bible: "Junk resources store info on specialized commodities that can
-be bought and sold at a few locations." Each carries `SoldAt1-8` and
-`BoughtAt1-8` stellar ids, a `BasePrice`, a `ScanMask` making it
-contraband to matching governments, an `LCName` for the player-info
-screen, and `Flags` — `0x0001` tribbles (it multiplies in your hold) and
-`0x0002` perishable (it decays away).
-
-The shipped data is live, not dormant: jünk 128 "Vrenna Ice Lizard Pelts"
-sells at spöb 219 and 449 and is bought at six others, base price 750.
-
-**What we do:** read the resource's *name*, in one place, to expand a
-mission's `<CT>` token. Nothing else. `nov_pilot.cargo` has six slots —
-the standard commodities — so a jünk cargo cannot be held at all.
-
-**Blocks:** the specialised-commodity trade entirely; 13 CE missions that
-carry jünk cargo (`walkthrough-conformance.md`); jünk contraband in the
-police scan (`police-scan.md`); the tribbles and perishable behaviours.
+**Still open from the same table:** jünk contraband in the police scan
+(`police-scan.md`); the tribbles (0x0001) and perishable (0x0002) hold
+behaviours — no stock CE record sets either flag, and the PE function
+that applies them is unlocated; the status-bar Abbrev line
+(FUN_004612c0 reads runtime +0x128); the player-info LCName grouping
+(0049c050).
 
 **To implement:** no reversing needed — the Bible documents every field.
 It needs a parser, cargo slots beyond the six, and the buy/sell gating on
@@ -92,8 +122,12 @@ SoldAt/BoughtAt.
 
 ## öops — planetary disasters (19 resources)
 
-**Also absent, also listed as implemented, and not mentioned anywhere
-else in these docs.**
+**PORTED** (nov_oops): daily Freq roll (FUN_00424f90) beside the crön
+clock, base+delta price override with the 5-cr floor (0048c730), the
+disaster name in the exchange row, v7 save tail. Open: the +0x20d
+re-roll gate byte (no stock record reaches it), Stellar -1's random
+inhabited pick (nothing supplies the picker), and the news surface
+(0047d600 reads the table for Holovid).
 
 The Bible: "Oops resources contain info on planetary disasters … these
 occurrences simply affect the price of a single commodity at a planet or

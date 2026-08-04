@@ -13,6 +13,8 @@
 #include "nov_char.h"
 #include "nov_combat.h"
 #include "nov_cron.h"
+#include "nov_junk.h"
+#include "nov_oops.h"
 #include "nov_dialog.h"
 #include "nov_display.h"
 #include "nov_escort.h"
@@ -139,6 +141,8 @@ typedef struct player_frame {
     const nov_rank_table *ranks;
     /* Timed events on a day boundary; firing records into the table. */
     nov_cron_table       *crons;
+    /* Planetary disasters, rolled on the same boundary. */
+    nov_oops_table       *oopses;
     nov_map_state        *map;
     /* Jumps still owed by a plotted course, and reinforcement state. */
     int                *multi_jump_left;
@@ -164,7 +168,13 @@ enum {
      * branches still guarded on it are unreachable; kept for now so the
      * enum values do not shift under the save format.
      */
-    MODE_HYPER = 2,
+    /*
+     * 2 was a separate hyperspace screen. The PE has no such thing —
+     * the map dialog is the destination picker (docs/re/map.md §12
+     * rows 1, 14, 15) — so the value is retired rather than reused, to
+     * keep any stale integer in a save or a log from meaning something
+     * new.
+     */
     MODE_MAP = 3,
     MODE_MENU = 4 /* PE main screen: New / Open / Quit (FUN_00486ed0) */
 };
@@ -322,6 +332,8 @@ extern display_pass g_disp;
 extern char  g_msg_text[256];
 extern float g_msg_time;
 void nov_message_post(const char *text);
+/* The PE's DAT_007354aa: silence the message line wholesale. */
+void nov_message_suppress(int on);
 void post_launch_message(const nov_store *st,
                          const char *spob_name,
                          const nov_calendar *cal);
@@ -440,11 +452,57 @@ const nov_stellar *nov_stellar_target(void);
 typedef struct port_state {
     int                   screen;   /* LAND_* */
     SDL_Texture          *tex;      /* the landscape behind the chrome */
+    /*
+     * The one-at-a-time mission offer: which jobs have been turned down
+     * at this location, and when the next one is due. The PE runs the
+     * same two pieces of state (DAT_00773eed and DAT_00776af4).
+     */
+    nov_misn_offer_state  offer_state;
+    unsigned              offer_due_ms;
     int                   hub_ids[HUB_MAX];
+    /* 1 when the stellar offers that service; the rest draw greyed. */
+    int                   hub_on[HUB_MAX];
     int                   hub_n;
     int                   hub_sel;
+    /*
+     * The hub button currently held down (a HUB_* id, -1 none). The PE
+     * spins while the mouse is down, drawing the button hilited, and
+     * commits only if the release lands on the same button
+     * (FUN_0049fe10's track loop).
+     */
+    int                   hub_pressed;
     int                   trade_sel;
+    /*
+     * The two seated jünk rows (PE DAT_007d4bb2/B4, recomputed when the
+     * exchange opens at 0048c730): record slots into the jünk table, -1
+     * for an empty seat. Row 6 = the type this stellar buys, row 7 =
+     * the type it sells.
+     */
+    int                   junk_bought_row;
+    int                   junk_sold_row;
     nov_port_outfit_list  outfit_shop;
+    /*
+     * Per-visit outfitter flags (PE statics DAT_007d4c08/09, cleared when
+     * the dialog opens at 0048eb2d): once a map is bought or the record
+     * cleaned, that category greys out for the rest of the visit
+     * (00491950 reads them; the purchase path 00427770 sets them).
+     */
+    int                   outfit_bought_map;
+    int                   outfit_cleaned_record;
+    /*
+     * Owned counts when the outfitter opened (PE 0048ea70's stack
+     * snapshot): an item sold back down to this count refunds at FULL
+     * price — buying and selling within one visit is a free undo; only
+     * below the snapshot does the 50% cut apply. Indexed by id − 128.
+     */
+    nov_i16               outfit_open_owned[0x200];
+    /*
+     * The bar's news dialog text (PE 0047d600), composed once when the
+     * dialog opens: a crön's line, an öops story, or the quiet-day
+     * fallback, under the STR# 8100 headline.
+     */
+    char                  news_head[128];
+    char                  news_text[512];
     nov_port_ship_list    ship_shop;
     /* The mission board, rebuilt by whichever screen was entered last. */
     nov_misn_offer        offers[NOV_MISN_OFFER_MAX];
@@ -479,11 +537,23 @@ typedef struct port_state {
      * The comms dialog (PE DLOG 1007). Open while hailing a ship: the
      * NPC slot, the reply it gave, and the class/status lines beside it.
      */
+    /*
+     * The capture prompt (PE DLOG 1018, runner 00497eb0): "keep your old
+     * ship as an escort?" — armed when a capture succeeds and the two
+     * PE gates pass. Holds the prize hull until the player answers.
+     */
+    int                   capture_ask;   /* 1 while the prompt is up */
+    nov_i16               capture_prize; /* the captured hull's ship id */
+    int                   capture_npc;   /* the boarded slot to despawn */
     int                   comm_npc; /* NPC slot, -1 when closed */
     char                  comm_msg[240];
     char                  comm_class[96];
     char                  comm_status[64];
     nov_i16               comm_pict;
+    /* Govt Flags2 bit 0: the {1,4,2} bribe item set (FUN_004a0bc0). */
+    int                   comm_bribe;
+    /* STR# 150 label for the middle button: 23 / 25 / 32 (1-based). */
+    int                   comm_middle;
 } port_state;
 
 extern port_state g_port;
@@ -497,15 +567,14 @@ const char *map_syst_name(const nov_galaxy *g, nov_i16 id);
 void hyper_dests_clear(hyper_dests *hd);
 void hyper_dests_build(hyper_dests *hd, const nov_store *store,
                        const nov_syst *syst);
-void draw_hyper_map(SDL_Renderer *ren, int win_w, int win_h,
-                    const nov_syst *here, const hyper_dests *hd);
 void draw_galaxy_full(SDL_Renderer *ren, int win_w, int win_h,
                       const nov_galaxy *gal, const nov_nebu_set *nebs,
                       nov_i16 here_id, const nov_map_state *ms,
                       const nov_syst *here, nov_port_ui *pui,
                       const nov_legal *lg,
                       int (*dominated_here)(nov_i16 syst_id),
-                      const nov_govt_table *gt, const nov_misn_log *missions);
+                      const nov_govt_table *gt, const nov_misn_log *missions,
+                      const nov_store *store, const nov_calendar *cal);
 
 /* --- nov_dlgui.c --- */
 enum { DLG_LIST_ROW_H = 15 };
@@ -514,6 +583,10 @@ void build_keys_dialog(nov_dialog *d, const nov_keymap *keys,
 void build_prefs_dialog(nov_dialog *d, nov_prefs *p, const nov_ditl *ditl,
                         int ditl_ok, const nov_store *store);
 void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz);
+void build_trade_qty_dialog(nov_dialog *d,
+                            const char *caption,
+                            char *text,
+                            size_t text_sz);
 void build_new_pilot_dialog(nov_dialog *d, char *name, size_t name_sz,
                             char *ship, size_t ship_sz, char *file,
                             size_t file_sz, int *gender, int *strict);
@@ -528,6 +601,8 @@ void draw_dialog(SDL_Renderer *ren, const nov_dialog *d, int win_w, int win_h,
 /* --- shared rule tables (defined in main.c) --- */
 extern nov_rank_table ranks;
 extern nov_cron_table crons;
+extern nov_oops_table oopses;
+extern nov_junk_table junks;
 extern nov_flet_table flets;
 extern nov_govt_table govts;
 extern nov_legal_map legal_map;
@@ -556,13 +631,37 @@ void place_after_hyper(game_ship *gs, const nov_world *world, nov_i16 from_gx,
                        nov_i16 from_gy);
 const char *hub_name(int id);
 void land_build_hub(const nov_spob *spob, int can_recharge, int *hub_ids,
-                    int *hub_n);
+                    int *hub_on, int *hub_n);
 void print_desc_preview(const char *label, const char *text);
 void enter_landed(const nov_stellar *st, sim_state *sim, port_state *port,
                   const nov_store *store, SDL_Renderer *ren,
-                  int escort_fleet_count, float *ambient);
+                  float *ambient);
 void leave_landed(sim_state *sim, port_state *port, int *mode);
-void shop_offers_on_enter(int loc, int ret_screen, unsigned seed,
+/*
+ * Rebuild the available-mission list after a mission changes state —
+ * the PE's second and last rebuild trigger.
+ */
+/* Install the world-side set-expression effects (C/E/H, M/N, T, Y/U). */
+void install_scriptfx(void);
+
+void misn_pool_refresh(const nov_store *store, sim_state *sim,
+                       const nov_stellar *st);
+
+/*
+ * The player's Contribute mask — the ship's, plus every outfit's. Both
+ * the offer gates and the crön tick ask for it.
+ */
+void player_contrib_mask(const nov_store *store, sim_state *sim,
+                         nov_u32 out[2]);
+
+/* Arrive somewhere that offers missions; start the approach timer. */
+void port_arm_offer(port_state *port, int avail_loc);
+
+/* One idle pass: put an offer on screen if one is due. */
+int port_tick_offer(port_state *port, int avail_loc,
+                    const nov_store *store, sim_state *sim);
+
+void shop_offers_on_enter(int loc, int ret_screen,
                           const nov_store *store, const nov_stellar *st,
                           sim_state *sim, port_state *port,
                           int *offer_return);
@@ -581,6 +680,7 @@ void activate_hub_service(int svc,
  */
 int do_hyper_jump(game_ship *player, nov_world *world, nov_combat *combat,
                   nov_traffic *traffic, nov_player_vitals *vitals,
+                  const nov_pilot *pilot,
                   const nov_store *store, const nov_nebu_set *nebulae,
                   const nov_nebu **active_nebu, SDL_Renderer *ren,
                   SDL_Texture **nebu_tex, int *nebu_w, int *nebu_h,

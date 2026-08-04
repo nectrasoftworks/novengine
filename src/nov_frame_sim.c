@@ -13,6 +13,8 @@
  * tick, then exactly one of menu/map/g_sim.world frame, then present. App
  * layer only.
  */
+#include "nov_outf.h"
+#include "nov_pd.h"
 #include "nov_app.h"
 #include "nov_app_state.h"
 
@@ -37,6 +39,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>
+
+/* Defined below, next to the rest of the day-to-day player state. */
+static void player_destroyed(void);
 
 /*
  * One MODE_SPACE simulation step, in the PE's order: the player's frame
@@ -99,6 +104,7 @@ void space_tick(float dt, int win_w, int win_h)
         .active_nebu = &g_sim.active_nebu,
         .ranks = &ranks,
         .crons = &crons,
+        .oopses = &oopses,
         .map = &map,
         .multi_jump_left = &g_tick.multi_jump_left,
         .reinforce_cooldown = &g_tick.reinforce_cooldown,
@@ -120,7 +126,12 @@ void space_tick(float dt, int win_w, int win_h)
     update_player(&pf);
     nov_profile_end(2);
 
-    nov_combat_step(&g_sim.combat, dt);
+    /*
+     * The player's shot pool steps AFTER the AI (FUN_004186b0 runs
+     * AI_Routines per ship at 00418e56 and the 128-slot HandleShot loop
+     * only afterwards), so shots resolve against THIS frame's
+     * decisions; it used to run here, a one-frame skew on every seeker.
+     */
     /*
      * Stellar animation is driven below, per stellar and with a random
      * source. Calling nov_world_step here as well advanced every strip
@@ -223,8 +234,13 @@ void space_tick(float dt, int win_w, int win_h)
                 mw.ranks = &ranks;
                 mw.legal = &g_sim.legal;
                 mw.legal_map = &legal_map;
-                nov_misn_fail_scanned(&g_sim.missions, slot, &g_sim.pilot,
-                                      &mw);
+                mw.govts = &govts;
+                /*
+                 * Only a mission flagged 0x0020 fails here; the rest are
+                 * confiscated and fined and carry on.
+                 */
+                (void)nov_misn_fail_scanned(&g_sim.missions, slot,
+                                            &g_sim.pilot, &mw);
                 nov_traffic_push_crime(&g_sim.traffic, sn->gov,
                                        NOV_CRIME_SMUGGLE);
                 if (fine > 0) {
@@ -265,12 +281,22 @@ void space_tick(float dt, int win_w, int win_h)
      * count and each rock drifts and spins.
      */
     if (g_tick.roid_syst != g_sim.world.syst.id) {
+        int fill;
+
         g_tick.roid_syst = g_sim.world.syst.id;
         nov_asteroid_field_enter(&g_sim.roids, &store, &g_sim.world.syst);
+        /* Initial fill: scatter the whole screen at once (box arm). */
+        for (fill = 0; fill < NOV_ROID_MAX; fill++) {
+            nov_asteroid_spawn(&g_sim.roids, g_sim.player.body.x,
+                               g_sim.player.body.y,
+                               nov_status_view_w(&sbar, win_w), win_h,
+                               star_rnd, 0);
+        }
     }
+    /* Per-frame top-up drifts in from the view edge. */
     nov_asteroid_spawn(&g_sim.roids, g_sim.player.body.x, g_sim.player.body.y,
                        nov_status_view_w(&sbar, win_w), win_h,
-                       star_rnd);
+                       star_rnd, 1);
     nov_asteroid_step(&g_sim.roids, dt);
     /*
      * PE 0042cd10 also owns stellar animation: AnimDelay paces
@@ -313,6 +339,8 @@ void space_tick(float dt, int win_w, int win_h)
     sbar.radar_blank = nov_interf_blank(
         (int)g_sim.world.syst.interference, g_sim.pilot.interference_mod,
         jam_roll);
+    sbar.radar_interf = nov_interf_effective(
+        (int)g_sim.world.syst.interference, g_sim.pilot.interference_mod);
     /*
      * ModType 32: chain into the next hop of the course while the
      * multi-jump allowance lasts.
@@ -360,8 +388,42 @@ void space_tick(float dt, int win_w, int win_h)
      * hostile that is losing calls in the system's flët, unless
      * the g_sim.player's ModType 44 inhibitor silences it.
      */
+    /*
+     * A called fleet arrives after ReinfTime frames, not instantly:
+     * count the transit down and spawn when it lands.
+     */
     if (g_tick.reinforce_cooldown > 0.0f) {
         g_tick.reinforce_cooldown -= dt;
+        if (g_tick.reinforce_cooldown <= 0.0f &&
+            g_sim.world.syst.reinforce_fleet >= 128) {
+            const nov_flet *rf =
+                (g_sim.world.syst.reinforce_fleet - 128 >= 0 &&
+                 g_sim.world.syst.reinforce_fleet - 128 < NOV_FLET_MAX &&
+                 flets.loaded[g_sim.world.syst.reinforce_fleet - 128])
+                    ? &flets.f[g_sim.world.syst.reinforce_fleet - 128]
+                    : NULL;
+
+            if (rf != NULL) {
+                nov_i16 ships[32];
+                int rn2 = nov_flet_roster(
+                    rf, ships, (int)(sizeof(ships) / sizeof(ships[0])),
+                    flet_rnd);
+                int k;
+
+                for (k = 0; k < rn2; k++) {
+                    int slot = nov_traffic_spawn_special(
+                        &g_sim.traffic, &store, ships[k],
+                        g_sim.player.body.x + (float)(nov_rnd(800) - 400),
+                        g_sim.player.body.y + (float)(nov_rnd(800) - 400),
+                        (float)nov_rnd(360), NOV_FOF_HOSTILE, 0);
+
+                    if (slot < 0) {
+                        break;
+                    }
+                    g_sim.traffic.npcs[slot].gov = rf->govt;
+                }
+            }
+        }
     }
     if (g_sim.world.syst.reinforce_fleet >= 128) {
         int ri2;
@@ -386,8 +448,36 @@ void space_tick(float dt, int win_w, int win_h)
             rq.fleet_id = g_sim.world.syst.reinforce_fleet;
             rq.fleet_gov = rf != NULL ? rf->govt : (nov_i16)-1;
             rq.odds = rn->odds;
-            rq.odds_threshold = 0.0f;
-            rq.cooldown_left = g_tick.reinforce_cooldown;
+            /*
+             * The PE waits until the odds pass HALF the fleet
+             * government's MaxOdds (fleetgovt +0x60 x 0.5, 0x00575038)
+             * — not zero, which called reinforcements for every losing
+             * ship of an allied government.
+             */
+            {
+                const nov_govt *fg =
+                    rq.fleet_gov >= 128
+                        ? nov_govt_get(&govts, rq.fleet_gov)
+                        : NULL;
+
+                rq.odds_threshold =
+                    fg != NULL ? nov_govt_max_odds_ratio(fg) * 0.5f : 0.0f;
+            }
+            /*
+             * The regeneration gate is the persistent per-system DAY
+             * counter (sÿst +0xc4, Bible ReinfIntrval) — not a frame
+             * timer. A transit already under way also blocks a re-call.
+             */
+            {
+                int si = (int)g_sim.world.syst.id - 128;
+
+                rq.cooldown_left =
+                    (si >= 0 && si < 0x800 &&
+                     g_sim.pilot.reinf_days[si] > 0) ||
+                            g_tick.reinforce_cooldown > 0.0f
+                        ? 1.0f
+                        : 0.0f;
+            }
             rq.already_blocked = g_tick.reinforce_blocked;
             rq.inhibit_class = g_sim.pilot.reinf_inhibit;
 
@@ -398,41 +488,33 @@ void space_tick(float dt, int win_w, int win_h)
                 continue;
             }
             if (rf != NULL) {
-                nov_i16 ships[32];
-                int rn2 = nov_flet_roster(
-                    rf, ships,
-                    (int)(sizeof(ships) / sizeof(ships[0])),
-                    flet_rnd);
-                int k;
-                int up = 0;
+                /*
+                 * The call goes out: the fleet arrives after ReinfTime
+                 * frames (Bible: 30 = one second), and the system's
+                 * ReinfIntrval in days must pass before another call.
+                 */
+                g_tick.reinforce_cooldown =
+                    (float)g_sim.world.syst.reinforce_time / NOV_TICK_HZ;
+                if (g_tick.reinforce_cooldown <= 0.0f) {
+                    g_tick.reinforce_cooldown = 0.01f;
+                }
+                {
+                    int si = (int)g_sim.world.syst.id - 128;
 
-                for (k = 0; k < rn2; k++) {
-                    int slot = nov_traffic_spawn_special(
-                        &g_sim.traffic, &store, ships[k],
-                        g_sim.player.body.x + (float)(nov_rnd(800) - 400),
-                        g_sim.player.body.y + (float)(nov_rnd(800) - 400),
-                        (float)nov_rnd(360), NOV_FOF_HOSTILE, 0);
-
-                    if (slot < 0) {
-                        break;
+                    if (si >= 0 && si < 0x800) {
+                        g_sim.pilot.reinf_days[si] =
+                            g_sim.world.syst.reinforce_interval;
                     }
-                    g_sim.traffic.npcs[slot].gov = rf->govt;
-                    up++;
                 }
-                if (up > 0) {
-                    nov_log("Sensors detect a %s reinforcement fleet "
-                           "approaching.\n",
-                           rf->name);
-                }
+                nov_log("Sensors detect a %s reinforcement fleet "
+                       "approaching.\n",
+                       rf->name);
             }
-            /* PE resets the cooldown from the system's interval. */
-            g_tick.reinforce_cooldown =
-                (float)g_sim.world.syst.reinforce_interval / NOV_TICK_HZ;
             break;
         }
     }
     /* Publish the g_sim.player's own jamming for incoming seekers. */
-    nov_traffic_set_player_jam(&g_sim.traffic, g_sim.pilot.jam, jam_roll);
+    nov_traffic_set_player_jam(&g_sim.traffic, g_sim.pilot.jam, nov_rnd);
     {
         int ti2 =
             nov_traffic_nearest_hostile_at(&g_sim.traffic, g_sim.player.body.x,
@@ -440,14 +522,17 @@ void space_tick(float dt, int win_w, int win_h)
 
         if (ti2 >= 0 && g_sim.traffic.npcs[ti2].alive) {
             const nov_npc *tn2 = &g_sim.traffic.npcs[ti2];
-            int tjam[NOV_JAM_TYPES];
+            int tjam[NOV_JAM_TYPES] = {0, 0, 0, 0};
 
             nov_combat_seek(&g_sim.combat, dt, tn2->body.x, tn2->body.y, 1);
-            nov_jam_from_govt(
-                tn2->gov >= 128 ? nov_govt_get(&govts, tn2->gov)
-                                : NULL,
-                tn2->ai_type, tjam);
-            (void)nov_combat_apply_jamming(&g_sim.combat, tjam, jam_roll);
+            /* A disabled target jams nothing (FUN_00464810's first arm). */
+            if (!tn2->disabled) {
+                nov_jam_strength(tn2->gov >= 128
+                                     ? nov_govt_get(&govts, tn2->gov)
+                                     : NULL,
+                                 &tn2->cls, &store, tjam);
+            }
+            (void)nov_combat_apply_jamming(&g_sim.combat, tjam, nov_rnd);
         }
     }
     /*
@@ -470,10 +555,7 @@ void space_tick(float dt, int win_w, int win_h)
     if (check_bombs(&g_sim.pilot, &store, &g_sim.traffic, &g_sim.vitals,
                     g_sim.player.body.x, g_sim.player.body.y, &g_tick.bomb,
                     dt)) {
-        (void)player_escape_pod(&g_sim.pilot, &store);
-        place_at_first_stellar(&g_sim.player, &g_sim.world);
-        nov_player_vitals_refill(&g_sim.vitals);
-        nov_log("Respawned (deaths=%d).\n", g_sim.vitals.deaths);
+        player_destroyed();
     }
     /*
      * Stellar gravity (PE StellarGravityStep 0043adb0). Bible:
@@ -484,6 +566,7 @@ void space_tick(float dt, int win_w, int win_h)
         &g_sim.world, g_sim.player.body.x, g_sim.player.body.y,
         &g_sim.player.body.vx, &g_sim.player.body.vy, dt,
         nov_world_grav_exempt(
+            (g_sim.player.cls.shop_flags & NOV_SHIP_SHOP_GRAV_EXEMPT) != 0u,
             nov_ship_inertialess(&g_sim.player.cls, 1,
                                  g_sim.pilot.has_inertial_damp),
             g_sim.pilot.has_grav_resist));
@@ -506,6 +589,7 @@ void space_tick(float dt, int win_w, int win_h)
                 &g_sim.world, gn->body.x, gn->body.y, &gn->body.vx,
                 &gn->body.vy, dt,
                 nov_world_grav_exempt(
+                    (gn->cls.shop_flags & NOV_SHIP_SHOP_GRAV_EXEMPT) != 0u,
                     nov_ship_inertialess(&gn->cls, 0, 0), 0));
         }
     }
@@ -535,24 +619,12 @@ void space_tick(float dt, int win_w, int win_h)
                    ws->spob.name);
             (void)nov_traffic_spawn_explosion(&g_sim.traffic, &store,
                                               g_sim.player.body.x,
-                                              g_sim.player.body.y, 5);
+                                              g_sim.player.body.y, 5, 0);
             g_sim.vitals.shields = 0.0f;
             g_sim.vitals.armor = 0.0f;
             g_sim.vitals.alive = 0;
             g_sim.vitals.deaths++;
             break;
-        }
-    }
-    {
-        int rg = nov_world_regen_step(&g_sim.world, dt);
-
-        if (rg >= 0) {
-            nov_log("%s has regenerated.\n",
-                   g_sim.world.stellars[rg].spob.name);
-            if (g_sim.world.stellars[rg].spob.on_regen[0] != '\0') {
-                (void)nov_bits_apply(
-                    &g_sim.pilot.bits, g_sim.world.stellars[rg].spob.on_regen);
-            }
         }
     }
     {
@@ -602,6 +674,12 @@ void space_tick(float dt, int win_w, int win_h)
                     int ci;
 
                     nov_log("%s destroyed.\n", ws->spob.name);
+                    /* The galaxy-wide life map keeps it dead elsewhere. */
+                    nov_pilot_set_spob_dead(
+                        &g_sim.pilot, ws->spob.id,
+                        ws->spob.dead_time < 0
+                            ? (nov_i16)-1
+                            : (nov_i16)(ws->spob.dead_time + 1));
                     if (ws->spob.on_destroy[0] != '\0') {
                         (void)nov_bits_apply(&g_sim.pilot.bits,
                                              ws->spob.on_destroy);
@@ -629,7 +707,17 @@ void space_tick(float dt, int win_w, int win_h)
             {
                 nov_roid_debris deb;
 
-                if (nov_asteroid_hit(&g_sim.roids, hit, 20, &deb,
+                /*
+                 * What the weapon actually does, not a flat twenty. The
+                 * projectile path takes EnergyDamage off the rock and
+                 * the beam path takes MassDamage, with Flags2 0x8000
+                 * multiplying whichever one applies by ten.
+                 */
+                int rd = nov_weap_asteroid_damage(
+                    (int)sh->mass_damage, (int)sh->energy_damage,
+                    (unsigned)sh->weap_flags2, sh->beam_len > 0);
+
+                if (nov_asteroid_hit(&g_sim.roids, hit, rd, &deb,
                                      star_rnd) >= 0) {
                     int b;
 
@@ -643,7 +731,7 @@ void space_tick(float dt, int win_w, int win_h)
                     if (g_prefs_weapon_fx && deb.explode_type >= 0) {
                         (void)nov_traffic_spawn_explosion(
                             &g_sim.traffic, &store, deb.x, deb.y,
-                            deb.explode_type);
+                            deb.explode_type, 0);
                     }
                     nov_log("Asteroid destroyed%s%s\n",
                            deb.yield_qty > 0 ? " — ore scattered" : "",
@@ -766,13 +854,35 @@ void space_tick(float dt, int win_w, int win_h)
     nov_profile_end(4);
 
     nov_profile_begin(3); /* Traffic */
+    nov_traffic_set_bits(&g_sim.traffic, &g_sim.pilot.bits);
     nov_traffic_set_player_info(&g_sim.traffic, &govts,
                                 g_sim.player.cls.strength,
                                 base_ship_strength);
+    /*
+     * ModVal 0x1000, "area cloak - ships in formation with a ship
+     * carrying this cloaking device will also be cloaked". The pilot's
+     * escorts are the pilot's formation, so they go under with them —
+     * and they go under free, without a device of their own and without
+     * paying anybody's drain.
+     */
+    {
+        int area = g_sim.vitals.has_cloak &&
+                   ((unsigned)g_sim.vitals.cloak_mod_val & NOV_CLOAK_AREA) != 0 &&
+                   nov_player_cloaked(&g_sim.vitals);
+        int ai;
+
+        for (ai = 0; ai < NOV_MAX_NPCS; ai++) {
+            nov_npc *an = &g_sim.traffic.npcs[ai];
+
+            an->cloak_forced = (area && an->alive && an->role == 1) ? 1 : 0;
+        }
+    }
     nov_traffic_step_v(&g_sim.traffic, dt, g_sim.world.width,
                        g_sim.world.height, g_sim.player.body.x,
                        g_sim.player.body.y, g_sim.player.body.heading_deg,
                        g_sim.player.body.vx, g_sim.player.body.vy, &store);
+    /* Shots resolve after the AI has decided (PE frame order). */
+    nov_combat_step(&g_sim.combat, dt);
     nov_profile_end(3);
     /* Player scoops floating cargo it flies over. */
     {
@@ -937,7 +1047,113 @@ void space_tick(float dt, int win_w, int win_h)
             }
         }
     }
-    (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store);
+    /*
+     * Point defence runs before the hit pass, so a missile shot down
+     * this frame never lands. PE FUN_0043a310 is one ship's pass and the
+     * frame runs it for everybody; the pools it looks through are every
+     * combatant's but the defender's own.
+     */
+    {
+        nov_combat *pools[NOV_MAX_NPCS + 1];
+        int np = 0;
+        int pi;
+
+        pools[np++] = &g_sim.combat;
+        for (pi = 0; pi < NOV_MAX_NPCS && np < (int)(sizeof pools /
+                                                     sizeof pools[0]); pi++) {
+            if (g_sim.traffic.npcs[pi].alive) {
+                pools[np++] = &g_sim.traffic.npcs[pi].combat;
+            }
+        }
+        /*
+         * Whoever is hidden cannot shoot, so the pools learn about it
+         * before anything this frame asks them to fire.
+         */
+        nov_combat_set_cloaked(&g_sim.combat,
+                               nov_player_cloaked(&g_sim.vitals));
+        nov_combat_set_ionized(&g_sim.combat,
+                               nov_ion_full(g_sim.vitals.ion,
+                                            g_sim.vitals.ionize_max));
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+
+            nov_combat_set_cloaked(&pn->combat,
+                                   pn->alive ? nov_npc_cloaked(pn) : 0);
+            nov_combat_set_ionized(
+                &pn->combat,
+                pn->alive &&
+                    nov_ion_full(pn->ion, (int)pn->cls.ionize_max));
+        }
+
+        /*
+         * The ships point defence may shoot at when nothing is incoming.
+         * Built once and shared: the hostility answer differs per
+         * defender only in that a ship is never hostile to itself, which
+         * the scan already handles by position.
+         */
+        static nov_pd_ship pdships[NOV_MAX_NPCS];
+        int ns = 0;
+
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+
+            pdships[ns].cls = &pn->cls;
+            pdships[ns].x = pn->body.x;
+            pdships[ns].y = pn->body.y;
+            pdships[ns].alive = pn->alive;
+            pdships[ns].disabled = nov_npc_is_disabled(pn);
+            pdships[ns].hostile = pn->fof == NOV_FOF_HOSTILE;
+            ns++;
+        }
+        if (g_sim.vitals.alive) {
+            int pdslot = -1;
+            float pdbear = 0.0f;
+
+            if (nov_pd_run(&g_sim.combat, &g_sim.player.cls,
+                           NOV_TEAM_PLAYER, g_sim.player.body.x,
+                           g_sim.player.body.y,
+                           g_sim.player.body.heading_deg,
+                           nov_player_cloaked(&g_sim.vitals), pools, np,
+                           pdships, ns, &pdslot, &pdbear) == 1 &&
+                pdslot >= 0) {
+                (void)nov_combat_fire_aimed(
+                    &g_sim.combat, &g_sim.player.cls, &g_sim.player.shan,
+                    pdslot, g_sim.player.body.x, g_sim.player.body.y,
+                    g_sim.player.body.heading_deg, g_sim.player.body.vx,
+                    g_sim.player.body.vy, NOV_TEAM_PLAYER, pdbear, 1);
+            }
+        }
+        for (pi = 0; pi < NOV_MAX_NPCS; pi++) {
+            nov_npc *pn = &g_sim.traffic.npcs[pi];
+            int pdslot = -1;
+            float pdbear = 0.0f;
+            int team;
+
+            if (!pn->alive) {
+                continue;
+            }
+            team = pn->role == 1 ? NOV_TEAM_PLAYER : NOV_TEAM_ENEMY;
+            /* Its own entry is never a target: it is not hostile to itself. */
+            pdships[pi].hostile = 0;
+            if (nov_pd_run(&pn->combat, &pn->cls, team, pn->body.x,
+                           pn->body.y, pn->body.heading_deg,
+                           nov_npc_cloaked(pn), pools, np, pdships, ns,
+                           &pdslot, &pdbear) == 1 &&
+                pdslot >= 0) {
+                (void)nov_combat_fire_aimed(
+                    &pn->combat, &pn->cls, &pn->shan, pdslot, pn->body.x,
+                    pn->body.y, pn->body.heading_deg, pn->body.vx,
+                    pn->body.vy, team, pdbear, 1);
+            }
+            pdships[pi].hostile = pn->fof == NOV_FOF_HOSTILE;
+        }
+        /* And the rounds already in flight meet what they were sent at. */
+        (void)nov_pd_resolve(pools, np, &g_sim.traffic, &store);
+    }
+
+    (void)nov_traffic_apply_hits(&g_sim.traffic, &g_sim.combat, &store,
+                                 &g_sim.vitals, g_sim.player.body.x,
+                                 g_sim.player.body.y);
     /*
      * PE ApplyShotDamage → FUN_00466fc0: kills and disables the
      * g_sim.player causes update the per-system g_sim.legal record, which
@@ -946,10 +1162,23 @@ void space_tick(float dt, int win_w, int win_h)
     if (g_sim.traffic.crime_count > 0) {
         int ci;
         for (ci = 0; ci < g_sim.traffic.crime_count; ci++) {
+            nov_i16 vg = g_sim.traffic.crimes[ci].victim_govt;
+            const nov_govt *vgv =
+                vg >= 128 ? nov_govt_get(&govts, vg) : NULL;
+            int no_record =
+                vgv != NULL && (vgv->flags & NOV_GOVT_NO_RECORD) != 0u;
+
             (void)nov_legal_apply(&g_sim.legal, &legal_map, &govts,
-                                  g_sim.world.syst.id,
-                                  g_sim.traffic.crimes[ci].victim_govt,
+                                  g_sim.world.syst.id, vg,
                                   g_sim.traffic.crimes[ci].crime);
+            /*
+             * The same crime can cost a rank (PE 00466fc0's rank half):
+             * flag 0x0040 revokes on any crime, 0x0004 on disabling or
+             * destroying an affiliated ship. A no-record government's
+             * crime revokes nothing.
+             */
+            nov_rank_on_crime(&ranks, g_sim.traffic.crimes[ci].crime, 0,
+                              no_record);
         }
         nov_traffic_clear_crimes(&g_sim.traffic);
         /* Existing gates read g_sim.pilot.legal for the current system. */
@@ -984,76 +1213,78 @@ void space_tick(float dt, int win_w, int win_h)
                 }
                 nov_combat_step(&ws->combat, dt);
                 if (nov_traffic_apply_combat_hits_player(
-                        &g_sim.traffic, &ws->combat, ws->spob.name, 0, 1, 0,
+                        &g_sim.traffic, &ws->combat, NULL, ws->spob.name, 0,
+                        1, 0,
                         &g_sim.vitals, g_sim.player.body.x,
                         g_sim.player.body.y, &g_sim.player.body.vx,
                         &g_sim.player.body.vy, (float)g_sim.player.cls.mass,
                         knock_cap, &store)) {
-                    (void)player_escape_pod(&g_sim.pilot, &store);
-                    place_at_first_stellar(&g_sim.player, &g_sim.world);
-                    nov_player_vitals_refill(&g_sim.vitals);
-                    nov_log("Respawned (deaths=%d).\n",
-                           g_sim.vitals.deaths);
+                    player_destroyed();
                 }
             }
         }
+        /*
+         * PE hyper-countdown knockback suppression: while a jump is
+         * spinning up, a hit still damages but must not shove the player
+         * off the departure vector. Passing NULL velocity pointers
+         * suppresses every knockback and tractor nudge for the frame.
+         */
+        float *kvx = g_sim.hyper_state.active ? NULL : &g_sim.player.body.vx;
+        float *kvy = g_sim.hyper_state.active ? NULL : &g_sim.player.body.vy;
+
         if (nov_traffic_apply_hits_player(
                 &g_sim.traffic, &g_sim.vitals, g_sim.player.body.x,
-                g_sim.player.body.y, &g_sim.player.body.vx,
-                &g_sim.player.body.vy, (float)g_sim.player.cls.mass, knock_cap,
-                &store)) {
-            /* Respawn near first stellar after a beat. */
-            (void)player_escape_pod(&g_sim.pilot, &store);
-            place_at_first_stellar(&g_sim.player, &g_sim.world);
-            nov_player_vitals_refill(&g_sim.vitals);
-            nov_log("Respawned (deaths=%d). "
-                   "Shields/armor/fuel restored.\n",
-                   g_sim.vitals.deaths);
+                g_sim.player.body.y, kvx, kvy,
+                (float)g_sim.player.cls.mass, knock_cap, &store)) {
+            player_destroyed();
         }
     }
     {
-        int ei;
-        /* 0 = no living wingman (also when none hired). */
-        int escort_alive = 0;
-        for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
-            if (g_sim.traffic.npcs[ei].alive &&
-                g_sim.traffic.npcs[ei].role == 1) {
-                escort_alive = 1;
-                break;
-            }
+        nov_misn_world mw;
+        /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new
+         * kill (MVP). */
+        if (g_sim.traffic.kill_count > g_sim.pilot.combat_rating) {
+            int dk =
+                g_sim.traffic.kill_count - g_sim.pilot.combat_rating;
+            g_sim.pilot.combat_rating = g_sim.traffic.kill_count;
+            g_sim.pilot.legal += dk;
         }
-        {
-            nov_misn_world mw;
-            /* Bible g_sim.combat rating tracks kills; g_sim.legal +1 per new
-             * kill (MVP). */
-            if (g_sim.traffic.kill_count > g_sim.pilot.combat_rating) {
-                int dk =
-                    g_sim.traffic.kill_count - g_sim.pilot.combat_rating;
-                g_sim.pilot.combat_rating = g_sim.traffic.kill_count;
-                g_sim.pilot.legal += dk;
-            }
-            /* Keep the lifetime strength sum with the g_sim.pilot, not the
-             * pool. */
-            if (g_sim.traffic.rating_points > g_sim.pilot.rating_points) {
-                g_sim.pilot.rating_points = g_sim.traffic.rating_points;
-            }
-            nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
-                                &g_sim.cal);
-            mw.ranks = &ranks;
-    mw.legal = &g_sim.legal;
-    mw.legal_map = &legal_map;
-    /*
-     * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one per
-     * mission slot, each checking that slot's ship goal and logging
-     * "mission ship goal complete". frame-order.md had it down as tiny
-     * with no counterpart; it is the goal tick, and this is ours.
-     */
-    nov_misn_update_combat_goals(&g_sim.missions, g_sim.traffic.kill_count,
-                                 escort_alive, &g_sim.pilot, &mw);
-    nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
-                                  &g_sim.pilot, &mw);
+        /* Keep the lifetime strength sum with the g_sim.pilot, not the
+         * pool. */
+        if (g_sim.traffic.rating_points > g_sim.pilot.rating_points) {
+            g_sim.pilot.rating_points = g_sim.traffic.rating_points;
         }
+        nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
+                            &g_sim.cal);
+        mw.ranks = &ranks;
+        mw.legal = &g_sim.legal;
+        mw.legal_map = &legal_map;
+        mw.govts = &govts;
+        /*
+         * PE slot 10, FUN_00443760: sixteen calls to FUN_00443c60, one
+         * per mission slot, each checking that slot's ship goal and
+         * logging "mission ship goal complete". frame-order.md had it
+         * down as tiny with no counterpart; it is the goal tick, and
+         * this is ours.
+         */
+        nov_misn_update_special_goals(&g_sim.missions, &g_sim.traffic,
+                                      &g_sim.pilot, &mw);
     }
+}
+
+/*
+ * The player has been destroyed. Nova does not respawn you: a strict
+ * pilot is dead for good, and an ordinary one reopens the pilot file
+ * and resumes from the last save. Either way we leave space for the
+ * main screen rather than handing back a repaired ship.
+ *
+ * PE: none — the state change under the PE's own death modal.
+ */
+static void player_destroyed(void)
+{
+    (void)player_died(&g_sim.pilot, &store);
+    g_sim.vitals.alive = 0;
+    mode = MODE_MENU;
 }
 
 /* MODE_MENU frame: splash / main screen art, dialogs, present. */

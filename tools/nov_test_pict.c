@@ -137,6 +137,34 @@ int main(void)
         nov_image_free(&img);
     }
 
+
+    /*
+     * The three narrow slices of the button art: 2x25 with rowBytes 4,
+     * which the PE stores raw because rowBytes is under 8. 7507 is the
+     * greyed middle, and it is the one that exposed the old heuristic —
+     * its fifth row begins 04 21, and reading that 0x04 as a PackBits
+     * count sent the whole picture down the unpack path and failed it.
+     * The other two survived by luck.
+     */
+    {
+        nov_image im;
+        int id;
+        const int narrow[3] = { 7501, 7504, 7507 };
+        size_t k;
+
+        for (k = 0; k < 3; k++) {
+            id = narrow[k];
+            memset(&im, 0, sizeof(im));
+            if (decode_pict(&st, id, &im)) {
+                expect(im.width == 2 && im.height == 25,
+                       "a narrow button slice decodes at 2x25");
+                nov_image_free(&im);
+            } else {
+                expect(0, "a narrow button slice decodes at all");
+            }
+        }
+    }
+
     nov_store_free(&st);
 
     if (fails == 0) {

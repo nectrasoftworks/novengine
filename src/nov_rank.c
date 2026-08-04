@@ -355,23 +355,36 @@ nov_i32 nov_rank_adjust_price(nov_i32 base,
                               int item_tech,
                               int spob_tech)
 {
-    float p;
+    nov_i32 p;
     nov_i32 v;
 
     if (base <= 0) {
         return 0;
     }
-    p = (float)base;
+    p = base;
     /*
      * Low-tech goods are cheaper at a high-tech port: 3% off per tech level
      * of difference, but only below tech 6 and only above 99 credits.
+     *
+     * TRUNCATED at both stages, in double. FUN_0049d640 applies the x87
+     * truncate idiom after each multiply, not a round — the two differ
+     * whenever the fraction is >= 0.5 and the truncated units digit is
+     * 9, because the /10*10 bucket below then lands a rung lower. Hull
+     * cost 1082 at item tech 4 and stellar tech 5 gives 1049.53…: the
+     * PE truncates to 1049 and buckets to 1040, where rounding gave
+     * 1050. The arithmetic itself is double, not float: 0x575948 is the
+     * double 0.01, multiplied into the percentage first (FMUL double,
+     * then FMULP with the base), the FPU control word giving 53-bit
+     * intermediates. A single-precision chain lands one rung high once
+     * the product passes 2^24, where float spacing rounds it up across
+     * the integer the PE truncates to. The stage-1 result is kept as an
+     * integer between the stages, as the PE keeps it in EDX.
      */
     if (item_tech < 6 && spob_tech < 6 && item_tech < spob_tech && base > 99) {
-        p = floorf((float)base *
-                       (float)(100 - 3 * (spob_tech - item_tech)) * 0.01f +
-                   0.5f);
+        p = (nov_i32)((double)base *
+                      ((double)(100 - 3 * (spob_tech - item_tech)) * 0.01));
     }
-    v = (nov_i32)floorf(p * mult + 0.5f);
+    v = (nov_i32)((double)p * (double)mult);
     /* Round to a presentable number, exactly as the PE does. */
     if (v > 100000) {
         v = (v / 1000) * 1000;

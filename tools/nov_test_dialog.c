@@ -139,8 +139,14 @@ int main(void)
         nov_prefs_init(&p);
         expect(p.ship_anims == 1 && p.engine_glows == 1,
                "defaults enable graphics options");
-        expect(p.volume == 4, "default volume Normal (STR# 136 idx 5)");
-        expect(p.brightness == NOV_PREFS_BRIGHT_MAX, "default full brightness");
+        /*
+         * FUN_004b4320 sets every prefs global: DAT_005914e2 = 5 for
+         * volume and DAT_005914e4 = 3 for brightness. The 4 and the
+         * maximum this used to assert were guesses made when the note
+         * above nov_prefs_init said no initialiser had been located.
+         */
+        expect(p.volume == 5, "default volume is the PE's 5, not 4");
+        expect(p.brightness == 3, "and brightness is 3, not the maximum");
 
         snprintf(pilots, sizeof(pilots), "%s/Pilots", root);
         (void)mkdir(root, 0755);
@@ -149,7 +155,7 @@ int main(void)
         (void)unlink(path);
         expect(nov_prefs_load(&p2, root) == NOV_ERR_NOTFOUND,
                "missing prefs file → defaults");
-        expect(p2.volume == 4, "load failure still initializes");
+        expect(p2.volume == 5, "load failure still initializes");
 
         p.engine_glows = 0;
         p.volume = 7;

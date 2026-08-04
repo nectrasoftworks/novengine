@@ -82,13 +82,16 @@ int main(void)
         expect(nov_keys_action(&m, 'l') == NOV_KEY_COUNT,
                "the old key stops doing anything");
 
-        /* Taking a key that another action holds frees it from that one. */
+        /*
+         * The PE's commit has no de-duplication: binding a key another
+         * action holds leaves BOTH bound to it (each dispatches on its
+         * own slot), which is what the original does.
+         */
         nov_keys_bind(&m, NOV_KEY_BOARD, nov_keys_default_for(NOV_KEY_THRUST));
-        expect(nov_keys_action(&m, nov_keys_default_for(NOV_KEY_THRUST)) ==
-                   NOV_KEY_BOARD,
-               "the thrust key now boards");
-        expect(m.key[NOV_KEY_THRUST] == 0,
-               "and thrust is left unbound rather than sharing the key");
+        expect(m.key[NOV_KEY_BOARD] == nov_keys_default_for(NOV_KEY_THRUST),
+               "board takes the thrust key");
+        expect(m.key[NOV_KEY_THRUST] == nov_keys_default_for(NOV_KEY_THRUST),
+               "and thrust keeps it too — sharing is allowed");
     }
 
     /*
@@ -224,6 +227,37 @@ int main(void)
                "the pumping gate ignores both, which is the point of it");
         expect(nov_keys_gate_allows(NOV_KEYGATE_PUMP, group, 1, 1) == 1,
                "including for the group keys");
+    }
+
+    /*
+     * Two actions may not share a key (PE 0048b280's OK sweep through
+     * FUN_00466c10): the dialog refuses to close and points at the row.
+     */
+    {
+        nov_keymap km;
+
+        nov_keys_defaults(&km);
+        expect(nov_keys_first_conflict(&km) == NOV_KEY_COUNT,
+               "the factory bindings have no conflict");
+        expect(nov_keys_conflict(&km, km.key[NOV_KEY_LAND],
+                                 NOV_KEY_LAND) == NOV_KEY_COUNT,
+               "a row never conflicts with itself");
+
+        km.key[NOV_KEY_JETTISON] = km.key[NOV_KEY_LAND];
+        expect(nov_keys_conflict(&km, km.key[NOV_KEY_LAND], NOV_KEY_LAND) ==
+                   NOV_KEY_JETTISON,
+               "a duplicate is found by keycode");
+        {
+            nov_key_action bad = nov_keys_first_conflict(&km);
+
+            expect(bad == NOV_KEY_LAND || bad == NOV_KEY_JETTISON,
+                   "and the sweep reports one of the two rows");
+        }
+        nov_keys_defaults(&km);
+        expect(nov_keys_first_conflict(&km) == NOV_KEY_COUNT,
+               "restoring the defaults clears it");
+        expect(nov_keys_conflict(&km, 0, NOV_KEY_LAND) == NOV_KEY_COUNT,
+               "an unbound row conflicts with nothing");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

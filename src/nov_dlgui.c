@@ -257,6 +257,27 @@ void build_map_find_dialog(nov_dialog *d, char *text, size_t text_sz)
 }
 
 /*
+ * The trade amount prompt: caption, an edit field the caller prefills
+ * with the cap, OK and Cancel.
+ *
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — subset, the DLOG 1003 shell;
+ * the accept loop it runs is nov_trade_prompt_filter, and the caption is
+ * the caller's (PE reads STR# 2002 [371]/[372] by buy/sell mode).
+ */
+void build_trade_qty_dialog(nov_dialog *d,
+                            const char *caption,
+                            char *text,
+                            size_t text_sz)
+{
+    nov_dialog_init(d, "Amount", 300, 120);
+    (void)nov_dialog_add_label(d, 16, 16, caption);
+    (void)nov_dialog_add_edit(d, 24, 44, 120, 18, "Amount", text, text_sz);
+    (void)nov_dialog_add_button(d, 60, 80, 70, 20, "Cancel",
+                                NOV_DLG_ACT_CANCEL);
+    (void)nov_dialog_add_button(d, 150, 80, 70, 20, "OK", NOV_DLG_ACT_OK);
+}
+
+/*
  * New Pilot: name, ship name, gender, strict play, pilot-file name.
  *
  * PE: FUN_0048a7e0 [New Pilot dialog] — close, the PE collects the first
@@ -410,7 +431,13 @@ void draw_dialog(SDL_Renderer *ren,
     box.h = 18;
     SDL_RenderFillRect(ren, &box);
     SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
-    nov_font_draw(ren, ox + 8, oy + 5, d->title, 1);
+    {
+        /* The title bar is chrome, so it takes the system face too. */
+        nov_font_face was = nov_font_set_face(NOV_FONT_SYSTEM);
+
+        nov_font_draw(ren, ox + 8, oy + 5, d->title, 1);
+        (void)nov_font_set_face(was);
+    }
 
     for (i = 0; i < d->count; i++) {
         const nov_dlg_item *it = &d->items[i];
@@ -435,7 +462,33 @@ void draw_dialog(SDL_Renderer *ren,
             SDL_RenderFillRect(ren, &r);
             SDL_SetRenderDrawColor(ren, 190, 205, 240, 255);
             SDL_RenderDrawRect(ren, &r);
-            nov_font_draw(ren, x + 10, y + (it->h - 8) / 2, it->label, 1);
+            /*
+             * Button labels take the system face. The PE resolves the
+             * generic name "SYSTEM" to `Charcoal,Lucida_Grande,Chicago`
+             * (0x00579a40) and body text to `Geneva,...` (0x00579a90),
+             * and Charcoal is shipped beside the executable for exactly
+             * this. Centred, since the label is now measured rather than
+             * a fixed number of cells wide.
+             */
+            {
+                nov_font_face was = nov_font_set_face(NOV_FONT_SYSTEM);
+                int lw = nov_font_text_w(it->label, 1);
+                int lx;
+
+                /*
+                 * Charcoal is wider than Geneva at the same size, and
+                 * these buttons were sized when every glyph was six
+                 * pixels. A label that no longer fits drops to the body
+                 * face rather than spilling over the border.
+                 */
+                if (lw > it->w - 8) {
+                    (void)nov_font_set_face(NOV_FONT_SANS);
+                    lw = nov_font_text_w(it->label, 1);
+                }
+                lx = (lw < it->w) ? x + (it->w - lw) / 2 : x + 4;
+                nov_font_draw(ren, lx, y + (it->h - 8) / 2, it->label, 1);
+                (void)nov_font_set_face(was);
+            }
             break;
         case NOV_DLG_ITEM_CHECK: {
             SDL_Rect bx;

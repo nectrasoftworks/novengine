@@ -61,9 +61,15 @@ int nov_govt_parse(nov_govt *out,
     if (size >= 0x34u) {
         out->scan_mask = (nov_u16)nov_read_be16(data + 0x32);
     }
-    if (size >= 0x38u) {
-        out->color = nov_read_be32(data + 0x30) & 0x00ffffffu;
-        out->ship_color = nov_read_be32(data + 0x34) & 0x00ffffffu;
+    /*
+     * The government colour is the 24-bit RGB at disk +0xa4 (Federation
+     * = 2c2caf, a blue) — NOT +0x30, which is SkillMult/ScanMask, nor
+     * +0x34, which is CommName. The map drew its borders in garbage
+     * before. #51.
+     */
+    if (size >= 0xacu) {
+        out->color = nov_read_be32(data + 0xa4) & 0x00ffffffu;
+        out->ship_color = nov_read_be32(data + 0xa8) & 0x00ffffffu;
     }
     for (i = 0; i < 4; i++) {
         out->class_id[i] = nov_read_be16s(data + 0x18 + i * 2);
@@ -94,8 +100,9 @@ int nov_govt_parse(nov_govt *out,
      * +0x34 runs to 0x36, past the 0x34 minimum this function accepts.
      * The color field at the same offset above is gated; this was not.
      */
-    if (size >= 0x36u) {
-        out->news_pic = nov_read_be16s(data + 0x34);
+    out->news_pic = -1;
+    if (size >= 0xb0u) {
+        out->news_pic = nov_read_be16s(data + 0xae);
     }
     /*
      * Bible Interface @ +0xac, the ïntf this government's ships give the
@@ -154,12 +161,27 @@ int nov_govt_load(nov_govt *out, const nov_store *store, nov_i16 id)
 }
 
 /*
+ * PE: FUN_0047d180 [Holovid] — match, its PICT choice: the owning
+ * government's NewsPic when it is a real resource id, else 9000.
+ */
+nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt)
+{
+    const nov_govt *g = nov_govt_get(t, govt);
+
+    if (g != NULL && g->news_pic >= 128) {
+        return g->news_pic;
+    }
+    return 9000;
+}
+
+/*
  * PE: FUN_004bd3c0 [ShipEconomyLoad] — match, disk +0x30 (Bible
  * SkillMult) becomes govt+0x64 as value x 0.01, with anything below 1
  * meaning 1.0. GetMaxSpeed FUN_004642e0 multiplies NPC top speed by it.
  */
 float nov_govt_speed_mult(const nov_govt *g)
 {
+    /* _DAT_00575e60 confirmed = 0.01 by read_bytes (#79). */
     if (g == NULL || g->skill_mult < 1) {
         return 1.0f;
     }
@@ -205,6 +227,40 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id)
         return NULL;
     }
     return t->g[id].loaded ? &t->g[id] : NULL;
+}
+
+/*
+ * Classmates: the same government, or two that name the same class in
+ * the same slot.
+ *
+ * PE: FUN_0046bff0 — match. Note the slot-for-slot compare: the PE
+ * walks one index across both class arrays rather than taking a
+ * cross-product, so a government naming class 5 in slot 0 is not a
+ * classmate of one naming it in slot 2.
+ */
+int nov_govt_classmate(const nov_govt_table *t, nov_i16 a, nov_i16 b)
+{
+    const nov_govt *ga;
+    const nov_govt *gb;
+    int i;
+
+    if (a == b) {
+        return 1;
+    }
+    if (a < 0 || b < 0) {
+        return 0;
+    }
+    ga = nov_govt_get(t, a);
+    gb = nov_govt_get(t, b);
+    if (ga == NULL || gb == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 4; i++) {
+        if (ga->class_id[i] >= 0 && ga->class_id[i] == gb->class_id[i]) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 /*
@@ -257,11 +313,11 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
     const nov_govt *gb;
-    if (a < 0 || b < 0) {
-        return 0; /* independent is neither */
-    }
     if (a == b) {
-        return 1;
+        return 1; /* including independent with independent */
+    }
+    if (a < 0 || b < 0) {
+        return 0;
     }
     ga = nov_govt_get(t, a);
     gb = nov_govt_get(t, b);
@@ -277,58 +333,84 @@ int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 
 /*
  * PE: FUN_0046bdf0 [IsEnemy] — match: the Enemies lists both ways, then
- * Flags 0x0001, and the same no-record guard as IsAlly.
+ * Flags 0x0001.
  *
- * The xenophobia test sits AFTER the guard in the PE, which is what stops
- * a xenophobic no-record government from declaring war on the galaxy: the
- * guard has already returned false by then.
+ * The control flow is worth stating exactly, because two of its three
+ * exits are easy to get backwards. Identity returns false first. A pair
+ * that is BOTH in range and neither no-record walks the two Enemies
+ * lists and, failing those, falls into the xenophobia test — so the
+ * no-record guard really does stop a xenophobic no-record government
+ * declaring war on the galaxy. But a pair where either side is OUT OF
+ * RANGE does not return false: it skips the lists and lands on the
+ * xenophobia test anyway. Independent is id -1, so a xenophobe is an
+ * enemy of the unaffiliated, and reading the guard as covering both
+ * cases left independent traffic unmolested.
  */
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 {
     const nov_govt *ga;
     const nov_govt *gb;
-    if (a < 0 || b < 0 || a == b) {
+    if (a == b) {
         return 0;
     }
-    ga = nov_govt_get(t, a);
-    gb = nov_govt_get(t, b);
-    if (ga == NULL || gb == NULL) {
-        return 0;
-    }
-    if (!relations_apply(ga, gb)) {
-        return 0;
-    }
-    if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {
-        return 1;
+    ga = (a >= 0) ? nov_govt_get(t, a) : NULL;
+    gb = (b >= 0) ? nov_govt_get(t, b) : NULL;
+    if (ga != NULL && gb != NULL) {
+        if (!relations_apply(ga, gb)) {
+            return 0; /* no-record: the PE returns here, short of xenophobia */
+        }
+        if (list_hits_class(ga->enemy, gb) || list_hits_class(gb->enemy, ga)) {
+            return 1;
+        }
     }
     /* Xenophobes treat every non-ally as an enemy (Bible flag 0x0001). */
-    if (((ga->flags & NOV_GOVT_XENOPHOBIC) != 0u ||
-         (gb->flags & NOV_GOVT_XENOPHOBIC) != 0u) &&
-        !nov_govt_allied(t, a, b)) {
+    if (nov_govt_allied(t, a, b)) {
+        return 0;
+    }
+    if ((ga != NULL && (ga->flags & NOV_GOVT_XENOPHOBIC) != 0u) ||
+        (gb != NULL && (gb->flags & NOV_GOVT_XENOPHOBIC) != 0u)) {
         return 1;
     }
     return 0;
 }
 
 /*
- * PE: Bible gövt MaxOdds — match, a percentage the AI compares its own
- * odds against before retreating (CalcAIOdds FUN_004133f0); an unset or
- * negative value means even odds.
+ * PE: the loader stores MaxOdds x 0.01 at govt+0x60 and FLOORS any
+ * result below 0.01 to 0.01 (0x3c23d70a) — so an unset or negative
+ * MaxOdds is 0.01, not "even odds". Three shipped govts (Spanner,
+ * Hypergate, Cargo Drone Robots) sit at MaxOdds 0, and their ships flee
+ * almost any fight in the original where our 1.0 default made them
+ * stand to 2:1. #51.
  */
 float nov_govt_max_odds_ratio(const nov_govt *g)
 {
-    if (g == NULL || g->max_odds <= 0) {
-        return 1.0f; /* PE default: even odds */
+    float r;
+
+    if (g == NULL) {
+        return 0.01f;
     }
-    return (float)g->max_odds / 100.0f;
+    r = (float)g->max_odds / 100.0f;
+    return r < 0.01f ? 0.01f : r;
 }
 
 /*
- * PE: Bible gövt Flags 0x0004 "always attacks player", 0x0040 "never
- * attacks player", 0x0001 xenophobic and CrimeTol — match, in that
- * precedence. CrimeTol is the "maximum amount of evilness the player can
- * accumulate before warships of this govt start to beat on him", so a
- * record below -CrimeTol is criminal enough to be attacked.
+ * PE: FUN_0040fd20 — subset (settled from the disassembly, #79). The
+ * PE's real hostility test is not a pure per-govt predicate: it keys on
+ * the SYSTEM's government (syst+8) and ITS CrimeTol (govt+0x46) against
+ * the player's legal record for that system (DAT_00733bc8[syst]),
+ * routed through IsAlly(FUN_0046bc90) / IsEnemy(FUN_0046bdf0) between
+ * the system govt and the ship's govt (+0x98). Its arms:
+ *   - IsAttackingMe first (FUN_0040f780) -> 0
+ *   - a player-owned escort (+0x9a == 0) -> 1
+ *   - an independent ship (+0x98 == -1) -> 0xff01 (no relation)
+ *   - Flags 0x0020 & 1 attacks on sight; & 2 attacks once the record
+ *     falls past -CrimeTol; govt+0x83 is a final xenophobe override
+ *   - a mission-linked ship (+0xc8d2 != -1) takes its FOF from the
+ *     mission's ShipBehav instead.
+ * Return polarity: 1 hostile, 0 not, 0xff01 independent. Our function is
+ * a per-govt approximation (NEVER -> ALWAYS -> XENO -> CrimeTol against
+ * the passed record); a faithful port needs the system govt and the
+ * per-system record threaded in, which the callers do not yet supply.
  */
 int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record)
 {

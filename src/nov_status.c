@@ -1,4 +1,6 @@
 #include "nov_status.h"
+
+#include "nov_rnd.h"
 #include "nov_font.h"
 #include "nov_pict.h"
 #include "nov_rmap.h"
@@ -276,11 +278,12 @@ static void status_fill_fuel(SDL_Renderer *ren,
 /*
  * The radar scope: stellars, then ships, then the player at the centre.
  *
- * PE: FUN_0045d600 [RadarDraw] — subset. Colour by IFF (ModType 14) and
- * the fat blip for Mass >= 100 with a density scanner are the PE's; the
- * blip blink and the per-contact interference dropout are not ported, and
- * the range here is a fixed 2400 units. The whole-frame blanking flag is
- * rolled by FUN_0045d030.
+ * PE: FUN_0045d600 [RadarDraw] — close. Colour by IFF (ModType 14),
+ * the fat blip for Mass >= 100 with a density scanner, and the
+ * per-contact interference dropout — each contact rolls against the
+ * effective Interference every frame, which is what makes blips BLINK
+ * in a noisy system — are the PE's; the range here is a fixed 2400
+ * units. The whole-frame blanking flag is rolled by FUN_0045d030.
  */
 static void status_draw_radar(SDL_Renderer *ren,
                               const nov_status_bar *sb,
@@ -356,10 +359,22 @@ static void status_draw_radar(SDL_Renderer *ren,
             }
             /*
              * Bible ModType 30 "cloak scanner": bit 0 reveals cloaked
-             * ships on radar. Without it they simply leave the scope.
+             * ships on radar. Without it they simply leave the scope —
+             * unless their own device carries ModVal 0x0002, "visible on
+             * radar", which five of the six stock cloaks do.
              */
             if (nov_npc_cloaked(n) &&
+                ((unsigned)n->cloak_mod_val & NOV_CLOAK_ON_RADAR) == 0 &&
                 (pilot == NULL || (pilot->cloak_scan & 0x0001) == 0)) {
+                continue;
+            }
+            /*
+             * The per-contact dropout: under interference each blip
+             * rolls for itself every frame, so contacts blink in and
+             * out rather than the whole scope holding steady.
+             */
+            if (sb->radar_interf > 0 &&
+                nov_rnd(100) + 1 <= sb->radar_interf) {
                 continue;
             }
             dx = n->body.x - px;
@@ -551,7 +566,9 @@ static void status_draw_target(SDL_Renderer *ren,
         int pct = 100;
 
         if (tg->max_shields > tg->shields) {
-            pct = (int)(tg->shields * 100.0f / tg->max_shields + 0.5f);
+            /* Truncated, not rounded — the PE's float-to-int here is the
+             * x87 truncate idiom, so 99.6% reads 99. */
+            pct = (int)(tg->shields * 100.0f / tg->max_shields);
         }
         snprintf(buf, sizeof(buf), "Shield: %d%%", pct);
         state = buf;
@@ -563,7 +580,7 @@ static void status_draw_target(SDL_Renderer *ren,
             int pct = 100;
 
             if (tg->max_armor > tg->armor) {
-                pct = (int)(tg->armor * 100.0f / tg->max_armor + 0.5f);
+                pct = (int)(tg->armor * 100.0f / tg->max_armor);
             }
             if (pct < 0) {
                 pct = 0;
@@ -684,14 +701,22 @@ void nov_status_draw(SDL_Renderer *ren,
     /* Weapons */
     weap1[0] = '\0';
     weap2[0] = '\0';
+    /*
+     * The panel is the secondary weapon's, not a list of both triggers:
+     * "the name of the currently-selected secondary weapon appears on the
+     * status display ... along with the amount of ammunition remaining
+     * for that weapon, if applicable" (manual, Weapon Systems). Primary
+     * weapons never appear here — they all fire at once and there is
+     * nothing to select.
+     */
     if (combat != NULL) {
-        int p = combat->primary;
         int s = combat->secondary;
-        if (p >= 0 && p < NOV_SHIP_MAX_WEAPONS && combat->weapons[p].loaded) {
-            snprintf(weap1, sizeof(weap1), "1 %s", combat->weapons[p].def.name);
-        }
         if (s >= 0 && s < NOV_SHIP_MAX_WEAPONS && combat->weapons[s].loaded) {
-            snprintf(weap2, sizeof(weap2), "2 %s", combat->weapons[s].def.name);
+            int ammo = nov_combat_get_ammo(combat, s);
+            snprintf(weap1, sizeof(weap1), "%s", combat->weapons[s].def.name);
+            if (ammo >= 0) {
+                snprintf(weap2, sizeof(weap2), "%d", ammo);
+            }
         }
     }
     status_draw_text_area(ren, sb, &sb->intf.weap, &sb->intf.bright_text, weap1,
@@ -705,8 +730,21 @@ void nov_status_draw(SDL_Renderer *ren,
      */
     status_draw_target(ren, sb, targ);
 
-    /* Cargo / credits */
-    snprintf(cargo1, sizeof(cargo1), "$%d", pilot ? pilot->credits : 0);
+    /*
+     * Cargo / credits panel.
+     *
+     * PE: FUN_004612c0 [StatusCargoDraw] — subset: the PE lists each
+     * carried commodity by name with its tonnage, a jünk Abbrev or
+     * mission-cargo line (STR# 2002 [21] "varied" when mixed), then the
+     * free tons and the credits; we draw the credits and free-tons pair.
+     */
+    {
+        char money[24];
+
+        (void)nov_fmt_credits(pilot ? pilot->credits : 0, money,
+                              sizeof(money));
+        snprintf(cargo1, sizeof(cargo1), "%s", money);
+    }
     snprintf(cargo2, sizeof(cargo2), "free %dt", pilot ? pilot->free_mass : 0);
     status_draw_text_area(ren, sb, &sb->intf.cargo, &sb->intf.bright_text,
                           cargo1, cargo2);

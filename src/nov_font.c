@@ -2,7 +2,29 @@
 
 #include <SDL.h>
 
+#include <stdio.h>
 #include <string.h>
+
+#if NOV_HAVE_TTF
+#include <SDL_ttf.h>
+#endif
+
+/*
+ * The point size the shipped faces are opened at, per unit of `scale`.
+ *
+ * Nine is Geneva's design size and the size the original's UI text is
+ * set in. It is chosen here to sit inside the existing metrics rather
+ * than to replace them: at 9px the ascent fills the 7px box the built-in
+ * glyphs occupied, so every caller that steps by NOV_FONT_CELL_H or
+ * measures with nov_font_text_w keeps working unchanged and no screen
+ * reflows. Geneva's natural line spacing is nearer eleven pixels than
+ * eight; matching that means laying the port dialogs out from their DITL
+ * rects the way the PE does, which is a separate job.
+ */
+enum { NOV_FONT_PT_PER_SCALE = 9 };
+
+/* Measure through a real face; 0 if there is none. Defined below. PE: none. */
+static int measure_real(const char *text, int scale, int *out_w);
 
 /*
  * 5×7 glyphs for ASCII 32–126. Each glyph is 5 columns packed in a byte
@@ -115,8 +137,13 @@ static const unsigned char k_glyphs[95][5] = {
 int nov_font_text_w(const char *text, int scale)
 {
     int n = 0;
+    int w = 0;
+
     if (text == NULL || scale < 1) {
         return 0;
+    }
+    if (measure_real(text, scale, &w)) {
+        return w;
     }
     while (*text) {
         n++;
@@ -209,6 +236,364 @@ static void draw_glyph(glyph_batch *batch,
     }
 }
 
+/*
+ * ---------------------------------------------------------------------
+ * The real faces.
+ *
+ * A string is rendered once and kept, because the UI redraws the same
+ * words every frame — the status bar, the readouts, the port lists. The
+ * cache is keyed on face, scale and the text itself; entries are drawn
+ * white and tinted with the renderer's current colour, so a caller that
+ * changes colour between frames does not force a re-render. That also
+ * keeps the old contract that the caller sets the colour.
+ * ---------------------------------------------------------------------
+ */
+
+enum { NOV_FONT_FACES = 2, NOV_FONT_MAX_SCALE = 8, NOV_FONT_CACHE = 192 };
+
+typedef struct font_entry {
+    SDL_Texture *tex;
+    int          w;
+    int          h;
+    int          face;
+    int          scale;
+    unsigned     stamp;
+    char         text[64];
+} font_entry;
+
+static struct {
+    int  ready;      /* TTF_Init succeeded and at least one face opened */
+    int  cur_face;
+    char dir[512];
+#if NOV_HAVE_TTF
+    TTF_Font *font[NOV_FONT_FACES][NOV_FONT_MAX_SCALE + 1];
+    int       ascent[NOV_FONT_FACES][NOV_FONT_MAX_SCALE + 1];
+#endif
+    font_entry cache[NOV_FONT_CACHE];
+    unsigned   clock;
+} g_font;
+
+/* The file each face lives in, in the order FUN_0050f09f would try. PE: none. */
+static const char *const k_face_files[NOV_FONT_FACES][3] = {
+    { "Geneva.ttf", "Arial.ttf", NULL },      /* SANS-SERIF */
+    { "Charcoal.ttf", "Geneva.ttf", NULL }    /* SYSTEM */
+};
+
+#if NOV_HAVE_TTF
+/*
+ * Open one face at one size, or NULL.
+ *
+ * PE: none — SDL_ttf stands in for the host font lookup FUN_0050f09f
+ * does with EnumFontFamiliesA.
+ */
+static TTF_Font *face_open(int face, int scale)
+{
+    int i;
+
+    for (i = 0; i < 3 && k_face_files[face][i] != NULL; i++) {
+        char      path[640];
+        TTF_Font *f;
+
+        (void)snprintf(path, sizeof(path), "%s/%s", g_font.dir,
+                       k_face_files[face][i]);
+        f = TTF_OpenFont(path, NOV_FONT_PT_PER_SCALE * scale);
+        if (f != NULL) {
+            return f;
+        }
+    }
+    return NULL;
+}
+
+/*
+ * The face for this size, opening it on first use.
+ *
+ * PE: none — SDL_ttf.
+ */
+static TTF_Font *face_get(int face, int scale)
+{
+    if (!g_font.ready || face < 0 || face >= NOV_FONT_FACES || scale < 1 ||
+        scale > NOV_FONT_MAX_SCALE) {
+        return NULL;
+    }
+    if (g_font.font[face][scale] == NULL) {
+        g_font.font[face][scale] = face_open(face, scale);
+        if (g_font.font[face][scale] != NULL) {
+            g_font.ascent[face][scale] =
+                TTF_FontAscent(g_font.font[face][scale]);
+        }
+    }
+    return g_font.font[face][scale];
+}
+#endif /* NOV_HAVE_TTF */
+
+/* PE: none — cache lookup and eviction. */
+static font_entry *cache_find(int face, int scale, const char *text)
+{
+    int i;
+    int victim = 0;
+
+    for (i = 0; i < NOV_FONT_CACHE; i++) {
+        font_entry *e = &g_font.cache[i];
+
+        if (e->tex != NULL && e->face == face && e->scale == scale &&
+            strcmp(e->text, text) == 0) {
+            e->stamp = ++g_font.clock;
+            return e;
+        }
+        if (e->tex == NULL) {
+            victim = i;
+        } else if (g_font.cache[victim].tex != NULL &&
+                   e->stamp < g_font.cache[victim].stamp) {
+            victim = i;
+        }
+    }
+    return &g_font.cache[victim]; /* free or least recently used */
+}
+
+/*
+ * The rendered texture for this string, or NULL to fall back.
+ *
+ * Strings longer than the entry buffer are not cached and not rendered
+ * here; the wrapped drawer breaks text into lines well below that, and
+ * the fallback handles anything that slips past.
+ *
+ * PE: none.
+ */
+static font_entry *text_entry(SDL_Renderer *ren,
+                              int           face,
+                              int           scale,
+                              const char   *text)
+{
+#if NOV_HAVE_TTF
+    TTF_Font    *f;
+    font_entry  *e;
+    SDL_Surface *surf;
+    SDL_Color    white = { 255, 255, 255, 255 };
+
+    if (text[0] == '\0' || strlen(text) >= sizeof(e->text)) {
+        return NULL;
+    }
+    f = face_get(face, scale);
+    if (f == NULL) {
+        return NULL;
+    }
+    e = cache_find(face, scale, text);
+    if (e->tex != NULL && e->face == face && e->scale == scale &&
+        strcmp(e->text, text) == 0) {
+        return e;
+    }
+    surf = TTF_RenderUTF8_Blended(f, text, white);
+    if (surf == NULL) {
+        return NULL;
+    }
+    if (e->tex != NULL) {
+        SDL_DestroyTexture(e->tex);
+        e->tex = NULL;
+    }
+    e->tex = SDL_CreateTextureFromSurface(ren, surf);
+    e->w = surf->w;
+    e->h = surf->h;
+    SDL_FreeSurface(surf);
+    if (e->tex == NULL) {
+        return NULL;
+    }
+    SDL_SetTextureBlendMode(e->tex, SDL_BLENDMODE_BLEND);
+    e->face = face;
+    e->scale = scale;
+    e->stamp = ++g_font.clock;
+    (void)snprintf(e->text, sizeof(e->text), "%s", text);
+    return e;
+#else
+    (void)ren;
+    (void)face;
+    (void)scale;
+    (void)text;
+    return NULL;
+#endif
+}
+
+/* PE: none — see the forward declaration. */
+static int measure_real(const char *text, int scale, int *out_w)
+{
+#if NOV_HAVE_TTF
+    TTF_Font *f;
+    int       w = 0;
+    int       h = 0;
+
+    f = face_get(g_font.cur_face, scale);
+    if (f == NULL) {
+        return 0;
+    }
+    if (text[0] == '\0') {
+        *out_w = 0;
+        return 1;
+    }
+    if (TTF_SizeUTF8(f, text, &w, &h) != 0) {
+        return 0;
+    }
+    *out_w = w;
+    return 1;
+#else
+    (void)text;
+    (void)scale;
+    (void)out_w;
+    return 0;
+#endif
+}
+
+/*
+ * Draw one line through a real face. Returns 0 if it could not, so the
+ * caller drops to the built-in glyphs.
+ *
+ * `y` stays the top of the box: the glyphs are placed so the face's
+ * ascent lands where the 5x7 cap row used to, which is what keeps every
+ * existing layout in place.
+ *
+ * PE: none.
+ */
+static int draw_real(SDL_Renderer *ren,
+                     int           x,
+                     int           y,
+                     const char   *text,
+                     int           scale,
+                     int           clip_x,
+                     int           clip_y,
+                     int           clip_w,
+                     int           clip_h)
+{
+#if NOV_HAVE_TTF
+    font_entry *e = text_entry(ren, g_font.cur_face, scale, text);
+    SDL_Rect    dst;
+    SDL_Rect    prev;
+    SDL_Rect    clip;
+    SDL_bool    had_clip;
+    Uint8       r;
+    Uint8       g;
+    Uint8       b;
+    Uint8       a;
+    int         top;
+
+    if (e == NULL) {
+        return 0;
+    }
+    SDL_GetRenderDrawColor(ren, &r, &g, &b, &a);
+    SDL_SetTextureColorMod(e->tex, r, g, b);
+    SDL_SetTextureAlphaMod(e->tex, a);
+
+    /*
+     * Sit the ascent where the bitmap glyphs' top row was. The 5x7 cell
+     * put cap height at y, so shifting by (ascent - 7*scale) keeps
+     * baselines where callers expect them.
+     */
+    top = y - (g_font.ascent[g_font.cur_face][scale] - NOV_FONT_GLYPH_H * scale);
+    dst.x = x;
+    dst.y = top;
+    dst.w = e->w;
+    dst.h = e->h;
+
+    had_clip = SDL_RenderIsClipEnabled(ren);
+    SDL_RenderGetClipRect(ren, &prev);
+    if (clip_w > 0 && clip_h > 0) {
+        clip.x = clip_x;
+        clip.y = clip_y;
+        clip.w = clip_w;
+        clip.h = clip_h;
+        SDL_RenderSetClipRect(ren, &clip);
+    }
+    SDL_RenderCopy(ren, e->tex, NULL, &dst);
+    if (clip_w > 0 && clip_h > 0) {
+        SDL_RenderSetClipRect(ren, had_clip ? &prev : NULL);
+    }
+    return 1;
+#else
+    (void)ren;
+    (void)x;
+    (void)y;
+    (void)text;
+    (void)scale;
+    (void)clip_x;
+    (void)clip_y;
+    (void)clip_w;
+    (void)clip_h;
+    return 0;
+#endif
+}
+
+/* PE: none — see nov_font.h. */
+int nov_font_init(const char *game_dir)
+{
+    if (game_dir == NULL || game_dir[0] == '\0') {
+        return g_font.ready;
+    }
+    (void)snprintf(g_font.dir, sizeof(g_font.dir), "%s", game_dir);
+#if NOV_HAVE_TTF
+    if (!g_font.ready) {
+        if (TTF_WasInit() == 0 && TTF_Init() != 0) {
+            return 0;
+        }
+        g_font.ready = 1;
+        /*
+         * Prove a face actually opens rather than trusting the directory.
+         * If Geneva is not there we are on the fallback and should say so
+         * once, not discover it silently at the first draw.
+         */
+        if (face_get(NOV_FONT_SANS, 1) == NULL) {
+            g_font.ready = 0;
+        }
+    }
+#endif
+    return g_font.ready;
+}
+
+/* PE: none. */
+void nov_font_quit(void)
+{
+    int i;
+
+    for (i = 0; i < NOV_FONT_CACHE; i++) {
+        if (g_font.cache[i].tex != NULL) {
+            SDL_DestroyTexture(g_font.cache[i].tex);
+            g_font.cache[i].tex = NULL;
+        }
+    }
+#if NOV_HAVE_TTF
+    {
+        int f;
+        int s2;
+
+        for (f = 0; f < NOV_FONT_FACES; f++) {
+            for (s2 = 0; s2 <= NOV_FONT_MAX_SCALE; s2++) {
+                if (g_font.font[f][s2] != NULL) {
+                    TTF_CloseFont(g_font.font[f][s2]);
+                    g_font.font[f][s2] = NULL;
+                }
+            }
+        }
+    }
+    if (g_font.ready) {
+        TTF_Quit();
+    }
+#endif
+    g_font.ready = 0;
+}
+
+/* PE: none. */
+nov_font_face nov_font_set_face(nov_font_face face)
+{
+    nov_font_face was = (nov_font_face)g_font.cur_face;
+
+    if ((int)face >= 0 && (int)face < NOV_FONT_FACES) {
+        g_font.cur_face = (int)face;
+    }
+    return was;
+}
+
+/* PE: none. */
+int nov_font_is_real(void)
+{
+    return g_font.ready;
+}
+
 /* PE: none — the engine's own bitmap font. */
 void nov_font_draw(void *sdl_renderer, int x, int y, const char *text, int scale)
 {
@@ -238,6 +623,44 @@ void nov_font_draw_clip(void *sdl_renderer,
 
     if (ren == NULL || text == NULL || scale < 1) {
         return;
+    }
+    /*
+     * With a real face a line is one texture, so newlines are split here
+     * and each piece drawn whole. Anything the face cannot take — an
+     * over-long string, a size that failed to open — falls through to the
+     * glyphs below, per line, so a single awkward string does not lose
+     * the rest of the text.
+     */
+    if (nov_font_is_real()) {
+        const char *p = text;
+        int         line_y = y;
+        int         all = 1;
+
+        while (*p != '\0') {
+            char        line[64];
+            const char *nl = strchr(p, '\n');
+            size_t      n = (nl != NULL) ? (size_t)(nl - p) : strlen(p);
+
+            if (n < sizeof(line)) {
+                memcpy(line, p, n);
+                line[n] = '\0';
+                if (n == 0 ||
+                    draw_real(ren, x, line_y, line, scale, clip_x, clip_y,
+                              clip_w, clip_h)) {
+                    line_y += NOV_FONT_CELL_H * scale;
+                    if (nl == NULL) {
+                        return;
+                    }
+                    p = nl + 1;
+                    continue;
+                }
+            }
+            all = 0;
+            break;
+        }
+        if (all) {
+            return;
+        }
     }
     batch.ren = ren;
     batch.n = 0;

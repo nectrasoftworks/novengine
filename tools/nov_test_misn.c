@@ -1,13 +1,16 @@
 /*
  * Unit tests for mission cargo + calendar (S1) — pure nov_misn API.
  */
+#include "nov_legal.h"
 #include "nov_misn.h"
 #include "nov_port.h"
+#include "nov_galaxy.h"
 #include "nov_rmap.h"
 #include "nov_ship.h"
 #include "nov_store.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int fails;
@@ -20,6 +23,56 @@ static void expect(int cond, const char *msg)
     } else {
         printf("ok: %s\n", msg);
     }
+}
+
+/*
+ * A stellar's owning government, for the AvailStel bands. Those compare
+ * against a real gövt id, so a fixture that leaves it zero is asking
+ * about a government that does not exist.
+ */
+static nov_i16 spob_govt_of(const nov_store *st, nov_i16 spob_id)
+{
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+    nov_spob sp;
+
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return -1;
+    }
+    ref = nov_store_find(st, &t, spob_id);
+    if (ref == NULL) {
+        return -1;
+    }
+    blob = nov_store_data(st, ref, &len);
+    if (blob == NULL ||
+        nov_spob_parse(&sp, spob_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return -1;
+    }
+    return sp.government;
+}
+
+/* Load one mïsn straight out of the store, for the chain walks below. */
+static int misn_load_by_id(const nov_store *st, nov_i16 id, nov_misn *out)
+{
+    nov_type mt;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    if (nov_type_parse("misn", &mt) != NOV_OK) {
+        return NOV_ERR_ARG;
+    }
+    ref = nov_store_find(st, &mt, id);
+    if (ref == NULL) {
+        return NOV_ERR_NOTFOUND;
+    }
+    blob = nov_store_data(st, ref, &len);
+    if (blob == NULL) {
+        return NOV_ERR_IO;
+    }
+    return nov_misn_parse(out, id, ref->name, blob, (size_t)len);
 }
 
 int main(void)
@@ -54,18 +107,20 @@ int main(void)
 
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
     expect(slot >= 0, "accept delivery");
-    expect(pilot.cargo[0] == 5, "cargo loaded on accept");
+    expect(pilot.misn_cargo == 5, "cargo loaded on accept");
+    expect(pilot.cargo[0] == 0,
+           "and it is the mission's, not in the commodity hold");
     expect(log.active[slot].cargo_picked == 1, "picked flag");
 
     /* Travel land */
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
-    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=200, .cal=&cal}, &done);
+    pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=200, .cal=&cal}, &done);
     expect(log.active[slot].visited_travel == 1, "visited travel");
     expect(pay == 0, "no pay at travel when drop is return");
 
     /* Return land completes */
-    pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
+    pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
     expect(done == 1, "completed on return");
     expect(pay == 1000, "paid 1000");
     expect(pilot.cargo[0] == 0, "cargo unloaded");
@@ -77,7 +132,7 @@ int main(void)
 
     /* Abort with cargo */
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && pilot.cargo[0] == 5, "re-accept with cargo");
+    expect(slot >= 0 && pilot.misn_cargo == 5, "re-accept with cargo");
     expect(nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal}) == 1, "abort ok");
     expect(pilot.cargo[0] == 0, "abort dumps cargo");
 
@@ -134,8 +189,7 @@ int main(void)
     def.can_abort = 1;
     def.pay_val = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].escort_required == 1, "ShipGoal escort");
-    expect(log.active[slot].kills_needed == 0, "escort not kill quota");
+    expect(slot >= 0, "ShipGoal escort accepted");
     log.active[slot].def.can_abort = 1;
     (void)nov_misn_abort(&log, slot, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
 
@@ -149,8 +203,8 @@ int main(void)
     def.cargo_qty = -1;
     def.can_abort = 1;
     slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].kills_needed == 4, "ShipGoal destroy quota");
-    expect(log.active[slot].escort_required == 0, "destroy not escort");
+    expect(slot >= 0 && log.active[slot].special_quota == 4,
+           "ShipGoal destroy quota");
 
     /* Parse CanAbort/TimeLimit/ShipGoal from synthetic blob */
     {
@@ -174,6 +228,86 @@ int main(void)
         expect(m.time_limit == 5, "parse time_limit");
     }
 
+    /*
+     * A mission whose reward is a legal-record pardon (negative PayVal
+     * band) and a CompGovt reward loop, both on completion.
+     */
+    {
+        static nov_legal_map lm;
+        static nov_legal lg2;
+        nov_govt_table gt2;
+        nov_misn_log cl;
+        nov_misn cd;
+        nov_pilot cp;
+        nov_ship_class ch;
+        int done3 = 0;
+        int slot3;
+
+        nov_govt_table_init(&gt2);
+        gt2.g[128].loaded = 1;
+        gt2.g[128].id = 128;
+        gt2.g[128].class_id[0] = gt2.g[128].class_id[1] =
+            gt2.g[128].class_id[2] = gt2.g[128].class_id[3] = -1;
+        gt2.g[128].enemy[0] = 77; /* the enemy govt's class */
+        gt2.g[128].enemy[1] = gt2.g[128].enemy[2] = gt2.g[128].enemy[3] = -1;
+        gt2.g[128].ally[0] = gt2.g[128].ally[1] = gt2.g[128].ally[2] =
+            gt2.g[128].ally[3] = -1;
+        gt2.g[130].loaded = 1;
+        gt2.g[130].id = 130;
+        gt2.g[130].class_id[0] = 77;
+        gt2.g[130].class_id[1] =
+            gt2.g[130].class_id[2] = gt2.g[130].class_id[3] = -1;
+        gt2.g[130].enemy[0] = gt2.g[130].enemy[1] = gt2.g[130].enemy[2] =
+            gt2.g[130].enemy[3] = -1;
+        gt2.g[130].ally[0] = gt2.g[130].ally[1] = gt2.g[130].ally[2] =
+            gt2.g[130].ally[3] = -1;
+
+        memset(&lm, 0, sizeof(lm));
+        lm.syst[5].govt = 128;   /* the hiring government */
+        lm.syst[6].govt = 130;   /* its enemy */
+        lm.count = 7;
+        memset(&lg2, 0, sizeof(lg2));
+        nov_legal_set(&lg2, 5, 0);
+        nov_legal_set(&lg2, 6, 0);
+
+        memset(&ch, 0, sizeof(ch));
+        ch.cargo = 100;
+        nov_pilot_init(&cp, &ch, 1000);
+        cp.cargo_cap = 100;
+        nov_misn_log_init(&cl);
+
+        memset(&cd, 0, sizeof(cd));
+        snprintf(cd.name, sizeof(cd.name), "Pardon Run");
+        cd.id = 480;
+        cd.pay_val = 0;
+        cd.comp_govt = 128;
+        cd.comp_reward = 40;
+        cd.travel_stel = -1;
+        cd.return_stel = 128;
+        cd.can_abort = 1;
+        slot3 = nov_misn_accept(&cl, &cd, &cp,
+                                &(nov_misn_world){.store = NULL,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = NULL});
+        expect(slot3 >= 0, "the CompGovt mission accepts");
+        cl.active[slot3].visited_travel = 1;
+        (void)nov_misn_on_land(&cl, &cp,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 0,
+                                                 .spob_id = 128,
+                                                 .cal = NULL,
+                                                 .legal = &lg2,
+                                                 .legal_map = &lm,
+                                                 .govts = &gt2},
+                               &done3);
+        expect(done3 == 1, "the pardon mission completes");
+        expect(nov_legal_get(&lg2, 5) == 40,
+               "the hiring government's standing rises by CompReward");
+        expect(nov_legal_get(&lg2, 6) == -20,
+               "its enemy's falls by half, truncated");
+    }
+
     /* OnSuccess set expression applied on complete */
     {
         nov_misn_log lg;
@@ -194,7 +328,7 @@ int main(void)
         lg.active[slot2].visited_travel = 1;
         nov_bits_clear(&pilot.bits, 350);
         nov_bits_clear(&pilot.bits, 6666);
-        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "story complete");
         expect(nov_bits_test(&pilot.bits, 350) == 1, "OnSuccess set b350");
         expect(nov_bits_test(&pilot.bits, 6666) == 1, "OnSuccess set b6666");
@@ -220,7 +354,7 @@ int main(void)
         slot2 = nov_misn_accept(&lg, &d, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
         expect(slot2 >= 0, "accept dump gear");
         lg.active[slot2].visited_travel = 1;
-        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
+        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done2);
         expect(done2 == 1, "dump gear complete");
         expect(nov_pilot_owned(&pilot, 209) == 0, "OnSuccess D209 removed outfit");
     }
@@ -265,9 +399,8 @@ int main(void)
                 d.pay_val = 1;
                 d.can_abort = 1;
                 if (li == 3) {
-                    /* Failure path: escort lost. */
-                    d.ship_goal = NOV_MISN_GOAL_ESCORT;
-                    d.ship_count = 1;
+                    /* Failure path: run the clock out on it. */
+                    d.time_limit = 5;
                 }
 
                 if (oi == 0) {
@@ -302,15 +435,17 @@ int main(void)
                     int done2 = 0;
                     lg.active[slot2].visited_travel = 1;
                     lg.active[slot2].return_spob = 128;
-                    (void)nov_misn_on_land(&lg, &pilot, 0, &mw, &done2);
+                    (void)nov_misn_on_land(&lg, &pilot, &mw, &done2);
                     expect(done2 == 1, "matrix OnSuccess completed");
                 } else if (li == 2) {
                     expect(nov_misn_abort(&lg, slot2, &pilot, &mw) == 1,
                            "matrix OnAbort abort ok");
                 } else {
-                    expect(lg.active[slot2].escort_required == 1,
-                           "matrix OnFailure escort flag");
-                    nov_misn_update_combat_goals(&lg, 0, 0, &pilot, &mw);
+                    int failed = 0;
+
+                    expect(lg.active[slot2].deadline_day > 0,
+                           "matrix OnFailure has a deadline");
+                    (void)nov_misn_on_day_pass(&lg, 6, &pilot, &mw, &failed);
                     expect(lg.active[slot2].used == 0,
                            "matrix OnFailure cleared slot");
                 }
@@ -477,7 +612,7 @@ int main(void)
                     if (slot2 >= 0) {
                         lg.active[slot2].visited_travel = 1;
                         lg.active[slot2].return_spob = 128;
-                        (void)nov_misn_on_land(&lg, &pilot, 0, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal}, &done2);
+                        (void)nov_misn_on_land(&lg, &pilot, &(nov_misn_world){.store=&store, .syst_id=130, .spob_id=128, .cal=&cal}, &done2);
                         expect(done2 >= 1, "CE 129 completed on land");
                         expect(nov_bits_test(&pilot.bits, 351) == 1,
                                "CE 129 OnSuccess set b351 via on_land");
@@ -521,8 +656,7 @@ int main(void)
                         d.pay_val = 1;
                         d.can_abort = 1;
                         if (path == 2) {
-                            d.ship_goal = NOV_MISN_GOAL_ESCORT;
-                            d.ship_count = 1;
+                            d.time_limit = 5;
                         }
                         if (path == 0) {
                             snprintf(d.on_accept, sizeof(d.on_accept), "S797");
@@ -555,12 +689,14 @@ int main(void)
                         } else if (path == 2) {
                             nov_i16 orig_id = d.id;
                             int orig_alive = 0;
-                            nov_misn_update_combat_goals(
-                                &lg, 0, 0, &pilot,
+                            int failed = 0;
+                            (void)nov_misn_on_day_pass(
+                                &lg, 6, &pilot,
                                 &(nov_misn_world){.store = &store,
                                                   .syst_id = 130,
                                                   .spob_id = 128,
-                                                  .cal = &cal});
+                                                  .cal = &cal},
+                                &failed);
                             /* S may reuse the freed slot; only orig id must go. */
                             for (si = 0; si < NOV_MISN_ACTIVE_MAX; si++) {
                                 if (lg.active[si].used &&
@@ -690,9 +826,9 @@ int main(void)
                            "every CE AvailRandom is a 0..100 percentage");
                 }
 
-                n0 = nov_misn_build_offers(offers, 64, &store, 128,
-                                           NOV_MISN_LOC_COMPUTER, 42u, &p0.bits,
-                                           &p0);
+                n0 = nov_misn_build_offers(
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER,
+                    &(nov_misn_avail){.bits = &p0.bits, .pilot = &p0});
                 for (i = 0; i < n0; i++) {
                     if (!nov_misn_avail_record_ok(offers[i].def.avail_record,
                                                   p0.legal, 0, 0) ||
@@ -708,9 +844,9 @@ int main(void)
                 expect(rec_pos_at_0 == 0,
                        "legal0 board has no positive AvailRecord");
 
-                n5 = nov_misn_build_offers(offers, 64, &store, 128,
-                                           NOV_MISN_LOC_COMPUTER, 42u, &p5.bits,
-                                           &p5);
+                n5 = nov_misn_build_offers(
+                    offers, 64, &store, 128, NOV_MISN_LOC_COMPUTER,
+                    &(nov_misn_avail){.bits = &p5.bits, .pilot = &p5});
                 for (i = 0; i < n5; i++) {
                     if (offers[i].def.avail_record > 0 &&
                         offers[i].def.avail_record <= 5) {
@@ -870,6 +1006,37 @@ int main(void)
                "and the top is open");
     }
 
+    /*
+     * Money formatting (PE FUN_00465af0). The million band is the one
+     * that shows: a screenshot of the original reads "2.29M" in the HUD
+     * and "6.08M cr" in the outfitter, and the hundredths come from an
+     * integer divide, so they truncate rather than round.
+     */
+    {
+        char m[24];
+
+        expect(strcmp(nov_fmt_credits(0, m, sizeof(m)), "0") == 0,
+               "nothing is nothing");
+        expect(strcmp(nov_fmt_credits(999, m, sizeof(m)), "999") == 0,
+               "under a thousand is a plain number");
+        expect(strcmp(nov_fmt_credits(-250, m, sizeof(m)), "-250") == 0,
+               "and so is a debt");
+        expect(strcmp(nov_fmt_credits(1000, m, sizeof(m)), "1,000") == 0,
+               "a thousand takes the separator");
+        expect(strcmp(nov_fmt_credits(25000, m, sizeof(m)), "25,000") == 0,
+               "a new pilot's purse reads 25,000");
+        expect(strcmp(nov_fmt_credits(123456, m, sizeof(m)), "123,456") == 0,
+               "and the remainder keeps its leading zeros");
+        expect(strcmp(nov_fmt_credits(100007, m, sizeof(m)), "100,007") == 0,
+               "even when there are two of them");
+        expect(strcmp(nov_fmt_credits(1000000, m, sizeof(m)), "1.00M") == 0,
+               "a million becomes 1.00M");
+        expect(strcmp(nov_fmt_credits(2299999, m, sizeof(m)), "2.29M") == 0,
+               "2,299,999 truncates to 2.29M rather than rounding up");
+        expect(strcmp(nov_fmt_credits(6080000, m, sizeof(m)), "6.08M") == 0,
+               "and the outfitter's 6.08M keeps its zero");
+    }
+
     /* Auto-abort (PE FUN_00447d90). */
     {
         nov_misn_log alog;
@@ -904,12 +1071,12 @@ int main(void)
                "Flags2 0x0002 pays the mission anyway");
         expect(acal.day == 3, "DatePostInc advances the calendar");
 
-        /* The fuel charge floors at zero rather than going negative. */
+        /* The PE's charge is a bare subtraction; nothing floors it. */
         a->used = 1;
         a->date_post_inc = 0;
         fuel = 40;
         (void)nov_misn_auto_abort_all(&alog, &apilot, NULL, &fuel, &acal);
-        expect(fuel == 0, "the fuel charge floors at zero");
+        expect(fuel == -60, "the fuel charge is not floored at zero");
 
         /* A mission without the flag stays. */
         a->used = 1;
@@ -918,6 +1085,1449 @@ int main(void)
                    0,
                "an unflagged mission survives the jump");
         expect(alog.active[0].used, "and keeps its slot");
+    }
+
+    /*
+     * Bible mïsn Require (disk +0x656): the Sigma bulk-delivery chains
+     * gate on hull Contribute bits (PE MisnAvail 00441b40 → 0046cd80).
+     */
+    {
+        nov_u8 blob[0x7b2];
+        nov_misn m;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x65d] = 0x10; /* Require[1] = 0x10, the Sigma bit */
+        blob[0x655] = 0x08; /* Contribute[1] = 8 */
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0,
+               "misn Require fixture parses");
+        expect(m.require[0] == 0u && m.require[1] == 0x10u,
+               "Require halves parsed");
+        expect(m.contribute[0] == 0u && m.contribute[1] == 8u,
+               "Contribute halves parsed");
+    }
+
+    /*
+     * Bible ShipNameID / ShipSubtitle: STR# ids for the special ships'
+     * name and subtitle, which the target display prefers over the
+     * hull's (PE 0045f530's chain).
+     */
+    {
+        nov_u8 blob[0x7b2];
+        nov_misn m;
+
+        memset(blob, 0, sizeof(blob));
+        blob[42] = 0x61;
+        blob[43] = 0xb7; /* ShipNameID 25015 */
+        blob[50] = 0x61;
+        blob[51] = 0xb8; /* ShipSubtitle 25016 */
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0,
+               "ship-name fixture parses");
+        expect(m.ship_name_id == 25015 && m.ship_subtitle_id == 25016,
+               "ShipNameID at +42 and ShipSubtitle at +50");
+        /* Below 128 is the Bible's "ignored". */
+        blob[42] = 0;
+        blob[43] = 0;
+        blob[50] = 0xff;
+        blob[51] = 0xff;
+        expect(nov_misn_parse(&m, 400, "fixture", blob, sizeof(blob)) == 0 &&
+                   m.ship_name_id == -1 && m.ship_subtitle_id == -1,
+               "0 and -1 both mean the ordinary hull name");
+    }
+
+    /*
+     * MisnAvail's player-side gates (PE 00441b40). The engine used to
+     * ask only about AvailBits, Require, record and rating.
+     */
+    {
+        nov_store store;
+        nov_pilot p;
+        nov_ship_class hull;
+        nov_misn_offer offers[8];
+        nov_misn_log lg;
+        nov_misn d;
+        int before;
+        int after;
+
+        nov_store_init(&store);
+        memset(&hull, 0, sizeof(hull));
+        hull.cargo = 20;
+        nov_pilot_init(&p, &hull, 100000);
+        p.cargo_cap = 20;
+        nov_misn_log_init(&lg);
+
+        /*
+         * Flags 0x0008: the mission takes 100 units of fuel when it
+         * auto-aborts, and the Bible says it is not offered to a player
+         * who has not got them.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 800;
+        d.flags = NOV_MISN_FLAG_TAKES_FUEL;
+        expect(nov_misn_offer_wants_fuel(&d, 99) == 0,
+               "a dry tank hides the fuel-taking mission");
+        expect(nov_misn_offer_wants_fuel(&d, 100) == 1,
+               "a hundred units is enough");
+        d.flags = 0;
+        expect(nov_misn_offer_wants_fuel(&d, 0) == 1,
+               "and an ordinary mission does not care");
+
+        /* Flags2 0x0001: the hold has to be able to take the cargo. */
+        memset(&d, 0, sizeof(d));
+        d.id = 801;
+        d.flags2 = NOV_MISN_FLAG2_NEED_HOLD;
+        d.cargo_qty = 15;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 1, "an empty hold fits 15 t");
+        p.cargo[0] = 10;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 0,
+               "ten tons aboard leaves no room for fifteen");
+        d.flags2 = 0;
+        expect(nov_misn_offer_fits_hold(&d, &p) == 1,
+               "without the flag the hold is not consulted");
+        p.cargo[0] = 0;
+
+        /*
+         * PayVal at -50000 and below is a charge: -50500 costs 500
+         * credits at accept, and MisnAvail will not offer it to a
+         * player who has not got them.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 802;
+        d.pay_val = -50500;
+        d.travel_stel = -1;
+        d.return_stel = 128;
+        d.can_abort = 1;
+        expect(nov_misn_offer_cost(&d) == 500, "-50500 costs five hundred");
+        d.pay_val = 1200;
+        expect(nov_misn_offer_cost(&d) == 0, "an ordinary payout costs nothing");
+        d.pay_val = -50500;
+
+        p.credits = 400;
+        expect(nov_misn_offer_affordable(&d, &p) == 0,
+               "four hundred credits is not enough");
+        p.credits = 500;
+        expect(nov_misn_offer_affordable(&d, &p) == 1, "five hundred is");
+
+        before = p.credits;
+        (void)nov_misn_accept(&lg, &d, &p,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        after = p.credits;
+        expect(before - after == 500, "and accepting takes them");
+
+        /*
+         * A mission already running is not still on offer. Without a
+         * store there is nothing to enumerate, so this checks the
+         * predicate the offer loop uses.
+         */
+        expect(nov_misn_is_running(&lg, 802) == 1, "802 is running");
+        expect(nov_misn_is_running(&lg, 803) == 0, "803 is not");
+
+        /*
+         * A mission is not offered when its destination is the system
+         * you are standing in — unless AvailStel pins it to one stellar,
+         * in which case it was placed there on purpose.
+         */
+        {
+            nov_i16 map[0x800];
+            int k;
+
+            for (k = 0; k < 0x800; k++) {
+                map[k] = -1;
+            }
+            /*
+             * The map is indexed by `spöb id - 128`, not by the id, so
+             * stellar 200 is slot 72. Reading it raw is exactly the bug
+             * this test now guards: it would have answered with whatever
+             * sits at stellar 328 instead.
+             */
+            map[200 - 128] = 42; /* stellar 200 sits in system 42 */
+            map[201 - 128] = 43;
+
+            memset(&d, 0, sizeof(d));
+            d.id = 805;
+            d.avail_stel = -1;
+            d.travel_stel = 200;
+            d.return_stel = -1;
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 1,
+                   "a delivery to the next system over is offered");
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 42) == 0,
+                   "one to the system you are in is not");
+            d.travel_stel = -1;
+            d.return_stel = 201;
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 0,
+                   "the return leg counts the same way");
+            d.avail_stel = 300; /* pinned to one stellar */
+            expect(nov_misn_offer_dest_elsewhere(&d, map, 43) == 1,
+                   "a mission pinned to a stellar is exempt");
+            d.avail_stel = -1;
+            expect(nov_misn_offer_dest_elsewhere(&d, NULL, 43) == 1,
+                   "and without a map the rule stands down");
+        }
+
+        /*
+         * Flags 0x2000 / 0x4000 gate on the hull's InherentAI (Bible:
+         * 1 and 2 carry cargo, 3 and 4 fight). Ten CE missions refuse a
+         * cargo hull; none refuses a warship, but the flag is there.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 804;
+        d.flags = NOV_MISN_FLAG_NO_CARGO_SHIP;
+        expect(nov_misn_offer_ship_ok(&d, 2) == 0, "a freighter is turned away");
+        expect(nov_misn_offer_ship_ok(&d, 3) == 1, "a warship is not");
+        d.flags = NOV_MISN_FLAG_NO_WARSHIP;
+        expect(nov_misn_offer_ship_ok(&d, 4) == 0, "and the other way round");
+        expect(nov_misn_offer_ship_ok(&d, 1) == 1, "freighter welcome");
+        d.flags = 0;
+        expect(nov_misn_offer_ship_ok(&d, 4) == 1 &&
+                   nov_misn_offer_ship_ok(&d, 1) == 1,
+               "without either flag any hull will do");
+
+        (void)offers;
+        nov_store_free(&store);
+    }
+
+    /*
+     * AcceptButton, RefuseButton and DispWeight live past the six
+     * description strings — the last ends at 0x75f — and the offer list
+     * is presented highest weight first (PE MisnRebuildAvailable).
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            const nov_res_ref *ref;
+            const nov_u8 *blob;
+            nov_u32 len = 0;
+            nov_misn m;
+
+            (void)nov_type_parse("misn", &t);
+
+            /* Rebel 3 asks in its own words. */
+            ref = nov_store_find(&st, &t, 333);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 333, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(strcmp(m.accept_button, "I'm in") == 0,
+                       "CE 333 accepts with \"I'm in\"");
+                expect(strcmp(m.refuse_button, "I need more time") == 0,
+                       "and refuses with \"I need more time\"");
+            }
+
+            /* The tutorial sits at the top of the bar. */
+            ref = nov_store_find(&st, &t, 251);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 251, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(m.disp_weight == 100,
+                       "the first tutorial mission weighs 100");
+                expect(m.accept_button[0] == '\0',
+                       "and takes the STR# 150 labels");
+            }
+
+            /* An ordinary job has neither. */
+            ref = nov_store_find(&st, &t, 639);
+            if (ref != NULL &&
+                (blob = nov_store_data(&st, ref, &len)) != NULL &&
+                nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                    NOV_OK) {
+                expect(m.disp_weight == 0 && m.refuse_button[0] == '\0',
+                       "an ordinary job weighs nothing and asks plainly");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: mission button/weight fields (no EV Nova data)\n");
+        }
+    }
+
+    /*
+     * The whole AvailStel table (Bible), and AvailRandom's per-mission
+     * roll table. Both were stubs: every band above 2175 was accepted
+     * unconditionally, and the roll was a hash of where you landed, so
+     * a planet's bar showed the same jobs forever.
+     */
+    {
+        nov_misn d;
+        nov_misn_place at;
+        nov_i16 links[4];
+        nov_misn_rolls rolls;
+        int k;
+
+        memset(&at, 0, sizeof(at));
+        at.spob_id = 300;
+        at.spob_govt = 140;
+        links[0] = 42;
+        links[1] = 43;
+        links[2] = -1;
+        links[3] = -1;
+        at.links = links;
+        at.link_count = 4;
+
+        memset(&d, 0, sizeof(d));
+        d.avail_stel = -1;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "-1 is any stellar");
+
+        d.avail_stel = 300;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "this stellar, and it is");
+        d.avail_stel = 301;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "this stellar, and it is not");
+
+        /* 5000-7047: adjacent to a named system. */
+        d.avail_stel = 5000 + 43;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1,
+               "next door to system 43, which we link to");
+        d.avail_stel = 5000 + 99;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "and not next door to system 99");
+
+        /*
+         * 9999-10255: a named government's stellar — named by INDEX, not
+         * by gövt id. Index 0 is the first government resource, id 128,
+         * so this stellar's government of 140 is index 12 and the band
+         * value that names it is 10012. Comparing the raw index against
+         * the id is the bug this pins: it made all 340 of CE's
+         * government-banded missions unofferable, 126 of them on 10000
+         * alone, which is the Federation.
+         */
+        d.avail_stel = 10000 + (140 - 128);
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "govt 140's own stellar");
+        d.avail_stel = 10000 + (141 - 128);
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "but not 141's");
+        d.avail_stel = 10000 + 140;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "and the raw id names a different government entirely");
+        d.avail_stel = 9999;
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0,
+               "one below the base is the independent slot");
+
+        /* 20000-20255: anybody but that government. */
+        d.avail_stel = 20000 + (140 - 128);
+        expect(nov_misn_avail_stel_ok(&d, &at) == 0, "anybody but 140, here");
+        d.avail_stel = 20000 + (141 - 128);
+        expect(nov_misn_avail_stel_ok(&d, &at) == 1, "anybody but 141, here");
+
+        /* Without a place the bands fall open, as the fixtures expect. */
+        d.avail_stel = 10000 + (141 - 128);
+        expect(nov_misn_avail_stel_ok(&d, NULL) == 1,
+               "no place, no government test");
+
+        /*
+         * AvailRandom: a roll at or below the percentage is offered.
+         * 100 never rolls at all.
+         */
+        memset(&d, 0, sizeof(d));
+        d.id = 900;
+        d.avail_random = 100;
+        for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+            rolls.pct[k] = 100;
+        }
+        expect(nov_misn_roll_ok(&d, &rolls) == 1, "100% is always offered");
+        d.avail_random = 25;
+        expect(nov_misn_roll_ok(&d, &rolls) == 0, "a roll of 100 misses 25%");
+        rolls.pct[900] = 25;
+        expect(nov_misn_roll_ok(&d, &rolls) == 1, "a roll of exactly 25 hits");
+        rolls.pct[900] = 26;
+        expect(nov_misn_roll_ok(&d, &rolls) == 0, "and 26 misses");
+        expect(nov_misn_roll_ok(&d, NULL) == 1,
+               "without a table nothing is rolled away");
+
+        /* Re-rolling puts every entry back in 1..100. */
+        nov_misn_reroll_availability(&rolls);
+        {
+            int bad = 0;
+
+            for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+                if (rolls.pct[k] < 1 || rolls.pct[k] > 100) {
+                    bad++;
+                }
+            }
+            expect(bad == 0, "a re-roll lands every mission in 1..100");
+        }
+    }
+
+    /*
+     * AvailShipType (disk 0x5a). 86 CE missions use it: the whole
+     * Vell-os storyline wants a Dart, Arrow or Javelin, and four pirate
+     * jobs want an Unrelenting. We offered all of them to anybody.
+     */
+    {
+        nov_misn d;
+        nov_ship_class hull;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.id = 383; /* Vell-os Javelin */
+        hull.inherent_govt = 12;
+        hull.inherent_combat_govt = -1;
+
+        memset(&d, 0, sizeof(d));
+        d.avail_ship_type = 383;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "the Javelin it asked for");
+        d.avail_ship_type = 382;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "an Arrow is not a Javelin");
+
+        /* CE writes 127 rather than 0 or -1 for "any hull". */
+        d.avail_ship_type = 127;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "127 is CE's \"ignored\"");
+        d.avail_ship_type = -1;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "and so is -1");
+
+        d.avail_ship_type = 1383; /* anything but a Javelin */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "excluded by hull id");
+        d.avail_ship_type = 1382;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "excluded, but not this one");
+
+        d.avail_ship_type = 2128 + 12; /* a hull of govt 12 */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "the right inherent govt");
+        d.avail_ship_type = 2128 + 13;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "the wrong one");
+        d.avail_ship_type = 3128 + 13; /* any govt but 13 */
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 1, "anybody but govt 13");
+        d.avail_ship_type = 3128 + 12;
+        expect(nov_misn_avail_ship_ok(&d, &hull) == 0, "anybody but govt 12");
+
+        d.avail_ship_type = 383;
+        expect(nov_misn_avail_ship_ok(&d, NULL) == 1,
+               "and with no hull to look at, nothing is refused");
+    }
+
+    /* The CE data itself: the Vell-os chain wants Vell-os hulls. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            int id;
+            int gated = 0;
+            int odd = 0;
+
+            (void)nov_type_parse("misn", &t);
+            for (id = 128; id < 1128; id++) {
+                const nov_res_ref *r = nov_store_find(&st, &t, (nov_i16)id);
+                const nov_u8 *b;
+                nov_u32 bl = 0;
+                nov_misn m;
+
+                if (r == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, r, &bl);
+                if (b == NULL || nov_misn_parse(&m, (nov_i16)id, r->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if (m.avail_ship_type >= 128 && m.avail_ship_type <= 896) {
+                    gated++;
+                    if (m.avail_ship_type != 374 && m.avail_ship_type != 381 &&
+                        m.avail_ship_type != 382 && m.avail_ship_type != 383) {
+                        odd++;
+                    }
+                }
+            }
+            expect(gated == 86, "86 CE missions demand a particular hull");
+            expect(odd == 0,
+                   "and every one wants an Unrelenting or a Vell-os hull");
+            nov_store_free(&st);
+        } else {
+            printf("skip: AvailShipType sweep (no EV Nova data)\n");
+        }
+    }
+
+    /*
+     * A mission the Bible marks non-refusable (Flags 0x0004) cannot be
+     * refused by any route. nov_misn_refuse says so rather than quietly
+     * running OnRefuse, so every UI path has something to branch on.
+     */
+    {
+        nov_misn_log rl;
+        nov_pilot rp;
+        nov_ship_class rh;
+        nov_misn rd;
+
+        memset(&rh, 0, sizeof(rh));
+        nov_pilot_init(&rp, &rh, 0);
+        nov_misn_log_init(&rl);
+
+        memset(&rd, 0, sizeof(rd));
+        snprintf(rd.name, sizeof(rd.name), "You Will Do This");
+        rd.id = 395;
+        rd.ship_goal = -1;
+        rd.travel_stel = -1;
+        rd.return_stel = 128;
+        snprintf(rd.on_refuse, sizeof(rd.on_refuse), "b790");
+
+        rd.flags = NOV_MISN_FLAG_CANT_REFUSE;
+        expect(nov_misn_can_refuse(&rd) == 0, "the flag says no");
+        expect(nov_misn_refuse(&rl, &rd, &rp, NULL) == 0,
+               "and refusing it does not take");
+        expect(nov_bits_test(&rp.bits, 790) == 0,
+               "OnRefuse did not run either");
+
+        rd.flags = 0;
+        expect(nov_misn_can_refuse(&rd) == 1, "without the flag it is optional");
+        expect(nov_misn_refuse(&rl, &rd, &rp, NULL) == 1, "and refusing takes");
+        expect(nov_bits_test(&rp.bits, 790) == 1, "with OnRefuse run");
+    }
+
+    /*
+     * A mission whose destination cannot be placed is not offered at
+     * all (PE FUN_00441b40's probe after the ten flags). Two synthetic
+     * missions in a store with no spöb resources: -2 asks for a random
+     * landable stellar and finds none, -1 promises nothing.
+     */
+    {
+        /* misn blob: avail_stel@0, avail_loc@4, random@10, travel@12,
+         * return@14 — 36 bytes is the parser's minimum. */
+        static nov_u8 blobs[2][36];
+        static nov_u32 offs[3] = {0, 0, 36};
+        static nov_u32 lens[3] = {0, 36, 36};
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref refs[2];
+        nov_misn_offer offers[8];
+        nov_type t;
+        int i2;
+        int n;
+
+        memset(blobs, 0, sizeof(blobs));
+        for (i2 = 0; i2 < 2; i2++) {
+            blobs[i2][0] = 0xff; blobs[i2][1] = 0xff;   /* AvailStel -1 */
+            blobs[i2][4] = 0; blobs[i2][5] = 1;         /* AvailLoc bar */
+            blobs[i2][10] = 0; blobs[i2][11] = 100;     /* AvailRandom */
+            blobs[i2][14] = 0xff; blobs[i2][15] = 0xff; /* ReturnStel -1 */
+        }
+        blobs[0][12] = 0xff; blobs[0][13] = 0xfe;       /* TravelStel -2 */
+        blobs[1][12] = 0xff; blobs[1][13] = 0xff;       /* TravelStel -1 */
+
+        sf.data = (nov_u8 *)blobs;
+        sf.size = sizeof(blobs);
+        sf.offsets = offs;
+        sf.lengths = lens;
+        sf.max_index = 2;
+        st.files = &sf;
+        st.file_count = 1;
+        (void)nov_type_parse("misn", &t);
+        for (i2 = 0; i2 < 2; i2++) {
+            refs[i2].type = t;
+            refs[i2].id = (nov_i16)(900 + i2);
+            refs[i2].source = 0;
+            refs[i2].rez_index = (nov_u32)(i2 + 1);
+            refs[i2].length = 36;
+        }
+        st.refs = refs;
+        st.ref_count = 2;
+
+        n = nov_misn_build_offers(offers, 8, &st, 128, NOV_MISN_LOC_BAR,
+                                  NULL);
+        expect(n == 1 && offers[0].def.id == 901,
+               "an unplaceable -2 destination kills the offer");
+
+        /* The re-check path drops a stale unplaced entry the same way. */
+        {
+            nov_misn_pool pool;
+
+            memset(&pool, 0, sizeof(pool));
+            pool.count = 2;
+            pool.entry[0].def.id = 600;
+            pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+            pool.entry[0].def.travel_stel = 50; /* 1..127: never resolves */
+            pool.entry[0].travel_spob = -1;
+            pool.entry[0].return_spob = -1;
+            pool.entry[1].def.id = 601;
+            pool.entry[1].def.avail_loc = NOV_MISN_LOC_BAR;
+            pool.entry[1].def.travel_stel = -1;
+            pool.entry[1].travel_spob = -1;
+            pool.entry[1].return_spob = -1;
+            expect(nov_misn_offer_next(&pool, NULL, NOV_MISN_LOC_BAR,
+                                       NULL) == 1,
+                   "the offer scan skips an unplaced destination");
+        }
+    }
+
+    /*
+     * The DispWeight sort is STABLE: the PE emits every entry at the
+     * current weight tier in list order before lowering the threshold,
+     * so ties keep resource order. Weights [2,3,2,4] must come out as
+     * 4, 3, then the two 2s in resource order.
+     */
+    {
+        static nov_u8 wblobs[4][0x7a2];
+        static nov_u32 woffs[5];
+        static nov_u32 wlens[5];
+        static nov_store wst;
+        static struct nov_store_file wsf;
+        static nov_res_ref wrefs[4];
+        static const nov_u8 weights[4] = {2, 3, 2, 4};
+        nov_misn_offer offers[8];
+        nov_type t;
+        int i2;
+        int n;
+
+        memset(wblobs, 0, sizeof(wblobs));
+        for (i2 = 0; i2 < 4; i2++) {
+            wblobs[i2][0] = 0xff; wblobs[i2][1] = 0xff;   /* AvailStel -1 */
+            wblobs[i2][4] = 0; wblobs[i2][5] = 1;         /* AvailLoc bar */
+            wblobs[i2][10] = 0; wblobs[i2][11] = 100;     /* AvailRandom */
+            wblobs[i2][12] = 0xff; wblobs[i2][13] = 0xff; /* TravelStel -1 */
+            wblobs[i2][14] = 0xff; wblobs[i2][15] = 0xff; /* ReturnStel -1 */
+            wblobs[i2][0x7a1] = weights[i2];              /* DispWeight */
+        }
+        wsf.data = (nov_u8 *)wblobs;
+        wsf.size = sizeof(wblobs);
+        wsf.offsets = woffs;
+        wsf.lengths = wlens;
+        wsf.max_index = 4;
+        wst.files = &wsf;
+        wst.file_count = 1;
+        (void)nov_type_parse("misn", &t);
+        for (i2 = 0; i2 < 4; i2++) {
+            woffs[i2 + 1] = (nov_u32)(i2 * 0x7a2);
+            wlens[i2 + 1] = 0x7a2;
+            wrefs[i2].type = t;
+            wrefs[i2].id = (nov_i16)(910 + i2);
+            wrefs[i2].source = 0;
+            wrefs[i2].rez_index = (nov_u32)(i2 + 1);
+            wrefs[i2].length = 0x7a2;
+        }
+        wst.refs = wrefs;
+        wst.ref_count = 4;
+
+        n = nov_misn_build_offers(offers, 8, &wst, 128, NOV_MISN_LOC_BAR,
+                                  NULL);
+        expect(n == 4 && offers[0].def.id == 913 && offers[1].def.id == 911 &&
+                   offers[2].def.id == 910 && offers[3].def.id == 912,
+               "equal weights keep resource order under the sort");
+    }
+
+    /*
+     * The PayVal resolver (PE FUN_00440750) and the auto-abort charges.
+     */
+    {
+        nov_pilot ap;
+        nov_ship_class ah;
+
+        memset(&ah, 0, sizeof(ah));
+        nov_pilot_init(&ap, &ah, 1000);
+
+        nov_misn_award_pay(500, &ap, NULL);
+        expect(ap.credits == 1500, "a positive PayVal pays credits");
+        nov_misn_award_pay(-9000, &ap, NULL);
+        expect(ap.credits == 1500, "an unhandled negative pays nothing");
+        /* -40025: lose 25% of your credits, truncated. */
+        ap.credits = 1002;
+        nov_misn_award_pay(-40025, &ap, NULL);
+        expect(ap.credits == 751,
+               "-40025 takes a quarter of the player's credits");
+
+        /* -1xxxx raises negative records of that government to zero. */
+        {
+            static nov_legal_map lm;
+            static nov_legal lg2;
+            nov_misn_world w2;
+
+            memset(&lm, 0, sizeof(lm));
+            lm.syst[5].govt = 130;
+            lm.syst[6].govt = 131;
+            lm.count = 7;
+            memset(&lg2, 0, sizeof(lg2));
+            nov_legal_set(&lg2, 5, -40);
+            nov_legal_set(&lg2, 6, -40);
+            nov_misn_world_init(&w2, NULL, 0, 128, NULL);
+            w2.legal = &lg2;
+            w2.legal_map = &lm;
+
+            nov_misn_award_pay(-10130, &ap, &w2);
+            expect(nov_legal_get(&lg2, 5) == 0,
+                   "-(10000+G) cleans the record in G's systems");
+            expect(nov_legal_get(&lg2, 6) == -40,
+                   "and leaves other governments' systems alone");
+        }
+
+        /* Auto-abort: the fuel charge has no floor. */
+        {
+            nov_misn_log al;
+            nov_misn ad;
+            int slot2;
+            int fuel = 40;
+
+            nov_misn_log_init(&al);
+            memset(&ad, 0, sizeof(ad));
+            snprintf(ad.name, sizeof(ad.name), "Fuel Sink");
+            ad.id = 700;
+            ad.travel_stel = -1;
+            ad.return_stel = 128;
+            ad.flags = NOV_MISN_FLAG_TAKES_FUEL;
+            ad.can_abort = 1;
+            slot2 = nov_misn_accept(&al, &ad, &ap,
+                                    &(nov_misn_world){.store = NULL,
+                                                      .syst_id = 130,
+                                                      .spob_id = 128,
+                                                      .cal = NULL});
+            expect(slot2 >= 0, "the fuel-charging mission accepts");
+            (void)nov_misn_auto_abort(&al, slot2, &ap, NULL, &fuel, NULL);
+            expect(fuel == -60,
+                   "the 100-unit fuel charge is not floored at zero");
+        }
+    }
+
+    /*
+     * An offer's destination is decided when the list is built, not
+     * when it is accepted (PE FUN_0043d240 fills the offer slot and the
+     * accept path reads it back). Otherwise the briefing names one
+     * planet and the mission sends you to another.
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_misn_offer offers[NOV_MISN_OFFER_MAX];
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            int n;
+            int i2;
+            int banded = 0;
+
+            memset(&h, 0, sizeof(h));
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+
+            n = nov_misn_build_offers(
+                offers, NOV_MISN_OFFER_MAX, &st, 128, NOV_MISN_LOC_BAR,
+                &(nov_misn_avail){.bits = &p.bits,
+                                  .pilot = &p,
+                                  .spob_govt = spob_govt_of(&st, 128)});
+            expect(n > 0, "the bar has something on offer");
+
+            for (i2 = 0; i2 < n; i2++) {
+                /*
+                 * Every resolved destination is a real stellar id or
+                 * "none" — never a band code left to be interpreted
+                 * later.
+                 */
+                expect(offers[i2].travel_spob == -1 ||
+                           (offers[i2].travel_spob >= 128 &&
+                            offers[i2].travel_spob <= 2175),
+                       "a resolved travel destination is a real stellar");
+                expect(offers[i2].return_spob == -1 ||
+                           (offers[i2].return_spob >= 128 &&
+                            offers[i2].return_spob <= 2175),
+                       "and so is the return");
+                if (offers[i2].def.travel_stel < 128 ||
+                    offers[i2].def.travel_stel > 2175) {
+                    banded++;
+                }
+            }
+            printf("  %d offer(s), %d with a banded TravelStel\n", n, banded);
+
+            /* Accepting takes the offer's answer, not a fresh roll. */
+            {
+                int oslot = nov_misn_accept_offer(
+                    &lg, &offers[0], &p,
+                    &(nov_misn_world){.store = &st,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = NULL});
+
+                expect(oslot >= 0, "the first offer accepts");
+                if (oslot >= 0) {
+                    expect(lg.active[oslot].travel_spob ==
+                                   offers[0].travel_spob &&
+                               lg.active[oslot].return_spob ==
+                                   offers[0].return_spob,
+                           "and goes where the briefing said it would");
+                    expect(lg.active[oslot].cargo_qty == offers[0].cargo_qty,
+                           "with the cargo the briefing quoted");
+                }
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: offer resolution against CE data\n");
+        }
+    }
+
+    /*
+     * One list, read by every surface. The PE builds it once on landing
+     * (TryLandOrDock) and again when a mission changes state, and each
+     * port screen filters it by its own AvailLoc — it does not sweep the
+     * resources again per screen.
+     */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            nov_misn_offer bar[NOV_MISN_OFFER_MAX];
+            nov_misn_offer comp[NOV_MISN_OFFER_MAX];
+            nov_misn_offer direct[NOV_MISN_OFFER_MAX];
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            int nb;
+            int nc;
+            int nd;
+            int i2;
+
+            memset(&h, 0, sizeof(h));
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+            memset(&who, 0, sizeof(who));
+            who.bits = &p.bits;
+            who.pilot = &p;
+            who.log = &lg;
+
+            nov_misn_pool_init(&pool);
+            expect(pool.count == 0 && pool.spob_id == -1,
+                   "a fresh list holds nothing");
+
+            nov_misn_pool_rebuild(&pool, &st, 128, &who);
+            expect(pool.count > 0, "landing fills it");
+            expect(pool.spob_id == 128, "and it remembers where");
+
+            /* Every surface's slice comes out of the one list. */
+            nb = nov_misn_pool_select(&pool, NOV_MISN_LOC_BAR, bar,
+                                      NOV_MISN_OFFER_MAX);
+            nc = nov_misn_pool_select(&pool, NOV_MISN_LOC_COMPUTER, comp,
+                                      NOV_MISN_OFFER_MAX);
+            expect(nb + nc <= pool.count,
+                   "the slices are parts of the whole, not new sweeps");
+            for (i2 = 0; i2 < nb; i2++) {
+                expect(bar[i2].def.avail_loc == NOV_MISN_LOC_BAR,
+                       "the bar's slice is all bar missions");
+            }
+
+            /*
+             * And a slice equals what a direct per-surface build would
+             * have produced — same gates, same order, same resolution.
+             */
+            nd = nov_misn_build_offers(direct, NOV_MISN_OFFER_MAX, &st, 128,
+                                       NOV_MISN_LOC_BAR, &who);
+            expect(nd == nb, "a direct build agrees on the count");
+            for (i2 = 0; i2 < nd && i2 < nb; i2++) {
+                expect(direct[i2].def.id == bar[i2].def.id,
+                       "and on the order");
+                expect(direct[i2].travel_spob == bar[i2].travel_spob,
+                       "and on where each one sends you");
+            }
+
+            /*
+             * Accepting one and rebuilding drops it: MisnAvail refuses a
+             * mission that is already running.
+             */
+            if (nb > 0) {
+                nov_i16 taken = bar[0].def.id;
+                int still = 0;
+
+                (void)nov_misn_accept_offer(
+                    &lg, &bar[0], &p,
+                    &(nov_misn_world){.store = &st,
+                                      .syst_id = 130,
+                                      .spob_id = 128,
+                                      .cal = NULL});
+                nov_misn_pool_rebuild(&pool, &st, 128, &who);
+                for (i2 = 0; i2 < pool.count; i2++) {
+                    if (pool.entry[i2].def.id == taken) {
+                        still = 1;
+                    }
+                }
+                expect(still == 0,
+                       "a rebuild drops the mission you just took");
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: one-list rebuild against CE data\n");
+        }
+    }
+
+    /*
+     * Bar missions are offered one at a time, and a refusal sticks.
+     * The PE walks its list for the first eligible entry at this
+     * location that has not already been turned down here, offers that
+     * one, and marks it on refusal (FUN_00448670).
+     */
+    {
+        static nov_misn_pool pool;
+        nov_misn_offer_state st;
+        int a;
+        int b;
+
+        memset(&pool, 0, sizeof(pool));
+        pool.count = 3;
+        pool.entry[0].def.id = 300;
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+        pool.entry[1].def.id = 301;
+        pool.entry[1].def.avail_loc = NOV_MISN_LOC_COMPUTER;
+        pool.entry[2].def.id = 302;
+        pool.entry[2].def.avail_loc = NOV_MISN_LOC_BAR;
+
+        nov_misn_offer_state_init(&st);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+
+        a = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL);
+        expect(a == 0, "the first bar job comes first");
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_COMPUTER, NULL) == 1,
+               "and the computer gets its own");
+
+        /* Turn the first one down: the next approach brings the other. */
+        nov_misn_offer_mark_refused(&st, 300);
+        b = nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL);
+        expect(b == 2, "a refused job is not offered again here");
+        nov_misn_offer_mark_refused(&st, 302);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL) == -1,
+               "and when both are refused nobody comes over");
+
+        /* Walking somewhere else forgets it... */
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_OUTFIT);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, NULL) == 0,
+               "leaving and coming back offers it again");
+
+        /*
+         * ...but arriving at the spaceport does not clear it. The PE
+         * skips the clear when the new location is AvailLoc 3, so a job
+         * turned down in the bar is still turned down when the main
+         * port screen comes to offer it.
+         */
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_SPACEPORT;
+        nov_misn_offer_mark_refused(&st, 300);
+        nov_misn_offer_enter(&st, NOV_MISN_LOC_SPACEPORT);
+        expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_SPACEPORT, NULL) == -1,
+               "the spaceport remembers what the bar was told");
+        pool.entry[0].def.avail_loc = NOV_MISN_LOC_BAR;
+
+        /*
+         * And the gate is re-asked at offer time, not only when the
+         * list was built. A mission whose AvailBits went false while
+         * you stood in the bar is not offered; one whose bit was set by
+         * the job you just took is.
+         */
+        {
+            nov_bits ob;
+            nov_misn_avail who;
+
+            nov_bits_clear_all(&ob);
+            memset(&who, 0, sizeof(who));
+            who.bits = &ob;
+            nov_misn_offer_state_init(&st);
+            nov_misn_offer_enter(&st, NOV_MISN_LOC_BAR);
+            snprintf(pool.entry[0].def.avail_bits,
+                     sizeof(pool.entry[0].def.avail_bits), "b900");
+
+            expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, &who) == 2,
+                   "a job whose bit is clear is passed over");
+            nov_bits_set(&ob, 900);
+            expect(nov_misn_offer_next(&pool, &st, NOV_MISN_LOC_BAR, &who) == 0,
+                   "and offered the moment the bit is set");
+            pool.entry[0].def.avail_bits[0] = '\0';
+        }
+
+        /* Accepting takes it out of the list for good. */
+        nov_misn_pool_remove(&pool, 300);
+        expect(pool.count == 2 && pool.entry[0].def.id == 301,
+               "an accepted job leaves the list");
+        nov_misn_pool_remove(&pool, 999);
+        expect(pool.count == 2, "and removing one that is not there is safe");
+    }
+
+    /*
+     * A hailed ship's mission goes through MisnAvail before the përs
+     * says a word, in the PE's ship-offer mode. Three of its tests
+     * change out there.
+     */
+    {
+        nov_misn d;
+        nov_bits sb;
+        nov_pilot sp;
+        nov_ship_class sh;
+        nov_misn_log sl;
+        nov_misn_avail who;
+
+        nov_bits_clear_all(&sb);
+        memset(&sh, 0, sizeof(sh));
+        sh.cargo = 10;
+        nov_pilot_init(&sp, &sh, 100000);
+        sp.cargo_cap = 10;
+        nov_misn_log_init(&sl);
+        memset(&who, 0, sizeof(who));
+        who.bits = &sb;
+        who.pilot = &sp;
+        who.log = &sl;
+
+        memset(&d, 0, sizeof(d));
+        d.id = 400;
+        d.avail_loc = NOV_MISN_LOC_SHIP;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "a plain ship-offered mission passes");
+
+        /* Only AvailLoc 2 is reachable from a hail. */
+        d.avail_loc = NOV_MISN_LOC_BAR;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "a bar mission is not offered by a ship");
+        d.avail_loc = NOV_MISN_LOC_SHIP;
+
+        /* AvailStel does not apply in space. */
+        d.avail_stel = 999; /* nowhere near this stellar */
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "AvailStel is ignored out here");
+        d.avail_stel = 0;
+
+        /*
+         * The dominate sentinels get no ship-mode arm in the PE's
+         * ladder: they fall through to the numeric test and demand a
+         * legal record of -32000 or worse — effectively never. A përs
+         * gated on domination must not offer itself to a player who
+         * dominates nothing.
+         */
+        d.avail_record = (nov_i16)-32000;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "the dominate sentinel fails out here");
+        d.avail_record = (nov_i16)-32001;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "both of them");
+        sp.legal = -32001;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1,
+               "unless the record really is that low");
+        sp.legal = 0;
+        d.avail_record = 0;
+
+        /* But the bits do. */
+        snprintf(d.avail_bits, sizeof(d.avail_bits), "b901");
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "AvailBits still gates it");
+        nov_bits_set(&sb, 901);
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1, "and opens it");
+        d.avail_bits[0] = '\0';
+
+        /*
+         * And the hold is checked whether or not the mission asked —
+         * out of ship mode that needs Flags2 0x0001.
+         */
+        d.cargo_qty = 20;
+        d.flags2 = 0;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "twenty tons will not fit in ten");
+        d.cargo_qty = 5;
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 1, "five will");
+
+        /* A mission already running is not offered again. */
+        d.travel_stel = -1;
+        d.return_stel = 128;
+        d.can_abort = 1;
+        (void)nov_misn_accept(&sl, &d, &sp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        expect(nov_misn_offer_from_ship_ok(&d, &who) == 0,
+               "and the përs does not hand you the job twice");
+    }
+
+    /*
+     * AvailRandom below 1 means never, not always. MisnAvail returns on
+     * its second line for it, and the roll arm agrees: the roll is
+     * 1..100 and the test is `roll <= AvailRandom`.
+     */
+    {
+        nov_misn d;
+        nov_misn_rolls r;
+        int k;
+
+        for (k = 0; k < NOV_MISN_ROLL_MAX; k++) {
+            r.pct[k] = 1; /* the friendliest roll there is */
+        }
+        memset(&d, 0, sizeof(d));
+        d.id = 500;
+        d.avail_random = 0;
+        expect(nov_misn_roll_ok(&d, &r) == 0,
+               "AvailRandom 0 is never offered, even on a roll of 1");
+        d.avail_random = -1;
+        expect(nov_misn_roll_ok(&d, &r) == 0, "and neither is a negative one");
+        d.avail_random = 1;
+        expect(nov_misn_roll_ok(&d, &r) == 1, "one percent can still come up");
+        d.avail_random = 100;
+        expect(nov_misn_roll_ok(&d, &r) == 1, "and a hundred always does");
+    }
+
+    /* The CE missions that rely on it. */
+    {
+        nov_store st;
+
+        nov_store_init(&st);
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            nov_type t;
+            int id;
+            int silent = 0;
+            int named_silent = 0;
+
+            (void)nov_type_parse("misn", &t);
+            for (id = 128; id < 1128; id++) {
+                const nov_res_ref *ref = nov_store_find(&st, &t, (nov_i16)id);
+                const nov_u8 *b;
+                nov_u32 bl = 0;
+                nov_misn m;
+
+                if (ref == NULL) {
+                    continue;
+                }
+                b = nov_store_data(&st, ref, &bl);
+                if (b == NULL || nov_misn_parse(&m, (nov_i16)id, ref->name, b,
+                                                (size_t)bl) != NOV_OK) {
+                    continue;
+                }
+                if (m.avail_random < 1) {
+                    silent++;
+                    if (strstr(m.name, "Silent") != NULL) {
+                        named_silent++;
+                    }
+                }
+            }
+            expect(silent == 96, "96 CE missions are never offered");
+            expect(named_silent > 20,
+                   "and enough of them say 'Silent' to prove what they are");
+
+            /*
+             * And the resource name is trimmed of its comment, which is
+             * what the player actually reads.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&st, &t, 832);
+
+                if (ref != NULL) {
+                    expect(strcmp(ref->name, "Recover Stolen Art") == 0,
+                           "a mission's name loses its designer comment");
+                }
+            }
+            nov_store_free(&st);
+        } else {
+            printf("skip: AvailRandom sweep (no EV Nova data)\n");
+        }
+    }
+
+    /* The trimmer itself, on the shapes the PE's walk distinguishes. */
+    {
+        char n1[64];
+
+        snprintf(n1, sizeof(n1), "Recover Stolen Art;Special Klavs 03b");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Recover Stolen Art") == 0, "the usual shape");
+
+        snprintf(n1, sizeof(n1), "Take Polaris Home;Rebel I22 LAST");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Take Polaris Home") == 0, "and another");
+
+        snprintf(n1, sizeof(n1), "Refuel Trader");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Refuel Trader") == 0, "a name with no comment");
+
+        snprintf(n1, sizeof(n1), "Something ; spaced out");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Something") == 0, "trailing space goes with it");
+
+        snprintf(n1, sizeof(n1), "Trailing;");
+        nov_store_trim_name(n1);
+        expect(strcmp(n1, "Trailing") == 0, "a bare trailing semicolon");
+
+        n1[0] = 0;
+        nov_store_trim_name(n1);
+        expect(n1[0] == '\0', "an empty name survives");
+        nov_store_trim_name(NULL);
+    }
+
+    /*
+     * A brand-new pilot must have somewhere to go. CE's tutorial is
+     * mission 251 "Head to Sol" — the old space captain the manual
+     * promises will approach you when you land — and it sits in the main
+     * spaceport dialog (AvailLoc 3), not the bar and not the mission
+     * computer. It is gated only on `!(b9200 | b9215)`, which a fresh
+     * pilot satisfies, and its AvailRandom is 100, so no roll can take
+     * it away. If a new game ever offers nothing anywhere, this is the
+     * test that should have caught it.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            static nov_misn_rolls rolls;
+            static nov_misn_offer_state os;
+            nov_galaxy *gal = (nov_galaxy *)calloc(1, sizeof *gal);
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            int found_tut = 0;
+            int bar_jobs = 0;
+            int guard;
+
+            memset(&h, 0, sizeof h);
+            if (gal != NULL && nov_galaxy_load(gal, &st) == NOV_OK) {
+                nov_type ts;
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 blen = 0;
+
+                /* The chär's starting hull: shïp 128, the Shuttle. */
+                if (nov_type_parse("ship", &ts) == NOV_OK &&
+                    (ref = nov_store_find(&st, &ts, 128)) != NULL &&
+                    (blob = nov_store_data(&st, ref, &blen)) != NULL) {
+                    (void)nov_ship_parse(&h, 128, ref->name, blob,
+                                         (size_t)blen);
+                }
+                nov_pilot_init(&p, &h, 25000);
+                p.cargo_cap = h.cargo;
+                nov_misn_log_init(&lg);
+                nov_misn_reroll_availability(&rolls);
+                memset(&who, 0, sizeof who);
+                who.bits = &p.bits;
+                who.pilot = &p;
+                who.log = &lg;
+                who.fuel = h.fuel;
+                who.hull = &h;
+                who.hull_ai = h.inherent_ai;
+                who.spob_syst = gal->spob_syst;
+                who.syst_id = 128; /* Kania, the chär's System1 */
+                who.rolls = &rolls;
+
+                /* Kania's landable stellar: Port Kane. */
+                who.spob_govt = spob_govt_of(&st, 137);
+                nov_misn_pool_rebuild(&pool, &st, 137, &who);
+                expect(pool.count > 0,
+                       "a fresh pilot's first landing has a mission list");
+
+                /*
+                 * And the list is reachable: the spaceport hands them
+                 * over one at a time, exactly as the bar does.
+                 */
+                nov_misn_offer_enter(&os, NOV_MISN_LOC_SPACEPORT);
+                for (guard = 0; guard < 40; guard++) {
+                    int idx = nov_misn_offer_next(
+                        &pool, &os, NOV_MISN_LOC_SPACEPORT, &who);
+                    if (idx < 0) {
+                        break;
+                    }
+                    if (pool.entry[idx].def.id == 251) {
+                        found_tut = 1;
+                    }
+                    nov_misn_offer_mark_refused(&os, pool.entry[idx].def.id);
+                }
+                expect(found_tut,
+                       "the spaceport offers the tutorial, mission 251");
+
+                /*
+                 * The bar is not asserted on, and that is the point:
+                 * Kania's bar holds four missions, at AvailRandom 30, 25,
+                 * 25 and 5. A new pilot walking into it will often find
+                 * nobody with anything to say, and that is CE's own data
+                 * talking, not a fault. The spaceport is where the game
+                 * guarantees you a start.
+                 */
+                nov_misn_offer_enter(&os, NOV_MISN_LOC_BAR);
+                for (guard = 0; guard < 40; guard++) {
+                    int idx = nov_misn_offer_next(&pool, &os,
+                                                  NOV_MISN_LOC_BAR, &who);
+                    if (idx < 0) {
+                        break;
+                    }
+                    bar_jobs++;
+                    nov_misn_offer_mark_refused(&os, pool.entry[idx].def.id);
+                }
+                expect(bar_jobs >= 0, "the bar answers without falling over");
+            }
+            free(gal);
+            nov_store_free(&st);
+        } else {
+            printf("(skip new-game offer check: EV Nova absent)\n");
+        }
+    }
+
+    /*
+     * The tutorial chain, gate by gate. 251 "Head to Sol" is offered in
+     * the main spaceport dialog and its success sets b9200, which opens
+     * 630 in Earth's TRADING dialog; 630's success opens 631, and so on
+     * to 633 in Earth's OUTFITTER. Every step is AvailRandom 100 and
+     * every step tests `!b9215`, the bit that means a tutorial step is
+     * already running — or that the player turned the tutorial down.
+     *
+     * Four different screens carry this chain. If any one of them stops
+     * offering, a new player walks off the end of the tutorial with no
+     * indication that anything is missing, which is exactly the sort of
+     * failure nobody notices until someone plays it.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_misn_pool pool;
+            static nov_misn_rolls rolls;
+            nov_galaxy *gal = (nov_galaxy *)calloc(1, sizeof *gal);
+            nov_misn_log lg;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_avail who;
+            /* id, the stellar it is offered at, and the screen. */
+            struct { nov_i16 id; nov_i16 spob; int loc; } step[5] = {
+                {251, 137, NOV_MISN_LOC_SPACEPORT},
+                {630, 128, NOV_MISN_LOC_TRADE},
+                {631, 137, NOV_MISN_LOC_TRADE},
+                {632, 138, NOV_MISN_LOC_TRADE},
+                {633, 128, NOV_MISN_LOC_OUTFIT}
+            };
+            int k;
+
+            memset(&h, 0, sizeof h);
+            if (gal != NULL && nov_galaxy_load(gal, &st) == NOV_OK) {
+                nov_type ts;
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 blen = 0;
+
+                if (nov_type_parse("ship", &ts) == NOV_OK &&
+                    (ref = nov_store_find(&st, &ts, 128)) != NULL &&
+                    (blob = nov_store_data(&st, ref, &blen)) != NULL) {
+                    (void)nov_ship_parse(&h, 128, ref->name, blob,
+                                         (size_t)blen);
+                }
+                nov_pilot_init(&p, &h, 25000);
+                p.cargo_cap = h.cargo;
+                nov_misn_log_init(&lg);
+                nov_misn_reroll_availability(&rolls);
+                memset(&who, 0, sizeof who);
+                who.bits = &p.bits;
+                who.pilot = &p;
+                who.log = &lg;
+                who.fuel = h.fuel;
+                who.hull = &h;
+                who.hull_ai = h.inherent_ai;
+                who.spob_syst = gal->spob_syst;
+                who.rolls = &rolls;
+
+                for (k = 0; k < 5; k++) {
+                    nov_misn d;
+                    int found = 0;
+                    int i2;
+
+                    who.syst_id = gal->spob_syst[step[k].spob - 128];
+                    who.spob_govt = spob_govt_of(&st, step[k].spob);
+                    nov_misn_pool_rebuild(&pool, &st, step[k].spob, &who);
+                    for (i2 = 0; i2 < pool.count; i2++) {
+                        if (pool.entry[i2].def.id == step[k].id &&
+                            pool.entry[i2].def.avail_loc == step[k].loc) {
+                            found = 1;
+                        }
+                    }
+                    expect(found,
+                           "the next step of the tutorial is on offer");
+                    if (!found) {
+                        printf("   (step %d: mission %d at spob %d, "
+                               "AvailLoc %d)\n",
+                               k, (int)step[k].id, (int)step[k].spob,
+                               step[k].loc);
+                    }
+                    /* Finish it, and the next gate opens. */
+                    if (misn_load_by_id(&st, step[k].id, &d) == NOV_OK) {
+                        (void)nov_bits_apply(&p.bits, d.on_success);
+                    }
+                }
+
+                /*
+                 * And the refusal fork. Turning 251 down sets b9215,
+                 * which every step tests, so the whole chain closes —
+                 * which is what makes it a fork and not a delay.
+                 */
+                nov_bits_clear_all(&p.bits);
+                {
+                    nov_misn d;
+                    int i2;
+                    int still = 0;
+
+                    if (misn_load_by_id(&st, 251, &d) == NOV_OK) {
+                        (void)nov_bits_apply(&p.bits, d.on_refuse);
+                    }
+                    who.syst_id = gal->spob_syst[137 - 128];
+                    who.spob_govt = spob_govt_of(&st, 137);
+                    nov_misn_pool_rebuild(&pool, &st, 137, &who);
+                    for (i2 = 0; i2 < pool.count; i2++) {
+                        if (pool.entry[i2].def.id == 251) {
+                            still = 1;
+                        }
+                    }
+                    expect(!still,
+                           "turning the tutorial down closes it for good");
+                }
+            }
+            free(gal);
+            nov_store_free(&st);
+        } else {
+            printf("(skip tutorial chain check: EV Nova absent)\n");
+        }
+    }
+
+    /*
+     * A government-banded destination lands on that government's world.
+     * The bands name a government by index, so a delivery for the
+     * Federation — TravelStel 10000 — must resolve to a Federation
+     * stellar and not to whatever the raw number 0 happened to mean,
+     * which was nothing at all.
+     */
+    {
+        static nov_store st;
+
+        if (nov_store_load_game_dir(&st, "EV Nova") == NOV_OK) {
+            static nov_govt_table gt;
+            nov_misn d;
+            nov_pilot p;
+            nov_ship_class h;
+            nov_misn_log lg;
+            nov_misn_offer off[NOV_MISN_OFFER_MAX];
+            int n;
+            int i2;
+            int checked = 0;
+
+            (void)nov_govt_table_load(&gt, &st);
+            memset(&h, 0, sizeof h);
+            h.cargo = 200;
+            nov_pilot_init(&p, &h, 1000000);
+            p.cargo_cap = 200;
+            nov_misn_log_init(&lg);
+            (void)d;
+
+            n = nov_misn_build_offers(
+                off, NOV_MISN_OFFER_MAX, &st, 137, NOV_MISN_LOC_COMPUTER,
+                &(nov_misn_avail){.bits = &p.bits,
+                                  .pilot = &p,
+                                  .log = &lg,
+                                  .govts = &gt,
+                                  .spob_govt = spob_govt_of(&st, 137)});
+            expect(n > 0, "Port Kane's computer has work");
+            for (i2 = 0; i2 < n; i2++) {
+                nov_i16 code = off[i2].def.travel_stel;
+                nov_i16 dest = off[i2].travel_spob;
+
+                if (code < 9999 || code > 10255 || dest < 128) {
+                    continue;
+                }
+                checked++;
+                expect(spob_govt_of(&st, dest) ==
+                           (nov_i16)(code - 10000 + 128),
+                       "a Federation run resolves to a Federation world");
+            }
+            printf("  %d banded destination(s) checked\n", checked);
+            nov_store_free(&st);
+        } else {
+            printf("(skip banded destination check: EV Nova absent)\n");
+        }
     }
 
     if (fails == 0) {

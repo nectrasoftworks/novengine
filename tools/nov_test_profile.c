@@ -20,12 +20,13 @@ static void expect(int cond, const char *msg)
     }
 }
 
+/* Long enough to cross the PE's whole-millisecond floor. */
 static void spin(void)
 {
     volatile double x = 0.0;
     int i;
 
-    for (i = 0; i < 200000; i++) {
+    for (i = 0; i < 4000000; i++) {
         x += (double)i;
     }
     (void)x;
@@ -68,6 +69,7 @@ int main(void)
     expect(nov_profile_total_us(0) >= nov_profile_total_us(1),
            "the outer slot contains the inner");
 
+
     /* Times and counts accumulate across calls. */
     {
         double before = nov_profile_total_us(1);
@@ -77,6 +79,19 @@ int main(void)
         nov_profile_end(1);
         expect(nov_profile_count(1) == 2, "counts accumulate");
         expect(nov_profile_total_us(1) > before, "and so does elapsed time");
+    }
+
+    /*
+     * The PE accumulates WHOLE MILLISECONDS per interval, so a
+     * sub-millisecond call contributes nothing at all.
+     */
+    {
+        double before = nov_profile_total_us(1);
+
+        nov_profile_begin(1);
+        nov_profile_end(1);
+        expect(nov_profile_total_us(1) == before,
+               "a sub-millisecond interval reads as zero");
     }
 
     nov_profile_reset();

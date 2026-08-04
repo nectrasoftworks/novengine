@@ -6,6 +6,7 @@
 #include "nov_misn.h"
 struct nov_legal;
 #include "nov_port.h"
+#include "nov_pers.h"
 #include "nov_types.h"
 
 #ifdef __cplusplus
@@ -13,7 +14,7 @@ extern "C" {
 #endif
 
 /* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 6 };
+enum { NOV_SAVE_VERSION = 16 };
 
 /*
  * Active mission progress for multi-session play.
@@ -39,16 +40,51 @@ typedef struct nov_save_misn {
     int     cargo_picked;
     int     cargo_dropped;
     int     deadline_day;
+    /*
+     * Dead since the destroy goal was moved onto the mission's own
+     * ships; kept so v10 and older pilot files still line up. Always
+     * written as zero.
+     */
     int     kills_at_accept;
     int     kills_needed;
     int     combat_goal_done;
+    /*
+     * Dead since the escort goal was moved onto the mission's own
+     * ships; kept so v10 and older pilot files still line up. Always
+     * written as zero.
+     */
     int     escort_required;
     int     special_quota;
     int     special_prog;
     int     specials_spawned;
+    /*
+     * v11 tail. The ship name has to survive a save or the mission's
+     * story ship is renamed on reload, and the two counters are what
+     * the escort goal fails on.
+     */
+    char    ship_name[64];
+    char    ship_subtitle[64];
+    int     specials_destroyed;
+    int     specials_disabled;
+    int     date_post_inc;
+    /*
+     * v12 tail. Without these two a reload replays history: OnShipDone
+     * fires a second time, and a chase mission forgets it ever saw the
+     * ships it is chasing.
+     */
+    int     ship_done_fired;
+    int     specials_seen;
 } nov_save_misn;
 
 typedef struct nov_save_blob {
+    /*
+     * v14: the people this pilot has finished with. A përs carrying
+     * Flags 0x0100 is retired once its LinkMission is accepted, and
+     * without this it came back on the next reload.
+     */
+    nov_u8      pers_retired[NOV_PERS_RETIRED_BYTES];
+    /* v13: whether this pilot has already died. */
+    int         dead;
     int         credits;
     nov_i16     ship_id;
     nov_i16     syst_id;
@@ -62,6 +98,13 @@ typedef struct nov_save_blob {
     /* v2 pilot meta (AvailRecord / AvailRating gates). */
     int         legal;
     int         combat_rating;
+    /*
+     * Rating POINTS — the strength-weighted accumulator the PE keeps at
+     * DAT_00735444, which gates AvailRating and planetary domination.
+     * combat_rating beside it is the plain kill count. Not saving this
+     * meant every reload reset the player's standing to nothing.
+     */
+    int         rating_points;
     int         dominated_any;
     nov_i16     dominated_spob;
     /* v2 active missions */
@@ -92,10 +135,69 @@ typedef struct nov_save_blob {
      * one packed byte per escort slot in roster order, so an order set
      * in orbit survives a save between setting and settling.
      */
+    /*
+     * v7: active öops disasters — the record slot (öops id - 128), the
+     * stricken spöb and the days left. Live market state a reload used
+     * to throw away: a disaster price vanished at F9.
+     */
+    nov_i16     oops_slot[16];
+    nov_i16     oops_spob[16];
+    nov_i16     oops_days[16];
+    int         oops_count;
+    /*
+     * v8: jünk holdings, sparse — only non-empty stacks are written
+     * (record slot = id − 128, tons aboard). The PE persists the same
+     * state from the runtime table's +0x22 column.
+     */
+    nov_i16     junk_slot[32];
+    nov_i16     junk_tons[32];
+    int         junk_count;
+    /*
+     * v9: thinned defense fleets, sparse — spöb slot (id − 128) and the
+     * survivors left. The PE persists its +0x466 column the same way.
+     */
+    nov_i16     def_slot[64];
+    nov_i16     def_ships[64];
+    int         def_count;
+    /*
+     * v10: reinforcement regeneration countdowns, sparse — sÿst slot
+     * (id − 128) and days left (Bible ReinfIntrval; PE sÿst +0xc4).
+     */
+    nov_i16     reinf_slot[64];
+    nov_i16     reinf_left[64];
+    int         reinf_count;
+    /*
+     * v16: galaxy-wide stellar life state, sparse — spöb slot (id-128)
+     * and the pilot map's encoding (-2 alive-override, -1 dead forever,
+     * >0 days to regeneration).
+     */
+    nov_i16     dead_slot[64];
+    nov_i16     dead_state[64];
+    int         dead_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
 void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l);
+
+/* Copy the running öops disasters into / out of the blob (v7 tail). */
+struct nov_oops_table;
+void nov_save_pack_oops(nov_save_blob *blob, const struct nov_oops_table *t);
+void nov_save_unpack_oops(const nov_save_blob *blob, struct nov_oops_table *t);
+
+/* Copy the jünk holdings into / out of the blob (v8 tail). */
+void nov_save_pack_junk(nov_save_blob *blob, const nov_pilot *pilot);
+void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot);
+
+/* Copy the thinned defense fleets into / out of the blob (v9 tail). */
+void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot);
+/* Copy the galaxy-wide stellar life map into / out of the blob (v16). */
+void nov_save_pack_dead(nov_save_blob *blob, const struct nov_pilot *pilot);
+void nov_save_unpack_dead(const nov_save_blob *blob, struct nov_pilot *pilot);
+void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot);
+
+/* Copy the reinforcement countdowns into / out of the blob (v10 tail). */
+void nov_save_pack_reinf(nov_save_blob *blob, const nov_pilot *pilot);
+void nov_save_unpack_reinf(const nov_save_blob *blob, nov_pilot *pilot);
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
 
 int nov_save_write(const char *path, const nov_save_blob *s);

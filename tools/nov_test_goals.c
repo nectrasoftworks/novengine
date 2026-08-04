@@ -35,60 +35,175 @@ int main(void)
     nov_calendar_init(&cal);
     nov_misn_log_init(&log);
 
-    memset(&def, 0, sizeof(def));
-    snprintf(def.name, sizeof(def.name), "Bounty Hunt");
-    def.id = 300;
-    def.ship_count = 3;
-    def.cargo_qty = -1;
-    def.travel_stel = -1;
-    def.return_stel = 128;
-    def.pay_val = 5000;
-    def.can_abort = 1;
+    /*
+     * ShipGoal 0 counts the mission's own ships, not the player's kill
+     * total. The PE tests its destroyed count (+0x26) against ShipCount
+     * — passing traffic you shoot on the way has nothing to do with it.
+     */
+    {
+        nov_traffic traffic;
 
-    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0, "accept bounty");
-    expect(log.active[slot].kills_needed == 3, "kills needed 3");
-    nov_misn_set_kill_baseline(&log, slot, 10);
-    nov_misn_update_combat_goals(&log, 12, 1, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(log.active[slot].combat_goal_done == 0, "not enough kills yet");
-    nov_misn_update_combat_goals(&log, 13, 1, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(log.active[slot].combat_goal_done == 1, "kills goal met");
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Bounty Hunt");
+        def.id = 300;
+        def.ship_goal = NOV_MISN_GOAL_DESTROY;
+        def.ship_count = 3;
+        def.cargo_qty = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 5000;
+        def.can_abort = 1;
+
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 3,
+               "accept bounty for three");
+
+        nov_traffic_init(&traffic);
+        traffic.kill_count = 40; /* a busy afternoon shooting pirates */
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0,
+               "other people's ships do not count");
+
+        traffic.misn_kills[slot] = 2;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 0, "two of three");
+        traffic.misn_kills[slot] = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].combat_goal_done == 1, "three of three");
+        nov_traffic_free(&traffic);
+    }
     {
         int done = 0;
-        int pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
+        int pay = nov_misn_on_land(&log, &pilot, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
         expect(done == 1 && pay == 5000, "bounty completes on return");
     }
 
-    memset(&def, 0, sizeof(def));
-    snprintf(def.name, sizeof(def.name), "Escort Merchant to X");
-    def.id = 301;
-    def.return_stel = 128;
-    def.travel_stel = 200;
-    def.can_abort = 1;
-    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].escort_required == 1, "escort flag");
-    nov_misn_update_combat_goals(&log, 0, 0, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(log.active[slot].used == 0, "escort lost fails mission");
-
-    /* Escort mission cannot complete without hired wingman on roster */
-    memset(&def, 0, sizeof(def));
-    snprintf(def.name, sizeof(def.name), "Escort Merchant to Y");
-    def.id = 302;
-    def.return_stel = 128;
-    def.travel_stel = -1;
-    def.can_abort = 1;
-    def.pay_val = 100;
-    slot = nov_misn_accept(&log, &def, &pilot, &(nov_misn_world){.store=NULL, .syst_id=130, .spob_id=128, .cal=&cal});
-    expect(slot >= 0 && log.active[slot].escort_required == 1, "escort misn 2");
-    log.active[slot].visited_travel = 1;
+    /*
+     * A mission with no ShipGoal asks nothing of its ships. 243 CE
+     * missions spawn ships with goal -1 — ambushes, decoys, escorts
+     * that turn on you — and every one of them can be handed in whether
+     * you fought or ran.
+     */
     {
-        int done = 0;
-        int pay = nov_misn_on_land(&log, &pilot, 0, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
-        expect(done == 0 && pay == 0, "no complete without escort fleet");
-        expect(log.active[slot].used == 1, "still active without escort");
-        pay = nov_misn_on_land(&log, &pilot, 1, &(nov_misn_world){.store=NULL, .syst_id=0, .spob_id=128, .cal=&cal}, &done);
-        expect(done == 1 && pay == 100, "completes with escort fleet count");
-        expect(log.active[slot].used == 0, "escort slot cleared on complete");
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Delivery, With Company");
+        def.id = 303;
+        def.ship_goal = -1;
+        def.ship_count = 4;
+        def.cargo_qty = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.pay_val = 700;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].special_quota == 0,
+               "a goal-less mission asks for no kills");
+        {
+            int done = 0;
+            int pay = nov_misn_on_land(&log, &pilot,
+                                       &(nov_misn_world){.store = NULL,
+                                                         .syst_id = 0,
+                                                         .spob_id = 128,
+                                                         .cal = &cal},
+                                       &done);
+            expect(done == 1 && pay == 700, "and hands in without a fight");
+        }
+    }
+    nov_misn_log_init(&log);
+
+    /*
+     * ShipGoal 3 escorts the mission's OWN ships — Bible: "keep them
+     * from getting killed" — not the player's hired wingmen, and the
+     * mission's name has nothing to do with it. The PE fails the moment
+     * one of them is disabled or destroyed (FUN_00443c60's +0x26/+0x2a
+     * test) and holds the goal met while one is still flying.
+     */
+    {
+        nov_traffic traffic;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Escort Merchant to X");
+        def.id = 301;
+        def.ship_goal = NOV_MISN_GOAL_ESCORT;
+        def.ship_count = 1;
+        def.return_stel = 128;
+        def.travel_stel = -1;
+        def.pay_val = 100;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0, "accept escort goal");
+
+        nov_traffic_init(&traffic);
+        memset(&traffic.npcs[0], 0, sizeof(traffic.npcs[0]));
+        traffic.npcs[0].alive = 1;
+        traffic.npcs[0].role = 2;
+        traffic.npcs[0].misn_slot = slot;
+        traffic.npcs[0].armor = 100.0f;
+        traffic.npcs[0].max_armor = 100.0f;
+        traffic.npcs[0].cls.crew = 5;
+        log.active[slot].specials_spawned = 1;
+
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].used == 1 &&
+                   log.active[slot].combat_goal_done == 1,
+               "a live charge keeps the goal met");
+
+        /* The combat path leaves the kill here; the goal walk drains it. */
+        traffic.npcs[0].alive = 0;
+        traffic.misn_kills[slot] = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].used == 0, "losing the charge fails it");
+        nov_traffic_free(&traffic);
+    }
+
+    /*
+     * Same goal, but the charge is only disabled. The PE fails on that
+     * too — a crippled ship is not an escorted one.
+     */
+    {
+        nov_traffic traffic;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Guard the Convoy");
+        def.id = 302;
+        def.ship_goal = NOV_MISN_GOAL_ESCORT;
+        def.ship_count = 1;
+        def.return_stel = 128;
+        def.travel_stel = -1;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        nov_traffic_init(&traffic);
+        memset(&traffic.npcs[0], 0, sizeof(traffic.npcs[0]));
+        traffic.npcs[0].alive = 1;
+        traffic.npcs[0].role = 2;
+        traffic.npcs[0].misn_slot = slot;
+        traffic.npcs[0].armor = 5.0f;
+        traffic.npcs[0].max_armor = 100.0f;
+        traffic.npcs[0].disabled = 1;
+        traffic.npcs[0].cls.crew = 5;
+        log.active[slot].specials_spawned = 1;
+        nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
+        expect(log.active[slot].used == 0, "a crippled charge fails it too");
+        nov_traffic_free(&traffic);
     }
 
     /* ShipGoal DISABLE: combat_goal_done when role=2 specials disabled */
@@ -126,14 +241,15 @@ int main(void)
 
         traffic.npcs[0].disabled = 1;
         traffic.npcs[0].armor = 5.0f;
+        /* The ship has arrived, so the arrival gate is open. */
+        log.active[slot].specials_spawned = 1;
         nov_misn_update_special_goals(&log, &traffic, &pilot, NULL);
         expect(log.active[slot].combat_goal_done == 1, "disabled special yes");
 
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -163,19 +279,19 @@ int main(void)
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 2,
                "accept board quota 2");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL); /* traffic role */
+        nov_misn_note_boarded(&log, &pilot, 0, -1, 0, NULL); /* traffic role */
         expect(log.active[slot].special_prog == 0, "non-special board ignore");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, 0, NULL);
         expect(log.active[slot].special_prog == 1 &&
                    log.active[slot].combat_goal_done == 0,
                "board 1/2");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, 0, NULL);
         expect(log.active[slot].combat_goal_done == 1, "board 2/2 done");
+
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -183,6 +299,127 @@ int main(void)
                 &done);
             expect(done == 1 && pay == 300, "board completes on land");
         }
+    }
+
+    /*
+     * The day the time limit is reached is the last one. The PE keeps
+     * days-remaining at +0x45 and fails when it drops below one, so a
+     * five-day mission is dead on the fifth day, not the sixth.
+     */
+    {
+        int done = 0;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Urgent Parcel");
+        def.id = 340;
+        def.ship_goal = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.time_limit = 5;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].deadline_day == cal.day + 5,
+               "deadline five days out");
+        (void)nov_misn_on_day_pass(&log, 4, &pilot,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        expect(log.active[slot].used == 1, "alive on the fourth day");
+        (void)nov_misn_on_day_pass(&log, 1, &pilot,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        expect(log.active[slot].used == 0 && done == 1,
+               "dead on the fifth, not the sixth");
+    }
+
+    /*
+     * DatePostInc burns days off the calendar when the mission is
+     * handed in, not only when it auto-aborts (Bible: "after successful
+     * completion or auto-aborting").
+     */
+    {
+        int day_before;
+        int done = 0;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Long Training");
+        def.id = 330;
+        def.ship_goal = -1;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.date_post_inc = 185;
+        def.can_abort = 1;
+        slot = nov_misn_accept(&log, &def, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal});
+        expect(slot >= 0 && log.active[slot].date_post_inc == 185,
+               "DatePostInc reaches the active mission");
+        day_before = cal.day;
+        (void)nov_misn_on_land(&log, &pilot,
+                               &(nov_misn_world){.store = NULL,
+                                                 .syst_id = 130,
+                                                 .spob_id = 128,
+                                                 .cal = &cal},
+                               &done);
+        expect(done == 1, "training mission hands in");
+        expect(cal.day == day_before + 185, "and 185 days pass with it");
+    }
+
+    /*
+     * Two board missions running at once do not feed each other. The PE
+     * stamps each special with its owning slot (ship record +0xc8d2) and
+     * every goal check in FUN_00443c60 skips ships belonging to someone
+     * else.
+     */
+    {
+        nov_misn def_b;
+        int slot_a;
+        int slot_b;
+
+        nov_misn_log_init(&log);
+        memset(&def, 0, sizeof(def));
+        snprintf(def.name, sizeof(def.name), "Board Pirate A");
+        def.id = 320;
+        def.ship_goal = NOV_MISN_GOAL_BOARD;
+        def.ship_count = 2;
+        def.travel_stel = -1;
+        def.return_stel = 128;
+        def.can_abort = 1;
+        def_b = def;
+        def_b.id = 321;
+        snprintf(def_b.name, sizeof(def_b.name), "Board Pirate B");
+
+        slot_a = nov_misn_accept(&log, &def, &pilot,
+                                 &(nov_misn_world){.store = NULL,
+                                                   .syst_id = 130,
+                                                   .spob_id = 128,
+                                                   .cal = &cal});
+        slot_b = nov_misn_accept(&log, &def_b, &pilot,
+                                 &(nov_misn_world){.store = NULL,
+                                                   .syst_id = 130,
+                                                   .spob_id = 128,
+                                                   .cal = &cal});
+        expect(slot_a >= 0 && slot_b >= 0 && slot_a != slot_b,
+               "two board missions accepted");
+        nov_misn_note_boarded(&log, &pilot, 2, slot_a, 0, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, slot_a, 0, NULL);
+        expect(log.active[slot_a].combat_goal_done == 1,
+               "A's own ships finish A");
+        expect(log.active[slot_b].special_prog == 0,
+               "and leave B untouched");
     }
 
     /* ShipGoal OBSERVE (4): presence with a living special completes. */
@@ -223,8 +460,7 @@ int main(void)
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -241,7 +477,7 @@ int main(void)
         snprintf(def.name, sizeof(def.name), "Rescue Raczak");
         def.id = 313;
         def.ship_goal = NOV_MISN_GOAL_RESCUE;
-        def.ship_count = 2;
+        def.ship_count = 1; /* every CE rescue asks for exactly one */
         def.travel_stel = -1;
         def.return_stel = 128;
         def.pay_val = 500;
@@ -252,18 +488,17 @@ int main(void)
                                                  .spob_id = 128,
                                                  .cal = &cal});
         expect(slot >= 0 && log.active[slot].special_quota == 1,
-               "rescue quota is 1 whatever ShipCount");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL);
+               "rescue quota follows ShipCount, as board does");
+        nov_misn_note_boarded(&log, &pilot, 0, -1, 0, NULL);
         expect(log.active[slot].special_prog == 0,
                "rescue: boarding traffic does nothing");
-        nov_misn_note_boarded(&log, &pilot, 2, NULL);
+        nov_misn_note_boarded(&log, &pilot, 2, -1, 0, NULL);
         expect(log.active[slot].combat_goal_done == 1,
                "rescue: boarding a special completes");
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -317,8 +552,7 @@ int main(void)
         log.active[slot].visited_travel = 1;
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -355,12 +589,11 @@ int main(void)
         expect(slot >= 0, "accept PICK_BOARD DROP_RETURN return=-1");
         expect(log.active[slot].return_spob < 0, "return_spob stays unresolved");
         expect(log.active[slot].visited_travel == 1, "no travel auto-visited");
-        nov_misn_note_boarded(&log, &pilot, 0, NULL);
+        nov_misn_note_boarded(&log, &pilot, 0, -1, 0, NULL);
         expect(log.active[slot].cargo_picked == 1, "PICK_BOARD sets cargo_picked");
         {
             int done = 0;
-            int pay = nov_misn_on_land(
-                &log, &pilot, 0,
+            int pay = nov_misn_on_land(&log, &pilot,
                 &(nov_misn_world){.store = NULL,
                                   .syst_id = 0,
                                   .spob_id = 128,
@@ -429,7 +662,7 @@ int main(void)
                 expect(log.active[slot].return_spob == m.return_stel,
                        "CE return_spob resolves to ReturnStel");
                 /* Board special (ShipGoal BOARD) + cargo pickup */
-                nov_misn_note_boarded(&log, &pilot, 2, NULL);
+                nov_misn_note_boarded(&log, &pilot, 2, -1, 0, NULL);
                 expect(log.active[slot].cargo_picked == 1,
                        "CE board loads mission cargo");
                 if (m.ship_goal == NOV_MISN_GOAL_BOARD) {
@@ -438,8 +671,7 @@ int main(void)
                            "CE board goal progress");
                 }
                 /* Landing anywhere else must NOT complete it. */
-                pay = nov_misn_on_land(
-                    &log, &pilot, 0,
+                pay = nov_misn_on_land(&log, &pilot,
                     &(nov_misn_world){.store = &store,
                                       .syst_id = 130,
                                       .spob_id = 128,
@@ -450,8 +682,7 @@ int main(void)
                          ce_ids[ci]);
                 expect(done == 0, msg);
                 /* Landing on the return stellar does. */
-                pay = nov_misn_on_land(
-                    &log, &pilot, 0,
+                pay = nov_misn_on_land(&log, &pilot,
                     &(nov_misn_world){.store = &store,
                                       .syst_id = 130,
                                       .spob_id = m.return_stel,
@@ -466,10 +697,150 @@ int main(void)
                            "CE pay credited");
                 }
             }
+
+            /*
+             * The mission ship's name is rolled once, at accept, and
+             * kept — the PE stores it (runtime +0x6d) with the chosen
+             * STR# index, so the ship carries the same name every time
+             * the player re-enters the system. Rolling per spawn would
+             * rename it each visit.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&store, &t, 639);
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_misn m;
+
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    nov_misn_log_init(&log);
+                    slot = nov_misn_accept(
+                        &log, &m, &pilot,
+                        &(nov_misn_world){.store = &store,
+                                          .syst_id = 130,
+                                          .spob_id = 128,
+                                          .cal = &cal});
+                    expect(slot >= 0 && log.active[slot].ship_name[0] != '\0',
+                           "CE 639 names its ships at accept");
+                    expect(slot >= 0 &&
+                               log.active[slot].ship_subtitle[0] != '\0',
+                           "and subtitles them too");
+                }
+            }
+
+            /*
+             * DatePostInc (disk 0x65e). Five CE missions set it; 659 is
+             * the Auroran training that costs the player 185 days.
+             */
+            {
+                const nov_res_ref *ref = nov_store_find(&store, &t, 659);
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_misn m;
+
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 659, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    expect(m.date_post_inc == 185,
+                           "CE 659 costs 185 days of training");
+                }
+                ref = nov_store_find(&store, &t, 639);
+                if (ref != NULL &&
+                    (blob = nov_store_data(&store, ref, &len)) != NULL &&
+                    nov_misn_parse(&m, 639, ref->name, blob, (size_t)len) ==
+                        NOV_OK) {
+                    expect(m.date_post_inc == 0,
+                           "and an ordinary mission costs none");
+                }
+            }
             nov_store_free(&store);
         } else {
             printf("skip: CE misn board chain (no EV Nova data)\n");
         }
+    }
+
+    /*
+     * Mission cargo is the mission's own (PE mïsn runtime +0x14). It
+     * fills the hold through GetCargoUsed and nothing else can reach
+     * it: the trade centre cannot sell it, and two missions carrying
+     * the same commodity keep separate piles.
+     */
+    {
+        nov_pilot p;
+        nov_ship_class hull;
+        nov_misn da;
+        nov_misn db;
+        int sa;
+        int sb;
+
+        memset(&hull, 0, sizeof(hull));
+        hull.cargo = 50;
+        nov_pilot_init(&p, &hull, 10000);
+        p.cargo_cap = 50;
+        nov_misn_log_init(&log);
+
+        memset(&da, 0, sizeof(da));
+        snprintf(da.name, sizeof(da.name), "Food Run A");
+        da.id = 360;
+        da.ship_goal = -1;
+        da.cargo_type = 0;
+        da.cargo_qty = 10;
+        da.pickup_mode = NOV_MISN_PICK_START;
+        da.dropoff_mode = NOV_MISN_DROP_RETURN;
+        da.travel_stel = -1;
+        da.return_stel = 128;
+        da.can_abort = 1;
+        db = da;
+        db.id = 361;
+        snprintf(db.name, sizeof(db.name), "Food Run B");
+        db.cargo_qty = 15;
+        db.return_stel = 129; /* B goes somewhere else */
+
+        sa = nov_misn_accept(&log, &da, &p,
+                             &(nov_misn_world){.store = NULL,
+                                               .syst_id = 130,
+                                               .spob_id = 128,
+                                               .cal = &cal});
+        sb = nov_misn_accept(&log, &db, &p,
+                             &(nov_misn_world){.store = NULL,
+                                               .syst_id = 130,
+                                               .spob_id = 128,
+                                               .cal = &cal});
+        expect(sa >= 0 && sb >= 0, "two food deliveries accepted");
+        expect(p.cargo[0] == 0,
+               "neither one touched the commodity hold");
+        expect(p.misn_cargo == 25, "but both fill it: 25 t aboard");
+        expect(nov_pilot_cargo_used(&p) == 25, "GetCargoUsed sees all of it");
+        expect(nov_pilot_cargo_free(&p) == 25, "and half the hold is left");
+
+        /* Buying food uses only what is actually free. */
+        p.cargo[0] = 25;
+        expect(nov_pilot_cargo_free(&p) == 0, "filling the rest fills it");
+
+        /* Delivering A takes A's ten tons and leaves B's fifteen. */
+        p.cargo[0] = 0;
+        log.active[sa].visited_travel = 1;
+        {
+            int done = 0;
+            (void)nov_misn_on_land(&log, &p,
+                                   &(nov_misn_world){.store = NULL,
+                                                     .syst_id = 130,
+                                                     .spob_id = 128,
+                                                     .cal = &cal},
+                                   &done);
+        }
+        expect(p.misn_cargo == 15, "A delivered, B still carrying fifteen");
+        expect(log.active[sb].cargo_picked == 1 &&
+                   log.active[sb].cargo_dropped == 0,
+               "and B has not been touched");
+
+        /* A reload rebuilds the total from the slots. */
+        p.misn_cargo = 0;
+        nov_misn_sync_cargo(&log, &p);
+        expect(p.misn_cargo == 15, "a reload finds the same fifteen tons");
     }
 
     if (fails == 0) {

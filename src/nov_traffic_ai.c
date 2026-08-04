@@ -106,7 +106,16 @@ int nov_reinforce_allowed(const nov_govt_table *govts, nov_i16 npc_gov,
 
 /*
  * PE: FUN_00413610 — match, the gates in PE's order; the spawn the call
- * triggers is the caller's.
+ * triggers is the caller's, and so is the cooldown write the PE does on
+ * success (flët id into syst +0xc8) — the engine's caller records both
+ * the ReinfTime arrival timer and the ReinfIntrval day gate when the
+ * call goes out. The force flag skips the odds tolerance entirely, as
+ * the hail path at 0047f5f4 passes 1 where the AI handlers pass 0.
+ *
+ * Still open from the audit: whether govt+0x82 is set from the
+ * inhibitor ModVal against the government's Class1-4 (our
+ * nov_govt_has_class reading) or against the id itself — the writer of
+ * that byte has not been located.
  */
 int nov_reinforce_can_call(const nov_govt_table *govts,
                            const nov_reinforce_req *r,
@@ -124,13 +133,27 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
     if (r->already_blocked) {
         return 0;
     }
-    /* A ship that is not losing does not call for help. */
-    if (r->odds <= 0.0f || r->odds <= r->odds_threshold) {
+    /*
+     * Two separate odds gates. The first — odds at or below zero — is
+     * unconditional: the PE tests player+0xc914 <= 0 BEFORE the ally
+     * check and the force flag never reaches it. Only the second, the
+     * fleet-MaxOdds tolerance further down, is what a forced call (the
+     * hail path at 0047f5f4) skips. #51.
+     */
+    if (r->odds <= 0.0f) {
         return 0;
     }
-    /* The fleet only answers its own government or an ally. */
-    if (r->fleet_gov >= 0 && r->npc_gov != r->fleet_gov &&
-        !nov_govt_allied(govts, r->npc_gov, r->fleet_gov)) {
+    if (!r->force && r->odds <= r->odds_threshold) {
+        return 0;
+    }
+    /*
+     * The fleet only answers its own government or an ally, and the PE
+     * asks IsAlly flat out — no short circuit for a fleet with no
+     * government of its own. IsAlly settles the identity case itself,
+     * and denies any other pairing involving a negative id, so a
+     * government-less flët is never summoned by anyone but itself.
+     */
+    if (!nov_govt_allied(govts, r->npc_gov, r->fleet_gov)) {
         return 0;
     }
     /*
@@ -149,9 +172,17 @@ int nov_reinforce_can_call(const nov_govt_table *govts,
 }
 
 /*
- * PE: FUN_0040faa0 — close, PE's is-hostile test over gövt flags and
- * relations; PE answers per query while this collapses the answer into a
- * three-way FOF the renderer and the AI both read.
+ * The player-facing friend-or-foe standing, derived from government
+ * relations, the legal record and rank respect.
+ *
+ * PE: none for THIS rule. FUN_0040faa0 — the anchor this once claimed —
+ * is not a government test at all: its body asks "is that ship
+ * currently targeting me or one of my escorts, with an AI order outside
+ * {5,7,9,10,11,12,15,18}", and touches the government only through one
+ * byte at govt+0x84. The PE has no single standing-FOF function; it
+ * answers hostility per query from live target links. This is the
+ * engine's own colour rule, kept because the renderer and the AI both
+ * want one three-way answer.
  */
 int nov_traffic_fof_from_govt(const nov_govt_table *govts,
                               const nov_rank_table *ranks,
@@ -263,8 +294,14 @@ void nov_npc_ai_order_step(nov_npc *n,
     in.parent_is_player = n->role == 1;
     in.shields = n->shields;
     in.max_shields = n->max_shields;
-    in.courage_class = n->courage_class > 0 ? n->courage_class
-                                            : NOV_AI_COURAGE_TIMID;
+    /*
+     * Pass the rolled class through: 0 and 3 are "never retreat" (the
+     * PE's -32767 threshold), and forcing an unset 0 to TIMID used to
+     * make ordinary ships the one jumpy class the roll never produces.
+     */
+    in.courage_class = n->courage_class;
+    in.pers_attached = n->pers_id >= 128;
+    in.pers_coward = n->pers_coward;
     in.odds = n->odds;
     in.enemy_available = enemy_available;
     in.can_hyper = can_hyper;
@@ -381,10 +418,10 @@ void nov_escort_bands(float turn_rate_deg_s, float *out_inner,
     float base = 10.0f - per_frame;
 
     if (out_inner != NULL) {
-        *out_inner = (float)(int)(base * 30.0f + 0.5f);
+        *out_inner = (float)(int)(base * 30.0f); /* truncated, per 00405590 */
     }
     if (out_outer != NULL) {
-        *out_outer = (float)(int)(base * 60.0f + 0.5f);
+        *out_outer = (float)(int)(base * 60.0f);
     }
 }
 
@@ -668,8 +705,14 @@ void nov_traffic_step_v(nov_traffic *t,
          * 24/16/8); shield-drain cloaks bleed nibble/sec and drop when
          * shields run dry (CanStayCloaked 00467e80).
          */
-        if (n->has_cloak && !n->disabled) {
-            int want = 0;
+        /*
+         * A ship with a level still above zero keeps running this even
+         * with no device of its own: an escort dropped by an area cloak
+         * has to fade back in, and nothing else would do it.
+         */
+        if ((n->has_cloak || n->cloak_forced || n->cloak > 0.0f) &&
+            !n->disabled) {
+            int want = n->cloak_forced;
             nov_u16 f2 = n->cls.flags2;
             if ((f2 & 0x0800u) != 0u && n->ai_state == NOV_AI_CRUISE &&
                 n->has_dest) {
@@ -687,12 +730,14 @@ void nov_traffic_step_v(nov_traffic *t,
                  fabsf(player_y - n->body.y) > 165.0f)) {
                 want = 1;
             }
-            if (n->parent >= 0 && n->parent < NOV_MAX_NPCS &&
-                t->npcs[n->parent].alive &&
+            /* A fighter mirrors its carrier — but never itself. */
+            if (n->parent != i && n->parent >= 0 &&
+                n->parent < NOV_MAX_NPCS && t->npcs[n->parent].alive &&
                 nov_npc_cloaked(&t->npcs[n->parent])) {
                 want = 1;
             }
-            if (want && n->cloak_shield_drain > 0 && n->shields <= 0.0f) {
+            if (want && !n->cloak_forced && n->cloak_shield_drain > 0 &&
+                n->shields <= 0.0f) {
                 want = 0; /* CanStayCloaked: shield cloak needs shields */
             }
             n->cloak_dir = want ? 1 : -1;
@@ -1098,11 +1143,14 @@ void nov_traffic_step_v(nov_traffic *t,
         nov_combat_step(&n->combat, dt);
     }
 
-    /* PE ages the pickup table's lifetime field each frame. */
+    /* PE ages the pickup table's lifetime field each frame, and the pod
+     * coasts on the velocity it was dropped with (0041f800). */
     for (i = 0; i < NOV_MAX_PICKUPS; i++) {
         if (!t->pickups[i].alive) {
             continue;
         }
+        t->pickups[i].x += t->pickups[i].vx * dt * 30.0f;
+        t->pickups[i].y += t->pickups[i].vy * dt * 30.0f;
         t->pickups[i].life -= dt;
         if (t->pickups[i].life <= 0.0f) {
             t->pickups[i].alive = 0;

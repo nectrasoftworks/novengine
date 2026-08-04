@@ -78,7 +78,15 @@ def doc_context():
         # every address "appears in a doc" and the filter stops meaning
         # anything. Only narrative docs count as knowing what a function
         # is for.
-        if "functions/auto/" in base or base.endswith("FUNCTION-CENSUS.md"):
+        #
+        # PE-VERIFY-LOG.md is the same shape for a different reason: it
+        # cites an anchor for every claim it has checked, as evidence.
+        # An address there means "this was compared against ours", which
+        # is very nearly the opposite of "this is missing" — scraping it
+        # generated stubs for functions we have implemented and found
+        # wrong, which is a third state the manifest cannot express.
+        if ("functions/auto/" in base or base.endswith("FUNCTION-CENSUS.md")
+                or base.endswith("PE-VERIFY-LOG.md")):
             continue
         for i, line in enumerate(read(f).split("\n"), 1):
             for m in ADDR.finditer(line):
@@ -166,17 +174,6 @@ NOT_PORTED = {
 # Moving an entry out of here means building the thing named after "needs:".
 DEFERRED = {
     # --- Missing gameplay behaviour, by visible surface.
-    "00491950": "outfit availability: SpecialTech list, count-vs-max cap, ModType 2/3/16/21 gates",
-    "00497eb0": "hull-permission prompt at capture: may the player fly this hull",
-    "0049c050": "player-info text construction beyond the honors list (which is ported)",
-    "004982a0": "player-info panel painter: tabs and financial rows (PICT 8527)",
-    "0049e8e0": "trade quantity prompt behaviour (DLOG 1003): clamp to cash and hold",
-    "0047d180": "Holovid news presentation: govt NewsPic with the 9000 fallback",
-    "004a9d10": "map political borders: restart pass",
-    "004a9d50": "map political borders: coarse-to-fine refinement",
-    "004ca120": "auto-open the last pilot file at startup",
-    "004853a0": "offer/response dialog on DLOG 1022 (control-bit validated)",
-    "0048b280": "main-screen dialog over prefs and the calendar (PICT 139)",
     # --- AI: the movement layer. The order layer is nov_ai_decide and the
     # handler variants are folded into its dispatch (see nov_ai.h); what
     # remains here is steering and fleet behaviour with no seam to land on.

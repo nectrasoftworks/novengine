@@ -1,8 +1,12 @@
 #include "nov_map.h"
+
+#include "nov_galaxy.h"
 #include "nov_govt.h"
 
 #include <math.h>
 #include <string.h>
+
+void nov_map_borders_restart(nov_map_state *m);
 
 /*
  * Fresh map state at the PE's opening zoom, nothing selected.
@@ -20,13 +24,15 @@ void nov_map_init(nov_map_state *m)
     m->selected = -1;
     m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
+    nov_map_borders_restart(m);
 }
 
 /*
  * The one transform the whole map is built on: centre + (v - pan) / SCALE.
  *
  * PE: FUN_004a8100 [MapDrawSpace] — match; the same expression appears in
- * FUN_004a3aa0 and FUN_004a51f0 (docs/re/map.md §2).
+ * FUN_004a3aa0 and FUN_004a51f0 (docs/re/map.md §2). The cast TRUNCATES
+ * toward zero (x87 FIST idiom), it does not round to nearest. #51.
  */
 void nov_map_project(const nov_map_state *m,
                      int cx,
@@ -44,10 +50,10 @@ void nov_map_project(const nov_map_state *m,
     /* PE sanity floor: a non-positive scale is forced to 1.0. */
     s = (m->scale > 0.0f) ? m->scale : 1.0f;
     if (out_x != NULL) {
-        *out_x = cx + (int)floorf((float)(gx - m->pan_x) / s + 0.5f);
+        *out_x = cx + (int)((float)(gx - m->pan_x) / s);
     }
     if (out_y != NULL) {
-        *out_y = cy + (int)floorf((float)(gy - m->pan_y) / s + 0.5f);
+        *out_y = cy + (int)((float)(gy - m->pan_y) / s);
     }
 }
 
@@ -81,6 +87,51 @@ void nov_map_unproject(const nov_map_state *m,
 }
 
 /*
+ * PE: FUN_004a9d10 [BorderRasterRestart] — match.
+ */
+void nov_map_borders_restart(nov_map_state *m)
+{
+    if (m == NULL) {
+        return;
+    }
+    m->border_step = 8; /* the PE's own coarsest step */
+    m->border_done = 0;
+}
+
+/*
+ * PE: FUN_004a9d50 [BorderRasterPass] — close (settled from the
+ * disassembly, #79). The raster loops walk the 0x35c x 0x200 border
+ * grid at stride DAT_007dcf8e (the step), clamp the step up to 1 when
+ * it drops below (004aa040), and set the pass flag DAT_007dcf46 at the
+ * end of EVERY pass (004aa038) — the step is NOT halved anywhere inside
+ * this function. Our coarse-to-fine 8/4/2/1 schedule halves the step
+ * here and stops at 1; the PE reaches the same fine grid but drives the
+ * step from its caller. The visible reveal is the same.
+ */
+int nov_map_borders_step(nov_map_state *m)
+{
+    int step;
+
+    if (m == NULL) {
+        return 1;
+    }
+    if (m->border_done) {
+        return 1;
+    }
+    step = m->border_step;
+    if (step < 1) {
+        step = 1; /* the PE clamps the step up before using it */
+    }
+    if (step <= 1) {
+        m->border_step = 1;
+        m->border_done = 1;
+        return 1;
+    }
+    m->border_step = step / 2;
+    return step;
+}
+
+/*
  * One notch in, DITL item 5.
  *
  * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match, the gate
@@ -92,6 +143,7 @@ int nov_map_zoom_in(nov_map_state *m)
         return 0;
     }
     m->scale *= NOV_MAP_ZOOM_IN_MUL;
+    nov_map_borders_restart(m);
     return 1;
 }
 
@@ -107,6 +159,7 @@ int nov_map_zoom_out(nov_map_state *m)
         return 0;
     }
     m->scale *= NOV_MAP_ZOOM_OUT_MUL;
+    nov_map_borders_restart(m);
     return 1;
 }
 
@@ -125,7 +178,7 @@ int nov_map_names_visible(const nov_map_state *m)
 /*
  * SCALE as the Bible's percentage: 42.1 % .. 237.0 %.
  *
- * PE: FUN_004a51f0 [MapDraw] — close, the PE computes round(1000 / SCALE)
+ * PE: FUN_004a51f0 [MapDraw] — close, the PE computes trunc(1000 / SCALE)
  * and only shows it in debug mode, in place of the date.
  */
 float nov_map_zoom_percent(const nov_map_state *m)
@@ -133,7 +186,12 @@ float nov_map_zoom_percent(const nov_map_state *m)
     if (m == NULL || m->scale <= 0.0f) {
         return 100.0f;
     }
-    return 100.0f / m->scale;
+    /*
+     * Truncated. The PE's conversion at 004a51f0 is the x87 idiom, not a
+     * round — the same misreading that produced four earlier findings —
+     * so 1000/SCALE of 177.7 displays as 177.
+     */
+    return (float)(int)(100.0f / m->scale);
 }
 
 /*
@@ -260,7 +318,7 @@ int nov_map_border_weight(int d2, int r2, float scale, nov_u16 govt_flags2)
     }
     k = ((govt_flags2 & NOV_GOVT2_MINOR_BORDER) != 0u) ? 0.4 : 0.2;
     v = (double)(r2 - d2) * k * (double)((scale > 0.0f) ? scale : 1.0f);
-    w = (int)(v + 0.5);
+    w = (int)v; /* PE FIST truncate, not round */
     if (w < 1) {
         w = 1;
     }
@@ -306,28 +364,56 @@ static char lower_ascii(char c)
 }
 
 /*
- * Does `name` start with `prefix`, ignoring case?
+ * One [a-z0-9] character of `s` from `*i` on, or 0 at the end.
  *
- * PE: FUN_004aab30 [SystemFinder] — subset, the PE first drops everything
- * outside [a-z0-9] from both sides and then measures the common prefix
- * length rather than testing a whole-prefix match.
+ * PE: FUN_004aab30 — subset, its per-character filter.
+ */
+static char alnum_next(const char *s, size_t *i)
+{
+    while (s[*i] != '\0') {
+        char c = lower_ascii(s[*i]);
+
+        (*i)++;
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            return c;
+        }
+    }
+    return '\0';
+}
+
+/*
+ * Does `name` start with `prefix`, ignoring case and everything outside
+ * [a-z0-9]?
+ *
+ * The strip applies to BOTH sides. FUN_004aab30 walks the system's own
+ * name a character at a time and keeps only those in [a-z0-9] before
+ * comparing — 298 of the 545 shipped systems carry a space, hyphen or
+ * apostrophe ("Tau Ceti", "Barnard's Star", "HJG-1034"), so comparing
+ * the raw name meant any query spanning a word break found nothing.
+ *
+ * PE: FUN_004aab30 [SystemFinder] — subset, the strip and a whole-prefix
+ * test; the PE measures the longest common prefix instead.
  */
 int nov_map_name_matches(const char *name, const char *prefix)
 {
-    size_t i;
+    size_t ni = 0;
+    size_t pi = 0;
 
     if (name == NULL || prefix == NULL || prefix[0] == '\0') {
         return 0;
     }
-    for (i = 0; prefix[i] != '\0'; i++) {
-        if (name[i] == '\0') {
-            return 0;
+    for (;;) {
+        char pc = alnum_next(prefix, &pi);
+        char nc;
+
+        if (pc == '\0') {
+            return 1; /* the whole query matched */
         }
-        if (lower_ascii(name[i]) != lower_ascii(prefix[i])) {
+        nc = alnum_next(name, &ni);
+        if (nc == '\0' || nc != pc) {
             return 0;
         }
     }
-    return 1;
 }
 
 /*
@@ -337,29 +423,37 @@ int nov_map_name_matches(const char *name, const char *prefix)
  * +0x6a/+0x6c, set DAT_007354a6 and DAT_007354ce, then open the same map
  * dialog. The teleport on the way out is the caller's (docs/re/map.md §8).
  */
-void nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
+int nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
 {
     int i;
 
     if (m == NULL) {
-        return;
+        return -1;
     }
     /* PE clears +0x6a / +0x6c before opening the dialog in gate mode. */
     m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
-    m->gate_mode = 1;
     m->gate_count = 0;
     for (i = 0; i < 8; i++) {
         m->gate_dests[i] = -1;
     }
-    if (dests == NULL) {
-        return;
-    }
-    for (i = 0; i < count && i < 8; i++) {
-        if (dests[i] >= 0) {
-            m->gate_dests[m->gate_count++] = dests[i];
+    if (dests != NULL) {
+        for (i = 0; i < count && i < 8; i++) {
+            if (dests[i] >= 0) {
+                m->gate_dests[m->gate_count++] = dests[i];
+            }
         }
     }
+    /*
+     * The PE returns -1 WITHOUT entering gate mode when the gate has no
+     * in-range destination (FUN_0046ebb0) — it does not open an empty
+     * mode. We used to set gate_mode with a zero count.
+     */
+    if (m->gate_count == 0) {
+        return -1;
+    }
+    m->gate_mode = 1;
+    return 0;
 }
 
 /*
@@ -400,6 +494,8 @@ int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id)
             return 1;
         }
     }
+    /* A miss clears the whole nav selection, not just the index. */
+    m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
     return 0;
 }
@@ -442,15 +538,56 @@ int nov_map_route_add(nov_map_state *m, nov_i16 syst_id)
  * Turn the route's first hop into the jump destination, which the PE does
  * as the map closes.
  *
+ * Two things the old version got wrong, both visible in the anchor:
+ *
+ *   sVar1 = FUN_0046b920(DAT_00735406);          // resolve the head
+ *   ...
+ *   sVar2 = links[i];
+ *   if (sVar2 != -1 && (sVar2 = FUN_0046b920(sVar2), sVar2 == sVar1)) {
+ *     player[0x6a] = 3; player[0x6c] = i; DAT_00596d20 = 1; return;
+ *   }
+ *
+ * BOTH sides go through SystResolve, so a hop that names a non-head
+ * member of a duplicate group still matches its neighbour. And on no
+ * match the function writes NOTHING — it does not clear the destination
+ * and it never touches the selection. Routing through nov_map_select
+ * did both: it set `selected`, which the PE does not do here, and it
+ * cleared nav_index while leaving nav_mode at HYPER, a state the
+ * original cannot produce.
+ *
+ * `g` and `store` may be NULL, in which case ids compare raw.
+ *
  * PE: FUN_004a8080 [RouteToNavTarget] — match.
  */
-void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
+void nov_map_route_commit(nov_map_state *m,
+                          const nov_i16 *links,
+                          const nov_galaxy *g,
+                          const nov_store *store)
 {
-    if (m == NULL || m->route_len <= 0) {
+    int want;
+    int i;
+
+    if (m == NULL || m->route_len <= 0 || links == NULL) {
         return;
     }
-    /* PE FUN_004a8080: the first hop becomes the hyperspace destination. */
-    nov_map_select(m, m->route[0], links);
+    want = nov_galaxy_resolve(g, store, m->route[0]);
+    if (want < 0) {
+        return;
+    }
+    for (i = 0; i < 16; i++) {
+        int got;
+
+        if (links[i] < 0) {
+            continue;
+        }
+        got = nov_galaxy_resolve(g, store, links[i]);
+        if (got >= 0 && got == want) {
+            m->nav_mode = NOV_NAV_HYPER;
+            m->nav_index = i;
+            return;
+        }
+    }
+    /* No match: the PE leaves every field alone. */
 }
 
 /*
@@ -458,12 +595,18 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links)
  * next jump continues the same course.
  *
  * PE: FUN_004a7e80 [RouteCompact] — close, the PE drops leading -1 entries
- * from a fixed 32-slot array on the next map open rather than shifting the
- * route down on arrival; the visible effect is the same.
+ * from a fixed 32-slot array (whose slot 0 is the CURRENT system) on the
+ * next map open rather than shifting on arrival; the visible effect is
+ * the same. The PE's second arm — wipe the whole route when its slot 1
+ * is -1 — is measured against that current-included layout, which our
+ * hops-only array does not share, so porting it verbatim would drop a
+ * live final destination a hop early; left as it stands.
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
-                         const nov_i16 *links)
+                         const nov_i16 *links,
+                         const nov_galaxy *g,
+                         const nov_store *store)
 {
     int i;
 
@@ -475,7 +618,7 @@ int nov_map_route_arrive(nov_map_state *m,
     }
     m->route_len--;
     if (m->route_len > 0) {
-        nov_map_route_commit(m, links);
+        nov_map_route_commit(m, links, g, store);
     } else {
         /* Course complete: the destination is reached, so clear it. */
         m->nav_index = -1;

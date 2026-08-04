@@ -33,6 +33,8 @@ typedef struct nov_status_bar {
      * PE: FUN_0045d030 [interference roll] — match.
      */
     int radar_blank;
+    /* Effective interference, for the per-contact dropout and blink. */
+    int radar_interf;
 } nov_status_bar;
 
 void nov_status_bar_free(nov_status_bar *sb);

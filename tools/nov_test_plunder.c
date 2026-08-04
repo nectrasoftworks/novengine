@@ -152,25 +152,51 @@ int main(void)
     expect(loot.fuel % 10 == 0, "fuel comes in units of 10");
     expect(loot.fuel <= 400, "fuel never exceeds the hull's tank");
 
-    /* Capture odds: 10 × crew ratio, clamped, jittered. */
+    /*
+     * Capture odds. STRENGTH decides them and CREW decides the flat
+     * bonus, which is the opposite way round from how it reads — the
+     * PE divides the boarder's total strength by ten times the victim's
+     * Strength, and gives +10 to a boarder with more than five times
+     * the victim's Crew. Marines are strength, not crew.
+     */
     in.roll = 999u;
-    in.player_crew = 100; /* vs target crew 10 */
+    in.player_strength = 100000; /* against the target's own Strength */
     expect(nov_board_capture_pct(&in) == NOV_BOARD_CAPTURE_MAX,
-           "overwhelming crew is capped at 75%");
+           "overwhelming strength is capped at 75%");
+    in.player_strength = 1;
     in.player_crew = 1;
     expect(nov_board_capture_pct(&in) >= 1,
            "a hopeless boarding still shows 1%");
-    in.player_crew = 5;
+    in.player_strength = 50;
     {
         int base = nov_board_capture_pct(&in);
-        in.player_marines = 20;
+        in.player_marines = 200;
         expect(nov_board_capture_pct(&in) > base,
-               "marines improve the capture chance");
+               "marines improve the capture chance, on the strength side");
         in.player_marines = 0;
-        in.escort_crew = 200;
+        in.escort_strength = 2000;
         expect(nov_board_capture_pct(&in) > base,
-               "escort crews lend a tenth of their number");
+               "escorts lend a tenth of their strength");
+        in.escort_strength = 0;
+
+        /* And crew buys the flat ten, not the ratio. */
+        in.player_crew = 1;
+        base = nov_board_capture_pct(&in);
+        in.player_crew = (int)(in.target->crew * 5 + 1);
+        expect(nov_board_capture_pct(&in) == base + 10,
+               "five times the victim's crew is worth exactly ten points");
+        in.player_crew = 1;
         in.escort_crew = 0;
+
+        /*
+         * A negative ModType 25 is a FLAT bonus: its magnitude lands on
+         * the finished percentage after the division, not on strength.
+         */
+        base = nov_board_capture_pct(&in);
+        in.player_marines_flat = 7;
+        expect(nov_board_capture_pct(&in) == base + 7,
+               "negative marines add their magnitude to the percentage");
+        in.player_marines_flat = 0;
     }
     {
         /* Strength bonus: +10 when the player outguns 5x. */

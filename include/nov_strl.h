@@ -55,6 +55,9 @@ enum {
     NOV_BTN_CLOSE_CHANNEL = 21,
     NOV_BTN_GREETINGS = 22,
     NOV_BTN_REQUEST_ASSIST = 23,
+    NOV_BTN_OFFER_BRIBE = 24,
+    NOV_BTN_BEG_MERCY = 25,
+    NOV_BTN_RELEASE = 32,
     NOV_BTN_ABORT = 35,
     /* The plunder dialog's take buttons (PE DITL 1011). */
     NOV_BTN_CARGO = 40,

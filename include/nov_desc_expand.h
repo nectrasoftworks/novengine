@@ -34,6 +34,25 @@ typedef struct nov_desc_ctx {
     int         pay;             /* <PAY> absolute */
     const char *rank_long;       /* <PRK> default "captain" */
     const char *rank_short;      /* <SRK> */
+    /*
+     * <DL>, the mission deadline, already formatted the way the rest of
+     * the game writes a date. 69 CE briefings say "by <DL>"; without it
+     * they say that literally.
+     */
+    const char *deadline;
+    /*
+     * <SN>, the special ship's name — the one the mission rolled from
+     * its ShipNameID at accept. 43 CE descs use it.
+     */
+    const char *special_ship;
+    /*
+     * <PRKnnn> / <SRKnnn>: the same as <PRK>/<SRK> but restricted to
+     * ranks of government nnn. NULL leaves the tag reading as the
+     * unrestricted one, which is what the PE falls back to when the
+     * player holds no rank with that government.
+     */
+    const char *(*rank_for_govt)(void *user, int govt_id, int shortname);
+    void *rank_user;
     /* Dual-string mutables (Bible dësc). bits NULL → all bN false. */
     const nov_bits *bits;
     int gender; /* 1 male (default), 0 female — {G} */

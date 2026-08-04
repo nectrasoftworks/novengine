@@ -35,11 +35,13 @@
 
 /*
  * Commit main-menu modal results — each 00486ed0 branch acts once its
- * dialog returns. OK applies, Cancel discards; both close.
+ * dialog returns.
  *
- * PE: FUN_00486ed0 [MainScreenAction] — subset, only the branches that
- * act on a dialog's result; the button/hotkey dispatch that opens them is
- * menu_keydown in nov_events.c.
+ * PE: FUN_00488650 has ONE exit — item 1 saves and closes — and every
+ * checkbox mutates its global on click, so there is no Cancel and no
+ * discard path. Our Cancel reloads from disk, undoing changes the
+ * original keeps; recorded as a divergence. The button/hotkey dispatch
+ * that opens the dialogs is menu_keydown in nov_events.c.
  */
 void menu_commit_dialogs(void)
 {
@@ -66,6 +68,23 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                               keys_ditl_ok, keys_armed);
         } else {
             if (act == NOV_DLG_ACT_OK) {
+                /*
+                 * PE 0048b280: OK sweeps the rows for a duplicated key
+                 * and refuses to close on the first one, selecting that
+                 * row and beeping instead of saving a map where two
+                 * actions share a key.
+                 */
+                nov_key_action bad = nov_keys_first_conflict(&prefs.keys);
+
+                if (bad != NOV_KEY_COUNT) {
+                    keys_armed = (int)bad;
+                    build_keys_dialog(&menu_dlg, &prefs.keys, &keys_ditl,
+                                      keys_ditl_ok, keys_armed);
+                    (void)nov_sound_play("snd-602");
+                    printf("Key settings: %s is bound twice.\n",
+                           nov_keys_action_name(bad));
+                    return;
+                }
                 (void)nov_prefs_save(&prefs, root);
                 printf("Key settings saved.\n");
             } else {
@@ -211,7 +230,8 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                     }
                 }
                 g_sim.pilot.bits = plt.bits;
-                g_sim.pilot.combat_rating = plt.rating;
+                /* 004cc1ab writes this to the rating accumulator. */
+                g_sim.pilot.rating_points = plt.rating;
                 {
                     int vi;
                     for (vi = 0; vi < 0x800; vi++) {
@@ -231,8 +251,66 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                 }
                 nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
                 nov_misn_log_init(&g_sim.missions);
+                /*
+                 * Import the active missions the .plt carried (#46). Each
+                 * def is re-parsed from the store and re-accepted, so the
+                 * mission is present and progressable rather than silently
+                 * dropped. Its destinations re-roll (the per-instance
+                 * runtime state in the 0x8e6 image is not yet mapped), so
+                 * a scripted mid-leg mission may point somewhere new; the
+                 * campaign no longer vanishes on import, which was the
+                 * reported failure.
+                 */
+                {
+                    nov_type mt;
+                    int mi;
+
+                    (void)nov_type_parse("misn", &mt);
+                    for (mi = 0; mi < plt.misn_count; mi++) {
+                        const nov_res_ref *mr =
+                            nov_store_find(&store, &mt, plt.misn_id[mi]);
+                        const nov_u8 *mb;
+                        nov_u32 ml = 0;
+                        nov_misn mdef;
+
+                        if (mr == NULL ||
+                            (mb = nov_store_data(&store, mr, &ml)) == NULL ||
+                            nov_misn_parse(&mdef, plt.misn_id[mi], mr->name,
+                                           mb, (size_t)ml) != NOV_OK) {
+                            continue;
+                        }
+                        (void)nov_misn_accept(
+                            &g_sim.missions, &mdef, &g_sim.pilot,
+                            &(nov_misn_world){.store = &store,
+                                              .spob_id = (nov_i16)128,
+                                              .syst_id = (nov_i16)128,
+                                              .cal = NULL});
+                    }
+                }
                 nov_escort_init(&g_sim.escorts);
-                nov_calendar_init(&g_sim.cal);
+                /*
+                 * The imported pilot carries its own date. Calling
+                 * nov_calendar_init alone left the engine's no-chär
+                 * fallback of 1 January 2250 on screen; the prefix and
+                 * suffix still come from the scenario's chär, since the
+                 * pilot record does not carry them.
+                 */
+                {
+                    nov_char dc;
+
+                    nov_calendar_init(&g_sim.cal);
+                    if (nov_char_default(&dc, &store) == NOV_OK) {
+                        nov_calendar_set_start(&g_sim.cal, dc.start_day,
+                                               dc.start_month, dc.start_year,
+                                               dc.date_prefix, dc.date_suffix);
+                    }
+                    if (plt.year > 0 && plt.month >= 1 && plt.month <= 12 &&
+                        plt.day >= 1) {
+                        nov_calendar_set_start(&g_sim.cal, plt.day, plt.month,
+                                               plt.year, g_sim.cal.prefix,
+                                               g_sim.cal.suffix);
+                    }
+                }
                 nov_legal_init(&g_sim.legal, &legal_map, &govts);
                 place_at_first_stellar(&g_sim.player, &g_sim.world);
                 menu_pilot_loaded = 1;
@@ -538,8 +616,8 @@ void menu_frame(int win_w, int win_h)
             int target = over >= 0 ? over
                          : menu_kb_nav ? menu_sel
                                        : -1;
-            nov_menu_hover_tick(&menu_hover, menu_now, target,
-                                neutral);
+            nov_menu_hover_tick(&menu_hover, menu_now, target, neutral,
+                                menu_anim.slide_done);
             if (menu_hover.level > 0 && menu_hover.cur >= 0 &&
                 menu_hover.cur < g_menu_art.roll.n &&
                 g_menu_art.roll.tex[menu_hover.cur] != NULL) {
@@ -710,12 +788,48 @@ void menu_frame(int win_w, int win_h)
             MENU_VAL(327, 718, g_sim.player.cls.name);
             MENU_LBL(632, 634, menu_pnl_lbl[3]); /* 278 system label */
             MENU_LBL(637, 646, menu_pnl_lbl[4]); /* 279 (2nd line) */
-            MENU_VAL(637, 658, g_sim.world.syst.name);
+            /*
+             * The label reads "Legal status in current system", so the
+             * value is the status WORD for the record here — STR# 134
+             * indexed by the same eighteen-rung ladder the map panel
+             * uses. It used to print the system's name, which is what
+             * the label is about rather than what it asks for.
+             */
+            {
+                int rec = nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                int idx = nov_legal_status_index(
+                    rec, 0, nov_pilot_dominates_any(&g_sim.pilot), 0, 0);
+
+                valbuf[0] = '\0';
+                if (nov_strl_get_one(&store, 134, idx + 1, valbuf,
+                                     sizeof(valbuf)) != NOV_OK ||
+                    valbuf[0] == '\0') {
+                    snprintf(valbuf, sizeof(valbuf), "%d", rec);
+                }
+            }
+            MENU_VAL(637, 658, valbuf);
             MENU_LBL(632, 682, menu_pnl_lbl[5]); /* 254 rating label */
-            snprintf(valbuf, sizeof(valbuf), "%d", g_sim.pilot.combat_rating);
+            /*
+             * And the rating is a word too — STR# 138 "Combat Ratings",
+             * eleven entries, indexed by the thresholds in
+             * nov_pilot_rating_index and fed by RATING POINTS rather
+             * than the kill count.
+             */
+            {
+                int idx = nov_pilot_rating_index(g_sim.pilot.rating_points);
+
+                valbuf[0] = '\0';
+                if (nov_strl_get_one(&store, 138, idx + 1, valbuf,
+                                     sizeof(valbuf)) != NOV_OK ||
+                    valbuf[0] == '\0') {
+                    snprintf(valbuf, sizeof(valbuf), "%d",
+                             g_sim.pilot.rating_points);
+                }
+            }
             MENU_VAL(637, 694, valbuf);
             MENU_LBL(632, 718, menu_pnl_lbl[6]); /* 252 date label */
-            snprintf(valbuf, sizeof(valbuf), "Day %d", g_sim.cal.day + 1);
+            (void)nov_calendar_format(&g_sim.cal, &store, valbuf,
+                                      sizeof(valbuf));
             MENU_VAL(637, 730, valbuf);
 #undef MENU_VAL
 #undef MENU_LBL
@@ -732,10 +846,8 @@ void menu_frame(int win_w, int win_h)
         int py;
         nov_menu_xform_apply(&menu_xf, 512, 694, &px, &py);
         SDL_SetRenderDrawColor(ren, 190, 200, 220, 255);
-        nov_font_draw(ren,
-                      px - (int)strlen(menu_pnl_nopilot) *
-                               NOV_FONT_CELL_W / 2,
-                      py, menu_pnl_nopilot, 1);
+        nov_font_draw(ren, px - nov_font_text_w(menu_pnl_nopilot, 1) / 2, py,
+                      menu_pnl_nopilot, 1);
     }
     if (menu_overlay != MENU_OVL_NONE) {
         int ox;
@@ -764,8 +876,10 @@ void menu_frame(int win_w, int win_h)
 /*
  * The bottom-left message line, in flight and on the map (white 12pt).
  *
- * PE: FUN_0042f1b0 — subset, only the draw; the eight-second countdown
- * and erase that PE does in the same function are in space_tick.
+ * PE: none for the draw. FUN_0042f1b0 is the COUNTDOWN-and-erase — it
+ * has no text drawing in it at all, the message being painted once when
+ * posted. Our countdown lives in space_tick and the draw is here; the
+ * old note had the two exactly inverted.
  */
 static void draw_message_line(int win_h)
 {
@@ -799,13 +913,16 @@ static void resolve_status_target(nov_status_target *tg)
     n = &g_sim.traffic.npcs[ti];
     tg->valid = 1;
     tg->name = n->name;
-    tg->subtitle = n->cls.subtitle;
     /*
-     * PE 0045f530 name chain: a mission ship's own name wins, then the
-     * përs name (+0xc8d0), then the hull class. We have the përs link,
-     * so that middle step is real; mission-ship names would need the
-     * mïsn runtime record, which we do not carry yet.
-     *
+     * PE 0045f530's subtitle chain: the mission ship's ShipSubtitle
+     * first, then the përs or hull subtitle. The name chain above it is
+     * the same shape — a mission ship carries its ShipNameID string in
+     * `name` from the moment it spawns, so the story ship reads as
+     * itself rather than as its hull.
+     */
+    tg->subtitle =
+        n->subtitle[0] != '\0' ? n->subtitle : n->cls.subtitle;
+    /*
      * Cached by id — the panel redraws every frame and this would
      * otherwise re-read the resource each time.
      */
@@ -877,9 +994,12 @@ void map_frame(int win_w, int win_h,
     draw_galaxy_full(ren, view_w, win_h, &galaxy, &nebulae,
                      g_sim.world.syst.id, &map, &g_sim.world.syst, &pui,
                      &g_sim.legal, map_dominated_syst, &govts,
-                     &g_sim.missions);
+                     &g_sim.missions, &store, &g_sim.cal);
     if (map_find_open) {
         draw_dialog(ren, &map_find_dlg, win_w, win_h, -1, NULL, 0);
+    }
+    if (g_port.capture_ask) {
+        draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
     }
     draw_message_line(win_h);
     {
@@ -947,16 +1067,35 @@ void world_frame(int win_w, int win_h, int frame,
     if (mode == MODE_LANDED && g_sim.landed != NULL) {
         nov_draw_landed_overlay(
             ren, view_w, win_h, g_sim.landed, g_port.tex, g_port.screen,
-            g_port.hub_sel, g_port.hub_n, g_port.hub_ids, &g_port.outfit_shop,
+            g_port.hub_pressed, g_port.hub_n, g_port.hub_ids, g_port.hub_on,
+            &g_port.outfit_shop,
             &g_port.ship_shop, g_port.offers, g_port.offer_count,
             g_port.offer_sel, &g_sim.missions, &store, &pui, &g_sim.pilot,
             g_port.trade_sel, g_sim.pilot.credits, g_sim.pilot.free_mass,
             &g_sim.world.syst, &galaxy, &g_sim.escorts, g_sim.player.cls.name,
-            g_sim.player.cls.name);
+            g_sim.player.cls.name, &oopses, &junks,
+            g_port.junk_bought_row, g_port.junk_sold_row,
+            g_port.news_head, g_port.news_text,
+            nov_govt_news_pict(&govts,
+                               g_sim.landed != NULL
+                                   ? g_sim.landed->spob.government
+                                   : (nov_i16)-1),
+            &ranks,
+            nov_port_trade_in_full(&g_sim.player.cls, &g_sim.pilot,
+                                   &store),
+            &g_sim.cal);
         /* The post-accept briefing sits over whatever screen is up. */
         if (g_port.screen == LAND_BRIEF) {
             nov_port_ui_draw_brief(ren, &pui, view_w, win_h,
                                    g_port.brief_title, g_port.brief_text);
+        }
+        /* The trade amount prompt (PE DLOG 1003) is modal over it all. */
+        if (trade_qty_open) {
+            draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
+        }
+        /* The capture prompt (PE DLOG 1018) can be up in any mode. */
+        if (g_port.capture_ask) {
+            draw_dialog(ren, &trade_qty_dlg, win_w, win_h, -1, NULL, 0);
         }
     } else {
         /*
@@ -1010,7 +1149,7 @@ void world_frame(int win_w, int win_h, int frame,
         draw_stellars(ren, &g_sim.world, g_disp.cam_x, g_disp.cam_y, view_w,
                       win_h, nov_stellar_target(), g_disp.stellar);
 
-        if (mode == MODE_SPACE || mode == MODE_HYPER) {
+        if (mode == MODE_SPACE) {
             int ni;
             draw_npcs(ren, &g_sim.traffic, g_disp.cam_x, g_disp.cam_y, scale,
                       g_disp.ship);
@@ -1054,17 +1193,13 @@ void world_frame(int win_w, int win_h, int frame,
                 SDL_RenderCopy(ren, tex, NULL, &dst);
             }
         }
-
-        if (mode == MODE_HYPER) {
-            draw_hyper_map(ren, view_w, win_h, &g_sim.world.syst,
-                           &g_sim.hyper);
-        }
     }
 
     if (mode == MODE_SPACE && g_port.comm_npc >= 0) {
         nov_port_ui_draw_comm(ren, &pui, view_w, win_h, g_port.comm_msg,
                               g_port.comm_class, g_port.comm_status,
-                              g_port.comm_pict, &store);
+                              g_port.comm_pict, g_port.comm_bribe,
+                              g_port.comm_middle, &store);
     }
     /* The plunder dialog sits over the flight view while boarding. */
     if (mode == MODE_SPACE && g_port.board_npc >= 0) {

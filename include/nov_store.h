@@ -11,7 +11,7 @@ extern "C" {
 typedef struct nov_res_ref {
     nov_type type;
     nov_i16  id;
-    char     name[256];
+    char     name[256]; /* already trimmed of its ;comment at load */
     nov_u32  source;      /* which loaded .rez file (0-based) */
     nov_u32  rez_index;   /* index inside that file */
     nov_u32  length;
@@ -70,6 +70,16 @@ const nov_u8 *nov_store_data(const nov_store *store,
 
 /* Count refs of a given type (pass NULL type for all). */
 size_t nov_store_count_type(const nov_store *store, const nov_type *type);
+
+/*
+ * Strip a resource name's trailing designer comment in place — the
+ * `;Special Klavs 03b` half of `Recover Stolen Art;Special Klavs 03b`.
+ * The loader already does this to every name it stores; this is exposed
+ * for anything that builds a name some other way.
+ *
+ * PE: FUN_004cd230 — match.
+ */
+void nov_store_trim_name(char *name);
 
 #ifdef __cplusplus
 }

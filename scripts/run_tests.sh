@@ -17,9 +17,13 @@ fi
 
 fails=0
 count=0
+presentation=0
 for t in ./nov-test-*; do
   [[ -x "$t" ]] || continue
   count=$((count + 1))
+  case "$(basename "$t")" in
+    nov-test-render*) presentation=$((presentation + 1)) ;;
+  esac
   if ! out=$("$t" 2>&1); then
     echo "== $(basename "$t") FAILED"
     grep -E "^FAIL" <<<"$out" | head -8
@@ -27,8 +31,21 @@ for t in ./nov-test-*; do
   fi
 done
 
+# A run that found nothing is a broken run, not a clean one. The same
+# goes for finding no presentation test: those are the only ones that
+# look at what the player sees, and they are the easiest to lose to a
+# CMake edit.
+if [[ $count -eq 0 ]]; then
+  echo "NO_TESTS_FOUND in $(pwd) — nothing was run"
+  exit 1
+fi
+if [[ $presentation -eq 0 ]]; then
+  echo "NO_PRESENTATION_TESTS — nov-test-render is missing"
+  fails=$((fails + 1))
+fi
+
 if [[ $fails -eq 0 ]]; then
-  echo "ALL_PASS ($count test binaries)"
+  echo "ALL_PASS ($count test binaries, $presentation presentation)"
 else
   echo "FAILURES: $fails of $count"
 fi

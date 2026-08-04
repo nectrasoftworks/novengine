@@ -83,11 +83,18 @@ int main(void)
     in.target_govt_flags = 0x0400u;
     expect(run(&in, NULL) == NOV_HAIL_NO_RESPONSE,
            "govt Flags 0x0400 blocks hails");
+    /* The hull's inherent govt is tested too. */
+    memset(&in, 0, sizeof(in));
+    in.has_target = 1;
+    in.target_hull_govt_flags = 0x0400u;
+    expect(run(&in, NULL) == NOV_HAIL_NO_RESPONSE,
+           "a no-comm hull type silences the channel whatever it flies");
+    /* Flags2 0x0008 is NOT part of the hail gate. */
     memset(&in, 0, sizeof(in));
     in.has_target = 1;
     in.target_govt_flags2 = 0x0008u;
-    expect(run(&in, NULL) == NOV_HAIL_NO_RESPONSE,
-           "govt Flags2 0x0008 blocks greetings");
+    expect(run(&in, NULL) == NOV_HAIL_OK,
+           "govt Flags2 0x0008 does not block the hail itself");
     /* PE exempts the player's own escort from the government check. */
     memset(&in, 0, sizeof(in));
     in.has_target = 1;
@@ -96,31 +103,33 @@ int main(void)
     expect(run(&in, NULL) == NOV_HAIL_OK,
            "your own escort answers regardless of its govt");
 
-    /* Response classes. */
+    /* Response classes, keyed on AiType (not FOF). */
     memset(&in, 0, sizeof(in));
     in.has_target = 1;
     in.target_hostile = 1;
-    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_TAUNT,
-           "an attacker taunts");
-    memset(&in, 0, sizeof(in));
-    in.has_target = 1;
-    in.target_fof = NOV_FOF_FRIENDLY;
-    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_HELP,
-           "friendly ships offer help");
-    in.player_respected = 1;
-    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_HELP_SIR,
-           "a respected pilot gets the deferential reply");
-    memset(&in, 0, sizeof(in));
-    in.has_target = 1;
-    in.target_fof = NOV_FOF_HOSTILE;
     expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_WHAT_WANT,
-           "hostiles are curt");
+           "an attacker asks what you want");
     memset(&in, 0, sizeof(in));
     in.has_target = 1;
-    in.target_fof = NOV_FOF_NEUTRAL;
+    in.target_ai_type = 6;
+    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_HELP,
+           "an AiType-6 ship offers help");
+    memset(&in, 0, sizeof(in));
+    in.has_target = 1;
+    in.target_ai_type = 5;
+    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_HELP_SIR,
+           "an AiType-5 ship gives the deferential reply");
+    memset(&in, 0, sizeof(in));
+    in.has_target = 1;
+    in.target_is_player_escort = 1;
+    expect(run(&in, &msg) == NOV_HAIL_OK && msg == NOV_HAIL_MSG_WHAT_WANT,
+           "a parented non-hostile ship asks what you want");
+    memset(&in, 0, sizeof(in));
+    in.has_target = 1;
+    in.target_ai_type = 3;
     expect(run(&in, &msg) == NOV_HAIL_OK &&
                msg == NOV_HAIL_MSG_CHANNEL_OPEN,
-           "neutral traffic just opens the channel");
+           "everyone else opens the channel with a greeting");
 
     /* Mood roll + bands (comm dialog 0047e470 open). */
     {
@@ -175,10 +184,10 @@ int main(void)
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_NO_RESPONSE,
                "a hulk cannot answer a call for help");
         a.target_disabled = 0;
-        a.target_not_talkative = 1;
-        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_CANT_HELP,
-               "a non-talkative govt refuses");
-        a.target_not_talkative = 0;
+        a.target_no_greet = 1;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_NO_RESPONSE,
+               "a Flags2 0x0008 govt says nothing at all");
+        a.target_no_greet = 0;
         a.target_hostile = 1;
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_DREAMS,
                "someone shooting at you says 'In your dreams'");
@@ -188,8 +197,13 @@ int main(void)
                "no trouble → nothing to help with");
         a.player_in_trouble = 1;
         a.target_busy = 1;
+        a.target_ai_type = 3;
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_BUSY,
-               "a ship on an errand says 'I'm busy.'");
+               "a busy low-AiType ship says 'I'm busy.'");
+        a.target_ai_type = 6;
+        expect(nov_hail_assist(&a) == NOV_HAIL_MSG_CANT_HELP,
+               "a busy AiType-5+ ship says it can't help you");
+        a.target_ai_type = 0;
         a.target_busy = 0;
         a.accepts = 0;
         expect(nov_hail_assist(&a) == NOV_HAIL_MSG_COMEDIAN,
@@ -204,16 +218,27 @@ int main(void)
     /* Bribes (Bible gövt Flags 0x2000 freighters / 0x0200 warships). */
     {
         nov_hail_bribe_result r;
-        expect(nov_hail_bribable(0x2000u, 2, 0) == 1,
+        expect(nov_hail_bribable(150, 0x2000u, 2, 0) == 1,
                "freighter govt flag 0x2000 takes bribes");
-        expect(nov_hail_bribable(0x2000u, 4, 0) == 0,
+        expect(nov_hail_bribable(150, 0x2000u, 4, 0) == 0,
                "0x2000 does not cover warships");
-        expect(nov_hail_bribable(0x0200u, 4, 0) == 1,
+        expect(nov_hail_bribable(150, 0x0200u, 4, 0) == 1,
                "warship govt flag 0x0200 takes bribes");
-        expect(nov_hail_bribable(0x0200u, 1, 0) == 0,
+        expect(nov_hail_bribable(150, 0x0200u, 1, 0) == 0,
                "0x0200 does not cover freighters");
-        expect(nov_hail_bribable(0x2200u, 4, 1) == 0,
+        expect(nov_hail_bribable(150, 0x2200u, 4, 1) == 0,
                "person 0x3fe never takes a bribe");
+        /*
+         * The arm that had nowhere to live: the PE's first test is
+         * whether the ship has a government at all, and an unaffiliated
+         * one always takes money whatever it is flying.
+         */
+        expect(nov_hail_bribable(-1, 0u, 1, 0) == 1,
+               "an unaffiliated freighter takes a bribe with no flag set");
+        expect(nov_hail_bribable(-1, 0u, 4, 0) == 1,
+               "and so does an unaffiliated warship");
+        expect(nov_hail_bribable(-1, 0u, 4, 1) == 0,
+               "but person 0x3fe still refuses, government or none");
         /* The demand scales with mood. */
         expect(nov_hail_bribe_demand(1000, 1.0f) == 1000,
                "a normal mood asks for the base sum");
@@ -223,25 +248,36 @@ int main(void)
                "a bad mood asks for more");
         expect(nov_hail_bribe_demand(0, 1.0f) >= 1,
                "the demand is never zero");
-        /* Outcomes. */
-        r = nov_hail_bribe(1, 1000, 1000, 5000);
-        expect(r == NOV_HAIL_BRIBE_PAID &&
-                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_PLEASURE,
-               "meeting the demand buys them off");
-        r = nov_hail_bribe(1, 400, 1000, 5000);
-        expect(r == NOV_HAIL_BRIBE_INSULTED &&
-                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_INSULTED,
-               "a lowball offer is an insult");
-        r = nov_hail_bribe(1, 0, 1000, 5000);
-        expect(r == NOV_HAIL_BRIBE_CANCEL,
-               "offering nothing cancels");
-        r = nov_hail_bribe(1, 9000, 1000, 500);
-        expect(r == NOV_HAIL_BRIBE_CANCEL,
-               "you cannot offer more than you have");
-        r = nov_hail_bribe(0, 1000, 1000, 5000);
-        expect(r == NOV_HAIL_BRIBE_REFUSED &&
-                   nov_hail_bribe_msg(r) == NOV_HAIL_MSG_DREAMS,
-               "an unbribable ship says 'In your dreams'");
+        /* Outcomes (PE FUN_0047f9c0's three returns). */
+        {
+            int d = 1000;
+
+            r = nov_hail_bribe_resolve(1, 1, 0, &d, 5000);
+            expect(r == NOV_HAIL_BRIBE_PAID &&
+                       nov_hail_bribe_msg(r) == NOV_HAIL_MSG_PLEASURE,
+                   "accepting the demand buys them off");
+            d = 1000;
+            r = nov_hail_bribe_resolve(1, 1, 0, &d, 500);
+            expect(r == NOV_HAIL_BRIBE_TOO_POOR &&
+                       nov_hail_bribe_msg(r) == NOV_HAIL_MSG_BROKE,
+                   "too poor to pay is turned away, not freed");
+            /* A successful haggle (roll <= 35) discounts to hundreds. */
+            d = 1000;
+            r = nov_hail_bribe_resolve(1, 0, 10, &d, 5000);
+            expect(r == NOV_HAIL_BRIBE_PAID && d == 700,
+                   "a won haggle pays three quarters, to hundreds");
+            /* A failed haggle is an insult — attack and escalation. */
+            d = 1000;
+            r = nov_hail_bribe_resolve(1, 0, 90, &d, 5000);
+            expect(r == NOV_HAIL_BRIBE_INSULTED &&
+                       nov_hail_bribe_msg(r) == NOV_HAIL_MSG_INSULTED,
+                   "a lost haggle insults them into attacking");
+            d = 1000;
+            r = nov_hail_bribe_resolve(0, 1, 0, &d, 5000);
+            expect(r == NOV_HAIL_BRIBE_REFUSED &&
+                       nov_hail_bribe_msg(r) == NOV_HAIL_MSG_DREAMS,
+                   "an unbribable ship says 'In your dreams'");
+        }
     }
 
     /* Assistance dispatch (PE 00410c30 / 00410c70). */
@@ -267,13 +303,16 @@ int main(void)
                "a ship that would not help brushes you off");
         expect(nov_hail_info(0, 0, 0, 1) == NOV_HAIL_MSG_GREETING,
                "a willing ship transmits its greeting");
-        /* Escort command menu (PE: parent is the player, AiType 6). */
-        expect(nov_hail_is_own_escort(1, 6) == 1,
+        /* Escort command menu (parent is the player, AiType 6, no
+         * live mission link). */
+        expect(nov_hail_is_own_escort(1, 6, 0) == 1,
                "your own AiType-6 escort gets the command menu");
-        expect(nov_hail_is_own_escort(0, 6) == 0,
+        expect(nov_hail_is_own_escort(0, 6, 0) == 0,
                "someone else's escort does not");
-        expect(nov_hail_is_own_escort(1, 3) == 0,
+        expect(nov_hail_is_own_escort(1, 3, 0) == 0,
                "a non-escort AiType does not get the menu");
+        expect(nov_hail_is_own_escort(1, 6, 1) == 0,
+               "and a mission-linked escort is not dismissable");
     }
 
     /* The comm dialog has exactly three buttons (0047e470 + DITL 1007). */
@@ -335,28 +374,49 @@ int main(void)
         }
     }
 
-    /* Repair/refuel fee (PE 0047e470 → 0047f9c0). */
-    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 0) == 3000,
-           "a broke player is quoted the flat 3000 base");
-    expect(nov_hail_assist_price(0, 1.0f, 1, 0, 0) == 10000,
-           "a greedy (Flags 0x8000) govt starts from 10000");
-    expect(nov_hail_assist_price(5000, 1.0f, 0, 0, 0) == 3000,
-           "above a third of cash the fee rounds to whole thousands");
+    /*
+     * Repair/refuel fee (PE 0047e470 → 0047f9c0). The cap is a cap: the
+     * rounding to thousands and both clamps sit at the merge point after
+     * it and run whether or not it fired, so the answer is ALWAYS a
+     * round thousand in [1000, 20000]. The bases of 3000 and 10000 are
+     * only ever a starting point — a player with no money cannot be
+     * quoted 3000, because a third of nothing caps it to nothing and the
+     * floor lifts it to 1000.
+     */
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 0) == 1000,
+           "a broke player is capped to nothing and floored to 1000");
+    expect(nov_hail_assist_price(0, 1.0f, 1, 0, 0) == 1000,
+           "and a greedy government cannot squeeze more out of them");
+    expect(nov_hail_assist_price(5000, 1.0f, 0, 0, 0) == 1000,
+           "5000 credits caps the 3000 base to 1665, which rounds to 1000");
     expect(nov_hail_assist_price(1000, 0.3f, 0, 0, 0) == 1000,
            "the normalized fee never drops below the 1000 floor");
     expect(nov_hail_assist_price(1000, 9.0f, 1, 7, 0) <= 20000,
            "the normalized fee is capped at 20000");
-    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 5000,
+    expect(nov_hail_assist_price(0, 1.0f, 0, 0, 2) == 3000,
            "each refusal raises the next demand by 1000");
+    /*
+     * The wealth scale is 5e-07 on the ordinary path and 1e-04 only for
+     * a Flags-0x8000 government — a factor of two hundred. At ten
+     * million credits the ordinary span is 5, the greedy span 1000.
+     */
+    expect(nov_hail_assist_price(10000000, 1.0f, 0, 4, 0) == 7000,
+           "ten million gives an ordinary span of 5, so roll 4 asks 7000");
+    expect(nov_hail_assist_price(10000000, 1.0f, 1, 4, 0) == 14000,
+           "and the greedy arm reaches its own base plus four thousand");
 
     /* The money dialog's line (PE FUN_004826a0 / DLOG 1008). */
     {
         char b[128];
 
+        /* The amount is abbreviated, as FUN_004826a0 emits it. */
         (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_MISSION, 5000, 0);
         expect(strcmp(b, "-The pay for having completed this mission is "
-                         "5000 credits.") == 0,
+                         "5,000 credits.") == 0,
                "the mission-pay lead-in, verbatim");
+        (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_DEMAND, 1234567, 0);
+        expect(strcmp(b, "Pay me 1.23M credits.") == 0,
+               "and a large demand is abbreviated, not spelled out");
         (void)nov_hail_pay_line(b, sizeof(b), NOV_PAY_OFFER, 1, 0);
         expect(strcmp(b, "I'll pay you 1 credit.") == 0,
                "one credit is singular — the PE pluralises below two");

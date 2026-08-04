@@ -44,30 +44,43 @@ int main(void)
         memset(&f, 0, sizeof(f));
         memset(&h, 0, sizeof(h));
         memset(&neu, 0, sizeof(neu));
+        /*
+         * The PE's four NPC blip categories: a disabled ship is grey, a
+         * ship attacking the player is pure red, the player's escort is
+         * green, everything else is pure BLUE (no neutral yellow).
+         */
         e.alive = 1;
-        e.role = 1;
-        e.fof = NOV_FOF_FRIENDLY;
+        e.role = 1; /* the player's escort */
         f.alive = 1;
         f.role = 0;
         f.fof = NOV_FOF_FRIENDLY;
         h.alive = 1;
         h.role = 0;
         h.fof = NOV_FOF_HOSTILE;
+        h.ai_state = NOV_AI_ENGAGE; /* attacking the player */
         neu.alive = 1;
         neu.role = 0;
         neu.fof = NOV_FOF_NEUTRAL;
         nov_radar_blip_rgb(&e, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "escort radar green");
+        expect(r == 0 && g == 220 && b == 0, "escort radar green");
         nov_radar_blip_rgb(&f, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "friendly traffic radar green");
+        expect(r == 0 && g == 0 && b == 255,
+               "ordinary friendly traffic is blue, not green");
         nov_radar_blip_rgb(&h, &r, &g, &b);
-        expect(r == 220 && g == 60 && b == 50, "hostile radar red");
+        expect(r == 255 && g == 0 && b == 0, "an attacker is pure red");
         nov_radar_blip_rgb(&neu, &r, &g, &b);
-        expect(r == 220 && g == 200 && b == 60, "neutral radar amber");
-        /* Escort must not use hostile red even if fof mis-set. */
-        e.fof = NOV_FOF_HOSTILE;
-        nov_radar_blip_rgb(&e, &r, &g, &b);
-        expect(r == 80 && g == 220 && b == 120, "role=1 escort always green");
+        expect(r == 0 && g == 0 && b == 255,
+               "neutral traffic is blue, not amber");
+        /* A disabled hostile is grey, not red. */
+        h.disabled = 1;
+        nov_radar_blip_rgb(&h, &r, &g, &b);
+        expect(r == 128 && g == 128 && b == 128, "a disabled ship is grey");
+        h.disabled = 0;
+        /* A hostile that is NOT engaging the player reads as blue. */
+        h.ai_state = NOV_AI_CRUISE;
+        nov_radar_blip_rgb(&h, &r, &g, &b);
+        expect(r == 0 && g == 0 && b == 255,
+               "government hostility alone is not the red category");
     }
 
     /*
@@ -355,12 +368,15 @@ int main(void)
             expect(first == 25 && second == 75,
                    "dude probabilities are honoured");
         }
-        /* Unweighted table falls back to the first listed dude. */
+        /*
+         * An all-zero-weight table spawns NOTHING (PE returns -1; there
+         * is no first-dude fallback), matching nov_dude_pick_ship.
+         */
         memset(&sy, 0, sizeof(sy));
         sy.dude_types[0] = -1;
-        sy.dude_types[1] = 205;
-        expect(nov_syst_pick_dude(&sy, 9) == 205,
-               "unweighted table uses the first real dude");
+        sy.dude_types[1] = 205; /* listed, but weight 0 */
+        expect(nov_syst_pick_dude(&sy, 9) == -1,
+               "an all-zero-weight system spawns nothing");
         memset(&sy, 0, sizeof(sy));
         expect(nov_syst_pick_dude(&sy, 1) == -1,
                "a system with no dudes picks nothing");
@@ -535,7 +551,7 @@ int main(void)
                     pc2.shots[0].mass_damage = 50;
                     pc2.shots[0].energy_damage = 50;
                     pc2.shots[0].explode_type = -1;
-                    (void)nov_traffic_apply_hits(&ht, &pc2, NULL);
+                    (void)nov_traffic_apply_hits(&ht, &pc2, NULL, NULL, 0.0f, 0.0f);
                     expect(ht.kill_count == 0,
                            "killing Hector earns no kill credit");
                     expect(ht.crime_count == 0,
@@ -576,8 +592,13 @@ int main(void)
                         &st4, &sw, victim, dude_id, NOV_FOF_HOSTILE);
                     expect(ns >= 0, "mission ship-swap spawns a hull");
                     if (ns >= 0) {
-                        expect(!st4.npcs[victim].alive || ns == victim,
-                               "the original hull is removed");
+                        /*
+                         * The spawner despawns nobody (PE FUN_0041cf40):
+                         * the original stays flying, and retiring it is
+                         * the caller's decision.
+                         */
+                        expect(st4.npcs[victim].alive && ns != victim,
+                               "the original hull keeps flying");
                         expect(st4.npcs[ns].body.vx > 32.9f &&
                                    st4.npcs[ns].body.vx < 33.1f,
                                "the new ship inherits velocity");
@@ -592,6 +613,37 @@ int main(void)
             nov_traffic_free(&st4);
             nov_store_free(&sw);
         }
+    }
+
+    /*
+     * Disabled has three arms before the armour fraction (PE
+     * FUN_004687b0): a DERELICT government (Flags 0x0800) is ALWAYS
+     * disabled, a stellar defender NEVER is, and only then a third of
+     * MaxArmor decides.
+     */
+    {
+        nov_npc dn;
+
+        memset(&dn, 0, sizeof(dn));
+        dn.alive = 1;
+        dn.max_armor = 300.0f;
+        dn.armor = 50.0f; /* well under a third */
+        dn.def_stellar = -1;
+        expect(nov_npc_is_disabled(&dn) == 1,
+               "a battered ordinary ship is disabled at a third armour");
+        dn.armor = 300.0f; /* full armour */
+        dn.no_disable = 1;  /* gövt Flags 0x0800: a derelict */
+        expect(nov_npc_is_disabled(&dn) == 1,
+               "a derelict-government ship is a hulk even at full armour");
+        dn.no_disable = 0;
+        dn.armor = 50.0f;
+        dn.def_stellar = 200;
+        expect(nov_npc_is_disabled(&dn) == 0,
+               "but a stellar's own defender is never hulked");
+        dn.def_stellar = -1;
+        dn.armor = 120.0f; /* above a third of 300 */
+        expect(nov_npc_is_disabled(&dn) == 0,
+               "and an ordinary ship above a third flies on");
     }
 
     if (fails == 0) {
@@ -688,11 +740,13 @@ int main(void)
         float d = 0.0f;
 
         nov_traffic_init(&tt);
-        /* Slot 1 near, slot 3 far, slot 5 near but cloaked. */
+        /* Slot 1 near, slot 3 far, slot 5 near but cloaked — hostiles. */
         tt.npcs[1].alive = 1;
         tt.npcs[1].body.x = 100.0f;
+        tt.npcs[1].fof = NOV_FOF_HOSTILE;
         tt.npcs[3].alive = 1;
         tt.npcs[3].body.x = 900.0f;
+        tt.npcs[3].fof = NOV_FOF_HOSTILE;
         tt.npcs[5].alive = 1;
         tt.npcs[5].body.x = 10.0f;
         tt.npcs[5].has_cloak = 1;
@@ -724,6 +778,24 @@ int main(void)
                "nearest skips a disabled ship");
         expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 1,
                "alt-nearest selects the derelict so it can be boarded");
+        tt.npcs[1].disabled = 0;
+
+        /*
+         * Plain R takes the nearest HOSTILE (PE 00462bd0): a passing
+         * trader is never offered, however close.
+         */
+        tt.npcs[1].fof = NOV_FOF_NEUTRAL;
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 0, &d) == 3,
+               "R never offers a neutral trader, however close");
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 1,
+               "alt takes the nearest anything");
+        /* And alt skips a ship still emerging from hyperspace. */
+        tt.npcs[1].ai_order = NOV_AIO_EMERGE;
+        expect(nov_traffic_target_nearest(&tt, 0.0f, 0.0f, 1, &d) == 3,
+               "alt skips a ship still emerging from hyperspace");
+        tt.npcs[1].ai_order = 0;
+        tt.npcs[1].fof = NOV_FOF_HOSTILE;
+        tt.npcs[1].disabled = 1;
 
         /* Validity: a live slot holds, death releases, cloak does not. */
         expect(nov_traffic_target_valid(&tt, 5) == 1,

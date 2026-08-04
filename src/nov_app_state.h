@@ -16,12 +16,25 @@ extern nov_i16 ship_override;
 extern nov_store store;
 extern nov_nebu_set nebulae;
 extern nov_galaxy galaxy;
+extern nov_misn_rolls misn_rolls;
+extern nov_misn_pool misn_pool;
 extern int fps_show;
 extern int fps_frames;
 extern Uint32 fps_since;
 extern nov_dialog map_find_dlg;
 extern int map_find_open;
 extern char map_find_text[64];
+/*
+ * The trade amount prompt (PE DLOG 1003, runner FUN_0049e8e0), opened
+ * over the trade center by a modified Buy/Sell. Modal while open; the
+ * field starts holding the cap, and a refused entry is refilled and
+ * asked again rather than silently clamped.
+ */
+extern nov_dialog trade_qty_dlg;
+extern int trade_qty_open;
+extern int trade_qty_mode; /* 0 buy, 1 sell (PE param_2) */
+extern int trade_qty_max;
+extern char trade_qty_text[16];
 extern SDL_Window *win;
 extern SDL_Renderer *ren;
 extern SDL_Texture *tex;
@@ -89,6 +102,7 @@ extern float ambient_timer;
 extern int running;
 extern nov_map_state map;
 extern int g_assist_refusals;
+extern int g_bribe_extra;
 
 /*
  * PE SpritePtInMask hit-test over the six main-screen buttons, shared

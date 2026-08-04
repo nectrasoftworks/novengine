@@ -46,7 +46,8 @@ static int spawn_boom_id(nov_traffic *t,
                          const nov_store *store,
                          float x,
                          float y,
-                         nov_i16 boom_id)
+                         nov_i16 boom_id,
+                         int delay_frames)
 {
     nov_type t_boom;
     nov_type t_spin;
@@ -145,7 +146,8 @@ static int spawn_boom_id(nov_traffic *t,
     f->alive = 1;
     f->x = x;
     f->y = y;
-    f->age = 0.0f;
+    /* A delayed boom ages up from below zero and shows nothing until 0. */
+    f->age = -(float)delay_frames / 30.0f;
     f->frame_adv = (float)frame_adv;
     if (f->has_sprite && f->sprite.frame_count > 0) {
         f->duration = (float)f->sprite.frame_count * (100.0f / f->frame_adv) /
@@ -161,32 +163,61 @@ static int spawn_boom_id(nov_traffic *t,
 
 /*
  * Spawn an explosion from an ExplodeType field. wëap, röid and spöb all
- * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063 is
- * the same explosion "plus a random number of type-0 explosions around
- * it". -1 means none, but every caller in the PE that reaches here with a
- * negative value still shows the default bööm 128.
+ * encode it the same way (Bible): 0-63 is bööm 128+type, and 1000-1063
+ * is the same explosion plus a scatter of smaller ones scaled by the
+ * blast radius. A negative or out-of-band value spawns NOTHING — the
+ * guard at the top of FUN_004211d0 — and the "default bööm 128" some
+ * callers want belongs to HandleShot's non-flak expiry path, a
+ * different call site; those callers pass 0.
  *
- * PE: Bible ExplodeType — match, the 0-63 / 1000-1063 mapping shared by
- * wëap, röid and spöb.
+ * The scatter, constants read from the binary (0.04/0.16 counts, 0.5
+ * box, 0.25 back-off): radius x 0.04 type-1 booms inside the
+ * half-radius box offset back a quarter radius, each delayed
+ * rnd(8)+4 frames; then radius x 0.16 type-0 booms inside the
+ * full-radius box offset back half, delayed rnd(16)+8.
+ *
+ * PE: FUN_004211d0 — match, less its param_5 sound arm.
  */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
                                 float x,
                                 float y,
-                                int explode_type)
+                                int explode_type,
+                                int blast_radius)
 {
-    nov_i16 boom_id;
+    int base;
 
     if (t == NULL) {
         return NOV_ERR_ARG;
     }
-    boom_id = (nov_i16)explode_type;
-    if (explode_type < 0) {
-        boom_id = 128;
-    } else if (explode_type < 64) {
-        boom_id = (nov_i16)(128 + explode_type);
+    if (explode_type < 0 || explode_type >= 1064 ||
+        (explode_type >= 64 && explode_type <= 999)) {
+        return NOV_OK;
     }
-    return spawn_boom_id(t, store, x, y, boom_id);
+    base = explode_type;
+    if (explode_type >= 1000) {
+        int n1 = (int)((double)blast_radius * 0.04);
+        int n2 = (int)((double)blast_radius * 0.16);
+        int half = (int)((double)blast_radius * 0.5);
+        float back1 = (float)((double)blast_radius * 0.25);
+        float back2 = (float)((double)blast_radius * 0.5);
+        int k;
+
+        base = explode_type - 1000;
+        for (k = 0; k < n1; k++) {
+            float px = x + (float)nov_rnd(half) - back1;
+            float py = y + (float)nov_rnd(half) - back1;
+
+            (void)spawn_boom_id(t, store, px, py, 129, nov_rnd(8) + 4);
+        }
+        for (k = 0; k < n2; k++) {
+            float px = x + (float)nov_rnd(blast_radius) - back2;
+            float py = y + (float)nov_rnd(blast_radius) - back2;
+
+            (void)spawn_boom_id(t, store, px, py, 128, nov_rnd(16) + 8);
+        }
+    }
+    return spawn_boom_id(t, store, x, y, (nov_i16)(128 + base), 0);
 }
 
 /*
@@ -263,7 +294,9 @@ int nov_traffic_spill_boxes(int tons)
         return 0;
     }
     f = (float)tons / 5.0f;
-    v = (int)(f + 0.5f);
+    /* Truncated — 0041f330's conversion is the x87 idiom. 8 tons is
+     * one box in the original and was two here. */
+    v = (int)f;
     if (v < 1) {
         v = 1;
     }
@@ -300,11 +333,19 @@ static void resolve_player_kill(nov_traffic *t,
         /* PE person 0x3ff earns no kill credit or crime. */
         printf("Captain Hector has been driven off... for now.\n");
     } else {
-        /* PE ApplyShotDamage: a kill by the player is a crime. */
-        nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+        /*
+         * The PE charges TWO crimes for a kill — the disable (kind 1)
+         * and the kill (kind 3) — but neither for a stellar's own
+         * defender (victim +0x8c == -1 gate): shooting down a world's
+         * guardian is not a crime against its government.
+         */
+        if (n->def_stellar < 128) {
+            nov_traffic_push_crime(t, n->gov, NOV_CRIME_DISABLE);
+            nov_traffic_push_crime(t, n->gov, NOV_CRIME_KILL);
+        }
         printf("Destroyed %s  (kills=%d)\n", n->name, t->kill_count + 1);
     }
-    (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133);
+    (void)spawn_boom_id(t, store, n->body.x, n->body.y, 133, 0);
     /*
      * A destroyed ship carrying booty spills part of its hold as a
      * floating pickup for the Scoop state.
@@ -315,6 +356,14 @@ static void resolve_player_kill(nov_traffic *t,
             (void)nov_traffic_spawn_pickup(t, n->body.x, n->body.y, tons,
                                            60.0f);
         }
+    }
+    /*
+     * A mission special that dies is its mission's business (PE mission
+     * record +0x2a). The combat path cannot reach the mission log, so
+     * the loss is left here for nov_misn_update_special_goals to drain.
+     */
+    if (n->role == 2 && n->misn_slot >= 0 && n->misn_slot < NOV_MISN_SLOTS) {
+        t->misn_kills[n->misn_slot]++;
     }
     traffic_forget_slot(t, (int)(n - t->npcs));
     n->alive = 0;
@@ -331,6 +380,115 @@ static void resolve_player_kill(nov_traffic *t,
     }
 }
 
+/* PE: FUN_0043b710 — match, squared distance between two points. */
+static float dist2_to(const nov_shot *s, float x, float y)
+{
+    float dx = x - s->x;
+    float dy = y - s->y;
+    return dx * dx + dy * dy;
+}
+
+/*
+ * The blast sweep, shared by every path that can end a shot.
+ *
+ * PE FUN_00437780 runs it over the one global ship array, so the player
+ * is simply entry 0 of the sweep; we hold the player outside the NPC
+ * table, which is why they arrive here as a separate argument. Three
+ * details of that loop are easy to get backwards, so they are spelled
+ * out:
+ *
+ *   - the reach test is the square box ABS(dx) <= R && ABS(dy) <= R, and
+ *     the mass/energy damage inside it is FLAT. The falloff belongs to
+ *     ionization alone (FUN_0046f3f0, called right after the damage).
+ *   - the damage call passes its "this is an attack" argument as zero, so
+ *     nobody caught in a blast decides who to blame for it. Only the ship
+ *     the shot actually struck holds a grudge.
+ *   - a ship is never caught by its own blast — with one exception. The
+ *     PE's skip is `target == owner && (Flags & 0x0100 || owner != 0)`,
+ *     and owner 0 is the player. So the player, and only the player, eats
+ *     their own blast unless the weapon carries "blast doesn't hurt the
+ *     player". Fifteen stock weapons lack that bit, every stock missile
+ *     among them.
+ *
+ * `direct_npc` is the ship the shot struck, already damaged and skipped;
+ * pass NULL when it was the player who was struck, and pass `pv` NULL in
+ * that same case so the direct victim is not hit twice.
+ *
+ * PE: FUN_00437780 — match, its BlastRadius loop.
+ */
+static void apply_blast(nov_traffic *t,
+                        const nov_store *store,
+                        const nov_shot *s,
+                        const nov_npc *direct_npc,
+                        const nov_npc *owner_npc,
+                        nov_player_vitals *pv,
+                        float px,
+                        float py,
+                        int owner_is_player)
+{
+    float r;
+    int bi;
+
+    if (s->blast_radius <= 0) {
+        return;
+    }
+    r = (float)s->blast_radius;
+
+    for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
+        nov_npc *bn = &t->npcs[bi];
+
+        /*
+         * FUN_00437780 skips exactly four things: the direct victim,
+         * dead ships, out-of-range ship types, and the owner under the
+         * Flags 0x0100 rule. Escorts are ordinary entries in the PE's
+         * ship array and take blast from every source — an enemy
+         * missile bursting beside a wingman hurts the wingman.
+         */
+        if (!bn->alive || bn == direct_npc || bn == owner_npc) {
+            continue;
+        }
+        if (fabsf(bn->body.x - s->x) > r || fabsf(bn->body.y - s->y) > r) {
+            continue;
+        }
+        bn->ion = nov_ion_add(bn->ion,
+                              nov_weap_blast_ion((int)s->ionization,
+                                                 dist2_to(s, bn->body.x,
+                                                          bn->body.y),
+                                                 s->blast_radius),
+                              (int)bn->cls.ionize_max);
+        nov_damage_apply(&bn->shields, &bn->armor, bn->max_shields,
+                         (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
+                         s->shield_pierce, s->disable_only);
+        resolve_player_kill(t, store, bn);
+    }
+
+    if (pv == NULL || !pv->alive) {
+        return;
+    }
+    if (owner_is_player &&
+        (s->weap_flags & NOV_WEAP_FLAG_BLAST_SPARES_PLAYER) != 0u) {
+        return;
+    }
+    if (fabsf(px - s->x) > r || fabsf(py - s->y) > r) {
+        return;
+    }
+    pv->ion = nov_ion_add(pv->ion,
+                          nov_weap_blast_ion((int)s->ionization,
+                                             dist2_to(s, px, py),
+                                             s->blast_radius),
+                          pv->ionize_max);
+    pv->cloak_took_hit = 1;
+    nov_damage_apply(&pv->shields, &pv->armor, pv->max_shields,
+                     (nov_i16)s->energy_damage, (nov_i16)s->mass_damage,
+                     s->shield_pierce, s->disable_only);
+    if (pv->armor <= 0.0f) {
+        printf("*** You were destroyed by a weapon blast ***\n");
+        (void)spawn_boom_id(t, store, px, py, 133, 0);
+        pv->alive = 0;
+        pv->deaths++;
+    }
+}
+
 /*
  * Resolve NOV_TEAM_PLAYER shots from one combat pool vs traffic NPCs.
  * Bible damage order: energy→shields then mass→armor (GHIDRA-BIBLE).
@@ -344,7 +502,11 @@ static void resolve_player_kill(nov_traffic *t,
  */
 static int apply_player_team_pool(nov_traffic *t,
                                   nov_combat *combat,
-                                  const nov_store *store)
+                                  const nov_store *store,
+                                  nov_player_vitals *blast_player,
+                                  float player_x,
+                                  float player_y,
+                                  int owner_is_player)
 {
     int hits = 0;
     int si;
@@ -357,6 +519,18 @@ static int apply_player_team_pool(nov_traffic *t,
     for (si = 0; si < NOV_MAX_SHOTS; si++) {
         nov_shot *s = &combat->shots[si];
         if (!s->alive || s->team != NOV_TEAM_PLAYER) {
+            continue;
+        }
+        /* Flak: it ran out of life, so it goes off where it stands. */
+        if (s->expired) {
+            (void)nov_combat_split_shot(combat, store, s, 1);
+            (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                              s->explode_type,
+                                              s->blast_radius);
+            apply_blast(t, store, s, NULL, NULL, blast_player, player_x,
+                        player_y, owner_is_player);
+            s->alive = 0;
+            s->expired = 0;
             continue;
         }
         for (ni = 0; ni < NOV_MAX_NPCS; ni++) {
@@ -418,9 +592,17 @@ static int apply_player_team_pool(nov_traffic *t,
             /* Ion weapons build charge on whatever they hit. */
             n->ion = nov_ion_add(n->ion, s->ionization,
                                  (int)n->cls.ionize_max);
-            nov_damage_apply(&n->shields, &n->armor, n->max_shields,
-                              s->energy_damage, s->mass_damage,
-                              s->shield_pierce, 0);
+            {
+                /* Bible Decay: the flight has cost it some of both. */
+                int lost = nov_weap_decay_loss((int)s->decay, s->age_s);
+                float em = s->energy_damage - (float)lost;
+                float mm = s->mass_damage - (float)lost;
+                if (em < 0.0f) { em = 0.0f; }
+                if (mm < 0.0f) { mm = 0.0f; }
+                nov_damage_apply(&n->shields, &n->armor, n->max_shields,
+                                 (nov_i16)em, (nov_i16)mm, s->shield_pierce,
+                                 s->disable_only);
+            }
             /*
              * PE grudge (+0x96): a hit from the player's side is
              * remembered — it drives the traders' shot-at reaction and
@@ -468,54 +650,22 @@ static int apply_player_team_pool(nov_traffic *t,
             }
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                              s->explode_type);
+                                              s->explode_type,
+                                              s->blast_radius);
 
             /*
              * Bible BlastRadius: "the radius of the weapon's blast
              * effect". Everything else inside it takes the same damage —
              * the ship that was hit directly has already had its share.
              */
-            if (s->blast_radius > 0) {
-                int bi;
-
-                for (bi = 0; bi < NOV_MAX_NPCS; bi++) {
-                    nov_npc *bn = &t->npcs[bi];
-                    float bdx;
-                    float bdy;
-                    float bd2;
-                    int bmass;
-                    int benergy;
-
-                    if (!bn->alive || bn == n || bn->role == 1) {
-                        continue;
-                    }
-                    bdx = bn->body.x - s->x;
-                    bdy = bn->body.y - s->y;
-                    bd2 = bdx * bdx + bdy * bdy;
-                    /*
-                     * PE FUN_0046f3f0: a circular test and a falloff, not
-                     * a box and a flat hit. Both halves matter — the
-                     * corners of the old bounding box were taking full
-                     * damage from a blast they were outside of.
-                     */
-                    bmass = nov_weap_blast_damage((int)s->mass_damage, bd2,
-                                                  s->blast_radius);
-                    benergy = nov_weap_blast_damage((int)s->energy_damage, bd2,
-                                                    s->blast_radius);
-                    if (bmass <= 0 && benergy <= 0) {
-                        continue;
-                    }
-                    bn->ion = nov_ion_add(bn->ion, s->ionization,
-                                          (int)bn->cls.ionize_max);
-                    nov_damage_apply(&bn->shields, &bn->armor,
-                                     bn->max_shields, (nov_i16)benergy,
-                                     (nov_i16)bmass, s->shield_pierce, 0);
-                    /* Blast victims hold the same grudge as direct hits. */
-                    bn->took_damage = 1;
-                    /* And can die of it, which they previously could not. */
-                    resolve_player_kill(t, store, bn);
-                }
-            }
+            /*
+             * PE FUN_00437780 splits the shot on impact too, before the
+             * blast: a Polaron Multi-Torp. that lands still throws its
+             * five torpedoes.
+             */
+            (void)nov_combat_split_shot(combat, store, s, 0);
+            apply_blast(t, store, s, n, NULL, blast_player,
+                        player_x, player_y, owner_is_player);
 
             s->alive = 0;
             hits++;
@@ -533,7 +683,10 @@ static int apply_player_team_pool(nov_traffic *t,
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
-                           const nov_store *store)
+                           const nov_store *store,
+                           nov_player_vitals *player,
+                           float player_x,
+                           float player_y)
 {
     int hits = 0;
     int ei;
@@ -542,7 +695,13 @@ int nov_traffic_apply_hits(nov_traffic *t,
         return 0;
     }
 
-    hits += apply_player_team_pool(t, player_combat, store);
+    /*
+     * The pilot's own pool is the one case where the blast can reach back
+     * at whoever fired it — PE FUN_00437780 exempts every ship but the
+     * player from its own blast.
+     */
+    hits += apply_player_team_pool(t, player_combat, store, player,
+                                   player_x, player_y, 1);
 
     /* Wingman combat pools fire NOV_TEAM_PLAYER — must resolve here. */
     for (ei = 0; ei < NOV_MAX_NPCS; ei++) {
@@ -550,7 +709,8 @@ int nov_traffic_apply_hits(nov_traffic *t,
         if (!esc->alive || esc->role != 1) {
             continue;
         }
-        hits += apply_player_team_pool(t, &esc->combat, store);
+        hits += apply_player_team_pool(t, &esc->combat, store, player,
+                                       player_x, player_y, 0);
     }
     return hits;
 }
@@ -563,10 +723,14 @@ int nov_traffic_apply_hits(nov_traffic *t,
  *
  * PE: FUN_00435830 [HandleShot] — close, the same hit pass aimed at the
  * player, with damage through 004192d0 and the afterburner-aware
- * knockback clamp; PE's hyper-countdown knockback suppression is missing.
+ * knockback clamp. The hyper-countdown knockback suppression is applied
+ * at the caller, which passes NULL velocity pointers while a jump spins
+ * up so a hit damages without shoving the player off the departure
+ * vector.
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
+                                         const nov_npc *owner,
                                          const char *killer_name,
                                          int killer_is_hector,
                                          int killer_hector_mult,
@@ -595,6 +759,21 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             if (!s->alive || s->team != NOV_TEAM_ENEMY) {
                 continue;
             }
+            /* Their flak goes off on its timer too, and we may be in it. */
+            if (s->expired) {
+                (void)nov_combat_split_shot(c, store, s, 1);
+                (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
+                                                  s->explode_type,
+                                                  s->blast_radius);
+                apply_blast(t, store, s, NULL, owner, player, player_x,
+                            player_y, 0);
+                s->alive = 0;
+                s->expired = 0;
+                if (!player->alive) {
+                    return 1;
+                }
+                continue;
+            }
             dx = s->x - player_x;
             dy = s->y - player_y;
             /* PE HandleShot ABS AABB hit (same as NPC path). */
@@ -605,16 +784,26 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             {
                 /* PE 004192d0: Hector's shots scale ×2/3/5 by nag tier. */
                 int hm = killer_hector_mult > 1 ? killer_hector_mult : 1;
+                int lost = nov_weap_decay_loss((int)s->decay, s->age_s);
+                float em = s->energy_damage - (float)lost;
+                float mm = s->mass_damage - (float)lost;
+                if (em < 0.0f) { em = 0.0f; }
+                if (mm < 0.0f) { mm = 0.0f; }
+                /* ModVal 0x0008: a hit shakes the cloak loose. */
+                player->cloak_took_hit = 1;
                 player->ion = nov_ion_add(player->ion, s->ionization,
                                           player->ionize_max);
                 nov_damage_apply(&player->shields, &player->armor,
                                   player->max_shields,
-                                  (nov_i16)(s->energy_damage * hm),
-                                  (nov_i16)(s->mass_damage * hm),
+                                  (nov_i16)(em * (float)hm),
+                                  (nov_i16)(mm * (float)hm),
                                   s->shield_pierce,
-                                  /* PE param_9: boarders shoot to
-                                   * disable, never to kill. */
-                                  killer_disables_only);
+                                  /*
+                                   * PE param_9: boarders shoot to
+                                   * disable, never to kill — and so does
+                                   * any weapon carrying Flags2 0x1000.
+                                   */
+                                  killer_disables_only || s->disable_only);
             }
 
             /*
@@ -657,7 +846,16 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
             }
 
             (void)nov_traffic_spawn_explosion(t, store, s->x, s->y,
-                                              s->explode_type);
+                                              s->explode_type,
+                                              s->blast_radius);
+            /*
+             * The shot went off on the player, so the player is the one
+             * ship the sweep must not touch again — everyone else
+             * standing next to us takes it.
+             */
+            (void)nov_combat_split_shot(c, store, s, 0);
+            apply_blast(t, store, s, NULL, owner, NULL, player_x, player_y,
+                        0);
             s->alive = 0;
 
             if (player->armor <= 0.0f) {
@@ -671,7 +869,7 @@ int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                 }
                 printf("*** You were destroyed by %s ***\n",
                        killer_name != NULL ? killer_name : "an unknown attacker");
-                (void)spawn_boom_id(t, store, player_x, player_y, 133);
+                (void)spawn_boom_id(t, store, player_x, player_y, 133, 0);
                 player->alive = 0;
                 player->deaths++;
                 killed = 1;
@@ -711,7 +909,7 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
             continue; /* the same flag, in the other direction */
         }
         if (nov_traffic_apply_combat_hits_player(
-                t, &n->combat, n->name, n->is_hector, n->hector_mult,
+                t, &n->combat, n, n->name, n->is_hector, n->hector_mult,
                 n->booty != 0u && !n->is_hector, player, player_x,
                 player_y, player_vx, player_vy, player_mass_tons,
                 player_max_speed, store)) {
@@ -722,8 +920,13 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
 }
 
 /*
- * PE: FUN_004687b0 — close, PE also disables on the outfit flag 0x800 and
- * on escort state 5; this tests the armor fraction only.
+ * PE: FUN_004687b0 — match. Its FIRST arm reads the GOVERNMENT: a ship
+ * whose govt carries Flags 0x0800 is a DERELICT — always disabled, a
+ * boardable hulk (Wraith, Derelicts, the Association of Free Traders).
+ * Its DEFENCE arm is the opposite: a non-player ship tied to a stellar
+ * (def_stellar set) is never disabled, so a stellar's own defenders
+ * cannot be hulked and boarded. Only past those does the armour
+ * fraction decide, at a third of MaxArmor.
  */
 int nov_npc_is_disabled(const nov_npc *n)
 {
@@ -734,6 +937,12 @@ int nov_npc_is_disabled(const nov_npc *n)
     }
     if (n->disabled) {
         return 1;
+    }
+    if (n->no_disable) {
+        return 1; /* gövt Flags 0x0800: a derelict is ALWAYS disabled */
+    }
+    if (n->def_stellar >= 128) {
+        return 0; /* a stellar's defender cannot be hulked */
     }
     thr = nov_ship_disable_armor_frac(&n->cls);
     frac = n->max_armor > 0.0f ? (n->armor / n->max_armor) : 1.0f;
@@ -829,6 +1038,7 @@ int nov_traffic_board_attempt(nov_traffic *t,
         memset(&bin, 0, sizeof(bin));
         bin.target = &n->cls;
         bin.booty = n->booty;
+        bin.carried_credits = n->credits;
         bin.capturable = 1;
         bin.player_crew = player_crew;
         bin.player_strength = player_strength;
@@ -839,8 +1049,10 @@ int nov_traffic_board_attempt(nov_traffic *t,
         /* Boarding is a crime against the victim's government. */
         nov_traffic_push_crime(t, n->gov, NOV_CRIME_BOARD);
 
+        /* PE FUN_00482940 item 7: roll <= pct, not < — one point more
+         * generous to the player than a strict compare every attempt. */
         r = seed % 100u;
-        if ((int)r < capture_pct) {
+        if ((int)r <= capture_pct) {
             return 1; /* capture */
         }
         /*

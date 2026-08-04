@@ -56,6 +56,13 @@ typedef struct nov_legal_syst {
     nov_i16 govt;                                  /* syst government, -1 indep */
     nov_i16 links[16];                             /* hyperlinked system ids */
     int     inhabited;                             /* PE syst+0x1eb */
+    /*
+     * Duplicate-position group (PE +0xba head / +0xb8 chain): systems
+     * sharing one galaxy x,y. -1 when the system stands alone. The
+     * flood fill lands its penalty on every member of the group.
+     */
+    nov_i16 dup_head;
+    nov_i16 dup_next;
 } nov_legal_syst;
 
 typedef struct nov_legal_map {

@@ -9,6 +9,7 @@
  */
 #include "nov_outf.h"
 #include "nov_port.h"
+#include "nov_rnd.h"
 #include "nov_galaxy.h"
 #include "nov_ship.h"
 #include "nov_store.h"
@@ -18,6 +19,13 @@
 #include <unistd.h>
 
 static int fails;
+
+/* Pinned RNG for the stock rolls: rnd(100) returns 70 → roll 71. */
+static int rnd_fixed_70(int n)
+{
+    (void)n;
+    return 70;
+}
 
 static void expect(int cond, const char *msg)
 {
@@ -212,41 +220,202 @@ int main(void)
     }
 
 
-    /* BuyRandom (Bible shïp and oütf) — stock varies by day. */
+    /*
+     * The daily stock rolls (PE 00466cb0 tail): rnd(100)+1 per item,
+     * in stock while BuyRandom >= roll. Before the first day tick the
+     * tables are zero and everything with a positive BuyRandom stocks.
+     */
     {
-        expect(nov_port_buy_available(100, 5, 300, 400),
-               "BuyRandom 100 is always on the shelf");
-        expect(!nov_port_buy_available(0, 5, 300, 400),
-               "and 0 is never offered at all");
-        /* The roll must be stable for a day / stellar / item triple. */
-        expect(nov_port_buy_available(50, 5, 300, 400) ==
-                   nov_port_buy_available(50, 5, 300, 400),
-               "the same day gives the same answer twice");
-        {
-            int days = 0;
-            int seen = 0;
-            int d;
+        nov_port_reset_rolls();
+        expect(nov_port_outf_in_stock(400, 100, 0),
+               "unrolled tables stock a BuyRandom-100 item");
+        expect(!nov_port_outf_in_stock(400, 0, 0),
+               "and BuyRandom 0 is never offered at all");
+        expect(nov_port_ship_in_stock(300, 100), "ships likewise");
+        expect(!nov_port_ship_in_stock(300, 0), "and never at zero");
 
-            for (d = 0; d < 200; d++) {
-                if (nov_port_buy_available(50, d, 300, 400)) {
-                    seen++;
-                }
-                days++;
-            }
-            /* Roughly half of 200 days; generous bounds for the hash. */
-            expect(seen > days / 5 && seen < days * 4 / 5,
-                   "a 50% item shows up about half the time");
+        nov_rnd_set(rnd_fixed_70);
+        nov_port_day_rolls();
+        nov_rnd_set(NULL);
+        expect(!nov_port_outf_in_stock(400, 50, 0),
+               "BuyRandom 50 misses a roll of 71");
+        expect(nov_port_outf_in_stock(400, 71, 0),
+               "BuyRandom 71 exactly meets it");
+        expect(nov_port_outf_in_stock(400, 50, 2),
+               "owning the item pins it on the shelf regardless");
+        expect(nov_port_outf_in_stock(400, 50, 0),
+               "…and zeroes its roll for the rest of the day");
+        expect(!nov_port_ship_in_stock(300, 50),
+               "the hull roll is separate and still 71");
+        expect(nov_port_ship_for_hire(300, 71),
+               "the hire roll gates the escort bar the same way");
+        nov_port_reset_rolls();
+    }
+
+    /*
+     * ModType 30 bit 8 (FUN_0046ca60): the player answers from the
+     * cached pilot bit, an NPC from its hull class's default outfits.
+     * Stock Nova ships no ModType-30 outfit, so the NPC arm is fed a
+     * hand-assembled store: three 0x1e-byte oütf blobs, big-endian,
+     * slot layout per the header comment in nov_outf.c.
+     */
+    {
+        /* +6 ModType, +8 ModVal; +0x12.. the three secondary slots. */
+        static const nov_u8 blobs[8][0x1e] = {
+            /* 900: slot 1 grants the bit outright. */
+            {0,0, 0,0, 0,0, 0,30, 0,8, 0,1, 0,0, 0,0,0,0,
+             0xff,0xff, 0,0, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 901: slot 1 is ModType 30 WITHOUT bit 8; slot 2 has it. */
+            {0,0, 0,0, 0,0, 0,30, 0,4, 0,1, 0,0, 0,0,0,0,
+             0,30, 0,8, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 902: ModType 30, but only bits 1|2. */
+            {0,0, 0,0, 0,0, 0,30, 0,3, 0,1, 0,0, 0,0,0,0,
+             0xff,0xff, 0,0, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 903: ModType-27 raiser of 905 (slot 1) AND 906 (slot 2). */
+            {0,0, 0,0, 0,0, 0,27, 0x3,0x89, 0,1, 0,0, 0,0,0,0,
+             0,27, 0x3,0x8a, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 904: raiser naming 905 in two slots. */
+            {0,0, 0,0, 0,0, 0,27, 0x3,0x89, 0,1, 0,0, 0,0,0,0,
+             0,27, 0x3,0x89, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 905: plain item, Max 2. */
+            {0,0, 0,0, 0,0, 0xff,0xff, 0,0, 0,2, 0,0, 0,0,0,0,
+             0xff,0xff, 0,0, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 906: plain item, Max 1. */
+            {0,0, 0,0, 0,0, 0xff,0xff, 0,0, 0,1, 0,0, 0,0,0,0,
+             0xff,0xff, 0,0, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+            /* 907: flagged gun AND turret, Max 10. */
+            {0,0, 0,0, 0,0, 0xff,0xff, 0,0, 0,10, 0,3, 0,0,0,0,
+             0xff,0xff, 0,0, 0xff,0xff, 0,0, 0xff,0xff, 0,0},
+        };
+        static nov_u32 offs[9];
+        static nov_u32 lens[9];
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref refs[8];
+        nov_ship_class cls;
+        nov_pilot p;
+        nov_type t;
+        int i;
+
+        sf.data = (nov_u8 *)blobs;
+        sf.size = sizeof(blobs);
+        sf.offsets = offs;
+        sf.lengths = lens;
+        sf.max_index = 8;
+        st.files = &sf;
+        st.file_count = 1;
+        (void)nov_type_parse("outf", &t);
+        for (i = 0; i < 8; i++) {
+            offs[i + 1] = (nov_u32)(i * 0x1e);
+            lens[i + 1] = 0x1e;
+            refs[i].type = t;
+            refs[i].id = (nov_i16)(900 + i);
+            refs[i].source = 0;
+            refs[i].rez_index = (nov_u32)(i + 1);
+            refs[i].length = 0x1e;
         }
-        {
-            int a = 0;
-            int b = 0;
-            int d;
+        st.refs = refs;
+        st.ref_count = 8;
 
-            for (d = 0; d < 100; d++) {
-                a += nov_port_buy_available(50, d, 300, 400) ? 1 : 0;
-                b += nov_port_buy_available(50, d, 300, 401) ? 1 : 0;
-            }
-            expect(a != b, "two items do not share the same schedule");
+        memset(&p, 0, sizeof(p));
+        p.cloak_scan = NOV_PE_CLOAKSCAN_BIT3;
+        expect(nov_pilot_cloak_scan_bit3(&p, 1, NULL, NULL) == 1,
+               "the player answers from the cached pilot bit");
+        p.cloak_scan = 0x7;
+        expect(nov_pilot_cloak_scan_bit3(&p, 1, NULL, NULL) == 0,
+               "bits 1|2|4 alone do not grant it");
+        expect(nov_pilot_cloak_scan_bit3(NULL, 1, NULL, NULL) == 0,
+               "no pilot, no capability");
+
+        memset(&cls, 0, sizeof(cls));
+        for (i = 0; i < 8; i++) {
+            cls.default_outf_id[i] = -1;
+        }
+        cls.default_outf_id[0] = 900;
+        cls.default_outf_count[0] = 1;
+        expect(nov_pilot_cloak_scan_bit3(NULL, 0, &cls, &st) == 1,
+               "an NPC hull whose class lists the device has it");
+        cls.default_outf_count[0] = 0;
+        expect(nov_pilot_cloak_scan_bit3(NULL, 0, &cls, &st) == 0,
+               "a zero default count is an empty slot");
+        cls.default_outf_id[0] = 902;
+        cls.default_outf_count[0] = 2;
+        expect(nov_pilot_cloak_scan_bit3(NULL, 0, &cls, &st) == 0,
+               "ModType 30 without bit 8 does not count");
+        /*
+         * The PE tests each of the four slots for type AND bit
+         * together, so a bit-less ModType-30 in slot 1 must not shadow
+         * a granting slot 2.
+         */
+        cls.default_outf_id[3] = 901;
+        cls.default_outf_count[3] = 1;
+        expect(nov_pilot_cloak_scan_bit3(NULL, 0, &cls, &st) == 1,
+               "a granting second slot is seen past a bit-less first");
+        expect(nov_pilot_cloak_scan_bit3(NULL, 0, NULL, NULL) == 0,
+               "an NPC with no class or store answers no");
+
+        /*
+         * FUN_004656a0's count-and-max, on the same synthetic store:
+         * the ModType-27 tally sums all four slots, and the gun/turret
+         * arms lower the reported max to the mount cap.
+         */
+        {
+            nov_ship_class hull;
+            nov_pilot pl;
+            nov_outf it;
+            int lim;
+
+            memset(&hull, 0, sizeof(hull));
+            hull.max_gun = 2;
+            hull.max_tur = 1;
+
+            /* 903 raises 905 in slot 1 and 906 in slot 2. */
+            nov_pilot_init(&pl, &hull, 100000);
+            (void)nov_pilot_add_outf(&pl, 903, 2, 0);
+            memset(&it, 0, sizeof(it));
+            it.id = 906;
+            it.max = 1;
+            it.mod_type = -1;
+            lim = 0;
+            expect(nov_port_outfit_at_max(&st, &hull, &pl, &it, &lim) == 0 &&
+                       lim == 2,
+                   "a raiser's second slot raises this item's max too");
+
+            /* 904 names 905 in two of its slots: each slot counts. */
+            nov_pilot_init(&pl, &hull, 100000);
+            (void)nov_pilot_add_outf(&pl, 904, 1, 0);
+            it.id = 905;
+            it.max = 2;
+            lim = 0;
+            expect(nov_port_outfit_at_max(&st, &hull, &pl, &it, &lim) == 0 &&
+                       lim == 4,
+                   "a raiser naming the item twice counts twice");
+
+            /*
+             * 907 is flagged gun AND turret: it fills one mount of
+             * each, and the item must clear both arms. The turret arm
+             * finds its single mount taken and reports max 1, which is
+             * what the option-buy prefill reads.
+             */
+            nov_pilot_init(&pl, &hull, 100000);
+            (void)nov_pilot_add_outf(&pl, 907, 1, 0);
+            it.id = 907;
+            it.max = 10;
+            it.flags = NOV_OUTF_FLAG_GUN | NOV_OUTF_FLAG_TURRET;
+            lim = 0;
+            expect(nov_port_outfit_at_max(&st, &hull, &pl, &it, &lim) == 1 &&
+                       lim == 1,
+                   "a gun-and-turret item must clear both mount arms");
+
+            /* A bare gun on an empty hull: not at max, but max is 2. */
+            nov_pilot_init(&pl, &hull, 100000);
+            it.id = 908;
+            it.max = 10;
+            it.flags = NOV_OUTF_FLAG_GUN;
+            lim = 0;
+            expect(nov_port_outfit_at_max(&st, &hull, &pl, &it, &lim) == 0 &&
+                       lim == 2,
+                   "the reported max is lowered to the gun mount cap");
         }
     }
 

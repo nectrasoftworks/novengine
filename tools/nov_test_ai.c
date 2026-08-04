@@ -191,7 +191,8 @@ int main(void)
         }
         expect(player_team_shots > 0, "escort fired player-team shot at hostile");
 
-        hits = nov_traffic_apply_hits(&t, &empty_player, NULL);
+        hits = nov_traffic_apply_hits(&t, &empty_player, NULL, NULL, 0.0f,
+                                      0.0f);
         expect(hits > 0, "apply_hits registers escort shot on hostile");
         expect(t.npcs[1].alive == 1 || t.npcs[1].armor < armor_before,
                "hostile took damage or died from escort");
@@ -248,11 +249,12 @@ int main(void)
                                    200.0f, 0, 0, 0, 2, 1.0f / 30.0f);
                 if (mv.state == NOV_MS_VEEROFF) {
                     veers = 1;
+                    /* (index & 1) == 0 veers +135 in the PE. */
                     expect(fabsf(nov_ai_angdiff(mv.veer_heading,
-                                                b.heading_deg -
+                                                b.heading_deg +
                                                     NOV_AIM_VEER_ANGLE)) <
                                0.01f,
-                           "even ship index veers −135°");
+                           "even ship index veers +135");
                 }
             }
             expect(veers == 1, "head-on pass triggers VeerOff (rand gate)");

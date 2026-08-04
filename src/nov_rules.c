@@ -5,6 +5,8 @@
  */
 #include "nov_rules.h"
 
+#include "nov_trade.h"
+
 #include "nov_bits.h"
 #include "nov_board.h"
 #include "nov_desc.h"
@@ -17,6 +19,7 @@
 #include "nov_sound.h"
 #include "nov_strl.h"
 
+#include <time.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -57,6 +60,155 @@ int scan_pilot_files(const char *root,
     }
     closedir(dir);
     return n;
+}
+
+/*
+ * Dump the hold overboard. Every standard commodity and jünk stack goes;
+ * with `include_mission` the mission cargo goes too, and each mission it
+ * belonged to is aborted. The tonnage leaves as pods — one per five
+ * tons, at least one and at most twelve — dropped from the player and
+ * from every escort carrying for you, each inheriting that ship's
+ * position and velocity.
+ *
+ * Returns the tons dumped.
+ *
+ * PE: FUN_0041f330 [JettisonCargo] — close: the pod count
+ * (clamp(tons/5, 1, 12)), the per-ship drop through 0041f800, the
+ * mission-cargo arm and the hold clear are all matched. The PE scales
+ * an escort's share by its hold against the player's; the engine's
+ * escorts do not carry mission cargo yet, so every ship drops the same
+ * count.
+ */
+int jettison_cargo(nov_pilot *pilot,
+                   nov_traffic *traffic,
+                   nov_misn_log *missions,
+                   const nov_misn_world *world,
+                   float px,
+                   float py,
+                   float pvx,
+                   float pvy,
+                   float pheading,
+                   int include_mission,
+                   int *out_missions_lost)
+{
+    int tons = 0;
+    int pods;
+    int i;
+    int lost = 0;
+
+    if (out_missions_lost != NULL) {
+        *out_missions_lost = 0;
+    }
+    if (pilot == NULL) {
+        return 0;
+    }
+    for (i = 0; i < NOV_CARGO_TYPES; i++) {
+        if (pilot->cargo[i] > 0) {
+            tons += pilot->cargo[i];
+            pilot->cargo[i] = 0;
+        }
+    }
+    for (i = 0; i < NOV_JUNK_MAX; i++) {
+        if (pilot->junk[i] > 0) {
+            tons += pilot->junk[i];
+            pilot->junk[i] = 0;
+        }
+    }
+    if (include_mission && missions != NULL) {
+        for (i = 0; i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_misn_active *a = &missions->active[i];
+
+            if (!a->used || a->cargo_qty <= 0 || !a->cargo_picked ||
+                a->cargo_dropped) {
+                continue;
+            }
+            tons += a->cargo_qty;
+            /*
+             * The PE clears the carried flag and then fails the mission
+             * (00440bf0) — you cannot deliver what you threw away.
+             */
+            a->cargo_picked = 0;
+            pilot->misn_cargo = pilot->misn_cargo >= a->cargo_qty
+                                    ? pilot->misn_cargo - a->cargo_qty
+                                    : 0;
+            (void)nov_misn_abort(missions, i, pilot, world);
+            lost++;
+        }
+    }
+    if (out_missions_lost != NULL) {
+        *out_missions_lost = lost;
+    }
+    if (tons <= 0) {
+        return 0;
+    }
+    /* One pod per five tons, TRUNCATED (PE 0x00575278 = 5.0), clamped
+     * to [1, 12]; (tons+2)/5 rounded and ran one high at mod 3 or 4. */
+    pods = tons / 5;
+    if (pods < 1) {
+        pods = 1;
+    }
+    if (pods > 12) {
+        pods = 12;
+    }
+    if (traffic != NULL) {
+        int per = tons / pods;
+        int rem = tons - per * pods;
+        int k;
+
+        if (per < 1) {
+            per = 1;
+        }
+        for (k = 0; k < pods; k++) {
+            int load = per + (k < rem ? 1 : 0);
+
+            (void)nov_traffic_spawn_pickup_v(traffic, px, py, pvx, pvy,
+                                             pheading, load);
+        }
+    }
+    return tons;
+}
+
+/*
+ * The pilot file the player last used: the most recently modified one
+ * in Pilots/. Returns 0 when there is none.
+ *
+ * PE: FUN_004ca120 [AutoOpenLastPilot] — close, the PE remembers the
+ * name in its preferences (a Str255 at DAT_00863f32 + the 0x82 prefs
+ * record) rather than dating the directory; the effect — the last
+ * pilot you played is the one open at startup — is the same, and it
+ * survives the prefs file being lost.
+ */
+int newest_pilot_file(const char *root, char *out, size_t out_sz)
+{
+    char names[32][64];
+    int n = scan_pilot_files(root, names, 32);
+    int best = -1;
+    time_t best_t = 0;
+    int i;
+
+    if (out == NULL || out_sz == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    for (i = 0; i < n; i++) {
+        char path[600];
+        struct stat st;
+
+        snprintf(path, sizeof(path), "%s/Pilots/%s",
+                 root != NULL ? root : ".", names[i]);
+        if (stat(path, &st) != 0) {
+            continue;
+        }
+        if (best < 0 || st.st_mtime > best_t) {
+            best = i;
+            best_t = st.st_mtime;
+        }
+    }
+    if (best < 0) {
+        return 0;
+    }
+    snprintf(out, out_sz, "%.63s", names[best]);
+    return 1;
 }
 
 /*
@@ -220,6 +372,90 @@ int player_escape_pod(const nov_pilot *pil, const nov_store *store)
 }
 
 /*
+ * The player has been destroyed. There is no respawn in Nova: the
+ * manual says a strict pilot who dies "is truly dead", and an ordinary
+ * one reopens the file and resumes from the last save. Either way the
+ * run is over, so this only marks the pilot and reports which it was.
+ *
+ * Returns 1 when the pilot is strict and the mark is permanent.
+ *
+ * PE: none — the PE's death handling is its own modal chain; this is
+ * the state change under it.
+ */
+int player_died(nov_pilot *pilot, const nov_store *store)
+{
+    nov_desc d;
+
+    if (pilot == NULL) {
+        return 0;
+    }
+    pilot->dead = 1;
+    if (nov_desc_load(&d, store, 13998) == NOV_OK && d.text[0] != '\0') {
+        nov_log("%s\n", d.text);
+    }
+    nov_log(pilot->strict ? "Your pilot is dead.\n"
+                          : "Your ship has been destroyed. Reopen the pilot "
+                            "to resume from your last save.\n");
+    return pilot->strict ? 1 : 0;
+}
+
+/*
+ * Eject. The hull stays where it was, disabled, carrying the shields
+ * and armour it had left — you can go back and board your own ship —
+ * and you fly away in ship 895, which CE calls "Escape Pod".
+ *
+ * The PE leaves the owned-outfit table alone: it lives on the pilot,
+ * not the hull, so ejecting does not itself take your outfits. It also
+ * has a carrier arm (FUN_00464520/00464590, "captains of carrier class
+ * ships can use one of their on board fighters as an escape pod") which
+ * needs bay contents we do not track.
+ *
+ * PE: FUN_004510b9 — close, its derelict spawn and the `+0x76 = 0x2ff`
+ * hull swap; the carrier arm is the subset left out.
+ */
+int player_eject(nov_pilot *pilot,
+                 nov_traffic *traffic,
+                 const nov_store *store,
+                 float px,
+                 float py,
+                 float pvx,
+                 float pvy,
+                 float pheading,
+                 nov_i16 hull_id,
+                 float shields,
+                 float armour,
+                 nov_i16 *out_new_hull)
+{
+    int slot;
+
+    if (out_new_hull != NULL) {
+        *out_new_hull = -1;
+    }
+    if (pilot == NULL || !pilot->has_escape_pod) {
+        return 0;
+    }
+    if (traffic != NULL && store != NULL && hull_id >= 128) {
+        slot = nov_traffic_spawn_ship(traffic, store, hull_id, px, py,
+                                      pheading);
+        if (slot >= 0) {
+            nov_npc *n = &traffic->npcs[slot];
+
+            n->body.vx = pvx;
+            n->body.vy = pvy;
+            n->shields = shields;
+            n->armor = armour;
+            n->disabled = 1;
+            n->fof = NOV_FOF_NEUTRAL;
+        }
+    }
+    (void)player_escape_pod(pilot, store);
+    if (out_new_hull != NULL) {
+        *out_new_hull = NOV_SHIP_ESCAPE_POD;
+    }
+    return 1;
+}
+
+/*
  * PE TryLandOrDock (00457580) landing permission: the player may land
  * when the current system's legal record reaches the spöb's MinStatus,
  * with -32767 meaning "always" and +32767 "never". A spöb that is the
@@ -234,10 +470,20 @@ int land_status_ok(const nov_spob *sp,
                           const nov_misn_log *missions,
                           const nov_rank_table *rt,
                           const nov_govt_table *gt,
-                          int legal_record)
+                          int legal_record,
+                          int is_dominated)
 {
     int i;
 
+    /*
+     * A dominated stellar clears you outright (TryLandOrDock 0045929d
+     * reads spöb +0x46 and grants landing on it): conquering a planet
+     * is exactly what buys you landing rights when your record would
+     * otherwise refuse you.
+     */
+    if (is_dominated) {
+        return 1;
+    }
     if (sp->min_status == 32767) {
         /* fall through to the overrides */
     } else if (sp->min_status == -32767 ||
@@ -286,8 +532,9 @@ void land_status_deny(const nov_store *store, const nov_spob *sp)
  * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
  * ModType 50 arms the nonlethal kind, and a lethal one already aboard
  * takes precedence. The fuse is NOV_BOMB_FUSE_S of accumulated frame
- * time and restarts from zero at every stats rebuild — which is exactly
- * why a plot bomb can be carried between refits without ending the run.
+ * time SEEDED at rnd(100) (0044da75), so the countdown is 201-300 s, and
+ * it restarts at every stats rebuild — which is exactly why a plot bomb
+ * can be carried between refits without ending the run.
  *
  * At the end of it the PE plays a warning sound and then branches on the
  * kind: the lethal bomb sets the player's vitals to -1 and shows the
@@ -322,6 +569,14 @@ int check_bombs(nov_pilot *pil,
         }
         return 0;
     }
+    /*
+     * The PE seeds the fuse counter at rnd(100) and counts UP to 300,
+     * so the real countdown is 201-300 seconds — not a flat 300. A
+     * fresh fuse is exactly 0; seed it on that first tick.
+     */
+    if (*fuse == 0.0f) {
+        *fuse = (float)nov_rnd(100);
+    }
     *fuse += dt;
     if (*fuse < NOV_BOMB_FUSE_S) {
         return 0;
@@ -331,15 +586,20 @@ int check_bombs(nov_pilot *pil,
     if (pil->bomb_kind == 1) {
         nov_desc d;
 
+        (void)d;
+        /*
+         * The PE composes "Your <outfit> has exploded!" (idx 39 + name +
+         * 40/41) and falls back to idx 38 only when the outfit has no
+         * name — it loads NO dësc here, which we used to.
+         */
         if (nov_strl_get_one(store, 2002, 38, line, sizeof(line)) == NOV_OK) {
             nov_log("%s\n", line);
         }
-        if (pil->bomb_desc >= 128 &&
-            nov_desc_load(&d, store, pil->bomb_desc) == NOV_OK &&
-            d.text[0] != '\0') {
-            nov_log("%s\n", d.text);
-        }
-        (void)nov_traffic_spawn_explosion(tr, store, px, py, -1);
+        /*
+         * The bomb's boom is the expiry default, bööm 128 — type 0
+         * here, since a negative now (rightly) spawns nothing.
+         */
+        (void)nov_traffic_spawn_explosion(tr, store, px, py, 0, 0);
         vit->shields = 0.0f;
         vit->armor = 0.0f;
         vit->fuel = 0;
@@ -379,7 +639,7 @@ int check_bombs(nov_pilot *pil,
                tail[0] ? tail : "has exploded!");
     }
     (void)nov_traffic_spawn_explosion(tr, store, px, py,
-                                      pil->nonlethal_boom);
+                                      pil->nonlethal_boom, 0);
     vit->armor *= 0.5f;
     if (vit->armor < 1.0f) {
         vit->armor = 1.0f;
@@ -491,18 +751,168 @@ static int cron_rnd100(void)
  * PE: FUN_00439500 [CronDayTick] — subset, the day driver; the PE gathers
  * Contribute from the player's ship, ranks and outfits too (FUN_0046cca0).
  */
-void run_cron_day(nov_cron_table *ct, const nov_calendar *cal,
-                  nov_pilot *pilot)
+void run_cron_day(nov_cron_table *ct,
+                  nov_oops_table *ot,
+                  nov_world *world,
+                  const nov_store *store,
+                  const nov_calendar *cal,
+                  nov_pilot *pilot,
+                  nov_u32 base_lo,
+                  nov_u32 base_hi)
 {
     nov_u32 lo = 0;
     nov_u32 hi = 0;
 
-    if (ct == NULL || cal == NULL || pilot == NULL || ct->count == 0) {
+    if (cal == NULL || pilot == NULL) {
         return;
     }
-    nov_cron_contribute(ct, &lo, &hi);
-    (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
-                            &pilot->bits, lo, hi, cron_rnd100);
+    /*
+     * The stellars' armour arm of the same PE day tick: living ones heal,
+     * destroyed ones count DeadTime down in days and come back.
+     */
+    if (world != NULL) {
+        int regen[8];
+        int nr = nov_world_day_tick(world, &pilot->bits, regen, 8);
+        int i;
+
+        for (i = 0; i < nr; i++) {
+            nov_log("%s has regenerated.\n",
+                    world->stellars[regen[i]].spob.name);
+        }
+        /* Loaded stellars write their state back to the life map. */
+        for (i = 0; i < world->stellar_count; i++) {
+            const nov_stellar *st = &world->stellars[i];
+
+            if (!st->valid) {
+                continue;
+            }
+            nov_pilot_set_spob_dead(
+                pilot, st->spob.id,
+                !st->destroyed
+                    ? (nov_i16)-2
+                    : (st->spob.dead_time < 0
+                           ? (nov_i16)-1
+                           : (nov_i16)(st->regen_days + 1)));
+        }
+    }
+    /*
+     * The PE's day tick walks the GLOBAL spöb table: a world destroyed
+     * in another system counts its DeadTime down too, and comes back
+     * without the player watching. Its OnRegen string is skipped out of
+     * sight — the loaded-system pass above runs it when present.
+     */
+    {
+        int i;
+
+        for (i = 0; i < 0x800; i++) {
+            int in_world = 0;
+            int k;
+
+            if (pilot->spob_dead[i] <= 0) {
+                continue;
+            }
+            if (world != NULL) {
+                for (k = 0; k < world->stellar_count; k++) {
+                    if (world->stellars[k].valid &&
+                        world->stellars[k].spob.id == (nov_i16)(i + 128)) {
+                        in_world = 1;
+                        break;
+                    }
+                }
+            }
+            if (in_world) {
+                continue; /* the loaded pass already ticked it */
+            }
+            pilot->spob_dead[i]--;
+            if (pilot->spob_dead[i] == 0) {
+                pilot->spob_dead[i] = -2; /* regenerated, off-screen */
+            }
+        }
+    }
+    if (ct != NULL && ct->count != 0) {
+        nov_cron_contribute(ct, &lo, &hi);
+        /*
+         * GetPlayerContribute (0046cca0) ORs the player's shipclass,
+         * ränk and oütf Contribute into the same pair the crön half
+         * fills, so a crön Require test sees the WHOLE mask — the same
+         * one mission availability sees. Passing only the crön half made
+         * a Require on a ship/rank/outfit bit read differently here.
+         */
+        lo |= base_lo;
+        hi |= base_hi;
+        (void)nov_cron_day_tick(ct, cal->day, cal->month, cal->year,
+                                &pilot->bits, lo, hi, cron_rnd100);
+    }
+    /*
+     * The öops roll runs on the same day boundary (PE FUN_00466cb0
+     * calls FUN_00424f90 beside the crön tick). No Stellar -1 picker:
+     * no stock record uses it, and one stays idle without one.
+     */
+    if (ot != NULL) {
+        nov_oops_day(ot, &pilot->bits, NULL, NULL);
+    }
+    /* The shops' stock rolls turn over with the calendar (00466cb0). */
+    nov_port_day_rolls();
+    /*
+     * Reinforcement fleets regenerate: every positive per-system day
+     * counter loses one (00466cb0's sÿst +0xc4 loop).
+     */
+    {
+        int i;
+
+        for (i = 0; i < 0x800; i++) {
+            if (pilot->reinf_days[i] > 0) {
+                pilot->reinf_days[i]--;
+            }
+        }
+    }
+    /*
+     * Dominated stellars regrow their thinned defense fleets at 1/450
+     * per day (00466cb0's +0x466 arm, gated on the dominated byte
+     * +0x46), up to the authored fleet. The PE compares against
+     * DefCount % 1000 for wave-encoded counts — an oddity that can
+     * exceed the decoded fleet; the decoded total caps it here.
+     */
+    if (store != NULL) {
+        nov_type ty;
+        int i;
+
+        if (nov_type_parse("spob", &ty) == NOV_OK) {
+            for (i = 0; i < 0x800; i++) {
+                nov_i16 id = (nov_i16)(128 + i);
+                const nov_res_ref *ref;
+                const nov_u8 *blob;
+                nov_u32 len = 0;
+                nov_spob sp;
+                nov_i16 total;
+
+                if (pilot->def_left[i] < 0 ||
+                    !nov_pilot_spob_dominated(pilot, id)) {
+                    continue;
+                }
+                if (nov_rnd(450) != 0) {
+                    continue;
+                }
+                ref = nov_store_find(store, &ty, id);
+                if (ref == NULL) {
+                    continue;
+                }
+                blob = nov_store_data(store, ref, &len);
+                if (blob == NULL ||
+                    nov_spob_parse(&sp, id, ref->name, blob, (size_t)len) !=
+                        NOV_OK) {
+                    continue;
+                }
+                total = nov_spob_def_fleet(&sp);
+                if (pilot->def_left[i] < total) {
+                    pilot->def_left[i]++;
+                    if (pilot->def_left[i] >= total) {
+                        pilot->def_left[i] = -1; /* fully regrown */
+                    }
+                }
+            }
+        }
+    }
 }
 
 /*
@@ -587,15 +997,34 @@ void demand_tribute(nov_stellar *ws,
     int new_legal = 0;
     int ci;
 
-    /* The demand itself is a crime, and it costs you landing rights. */
-    if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
-                               &new_legal)) {
-        nov_legal_set(lg, syst_id, new_legal);
-    }
-    (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
-                          NOV_CRIME_KILL);
+    /*
+     * Rating POINTS, not kills. 00480fa3 reads DAT_00735444 — the
+     * strength-weighted accumulator — which is the same global the
+     * AvailRating gate at 00441ec8 reads. Passing the kill count made
+     * domination need 12800 kills instead of 12800 rating points, which
+     * is unreachable in practice.
+     */
+    r = nov_dom_demand(&ws->dom, sp, pil->rating_points, wave_out, &launch);
 
-    r = nov_dom_demand(&ws->dom, sp, pil->combat_rating, wave_out, &launch);
+    /*
+     * The DEMAND is a crime, but a RELEASE is not — the PE's release arm
+     * contains no crime call at all. Charging one here blackened your
+     * record for voluntarily letting a world go. A world already yours
+     * (NONE) is not a fresh crime either.
+     */
+    if (r != NOV_DOM_RELEASED && r != NOV_DOM_NONE) {
+        if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
+                                   &new_legal)) {
+            nov_legal_set(lg, syst_id, new_legal);
+        }
+        (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                              NOV_CRIME_KILL);
+    }
+    /*
+     * The thinned (or, on release, restored) fleet count is persistent —
+     * PE spöb +0x466 lives on the resident table and in the pilot file.
+     */
+    nov_pilot_set_def_left(pil, sp->id, ws->dom.fleet_left);
 
     switch (r) {
     case NOV_DOM_NONE:

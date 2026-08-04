@@ -39,15 +39,25 @@ void nov_prefs_init(nov_prefs *p)
     p->qt_movies = 1;
     p->ambient_snd = 1;
     p->hyper_fx = 1;
-    p->volume = 4;     /* STR# 136 idx 5 "Normal" */
-    p->brightness = NOV_PREFS_BRIGHT_MAX;
+    /*
+     * The factory values are in the binary after all — FUN_004b4320,
+     * 224 bytes before the key-binding initialiser, sets every one of
+     * these. Volume is `DAT_005914e2 = 5` and brightness
+     * `DAT_005914e4 = 3`, not the 4 and the maximum guessed here. A
+     * fresh install was quieter and brighter than the original's.
+     */
+    p->volume = 5;
+    p->brightness = 3;
     nov_keys_defaults(&p->keys);
 }
 
 /*
- * PE: none — the PE has no prefs file: settings ride in a 0x8c-byte
- * resource written by FUN_004c7820 and read by FUN_004cd3b0. This engine
- * writes text under Pilots/ so a setting can be edited by hand.
+ * PE: none — settings ride in a 0x8c-byte blob written by FUN_004c7820
+ * and read back by **FUN_004c7400**, which opens a FILE (FUN_004f25f0)
+ * and checks a version word of 0x69. It is not a resource, and
+ * FUN_004cd3b0 — cited here and below until this pass — is the chär
+ * intro-picture reader, a different thing entirely. This engine writes
+ * text under Pilots/ so a setting can be edited by hand.
  */
 void nov_prefs_path(char *out, size_t out_sz, const char *game_root)
 {
@@ -117,7 +127,7 @@ static const struct {
  * Read prefs.txt over the defaults, so a file missing a key keeps the
  * factory value and an unknown key is ignored.
  *
- * PE: FUN_004cd3b0 [PilotPrefsRead] — close, same settings, read from a
+ * PE: FUN_004c7400 [PrefsFileRead] — close, same settings, read from a
  * key=value text file instead of the PE's prefs resource.
  */
 int nov_prefs_load(nov_prefs *p, const char *game_root)
@@ -180,7 +190,11 @@ int nov_prefs_load(nov_prefs *p, const char *game_root)
 /*
  * PE: FUN_004c7820 — close, same settings and the key bindings in one
  * write; the PE serialises them into a 0x8c-byte blob (bindings at
- * +0x08 … +0x4a, docs/re/keys.md), this writes them as text.
+ * +0x08 … +0x4e — 36 shorts, not the 34 this note used to give; the
+ * write loop at 004c7686 steps EDX by 6 while `CMP DX,0x23` holds, six
+ * shorts per pass), this writes them as text. Two toggles, one level and
+ * thirteen binding slots the original round-trips have no representation
+ * here at all.
  */
 int nov_prefs_save(const nov_prefs *p, const char *game_root)
 {
@@ -214,8 +228,8 @@ int nov_prefs_save(const nov_prefs *p, const char *game_root)
 
 /*
  * PE: FUN_00488650 — subset, the PE's prefs dialog draws the level name
- * from STR# 136 beside DITL 4003 items 4/5; this only formats it, and
- * falls back to "Level N" when the resource is absent.
+ * from STR# 136 beside DITL 4003 item 5 (buttons 6/7); this only formats
+ * it, and falls back to "Level N" when the resource is absent.
  */
 void nov_prefs_volume_label(const nov_store *store,
                             int volume,
@@ -234,7 +248,7 @@ void nov_prefs_volume_label(const nov_store *store,
 
 /*
  * PE: FUN_00488650 — subset, as nov_prefs_volume_label but STR# 139 and
- * DITL 4003 items 23/24.
+ * DITL 4003 item 24 (buttons 25/26).
  */
 void nov_prefs_bright_label(const nov_store *store,
                             int brightness,

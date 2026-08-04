@@ -157,9 +157,9 @@ void nov_starfield_seed(nov_starfield *sf,
                  ? sf->sprite.frame_count
                  : 1;
 
-    count = (int)floorf((float)view_h / NOV_STARFIELD_REF_HEIGHT *
-                            (float)NOV_STARFIELD_MAX +
-                        0.5f);
+    /* TRUNCATED, not rounded: a 500 px viewport seeds 16, not 17. */
+    count = (int)((float)view_h / NOV_STARFIELD_REF_HEIGHT *
+                  (float)NOV_STARFIELD_MAX);
     if (count > NOV_STARFIELD_MAX) {
         count = NOV_STARFIELD_MAX;
     }
@@ -291,7 +291,7 @@ int nov_starfield_brightness(int murk)
     if (murk == 0) {
         return 0x20;
     }
-    level = (int)floorf((float)murk * 0.9f + 0.5f);
+    level = (int)((float)murk * 0.9f); /* truncated, as the PE is */
     if (level > 0x1d) {
         level = 0x1d;
     }
@@ -323,13 +323,16 @@ void nov_starfield_screen_pos(const nov_starfield *sf,
     }
     s = &sf->stars[i];
     /*
-     * PE: X is centred on the viewport, Y subtracts a whole sprite height.
-     * The asymmetry is in the original (docs/re/starfield.md §5.3).
+     * Both axes TRUNCATE, and both subtract a sprite dimension: X the
+     * sprite WIDTH (0042e94a's SUB reads the width scratch slot, Y
+     * writing FIST [ESP] and X FIST [ESP+4]), Y the height. The old
+     * reading here — X centred, Y shifted — put every star a sprite
+     * width right of the original.
      */
     if (out_x != NULL) {
-        *out_x = (int)floorf(s->x - cam_x + 0.5f) + view_w / 2;
+        *out_x = (int)(s->x - cam_x) + view_w / 2 - sf->sprite_w;
     }
     if (out_y != NULL) {
-        *out_y = (int)floorf(s->y - cam_y + 0.5f) + view_h / 2 - sf->sprite_h;
+        *out_y = (int)(s->y - cam_y) + view_h / 2 - sf->sprite_h;
     }
 }

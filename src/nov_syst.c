@@ -52,6 +52,17 @@ int nov_syst_parse(nov_syst *out,
         {
             int k;
             for (k = 0; k < 8; k++) {
+                /*
+                 * Bible: 128..639 or -1 unused, and "best not to set
+                 * this to an out-of-range value". Twenty CE systems set
+                 * slot 0 to a NEGATED düde id — -129, -138, -139, -140,
+                 * which read as 129, 138, 139 and 140 — and one sets
+                 * slot 1 to -146. They look like data-entry slips. We
+                 * treat anything below 128 as unused, so those systems
+                 * run on their remaining slots; what the PE does with an
+                 * out-of-range index has not been read, and the Bible
+                 * declines to say.
+                 */
                 out->dude_types[k] = nov_read_be16s(data + 68 + (size_t)k * 2u);
                 out->dude_probs[k] = nov_read_be16s(data + 84 + (size_t)k * 2u);
             }
@@ -64,13 +75,23 @@ int nov_syst_parse(nov_syst *out,
         out->interference = nov_read_be16s(data + 108);
     }
     out->reinforce_fleet = -1;
+    out->reinforce_time = 0;
     out->reinforce_interval = 0;
-    if (size >= 0x19au) {
+    if (size >= 0x19cu) {
         nov_i16 f = nov_read_be16s(data + 0x196);
 
         /* PE rebases; we keep the raw id and only honour "below 0x80". */
         out->reinforce_fleet = (f < 128) ? (nov_i16)-1 : f;
-        out->reinforce_interval = nov_read_be16s(data + 0x198);
+        /*
+         * ReinfTime at +0x198 (frames to arrival), ReinfIntrval at
+         * +0x19a (days to regenerate) — the CE data settles which is
+         * which: 300..900 in the first, 1..9 in the second.
+         */
+        out->reinforce_time = nov_read_be16s(data + 0x198);
+        if (out->reinforce_time < 0) {
+            out->reinforce_time = 0;
+        }
+        out->reinforce_interval = nov_read_be16s(data + 0x19a);
         if (out->reinforce_interval < 0) {
             out->reinforce_interval = 0;
         }
@@ -155,27 +176,26 @@ nov_i16 nov_syst_pick_dude(const nov_syst *s, unsigned roll)
     if (s == NULL) {
         return -1;
     }
+    /*
+     * The PE sums every listed düde's weight and returns -1 on an empty
+     * total — there is no first-dude fallback; an all-zero system spawns
+     * nothing (matching nov_dude_pick_ship, #98).
+     */
     for (i = 0; i < 8; i++) {
-        if (s->dude_types[i] >= 128 && s->dude_probs[i] > 0) {
+        if (s->dude_types[i] >= 128) {
             total += (int)s->dude_probs[i];
         }
     }
     if (total <= 0) {
-        /* No weights: first listed dude (PE tolerates sparse tables). */
-        for (i = 0; i < 8; i++) {
-            if (s->dude_types[i] >= 128) {
-                return s->dude_types[i];
-            }
-        }
         return -1;
     }
     pick = roll % (unsigned)total;
     for (i = 0; i < 8; i++) {
-        if (s->dude_types[i] < 128 || s->dude_probs[i] <= 0) {
+        if (s->dude_types[i] < 128) {
             continue;
         }
         acc += (int)s->dude_probs[i];
-        if (pick < (unsigned)acc) {
+        if (pick < (unsigned)acc && s->dude_probs[i] != 0) {
             return s->dude_types[i];
         }
     }

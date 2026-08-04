@@ -26,10 +26,58 @@ typedef struct nov_outf {
     nov_i16 buy_random;
     nov_i16 flags; /* disk Flags; PE runtime +0x16 uses same bit meanings */
     nov_i32 cost;
-    /* CE strings: Availability test @0x2e, OnPurchase set @0x12e, OnSell @0x22e */
+    /*
+     * ModType2-4 / ModVal2-4 (disk +0x12/+0x16/+0x1a and +0x14/+0x18/
+     * +0x1c → PE runtime +0x06..+0x0a / +0x0e..+0x12). The availability
+     * predicate 00491950 and the stats rebuild scan all four slots.
+     */
+    nov_i16 mod_type2[3];
+    nov_i16 mod_val2[3];
+    /*
+     * The two Contribute and two Require u32 halves (disk +0x1e/+0x22
+     * and +0x26/+0x2a → PE runtime +0x368/+0x36c and +0x370/+0x374).
+     * [0] is the disk-first half; the check is per-half:
+     * (require[i] & contribute[i]) == require[i] (PE FUN_0046cd80).
+     * In stock data half [1] bit 0 is the universal ship contribution
+     * and the licence bits live in half [0].
+     */
+    nov_u32 contribute[2];
+    nov_u32 require[2];
+    /*
+     * CE strings, each a 255-byte field: Availability test @0x2e,
+     * OnPurchase set @0x12d, OnSell @0x22c (PE runtime +0x6a/+0x169/
+     * +0x268, loader 004bd3c0 @004bf5c2..004bf628). Records 361/362
+     * carry expressions shifted one byte late on disk; the PE reads
+     * them as empty and so do we.
+     */
     char availability[256];
     char on_purchase[256];
     char on_sell[256];
+    /*
+     * Display names, 64-byte C-string fields (PE loader copies 0x3f
+     * bytes each): ShortName @0x32b is the shop's own label, LCName
+     * @0x36b and LCPlural @0x3ab are the lower-case singular and plural
+     * the player-info screen writes ("a light blaster", "two light
+     * blasters"). Bible: outfits sharing a non-empty LCName are listed
+     * together as one type — the PE computes that grouping at load
+     * (004c0bb2 compares each LCName against every earlier one and
+     * stores the match in runtime +0x20), so it is string equality on
+     * this field, not a stored id.
+     */
+    char short_name[64];
+    char lc_name[64];
+    char lc_plural[64];
+    nov_i16 item_class; /* disk +0x3ec → PE runtime +0x18 */
+    nov_u16 scan_mask;  /* disk +0x3ee → PE runtime +0x28 */
+    /*
+     * Bible RequireGovt (disk +0x3f2 → PE runtime +0x22): where the
+     * Require bits apply. −1 everywhere; 128–383 only on that govt's or
+     * an ally's stellars; 1128–1383 also independents; 2128–2383
+     * anywhere except that govt/allies; 3128–3383 anywhere except that
+     * govt/allies/independents. The loader forces any other value
+     * (stock data uses 127 and 0 as fillers) to −1; so does the parser.
+     */
+    nov_i16 require_govt;
 } nov_outf;
 
 /* Bible ModType values we apply in-engine. */
@@ -91,6 +139,12 @@ enum {
     NOV_MOD_CLOAK_SCAN = 30,      /* 0x1 radar, 0x2 on screen */
     NOV_MOD_MINING_SCOOP = 31,
     NOV_MOD_MULTI_JUMP = 32,      /* extra jumps per hyperspace entry */
+    /*
+     * Paint job: ModVal is a 15-bit RGB the PE unpacks into the player
+     * tint globals at purchase (00427770 → DAT_00733b4a/4c/4e). Like a
+     * map or a record cleaner it is consumed, never inventoried.
+     */
+    NOV_MOD_PAINT = 43,
     NOV_MOD_JAM1 = 33,            /* jamming types 1-4 */
     NOV_MOD_JAM2 = 34,
     NOV_MOD_JAM3 = 35,
@@ -122,9 +176,24 @@ enum {
 #define NOV_OUTF_FLAG_TURRET       0x0002
 #define NOV_OUTF_FLAG_PERSISTENT   0x0004 /* stays with you across ships */
 #define NOV_OUTF_FLAG_CANT_SELL    0x0008 /* Bible: "can't be sold" */
+/*
+ * Bible 0x0020: persistent when a mission's set expression changes the
+ * player's ship. Ordinary persistence across a purchase or a capture is
+ * still 0x0004.
+ */
+#define NOV_OUTF_FLAG_PERSIST_MISN 0x0020
 #define NOV_OUTF_FLAG_SELL_ANYWHERE 0x0800 /* sellable regardless of tech */
 #define NOV_OUTF_FLAG_PRICE_X_SHIP 0x0200 /* cost *= ship mass field */
 #define NOV_OUTF_FLAG_MASS_X_SHIP  0x0400 /* mass *= ship*0.01 */
+/*
+ * Shelf-visibility gates the PE's list builder (0046a220) honors:
+ * 0x0100 the Require bits hide the row; 0x1000 hide later rows with
+ * this DispWeight; 0x4000 the Availability expression hides the row
+ * (without it a false test still shows the item — just unbuyable).
+ */
+#define NOV_OUTF_FLAG_REQUIRE_HIDES 0x0100
+#define NOV_OUTF_FLAG_DISP_DEDUP    0x1000
+#define NOV_OUTF_FLAG_AVAIL_HIDES   0x4000
 
 int nov_outf_parse(nov_outf *out,
                    nov_i16 id,
@@ -134,6 +203,12 @@ int nov_outf_parse(nov_outf *out,
 
 /* Outfit description dësc id = 3000 + (outf_id - 128). */
 nov_i16 nov_outf_desc_id(nov_i16 outf_id);
+
+/*
+ * First mod slot (primary, then 2-4) of the given ModType; PE scan order.
+ * Returns 1 and writes the slot's ModVal, or returns 0.
+ */
+int nov_outf_find_mod(const nov_outf *item, nov_i16 mod_type, nov_i16 *val_out);
 
 /* PE FUN_0046e910: unit price with optional ship mass scale. */
 nov_i32 nov_outf_price(const nov_outf *item, nov_i16 ship_mass_field);
@@ -145,19 +220,40 @@ int nov_outf_mass_tons(const nov_outf *item, nov_i16 ship_mass_field);
  * A cloaking device's ModVal is nibble-packed, and TWO different PE
  * functions read TWO different nibbles out of it:
  *
- *   (ModVal >> 4) & 0xf   FUN_00464db0, verified at 00464df9
- *   (ModVal >> 8) & 0xf   FUN_00465090
+ *   (ModVal >> 4) & 0xf   FUN_00464db0 — units of FUEL per second
+ *   (ModVal >> 8) & 0xf   FUN_00465090 — units of SHIELD per second
  *
- * The second is the one that drains fuel. HandleShip calls FUN_00465090
- * at 0043428f, refuses to cloak when the ship has less fuel than it
- * returns, and otherwise subtracts it scaled by 0.0333 per frame. Our
- * own notes had the >>4 nibble labelled "fuel drain"; that is the other
- * one, and what it feeds is still open — see docs/re/MISSING-RUNTIME.md.
+ * Which way round they go was an open question in our notes, and it is
+ * settled at HandleShip 00434260: the first value is subtracted from the
+ * ship's fuel at +0x38, and FUN_00465090's return is compared against
+ * and subtracted from the ship's SHIELDS at +0x54 — a ship with fewer
+ * shields than the drain simply cannot cloak. Both are scaled by the
+ * double 1/30 at 0x00575470 and the frame delta, so the nibble is the
+ * number of units per second, which is exactly how the Bible lays the
+ * bits out: 0x0010 one unit of fuel per second through 0x0080 eight,
+ * and 0x0100 one unit of shield per second through 0x0800 eight.
  *
  * PE: FUN_00465090 / FUN_00464db0 — match, one nibble each.
  */
+/*
+ * The rest of the ModType 17 ModVal, which in CE is the whole character
+ * of a cloaking device: not one of the six stock cloaks uses the fuel
+ * nibble, and every one of them sets at least one of these.
+ *
+ *   Fed Cloaking Device      0x000e  radar, drop shields, off on damage
+ *   Rebel Cloaking Device    0x0006  radar, drop shields
+ *   Wraith Cloaking Device   0x0002  radar
+ *   Cloaking Organ (8/s)     0x080b  fade fast, radar, off on damage
+ *   Cloaking Organ (4/s)     0x0409  fade fast, off on damage
+ */
+#define NOV_CLOAK_FADE_FAST    0x0001u
+#define NOV_CLOAK_ON_RADAR     0x0002u
+#define NOV_CLOAK_DROP_SHIELDS 0x0004u
+#define NOV_CLOAK_OFF_ON_HIT   0x0008u
+#define NOV_CLOAK_AREA         0x1000u
+
 int nov_outf_cloak_fuel_drain(nov_i16 mod_val);
-int nov_outf_cloak_nibble_lo(nov_i16 mod_val);
+int nov_outf_cloak_shield_drain(nov_i16 mod_val);
 
 #ifdef __cplusplus
 }

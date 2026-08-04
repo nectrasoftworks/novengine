@@ -43,9 +43,12 @@ int nov_dude_parse(nov_dude *out,
             out->ship_count++;
         }
     }
-    if (size >= 0x4au) {
-        out->flags = (nov_u16)nov_read_be16(data + 0x48);
-    }
+    /*
+     * Booty and Flags are one word. The Bible's Flags table is the booty
+     * bits plus 0x0100; there is no second flags field, and reading one
+     * where it would have gone made fourteen düde classes untouchable.
+     */
+    out->flags = out->booty;
     out->loaded = 1;
     return NOV_OK;
 }
@@ -95,27 +98,28 @@ nov_i16 nov_dude_pick_ship(const nov_dude *d, unsigned roll)
     if (d == NULL || d->ship_count <= 0) {
         return -1;
     }
+    /*
+     * The PE sums EVERY listed hull's Probability, negatives and all,
+     * and requires the total to be positive AND the chosen weight to
+     * be non-zero — otherwise it returns -1. A düde with an all-zero
+     * Probability column spawns NOTHING in the original; we used to
+     * fall back to its first hull forever.
+     */
     for (i = 0; i < NOV_DUDE_SHIPS; i++) {
-        if (d->ship_type[i] >= 128 && d->probability[i] > 0) {
+        if (d->ship_type[i] >= 128) {
             total += (int)d->probability[i];
         }
     }
     if (total <= 0) {
-        /* No usable weights: first listed ship (PE tolerates sparse dudes). */
-        for (i = 0; i < NOV_DUDE_SHIPS; i++) {
-            if (d->ship_type[i] >= 128) {
-                return d->ship_type[i];
-            }
-        }
         return -1;
     }
     pick = roll % (unsigned)total;
     for (i = 0; i < NOV_DUDE_SHIPS; i++) {
-        if (d->ship_type[i] < 128 || d->probability[i] <= 0) {
+        if (d->ship_type[i] < 128) {
             continue;
         }
         acc += (int)d->probability[i];
-        if (pick < (unsigned)acc) {
+        if (pick < (unsigned)acc && d->probability[i] != 0) {
             return d->ship_type[i];
         }
     }

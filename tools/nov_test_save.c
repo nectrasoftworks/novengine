@@ -3,6 +3,10 @@
 #include "nov_trade.h"
 #include "nov_save.h"
 
+#include "nov_rules.h"
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <utime.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,6 +70,12 @@ int main(void)
         &(nov_misn_world){
             .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal});
     expect(slot >= 0, "accept for save pack");
+    /*
+     * Mission cargo is the mission's, not the hold's. Put four tons of
+     * an ordinary commodity in as well, so the round-trip has both to
+     * carry.
+     */
+    pilot.cargo[1] = 4;
     log.active[slot].visited_travel = 1;
     log.active[slot].travel_spob = 200;
     log.active[slot].return_spob = 128;
@@ -147,8 +157,7 @@ int main(void)
         elog.active[0].deadline_day = -1;
         elog.active[0].def.pickup_mode = NOV_MISN_PICK_TRAVEL;
         elog.active[0].def.dropoff_mode = NOV_MISN_DROP_RETURN;
-        (void)nov_misn_on_land(
-            &elog, &ep, 0,
+        (void)nov_misn_on_land(&elog, &ep,
             &(nov_misn_world){
                 .store = NULL, .syst_id = 130, .spob_id = 128, .cal = &cal},
             NULL);
@@ -288,6 +297,23 @@ int main(void)
                    nov_bits_test(&plt.bits, 8) == 0,
                ".plt control bits (one byte per bit)");
         expect(plt.rating == 777, ".plt rating points");
+        /*
+         * Active missions: status block slot 2 marked active (byte 0),
+         * runtime image slot 2's +0x4d = mission index 42 (id 170), big
+         * -endian; slot 0 active with index 5 (id 133); slot 5 inactive.
+         */
+        blob[0x281e + 2 * 0x14] = 1;           /* slot 2 active */
+        blob[0x295e + 2 * 0x8e6 + 0x4d] = 0;   /* index 42, BE hi */
+        blob[0x295e + 2 * 0x8e6 + 0x4e] = 42;  /*           BE lo */
+        blob[0x281e + 0 * 0x14] = 1;           /* slot 0 active */
+        blob[0x295e + 0 * 0x8e6 + 0x4d] = 0;
+        blob[0x295e + 0 * 0x8e6 + 0x4e] = 5;   /* index 5 */
+        expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_OK,
+               ".plt re-parses with missions");
+        expect(plt.misn_count == 2,
+               "two active mission slots are read, not dropped");
+        expect(plt.misn_id[0] == 133 && plt.misn_id[1] == 170,
+               "and their resource ids are the index + 128");
         /* PE FUN_008725b0: stellar index >= 0x800 rejects the file. */
         blob[0x00] = 0x08; blob[0x01] = 0x00;
         expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_ERR_FORMAT,
@@ -329,6 +355,414 @@ int main(void)
                    r6.escorts.slots[1].sell_off == 0,
                "the upgrade order follows its escort through repacking");
         remove("nov-test-v6.sav");
+    }
+
+    /*
+     * The startup auto-open picks the pilot you played last (PE
+     * 004ca120 remembers the name; we date the directory).
+     */
+    {
+        char droot[512];
+        char pdir[600];
+        char got[64];
+        nov_save_blob b1;
+
+        snprintf(droot, sizeof(droot), "%s",
+                 scratch != NULL && scratch[0] != '\0' ? scratch : ".");
+        snprintf(pdir, sizeof(pdir), "%s/Pilots", droot);
+        (void)mkdir(pdir, 0777);
+        expect(newest_pilot_file(droot, got, sizeof(got)) == 0 ||
+                   got[0] != '\0',
+               "an empty Pilots/ reports nothing to open");
+
+        memset(&b1, 0, sizeof(b1));
+        b1.credits = 111;
+        {
+            char p1[700];
+            char p2[700];
+
+            snprintf(p1, sizeof(p1), "%s/older.npil", pdir);
+            snprintf(p2, sizeof(p2), "%s/newer.npil", pdir);
+            expect(nov_save_write(p1, &b1) == NOV_OK, "write the older pilot");
+            /* Age the first file so the second is unambiguously newer. */
+            {
+                struct utimbuf tb;
+
+                tb.actime = 1000000;
+                tb.modtime = 1000000;
+                (void)utime(p1, &tb);
+            }
+            b1.credits = 222;
+            expect(nov_save_write(p2, &b1) == NOV_OK, "write the newer pilot");
+            expect(newest_pilot_file(droot, got, sizeof(got)) == 1 &&
+                       strcmp(got, "newer.npil") == 0,
+                   "the newest pilot is the one that opens");
+            remove(p1);
+            remove(p2);
+        }
+    }
+
+    /*
+     * Mission cargo survives a save. It is not in the commodity holds,
+     * so the record has to carry each slot's own quantity and the
+     * loader has to add them back up (nov_misn_sync_cargo).
+     */
+    {
+        const char *mpath = "/tmp/nov_test_misn_cargo.npil";
+        nov_save_blob sa;
+        nov_save_blob sb;
+        nov_misn_log ml;
+        nov_misn_log ml2;
+        nov_pilot mp;
+        nov_pilot mp2;
+        nov_ship_class mh;
+        nov_misn md;
+
+        memset(&mh, 0, sizeof(mh));
+        mh.cargo = 80;
+        nov_pilot_init(&mp, &mh, 5000);
+        mp.cargo_cap = 80;
+        mp.cargo[3] = 6; /* ordinary goods, which do live in the hold */
+        nov_misn_log_init(&ml);
+
+        memset(&md, 0, sizeof(md));
+        snprintf(md.name, sizeof(md.name), "Ore Run");
+        md.id = 380;
+        md.ship_goal = -1;
+        md.cargo_type = 4;
+        md.cargo_qty = 12;
+        md.pickup_mode = NOV_MISN_PICK_START;
+        md.travel_stel = -1;
+        md.return_stel = 128;
+        md.can_abort = 1;
+        (void)nov_misn_accept(&ml, &md, &mp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        md.id = 381;
+        snprintf(md.name, sizeof(md.name), "Ore Run Two");
+        md.cargo_qty = 9;
+        (void)nov_misn_accept(&ml, &md, &mp,
+                              &(nov_misn_world){.store = NULL,
+                                                .syst_id = 130,
+                                                .spob_id = 128,
+                                                .cal = NULL});
+        expect(mp.misn_cargo == 21, "21 t of mission cargo aboard");
+        expect(nov_pilot_cargo_used(&mp) == 27, "27 t used in all");
+
+        memset(&sa, 0, sizeof(sa));
+        sa.credits = mp.credits;
+        sa.ship_id = 128;
+        sa.syst_id = 130;
+        memcpy(sa.cargo, mp.cargo, sizeof(sa.cargo));
+        nov_escort_init(&sa.escorts);
+        nov_save_pack_pilot_meta(&sa, &mp);
+        nov_save_pack_missions(&sa, &ml);
+        expect(nov_save_write(mpath, &sa) == NOV_OK, "wrote the pilot");
+        expect(nov_save_read(mpath, &sb) == NOV_OK, "read it back");
+
+        nov_pilot_init(&mp2, &mh, 0);
+        mp2.cargo_cap = 80;
+        nov_save_unpack_pilot_meta(&sb, &mp2);
+        memcpy(mp2.cargo, sb.cargo, sizeof(mp2.cargo));
+        nov_save_unpack_missions(&sb, &ml2, NULL);
+        nov_misn_sync_cargo(&ml2, &mp2);
+        expect(mp2.misn_cargo == 21, "and both piles came back");
+        expect(mp2.cargo[3] == 6, "along with the ordinary goods");
+        expect(nov_pilot_cargo_used(&mp2) == 27, "same 27 t used");
+        remove(mpath);
+    }
+
+    /*
+     * An oversized count must not misalign the stream. A pilot claiming
+     * more inventory slots, escorts or missions than this build can hold
+     * is read to the end and the surplus dropped — skipping the loop
+     * instead would leave those records in the file and every later
+     * field, version tails included, would be read out of the middle of
+     * something else.
+     */
+    {
+        const char *opath = "/tmp/nov_test_oversize.npil";
+        nov_save_blob big;
+        nov_save_blob got;
+        int k;
+
+        memset(&big, 0, sizeof(big));
+        big.credits = 4242;
+        big.ship_id = 137;
+        big.syst_id = 148;
+        big.day = 77;
+        big.fuel = 250;
+        big.cargo[2] = 9;
+        nov_escort_init(&big.escorts);
+        for (k = 0; k < NOV_ESCORT_MAX; k++) {
+            big.escorts.slots[k].used = 1;
+            big.escorts.slots[k].ship_id = (nov_i16)(128 + k);
+            big.escorts.slots[k].hire_cost = 100 + k;
+            snprintf(big.escorts.slots[k].name,
+                     sizeof(big.escorts.slots[k].name), "wing%d", k);
+        }
+        big.escorts.count = NOV_ESCORT_MAX;
+        big.inv_count = NOV_PORT_INV_MAX;
+        for (k = 0; k < NOV_PORT_INV_MAX; k++) {
+            big.inv[k].id = (nov_i16)(200 + k);
+            big.inv[k].count = 1;
+            big.inv[k].unit_price = 10;
+        }
+        big.mission_count = NOV_MISN_ACTIVE_MAX;
+        for (k = 0; k < NOV_MISN_ACTIVE_MAX; k++) {
+            big.missions[k].misn_id = (nov_i16)(500 + k);
+            snprintf(big.missions[k].name, sizeof(big.missions[k].name),
+                     "job%d", k);
+            big.missions[k].can_abort = 1;
+        }
+        /* v11 tail values, which sit past every one of those counts. */
+        big.junk_count = 1;
+        big.junk_slot[0] = 3;
+        big.junk_tons[0] = 5;
+
+        expect(nov_save_write(opath, &big) == NOV_OK, "wrote a crowded pilot");
+        expect(nov_save_read(opath, &got) == NOV_OK, "read it back");
+        expect(got.inv_count == NOV_PORT_INV_MAX, "every inventory slot");
+        expect(got.escorts.count == NOV_ESCORT_MAX, "every escort");
+        expect(got.mission_count == NOV_MISN_ACTIVE_MAX, "every mission");
+        /*
+         * The real check: a tail written after all of them still reads
+         * correctly, which only happens if nothing was left behind.
+         */
+        expect(got.junk_count == 1 && got.junk_slot[0] == 3 &&
+                   got.junk_tons[0] == 5,
+               "and the jünk tail past them all is intact");
+        expect(got.credits == 4242 && got.day == 77 && got.cargo[2] == 9,
+               "with the header untouched");
+
+        /*
+         * A count that lies about what follows would break this. The
+         * writer emits what it actually wrote, so claiming more than
+         * the array holds cannot happen.
+         */
+        big.inv_count = NOV_PORT_INV_MAX + 40;
+        big.mission_count = NOV_MISN_ACTIVE_MAX + 9;
+        expect(nov_save_write(opath, &big) == NOV_OK, "wrote an inflated one");
+        expect(nov_save_read(opath, &got) == NOV_OK, "read it back too");
+        expect(got.inv_count == NOV_PORT_INV_MAX &&
+                   got.mission_count == NOV_MISN_ACTIVE_MAX,
+               "the inflated counts came back capped");
+        expect(got.junk_count == 1 && got.junk_slot[0] == 3,
+               "and the tail is still where it should be");
+        remove(opath);
+    }
+
+    /*
+     * Truncated and byte-swapped files. Neither should do anything but
+     * be refused: every read is checked, so a short file runs out and
+     * says so, and a swapped one fails on the magic or the version.
+     */
+    {
+        const char *tpath = "/tmp/nov_test_truncated.npil";
+        nov_save_blob whole;
+        nov_save_blob got;
+        long full_len;
+        long cut;
+        int refused = 0;
+        int tried = 0;
+
+        memset(&whole, 0, sizeof(whole));
+        whole.credits = 700;
+        whole.ship_id = 130;
+        whole.syst_id = 140;
+        whole.day = 12;
+        whole.fuel = 300;
+        whole.cargo[1] = 4;
+        nov_escort_init(&whole.escorts);
+        whole.inv_count = 2;
+        whole.inv[0].id = 201;
+        whole.inv[0].count = 1;
+        whole.inv[1].id = 202;
+        whole.inv[1].count = 3;
+        whole.junk_count = 1;
+        whole.junk_slot[0] = 7;
+        whole.junk_tons[0] = 2;
+        expect(nov_save_write(tpath, &whole) == NOV_OK, "wrote a whole pilot");
+
+        {
+            FILE *fh = fopen(tpath, "rb");
+            expect(fh != NULL, "opened it to measure");
+            if (fh != NULL) {
+                fseek(fh, 0, SEEK_END);
+                full_len = ftell(fh);
+                fclose(fh);
+            } else {
+                full_len = 0;
+            }
+        }
+        expect(full_len > 64, "and it has some size to cut into");
+
+        /*
+         * Cut it off at a spread of points. Every one must be refused
+         * cleanly — no crash, no partially-filled blob passed off as
+         * good.
+         */
+        for (cut = 8; cut < full_len; cut += full_len / 7 + 1) {
+            unsigned char *buf = (unsigned char *)malloc((size_t)cut);
+            FILE *fh;
+
+            if (buf == NULL) {
+                continue;
+            }
+            fh = fopen(tpath, "rb");
+            if (fh != NULL) {
+                size_t n = fread(buf, 1, (size_t)cut, fh);
+                fclose(fh);
+                fh = fopen("/tmp/nov_test_cut.npil", "wb");
+                if (fh != NULL) {
+                    fwrite(buf, 1, n, fh);
+                    fclose(fh);
+                    tried++;
+                    if (nov_save_read("/tmp/nov_test_cut.npil", &got) !=
+                        NOV_OK) {
+                        refused++;
+                    }
+                }
+            }
+            free(buf);
+        }
+        expect(tried > 3, "several truncations tried");
+        expect(refused == tried, "and every one was refused");
+        remove("/tmp/nov_test_cut.npil");
+
+        /* A byte-swapped file is not a NOVP file. */
+        {
+            FILE *fh = fopen("/tmp/nov_test_swapped.npil", "wb");
+
+            if (fh != NULL) {
+                /* "NOVP" with each pair swapped, then a swapped version. */
+                fwrite("ONPV", 1, 4, fh);
+                fputc(0x00, fh);
+                fputc((int)NOV_SAVE_VERSION, fh);
+                fclose(fh);
+                expect(nov_save_read("/tmp/nov_test_swapped.npil", &got) !=
+                           NOV_OK,
+                       "a byte-swapped header is refused");
+                remove("/tmp/nov_test_swapped.npil");
+            }
+        }
+
+        /* A version from the future is refused rather than guessed at. */
+        {
+            FILE *fh = fopen("/tmp/nov_test_future.npil", "wb");
+
+            if (fh != NULL) {
+                fwrite("NOVP", 1, 4, fh);
+                fputc((int)(NOV_SAVE_VERSION + 40) & 0xff, fh);
+                fputc(0x00, fh);
+                fclose(fh);
+                expect(nov_save_read("/tmp/nov_test_future.npil", &got) !=
+                           NOV_OK,
+                       "a version we do not know is refused");
+                remove("/tmp/nov_test_future.npil");
+            }
+        }
+        remove(tpath);
+    }
+
+    /*
+     * A reload must not replay history. OnShipDone has to stay fired
+     * and a chase mission has to remember it saw the ships it is
+     * chasing, or landing after a save re-runs the reward and the goal
+     * resets (v12 tail).
+     */
+    {
+        const char *rpath = "/tmp/nov_test_replay.npil";
+        nov_save_blob ra;
+        nov_save_blob rb;
+        nov_misn_log rl;
+        nov_misn_log rl2;
+        nov_pilot rp;
+        nov_ship_class rh;
+        nov_misn rd;
+        int rslot;
+
+        memset(&rh, 0, sizeof(rh));
+        rh.cargo = 40;
+        nov_pilot_init(&rp, &rh, 1000);
+        rp.cargo_cap = 40;
+        nov_misn_log_init(&rl);
+
+        memset(&rd, 0, sizeof(rd));
+        snprintf(rd.name, sizeof(rd.name), "Chase Them Off");
+        rd.id = 390;
+        rd.ship_goal = NOV_MISN_GOAL_CHASE;
+        rd.ship_count = 2;
+        rd.travel_stel = -1;
+        rd.return_stel = 128;
+        rd.can_abort = 1;
+        rslot = nov_misn_accept(&rl, &rd, &rp,
+                                &(nov_misn_world){.store = NULL,
+                                                  .syst_id = 130,
+                                                  .spob_id = 128,
+                                                  .cal = NULL});
+        expect(rslot >= 0, "chase mission accepted");
+        rl.active[rslot].specials_seen = 1;
+        rl.active[rslot].ship_done_fired = 1;
+        rl.active[rslot].specials_spawned = 1;
+        rl.active[rslot].specials_destroyed = 1;
+
+        memset(&ra, 0, sizeof(ra));
+        ra.ship_id = 128;
+        nov_escort_init(&ra.escorts);
+        nov_save_pack_missions(&ra, &rl);
+        expect(nov_save_write(rpath, &ra) == NOV_OK, "saved mid-chase");
+        expect(nov_save_read(rpath, &rb) == NOV_OK, "loaded it back");
+        nov_save_unpack_missions(&rb, &rl2, NULL);
+        expect(rl2.active[rslot].used == 1, "the mission came back");
+        expect(rl2.active[rslot].specials_seen == 1,
+               "it still remembers seeing them");
+        expect(rl2.active[rslot].ship_done_fired == 1,
+               "and OnShipDone stays fired");
+        expect(rl2.active[rslot].specials_destroyed == 1,
+               "with the kill still counted");
+        remove(rpath);
+    }
+
+    /*
+     * Death. There is no respawn in Nova: the manual makes a strict
+     * pilot "truly dead", and an ordinary one reopens the file and
+     * resumes from the last save. The mark has to survive the file
+     * either way, or a strict pilot could just be reopened.
+     */
+    {
+        const char *dpath = "/tmp/nov_test_dead.npil";
+        nov_save_blob da;
+        nov_save_blob db;
+        nov_pilot dp;
+        nov_ship_class dh;
+
+        memset(&dh, 0, sizeof(dh));
+        nov_pilot_init(&dp, &dh, 900);
+        dp.strict = 1;
+        expect(dp.dead == 0, "a new pilot is not dead");
+        expect(player_died(&dp, NULL) == 1, "a strict pilot dies for good");
+        expect(dp.dead == 1, "and is marked");
+
+        memset(&da, 0, sizeof(da));
+        da.ship_id = 128;
+        nov_escort_init(&da.escorts);
+        nov_save_pack_pilot_meta(&da, &dp);
+        expect(da.dead == 1 && da.strict == 1, "both flags reach the blob");
+        expect(nov_save_write(dpath, &da) == NOV_OK, "wrote the dead pilot");
+        expect(nov_save_read(dpath, &db) == NOV_OK, "read it back");
+        expect(db.dead == 1 && db.strict == 1,
+               "and death survives the round trip");
+
+        /* An ordinary pilot dies too, but the file is still openable. */
+        dp.strict = 0;
+        dp.dead = 0;
+        expect(player_died(&dp, NULL) == 0,
+               "an ordinary pilot's death is not final");
+        expect(dp.dead == 1, "though it is still recorded");
+        remove(dpath);
     }
 
     if (fails == 0) {

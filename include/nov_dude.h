@@ -16,11 +16,27 @@ extern "C" {
  *
  *   +0x00 AIType (0 = use each ship's own inherent type)
  *   +0x02 Govt (-1 independent)
- *   +0x04 Booty flags
+ *   +0x04 Booty / Flags — ONE WORD, see below
  *   +0x06 InfoTypes
  *   +0x08 ShipType  × 16
  *   +0x28 Probability × 16
- *   +0x48 Flags
+ *
+ * The Bible lists "Booty" and "Flags" as separate fields, but its Flags
+ * table is the booty bits verbatim — 0x0001 food through 0x0040 money —
+ * with one extra, 0x0100 "ships of this dude type can't be hit by the
+ * player and their shots can't hit the player". They are the same word
+ * at +0x04, and the record has no second flags field.
+ *
+ * Reading one at +0x48 instead — which is where a separate Flags field
+ * would have gone had it existed — picked up an unrelated quad that is
+ * -1 in eleven CE records and 0x532..0x534 in three more. Every one of
+ * those has bit 0x0100 set, so fourteen düde classes came out
+ * untouchable: the Lone Federation Ship, five small interceptors, the
+ * Krypt, the Hyperioid and Michaleen's Honourguard among them. You could
+ * not shoot them and they could not shoot you.
+ *
+ * No CE düde sets 0x0100, which fits what the Bible says it is for —
+ * AuxShip mission escorts — given that no CE mission has aux ships.
  */
 enum { NOV_DUDE_SHIPS = 16 };
 
@@ -29,6 +45,11 @@ typedef struct nov_dude {
     char    name[64];
     nov_i16 ai_type;
     nov_i16 govt;
+    /*
+     * Booty and Flags are the same word; `flags` is kept as a name for
+     * the bits above 0x00ff so the two uses read clearly at their call
+     * sites, but both come from disk +0x04.
+     */
     nov_u16 booty;
     nov_u16 info_types;
     nov_u16 flags;

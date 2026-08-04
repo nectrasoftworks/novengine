@@ -7,6 +7,8 @@
 extern "C" {
 #endif
 
+struct nov_store;
+
 typedef struct nov_weap {
     nov_i16 id;
     char    name[256];
@@ -26,6 +28,31 @@ typedef struct nov_weap {
     nov_i16 blast_radius;
     nov_u16 flags; /* Bible wëap Flags @+28 */
     /*
+     * Bible Seeker, disk +0x1e — "flags that control how a guided weapon
+     * (Guidance = 1) behaves, as well as some misc flags for other weapon
+     * types". A word of its own, immediately after Flags, and nothing to
+     * do with it: CE uses only 0x0001, 0x0002 and 0x0008 here, which is
+     * exactly the documented set.
+     */
+    nov_u16 seeker;
+    /*
+     * Bible Decay, disk +0x22: "remove one point of mass & energy damage
+     * every time this number of frames goes by". -1 or 0 is ignored.
+     * Twenty-four CE weapons decay, the railguns and the Polaron torpedo
+     * family among them.
+     */
+    nov_i16 decay;
+    /*
+     * Bible Durability, disk +0x68 → PE weapon record +0x6e: "for guided
+     * weapons, this is how many point defense hits a shot from this
+     * weapon can take before it is destroyed. Set to 0 for weapons that
+     * are immediately destroyed by any PD hits." Eight CE weapons set
+     * it, from the IR Missile's 4 up to the Raven Rocket's 55, so point
+     * defence in the stock game is a war of attrition against the bigger
+     * munitions rather than a one-hit answer to all of them.
+     */
+    nov_i16 durability;
+    /*
      * Submunitions, disk +0x3e..+0x44. The offsets were located from the
      * shipped data rather than the Bible's field order: at 0x3e the
      * Polaron Multi-Torp. reads as 5 x weap 148 "Polaron Torp." with a
@@ -44,6 +71,14 @@ typedef struct nov_weap {
     nov_i16 sub_type;  /* +0x40; weap id, -1 none */
     nov_i16 sub_theta; /* +0x42; degrees, sign picks the pattern */
     nov_i16 sub_limit; /* +0x44; recursion cap, <= 0 uncapped */
+    /*
+     * Burst fire, disk +0x5a / +0x5c: BurstCount shots leave at the
+     * normal Reload cadence, then the weapon waits BurstReload before
+     * the next burst. Nonzero on nine shipped weapons (both chainguns
+     * among them); zero means an ordinary continuous gun.
+     */
+    nov_i16 burst_count;  /* +0x5a */
+    nov_i16 burst_reload; /* +0x5c */
     /*
      * Bible wëap Flags2, disk +0x48 (PE loader maps it to runtime +0x22).
      * Only the bits the engine acts on are named.
@@ -74,6 +109,20 @@ typedef struct nov_weap {
     nov_i16 li_density;
     nov_i16 li_amplitude;
     /*
+     * Bible MaxAmmo (disk +0x6c → PE weap record +0x1e, loader
+     * 004bfe14): "the maximum amount of ammo per each instance of this
+     * weapon" — the cap is MaxAmmo × installed launcher count
+     * (IsOutfitAtMax 004656a0). 0 or −1 means the oütf resource's Max
+     * field governs instead.
+     */
+    /*
+     * Guided turn rate, disk +0x6a: the loader stores it x 0.1 at PE
+     * weap+0x58 (the double at 0x00575e58), degrees per frame. It
+     * steers the homing arc and the confused-seeker swerve.
+     */
+    nov_i16 turn_rate;
+    nov_i16 max_ammo;
+    /*
      * Bible ExitType (disk +0x58 → PE weap mem+0x6c, range-checked
      * −1 < v < 4 in the shot spawner 0041fd30): which shän exit point
      * class this weapon fires from — −1 ship centre, 0 Gun, 1 Turret,
@@ -91,11 +140,43 @@ typedef struct nov_weap {
     nov_i16 falloff;     /* +0x34 */
     nov_u32 beam_color;  /* +0x36, 00RRGGBB */
     nov_u32 corona_color; /* +0x3a, 00RRGGBB */
+    /*
+     * How far a shot travels, in pixels — the loader-derived field the
+     * PE keeps at weap+0x5c and point defence ranges from. The parser
+     * seeds it from this weapon alone; nov_weap_travel_px with a store
+     * folds in the submunition chain the way the PE loader does.
+     */
+    float   travel_px;
 } nov_weap;
 
 /* Bible wëap Flags 0x0020: weapon passes through shields (PE ApplyShotDamage
  * 004192d0 param_11 — mass damage straight to armor, energy skipped). */
+/*
+ * Bible wëap Flags, all sixteen. The ones that change a fight are used
+ * below; the graphic and smoke bits are named so nobody has to go back
+ * to the Bible to find out what a hex constant meant.
+ */
+#define NOV_WEAP_FLAG_SPIN          0x0001u /* spin the graphic continuously */
+#define NOV_WEAP_FLAG_SECOND_TRIG   0x0002u /* fired by the secondary trigger */
+#define NOV_WEAP_FLAG_ANIM_FIRST    0x0004u /* cycling: always start on frame 0 */
+#define NOV_WEAP_FLAG_SKIP_FAST     0x0008u /* guided: don't fire at turn > 3 */
+#define NOV_WEAP_FLAG_LOOP_SOUND    0x0010u /* sound loops instead of retriggering */
 #define NOV_WEAP_FLAG_PASS_SHIELDS 0x0020u
+#define NOV_WEAP_FLAG_SIMULTANEOUS  0x0040u /* a whole bank fires at once */
+#define NOV_WEAP_FLAG_NO_PD         0x0080u /* point defence can't target it */
+/*
+ * "Weapon's blast doesn't hurt the player". The PE reads it only when
+ * the firer is the player and the blast is sweeping over the firer:
+ * NPCs are never caught by their own blast, whatever this bit says.
+ */
+#define NOV_WEAP_FLAG_BLAST_SPARES_PLAYER 0x0100u
+#define NOV_WEAP_FLAG_SMOKE_SMALL   0x0200u
+#define NOV_WEAP_FLAG_SMOKE_BIG     0x0400u
+#define NOV_WEAP_FLAG_SMOKE_LONG    0x0800u
+#define NOV_WEAP_FLAG_BLIND_FRONT   0x1000u /* turret blind spot, front */
+#define NOV_WEAP_FLAG_BLIND_SIDES   0x2000u
+#define NOV_WEAP_FLAG_BLIND_REAR    0x4000u
+#define NOV_WEAP_FLAG_DETONATE_END  0x8000u /* flak: burst at end of lifespan */
 
 int nov_weap_parse(nov_weap *out,
                    nov_i16 id,
@@ -111,6 +192,18 @@ int nov_weap_parse(nov_weap *out,
 float nov_weap_speed_cs(const nov_weap *w);
 float nov_weap_lifetime_s(const nov_weap *w);
 float nov_weap_reload_s(const nov_weap *w);
+
+/*
+ * The PE loader's weap+0x5c pass (004bd3c0, after every wëap is read):
+ * for Guidance -1/1/4/6/7/8/9, Lifetime × Speed/100 accumulated along
+ * the SubType chain — a link that names itself adds Lifetime × SubLimit
+ * × Speed/100 once more and stops — so a shot that splits reaches as
+ * far as the whole chain does. Guidance 0/3/10 take BeamLength, and
+ * everything else (freefall bombs, fighter bays) is zero. With a NULL
+ * store only the first link is counted. The walk is capped at 256
+ * links; the PE would spin forever on cyclic data, stock data has none.
+ */
+float nov_weap_travel_px(const struct nov_store *store, const nov_weap *w);
 
 /*
  * Bible: Graphic 0–255 → spin resources 3000–3255.
@@ -159,12 +252,97 @@ int nov_weap_is_turret(const nov_weap *w);
 int nov_weap_is_point_defense(const nov_weap *w);
 
 /*
+ * Is this weapon fired by the second trigger?
+ *
+ * Bible wëap Flags 0x0002, "Weapon fired by second trigger", and the
+ * manual's account of what that means at the stick: "pressing the primary
+ * trigger key will fire all primary weapons at once", while secondary
+ * weapons "have to be selected individually by pressing the weapon
+ * selection button". Every stock missile, torpedo and bomb sets it; no
+ * stock gun, turret or beam does.
+ *
+ * PE: Bible wëap Flags 0x0002 — match.
+ */
+int nov_weap_is_secondary(const nov_weap *w);
+
+/*
+ * How much damage a shot has shed in `age_s` seconds of flight, for a
+ * weapon whose Decay is `decay_frames`.
+ *
+ * Bible Decay: "-1 or 0 ignored; 1 and up: remove one point of mass &
+ * energy damage every time this number of frames goes by (1 frame =
+ * 1/30 sec.)". The same figure comes off both damage numbers at impact
+ * (FUN_00437780's shot +0x32 subtraction), and the PE clamps each at
+ * zero rather than letting a long shot heal anybody.
+ *
+ * The period is Decay + 1 frames. HandleShot adds the frame delta to an
+ * accumulator, fires when the accumulator is strictly greater than
+ * Decay, and only then resets it, so the frame that trips it is one past
+ * the count. The Bible rounds that off; the code does not.
+ *
+ * PE: HandleShot 00435830 — match, its Decay accumulator.
+ */
+int nov_weap_decay_loss(int decay_frames, float age_s);
+
+/*
+ * What one shot takes off an asteroid's health.
+ *
+ * Two PE paths disagree about which damage figure, and both are here
+ * because both are the PE. A projectile (FUN_00436ff0) subtracts the
+ * weapon record's +4, which is EnergyDamage; a beam (FUN_0042f270)
+ * subtracts +2, which is MassDamage. Flags2 0x8000 multiplies whichever
+ * one applies by ten — the Bible calls that bit "x10 mass damage to
+ * asteroids", which is what it means but not, on the projectile path,
+ * what it does.
+ *
+ * PE: FUN_00436ff0 / FUN_0042f270 — match.
+ */
+int nov_weap_asteroid_damage(int mass_damage,
+                             int energy_damage,
+                             unsigned flags2,
+                             int is_beam);
+
+/*
+ * Is a turret's target sitting in a blind spot, so the shot is refused?
+ *
+ * The PE cuts the circle into three sectors by the absolute angle
+ * between the hull's heading and the bearing to the target: front below
+ * 46 degrees, sides below 136, rear at 136 and above. Each sector has
+ * its own bit, and the weapon's Flags and the hull's shïp Flags are ORed
+ * — either one blinds the turret there.
+ *
+ * Only the full turret modes reach this (Guidance 3 and 4); the
+ * quadrant turrets have their own +/-45 test and everything else fires
+ * along the hull.
+ *
+ * PE: FUN_0046b360 — match.
+ */
+int nov_weap_turret_blind(unsigned weap_flags,
+                          unsigned ship_flags,
+                          float hull_heading_deg,
+                          float target_bearing_deg);
+
+/*
  * Bible Flags2 0x0400: "weapon is a planet-type weapon, and can only hit
  * planet-type ships or destroyable stellars". PE 00437e20 tests this
  * before letting a shot touch a stellar's Strength — CE ships no such
  * weapon, so in the shipping scenario no stellar can be shot down.
  */
+/* Bible wëap Flags2 0x0020: don't launch submunitions when the shot expires. */
+/* Bible wëap Flags2 0x1000: "weapon can disable but not destroy". */
+#define NOV_WEAP2_DISABLE_ONLY 0x1000u
+/* Bible wëap Flags2 0x4000: "weapon can be fired while cloaked". */
+#define NOV_WEAP2_FIRE_CLOAKED 0x4000u
+/* Bible wëap Flags2 0x8000: "weapon does x10 mass damage to asteroids". */
+#define NOV_WEAP2_ASTEROID_X10 0x8000u
+#define NOV_WEAP2_NO_SUB_EXPIRE 0x0020u
 #define NOV_WEAP2_PLANET_TYPE  0x0400u
+/*
+ * Bible Flags2 0x0800: the next-secondary cycle offers this weapon only
+ * when the fire predicate FUN_00468990 says it could fire right now, so
+ * an empty launcher drops off the W key instead of being selected dry.
+ */
+#define NOV_WEAP2_SELECT_FIREABLE 0x0800u
 /* "Weapon can disable but not destroy." */
 #define NOV_WEAP2_DISABLE_ONLY 0x1000u
 /* "Weapon does x10 mass damage to asteroids." */
@@ -189,24 +367,24 @@ int nov_weap_is_planet_type(const nov_weap *w);
 int nov_weap_is_guided(const nov_weap *w);
 
 /*
- * Blast damage at squared distance `dist2` from the centre, for a weapon
- * whose BlastRadius is `blast_radius`.
+ * Ionization delivered by a blast at squared distance `dist2` from the
+ * centre, for a weapon whose BlastRadius is `blast_radius`.
  *
  * The falloff is linear in the SQUARED ratio, not in distance:
  *
- *     damage = base * (1 - dist2 / radius2)
+ *     ion = base * (1 - dist2 / radius2)
  *
  * which falls off far more sharply near the rim than a linear-in-distance
  * ramp would. Beyond the radius it is zero, and exactly at the centre the
  * PE skips the scaling entirely rather than multiplying by one.
  *
- * The test is circular — dist2 against radius squared — so a target
- * diagonally outside the blast circle but inside its bounding box takes
- * nothing.
+ * The test is circular — dist2 against radius squared. Note that this is
+ * the ionization curve only: the mass and energy damage a blast deals is
+ * flat inside the square box its caller tests, with no falloff at all.
  *
  * PE: FUN_0046f3f0 — match.
  */
-int nov_weap_blast_damage(int base, float dist2, int blast_radius);
+int nov_weap_blast_ion(int base, float dist2, int blast_radius);
 
 /*
  * May a shot of `w` split at expiry, given how many splits led to it?

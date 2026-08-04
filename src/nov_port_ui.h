@@ -37,6 +37,9 @@ enum {
     /* Shipyard "Info": DLOG 1019 "Shipyard Info + photo" + PICT 8507. */
     NOV_DLOG_SHIPINFO = 1019,
     NOV_PICT_SHIPINFO = 8507,
+    /* The portrait-less variant (PE FUN_004956a0's fallback arm). */
+    NOV_DLOG_SHIPINFO_PLAIN = 1005,
+    NOV_PICT_SHIPINFO_PLAIN = 8506,
     /* Plunder: DLOG 1011 + PICT 8515, PE FUN_00482940. */
     NOV_DLOG_PLUNDER = 1011,
     NOV_PICT_PLUNDER = 8515,
@@ -73,7 +76,14 @@ enum {
     LAND_MAPINFO = 10,
     LAND_ESCORTS = 11,
     LAND_SHIPINFO = 12,
-    LAND_BRIEF = 13
+    LAND_BRIEF = 13,
+    /*
+     * The bar's Hire Escort page. The PE runs it through the SHIPYARD
+     * dialog with its hire flag raised (DAT_007d4bae in FUN_004948b0):
+     * same DLOG 1004, item 1 captioned "Hire Escort", and a one-row
+     * price block instead of the three-row purchase one.
+     */
+    LAND_HIRE = 14
 };
 
 /*
@@ -97,6 +107,7 @@ enum {
     NOV_COMM_CLOSE = 1,
     NOV_COMM_ASSIST = 2,
     NOV_COMM_GREET = 3,
+    NOV_COMM_BRIBE = 4, /* only in the bribeable set {1,4,2} */
     NOV_COMM_MSG = 10,
     NOV_COMM_PORTRAIT = 11,
     NOV_COMM_IDENT = 12
@@ -144,16 +155,37 @@ enum {
 
 /* DITL 1-based item indices used by main input. */
 enum {
-    NOV_OUT_BUY = 1,
+    /*
+     * PE FUN_0049fbb0 draws items {1,7,4,10,11} with captions
+     * {Done,Buy,Sell,up,down}: item 1 (the rightmost button) is DONE
+     * and item 7 (the leftmost of the three) is BUY. These were
+     * inverted, which put Done where Buy belongs and vice versa.
+     */
+    NOV_OUT_DONE = 1,
+    NOV_OUT_SELL = 4,
     NOV_OUT_LIST = 5,
     NOV_OUT_DESC = 6,
-    NOV_OUT_DONE = 7,
+    NOV_OUT_BUY = 7,
     NOV_OUT_PREVIEW = 8,
     NOV_OUT_UP = 10,
     NOV_OUT_DN = 11,
-    NOV_OUT_STATUS = 3, /* "Can't have any more!" and friends */
+    /*
+     * Item 3 is a 29px-wide userItem the PE never draws into; the
+     * "Can't have any more!" status line (STR# 2002 219-222) is drawn
+     * INSIDE the stats box, at item9.top + 0x5d (FUN_00490c70).
+     */
     NOV_OUT_STATS = 9   /* Item Price / You Have / Item Mass / Available */
 };
+
+/* The shop lists are 4-wide, 5-tall icon GRIDS (PE scrolls them by 4). */
+enum { NOV_PORT_GRID_COLS = 4, NOV_PORT_GRID_ROWS = 5,
+       NOV_PORT_GRID_CELLS = 20 };
+
+/*
+ * First visible list index for a shop grid window holding `selected`,
+ * row-aligned the way the PE's DAT_007d4baa scroll base is.
+ */
+int nov_port_grid_first(int selected, int count);
 
 enum {
     NOV_SHY_BUY = 1,
@@ -163,7 +195,8 @@ enum {
     NOV_SHY_INFO = 10,
     NOV_SHY_PREVIEW = 8,
     NOV_SHY_UP = 12,
-    NOV_SHY_DN = 13
+    NOV_SHY_DN = 13,
+    NOV_SHY_STATS = 9 /* the [225]-[227] price block */
 };
 
 enum {
@@ -172,7 +205,10 @@ enum {
     NOV_MIS_SCROLL = 3,
     NOV_MIS_TEXT = 4,
     NOV_MIS_TITLE = 5,
-    NOV_MIS_CANCEL = 7
+    NOV_MIS_CANCEL = 7,
+    /* FUN_00441620 draws these two itself: the header line and the date. */
+    NOV_MIS_HEADER = 8,
+    NOV_MIS_DATE = 11
 };
 
 enum {
@@ -190,6 +226,9 @@ enum {
 enum {
     NOV_TRD_DONE = 1,
     NOV_TRD_ROW0 = 4,
+    /* The seated jünk pair (PE rows 6/7 of DAT_005979a4). */
+    NOV_TRD_JROW0 = 10,
+    NOV_TRD_JROW1 = 11,
     NOV_TRD_BUY = 13,
     NOV_TRD_SELL = 14,
     NOV_TRD_STATUS = 15
@@ -229,6 +268,15 @@ typedef struct nov_bar_gamble {
     int  pick;
     int  house;
     int  phase;
+    /*
+     * The previous draw (PE DAT_007d17a8): the next card is rerolled
+     * whenever it repeats — and the reroll can never land on the
+     * player's pick, the house's own edge. Persists across visits to
+     * the table, exactly as the PE's static does.
+     */
+    int  last;
+    /* The face awaiting the wager prompt, -1 idle. */
+    int  pending_face;
     char msg[160];
 } nov_bar_gamble;
 
@@ -243,15 +291,27 @@ typedef struct nov_port_ui {
     nov_port_dlg   gamble;
     nov_port_dlg   news;
     nov_port_dlg   escorts; /* PE DLOG 1012 */
-    nov_port_dlg   shipinfo; /* PE DLOG 1019 */
+    nov_port_dlg   shipinfo;       /* PE DLOG 1019, hull with portrait */
+    nov_port_dlg   shipinfo_plain; /* PE DLOG 1005, portrait failed */
+    /* Which variant the last draw used, so the hit test asks the same. */
+    int            shipinfo_plain_active;
     nov_port_dlg   plunder;  /* PE DLOG 1011 */
     nov_port_dlg   comm;     /* PE DLOG 1007 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
+    /* The three art rows of DrawButton 004a3340: bright, click, grey. */
     SDL_Texture   *btn_l;
     SDL_Texture   *btn_m;
     SDL_Texture   *btn_r;
+    SDL_Texture   *btn_c_l;
+    SDL_Texture   *btn_c_m;
+    SDL_Texture   *btn_c_r;
+    SDL_Texture   *btn_g_l;
+    SDL_Texture   *btn_g_m;
+    SDL_Texture   *btn_g_r;
+    /* FUN_00468920 at the bar: room for one more escort. */
+    int            bar_can_hire;
     int            btn_lw;
     int            btn_mw;
     int            btn_rw;
@@ -260,6 +320,11 @@ typedef struct nov_port_ui {
     nov_i16        preview_id;
     int            preview_w;
     int            preview_h;
+    /* The 20 shop-grid cell icons (outfitter/shipyard, one at a time). */
+    SDL_Texture   *cell_tex[NOV_PORT_GRID_CELLS];
+    nov_i16        cell_id[NOV_PORT_GRID_CELLS];
+    int            cell_w[NOV_PORT_GRID_CELLS];
+    int            cell_h[NOV_PORT_GRID_CELLS];
     nov_bar_gamble gmb;
     int            offer_return;
     int            item_hub[NOV_DITL_MAX_ITEMS];
@@ -305,6 +370,8 @@ void nov_port_ui_draw_comm(SDL_Renderer *ren,
                            const char *klass,
                            const char *status,
                            nov_i16 portrait_pict,
+                           int bribeable,
+                           int middle_label,
                            const nov_store *store);
 
 /*
@@ -354,23 +421,39 @@ int nov_port_ui_click_hub(const nov_port_ui *p, int mx, int my);
  *
  * PE: FUN_004a3340 [DrawButton] — close, no greyed mode.
  */
+/*
+ * DrawButton's modes (PE FUN_004a3340 param_4/param_5): 0 and 1 draw
+ * the bright and click art rows, 2 the grey row, and NOV_PORT_BTN_ERASE
+ * draws nothing at all — the spaceport's way of removing a button.
+ */
+enum {
+    NOV_PORT_BTN_NORMAL = 0,
+    NOV_PORT_BTN_HILITE = 1,
+    NOV_PORT_BTN_GREY = 2,
+    NOV_PORT_BTN_ERASE = -2
+};
+
 void nov_port_draw_slice_btn(SDL_Renderer *ren,
                              const nov_port_ui *pui,
                              const SDL_Rect *r,
                              const char *label,
                              int selected);
 
-void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face);
+void nov_bar_gamble_play(nov_port_ui *p, nov_pilot *pilot, int face, int bet);
 
+struct nov_oops_table;
+struct nov_junk_table;
+struct nov_rank_table;
 void nov_draw_landed_overlay(SDL_Renderer *ren,
                              int win_w,
                              int win_h,
                              const nov_stellar *st,
                              SDL_Texture *landscape,
                              int land_screen,
-                             int hub_sel,
+                             int pressed_hub,
                              int hub_n,
                              const int *hub_ids,
+                             const int *hub_on,
                              const nov_port_outfit_list *outfits,
                              const nov_port_ship_list *ships,
                              const nov_misn_offer *misn_offers,
@@ -387,7 +470,17 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
                              const nov_galaxy *galaxy,
                              const nov_escort_fleet *escort_fleet,
                              const char *ship_type,
-                             const char *ship_name);
+                             const char *ship_name,
+                             const struct nov_oops_table *oops,
+                             const struct nov_junk_table *junk_tbl,
+                             int junk_bought_row,
+                             int junk_sold_row,
+                             const char *news_head,
+                             const char *news_text,
+                             nov_i16 news_pict,
+                             const struct nov_rank_table *ranks,
+                             int trade_in,
+                             const nov_calendar *cal);
 
 #ifdef __cplusplus
 }

@@ -16,6 +16,12 @@ typedef struct nov_ship_weapon_slot {
     nov_i16 ammo;    /* load; -1 = N/A or unlimited */
 } nov_ship_weapon_slot;
 
+/*
+ * The hull the escape pod puts you in — PE 00451313 writes class index
+ * 0x2ff, and CE names ship 895 "Escape Pod".
+ */
+#define NOV_SHIP_ESCAPE_POD 895
+
 typedef struct nov_ship_class {
     nov_i16 id;
     char    name[256];
@@ -60,6 +66,12 @@ typedef struct nov_ship_class {
     nov_i16 max_tur;
     nov_i16 tech_level;
     nov_i32 cost; /* purchase price */
+    /*
+     * Bible InherentAI @0x42, the AI a ship flies with as your escort:
+     * 1 and 2 are the cargo carriers, 3 and 4 the warships. Missions
+     * gate on the pair (Flags 0x2000 / 0x4000). Every CE hull sets it.
+     */
+    nov_i16 inherent_ai;
     nov_i16 crew;     /* Bible Crew @68; 0 = cannot board/capture */
     nov_i16 strength; /* Bible Strength @70; capture odds weight */
     /*
@@ -92,6 +104,22 @@ typedef struct nov_ship_class {
     nov_i16 inherent_combat_govt; /* -1 unset */
     /* CE Availability control-bit test @+108 (255-byte field; blank = true). */
     char availability[256];
+    /*
+     * AppearOn, disk +0x16b — a SECOND and quite separate control-bit
+     * test. Availability gates whether the shipyard will sell you one;
+     * AppearOn gates whether the class exists in the universe at all.
+     * The PE copies it to class +0x2ea, evaluates it into the byte at
+     * +0xa41 (00448514), and reads that byte to zero the class's spawn
+     * weight (00426380) and twice more inside the düde ship-type
+     * weighting (0046b4fb, 0046b53d).
+     *
+     * 135 of the 288 shipped classes set it, against 87 for Availability,
+     * and the two carry different expressions on the same hull — the Fed
+     * Destroyer sells on `b78 & P30` and appears on `!b333`. It gates the
+     * whole Rebel navy, every cloaked Polaris variant, and the seven
+     * "you already bought one" pirate hulls that test b8888.
+     */
+    char appear_on[256];
     /* Bible BuyRandom: 0 = never for sale. -1 = unset (treat as 100). */
     /*
      * Bible BuyRandom / HireRandom, disk +0x388 / +0x38a (the PE loader
@@ -102,6 +130,49 @@ typedef struct nov_ship_class {
      */
     nov_i16 buy_random;
     nov_i16 hire_random;
+    /*
+     * Shipyard display weight (disk +0x3c → PE +0xa0e): the catalog
+     * sorts on it descending, exactly like the outfitter's DispWeight.
+     */
+    nov_i16 disp_weight;
+    /*
+     * The extended flag word (disk +0x726 → PE +0x9ec) the shipyard
+     * builder 00469e90 gates on: 0x100 Availability applies, 0x200
+     * Require applies, 0x4000 later same-DispWeight hulls dedup. Its
+     * low bits carry the fighter-bay marks (0x1/0x2) the AI reads.
+     */
+    nov_u16 shop_flags;
+    /*
+     * The escort economy (Bible UpgradeTo / EscUpgrdCost / EscSellValue,
+     * disk +0x728 / +0x72a / +0x72e → PE type record +0xa22 / +0x64 /
+     * +0x68). UpgradeTo is the hull an escort of this class becomes at a
+     * shipyard — the PE rebases it to an index and stores −1 when it is
+     * under 128, which is the Bible's "0 or −1 means it can't be
+     * upgraded". EscSellValue at or below zero means a tenth of the
+     * hull's cost (Bible), which is what every stock hull uses.
+     */
+    nov_i16 upgrade_to;      /* ship id, or -1 */
+    nov_i32 upgrade_cost;
+    nov_i32 sell_value;      /* <= 0 → cost / 10 */
+    /*
+     * The hull's Contribute and Require u32 halves (disk +0x64/+0x68 and
+     * +0x380/+0x384 → PE type record +0xa30/+0xa34 and +0xa38/+0xa3c,
+     * loader 004bd3c0 @004c1e01). Contribute ORs into the player's mask
+     * for oütf/mïsn Require checks (FUN_0046cca0); in stock data every
+     * buyable hull contributes bit 0 of half [1], which nearly every
+     * oütf requires. Require gates the shipyard the same way the oütf
+     * pair gates the outfitter.
+     */
+    nov_u32 contribute[2];
+    nov_u32 require[2];
+    /*
+     * Cargo hold expandability (PE type record byte +0xa40): a negative
+     * disk Cargo means a fixed hold — the loader stores the capacity
+     * positive and clears the flag (004c19f9/004c4300). The availability
+     * predicate 00491950 refuses cargo-reducing outfits (ModType 2,
+     * negative ModVal) on such hulls.
+     */
+    nov_u8  cargo_expandable;
 
     /* First 4 stock weapons live in the early binary block (EVNEW). */
     nov_ship_weapon_slot weapons[NOV_SHIP_MAX_WEAPONS];
@@ -114,6 +185,22 @@ typedef struct nov_ship_class {
 #define NOV_SHIP_FLAG_ARMOR_DISP 0x0100
 /* Bible Flags: "Don't show armor or shield state on status display". */
 #define NOV_SHIP_FLAG_HIDE_STATUS 0x0200
+/*
+ * Bible shïp Flags: "Ship's turrets have a blind spot to the front /
+ * sides / rear". The hull's blind spots and the weapon's own are ORed
+ * together — either one refuses the shot (PE FUN_0046b360).
+ */
+#define NOV_SHIP_FLAG_BLIND_FRONT 0x1000
+#define NOV_SHIP_FLAG_BLIND_SIDES 0x2000
+#define NOV_SHIP_FLAG_BLIND_REAR  0x4000
+
+/*
+ * Bible shïp Flags2 0x0008: "ship can be fired on by point defense
+ * systems". 129 CE hulls set it, the Shuttle among them, so a point
+ * defence turret is a working anti-ship weapon whenever nothing is
+ * incoming — not the missile-only device the name suggests.
+ */
+#define NOV_SHIP_FLAG2_PD_TARGET 0x0008u
 
 /* Bible shïp Flags2 0x0040: the hull is inherently inertialess. */
 #define NOV_SHIP_FLAG2_INERTIALESS 0x0040u
@@ -138,8 +225,35 @@ int nov_ship_inertialess(const nov_ship_class *cls,
                          int is_player,
                          int has_inertial_damp);
 
+/*
+ * What an escort of this class sells for: EscSellValue, or a tenth of
+ * the hull's cost when the field is unset.
+ *
+ * PE: FUN_004229d0 [SettleEscortOrders] — match, its EscSellValue read
+ * and the Bible's stated default.
+ */
+nov_i32 nov_ship_escort_sell_value(const nov_ship_class *cls);
+
 /* Armor fraction at which ship is disabled (boardable). */
 float nov_ship_disable_armor_frac(const nov_ship_class *cls);
+
+/*
+ * Does this class exist in the universe right now?
+ *
+ * Evaluates AppearOn. The PE caches the answer per class in the byte at
+ * +0xa41, recomputed whenever control bits change (00448514), and reads
+ * it to zero the class's spawn weight (00426380) and inside the düde
+ * ship-type weighting (0046b4fb, 0046b53d). A blank expression is true.
+ *
+ * NOT YET CONSULTED BY THE SPAWNER — the traffic path has no bits to
+ * hand it. Until it is, 135 shipped classes that the original hides
+ * behind a story bit can appear for a brand-new pilot.
+ *
+ * PE: FUN_00448090 @00448514 — subset, the evaluation; the PE caches the
+ * result and we would recompute.
+ */
+struct nov_bits;
+int nov_ship_appears(const nov_ship_class *cls, const struct nov_bits *bits);
 
 /* Parse blob from resource.map entry (uses ref name if provided). */
 int nov_ship_parse(nov_ship_class *out,

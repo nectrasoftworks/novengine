@@ -51,7 +51,22 @@ static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
  * and its arrival work, vitals recharge, fuel regeneration, the landing
  * dwell and weapon fire — in that order.
  *
- * PE: FUN_0044aa70 [UpdatePlayer] — match.
+ * PE: FUN_0044aa70 [UpdatePlayer] — subset, and the classification is
+ * honest rather than modest: this is a several-hundred-line routine with
+ * a 0x29c stack frame that Ghidra declines to decompile, so a
+ * statement-by-statement match cannot be claimed for it. What has been
+ * read directly from the listing is its opening, which we do not have:
+ *
+ *   0044aa81 MOV byte ptr [0x007354ab],0x0
+ *   0044aa88 CMP byte ptr [0x005914d8],0x0 / JNZ 0044ab7c
+ *   0044aa95 CMP byte ptr [0x005914e0],0x0 / JNZ 0044ab7c
+ *   0044aaa2 CMP byte ptr [0x00596d3c],0x0 / JNZ 0044ab7c
+ *
+ * — three flags, any of which skips the whole control-handling body.
+ * DAT_00596d3c is the keys-disabled flag nov_keys_gate_allows models
+ * as a pure predicate; the engine keeps no such state yet, so the
+ * skip has nothing to read until a cutscene or control-lock owner
+ * exists. When one does, it belongs at the top of this function.
  */
 void update_player(player_frame *pf)
 {
@@ -95,6 +110,7 @@ void update_player(player_frame *pf)
      */
     const nov_rank_table *rank_tbl = pf->ranks;
     nov_cron_table *cron_tbl = pf->crons;
+    nov_oops_table *oops_tbl = pf->oopses;
     nov_map_state *map = pf->map;
     int *multi_jump_left = pf->multi_jump_left;
     float *reinforce_cooldown = pf->reinforce_cooldown;
@@ -220,6 +236,18 @@ void update_player(player_frame *pf)
                 (player->cls.deionize > 0 ? (int)player->cls.deionize : 100) +
                 pilot->ion_dissipate;
             vitals->ion = nov_ion_decay(vitals->ion, vitals->deionize, dt);
+            /*
+             * The cloak, from whichever ModType 17 device is aboard.
+             * Refreshed each frame for the same reason the ion figures
+             * are: a refit takes effect at once.
+             */
+            vitals->has_cloak = pilot->cloak_mod_val != 0;
+            vitals->cloak_mod_val = pilot->cloak_mod_val;
+            vitals->cloak_fuel_drain =
+                nov_outf_cloak_fuel_drain((nov_i16)pilot->cloak_mod_val);
+            vitals->cloak_shield_drain =
+                nov_outf_cloak_shield_drain((nov_i16)pilot->cloak_mod_val);
+            nov_player_cloak_step(vitals, dt);
             /* PE GetMaxSpeed: player ×1.5 (strict play off), AB ×1.8 on top.
              */
             nov_body_step_boost(&player->body, &player->cls, dt,
@@ -269,7 +297,7 @@ void update_player(player_frame *pf)
                     if (hs == NOV_HYPER_ARRIVED) {
                         nov_hyper_cancel(hyper_state);
                         if (do_hyper_jump(player, world, combat, traffic,
-                                          vitals, store, nebulae,
+                                          vitals, pilot, store, nebulae,
                                           active_nebu, ren, nebu_tex,
                                           nebu_w, nebu_h, dst) == NOV_OK) {
                             after_hyper_calendar(missions, cal, pilot,
@@ -328,7 +356,16 @@ void update_player(player_frame *pf)
                                         pilot->credits = 0;
                                     }
                                     (void)pay_daily_tribute(store, pilot);
-                                    run_cron_day(cron_tbl, cal, pilot);
+                                    {
+                                        nov_u32 base[2] = {0, 0};
+
+                                        nov_port_player_contribute(
+                                            store, &player->cls, pilot,
+                                            rank_tbl, base);
+                                        run_cron_day(cron_tbl, oops_tbl,
+                                                     world, store, cal, pilot,
+                                                     base[0], base[1]);
+                                    }
                                 }
                                 printf("  jump took %d day%s\n", jd,
                                        jd == 1 ? "" : "s");
@@ -337,8 +374,9 @@ void update_player(player_frame *pf)
                              * Consume this hop so the next J continues the
                              * plotted course instead of stopping here.
                              */
-                            (void)nov_map_route_arrive(map, world->syst.id,
-                                                       world->syst.hyperlinks);
+                            (void)nov_map_route_arrive(
+                                map, world->syst.id,
+                                world->syst.hyperlinks, galaxy, store);
                             hyper_dests_build(hyper, store, &world->syst);
                             /* "Jumping into the Sol system on ..." */
                             post_arrival_message(store, world->syst.name, cal,
@@ -406,25 +444,38 @@ void update_player(player_frame *pf)
                                 pilot, store, &combat->weapons[wi].def));
                     }
                 }
-                if ((*fire_primary) && combat->primary >= 0) {
-                    int pre = nov_combat_get_ammo(combat, combat->primary);
-                    if (nov_combat_fire_aimed(
-                            combat, &player->cls, &player->shan,
-                            combat->primary, player->body.x, player->body.y,
-                            player->body.heading_deg, player->body.vx,
-                            player->body.vy, NOV_TEAM_PLAYER, aim_bearing,
-                            aim_have) > 0) {
-                        int post =
-                            nov_combat_get_ammo(combat, combat->primary);
-                        play_weapon_sound(combat, combat->primary);
-                        (*fuel_tenths) += nov_combat_fuel_cost_tenths(
-                            combat, combat->primary);
-                        /* PE spends rounds from the owned ammo outfit. */
-                        if (pre > 0 && post >= 0 && post < pre) {
-                            (void)nov_pilot_consume_ammo(
-                                pilot, store,
-                                &combat->weapons[combat->primary].def,
-                                pre - post);
+                /*
+                 * "Pressing the primary trigger key will fire all
+                 * primary weapons at once" (manual, Weapon Systems). A
+                 * primary weapon is any mounted weapon that does not
+                 * carry Flags 0x0002 — the trigger is a property of the
+                 * weapon, not of which slot it happens to sit in.
+                 */
+                if (*fire_primary) {
+                    int pi;
+                    for (pi = 0; pi < NOV_SHIP_MAX_WEAPONS; pi++) {
+                        int pre;
+                        if (!combat->weapons[pi].loaded ||
+                            nov_weap_is_secondary(&combat->weapons[pi].def)) {
+                            continue;
+                        }
+                        pre = nov_combat_get_ammo(combat, pi);
+                        if (nov_combat_fire_aimed(
+                                combat, &player->cls, &player->shan, pi,
+                                player->body.x, player->body.y,
+                                player->body.heading_deg, player->body.vx,
+                                player->body.vy, NOV_TEAM_PLAYER,
+                                aim_bearing, aim_have) > 0) {
+                            int post = nov_combat_get_ammo(combat, pi);
+                            play_weapon_sound(combat, pi);
+                            (*fuel_tenths) +=
+                                nov_combat_fuel_cost_tenths(combat, pi);
+                            /* PE spends rounds from the owned ammo outfit. */
+                            if (pre > 0 && post >= 0 && post < pre) {
+                                (void)nov_pilot_consume_ammo(
+                                    pilot, store, &combat->weapons[pi].def,
+                                    pre - post);
+                            }
                         }
                     }
                 }

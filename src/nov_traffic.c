@@ -1,4 +1,5 @@
 #include "nov_traffic.h"
+#include "nov_outf.h"
 #include "nov_traffic_internal.h"
 #include "nov_rank.h"
 
@@ -6,7 +7,6 @@
 #include "nov_rnd.h"
 
 #include "nov_dude.h"
-#include "nov_outf.h"
 #include "nov_board.h"
 #include "nov_legal.h"
 #include "nov_endian.h"
@@ -54,6 +54,14 @@ void nov_traffic_set_player_record(nov_traffic *t, int kills,
 /*
  * PE: none — same, for the terms CalcAIOdds reads out of globals.
  */
+void nov_traffic_set_bits(nov_traffic *t, const struct nov_bits *bits)
+{
+    if (t != NULL) {
+        t->bits = bits;
+    }
+}
+
+/* PE: none — caches the player/base strengths CalcAIOdds reads. */
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,
@@ -208,7 +216,10 @@ int nov_traffic_hyper_churn(nov_traffic *t,
         }
         dx = n->body.x - cx;
         dy = n->body.y - cy;
-        if (dx * dx + dy * dy > 2200.0f * 2200.0f) {
+        /* The PE's departure radius is 1000 px (_DAT_00575098 = 1e6,
+         * the squared threshold), not 2200 — traffic vanished at more
+         * than twice the distance here. */
+        if (dx * dx + dy * dy > 1000.0f * 1000.0f) {
             int fi;
             printf("%s jumped out of the system.\n", n->name);
             /*
@@ -272,16 +283,31 @@ void nov_traffic_clear_crimes(nov_traffic *t)
  */
 void nov_radar_blip_rgb(const nov_npc *n, int *out_r, int *out_g, int *out_b)
 {
-    int r = 220, g = 60, b = 50; /* hostile default */
+    /*
+     * The PE's five categories (FUN_00465f00), in its order — the player
+     * (cyan) is drawn separately, so an NPC blip is one of four: a
+     * DISABLED ship (a preference triple, a mid grey stand-in here); one
+     * currently ATTACKING the player (FUN_0040f6d0, pure red — NOT mere
+     * government FOF); the player's own ESCORT (a preference triple,
+     * green stand-in); or everything else (pure BLUE). There is no
+     * "neutral yellow" — that category was ours.
+     */
+    int r = 0, g = 0, b = 255; /* default: pure blue */
+
     if (n != NULL) {
-        if (n->role == 1 || n->fof == NOV_FOF_FRIENDLY) {
-            r = 80;
+        if (n->disabled) {
+            r = 128;
+            g = 128;
+            b = 128; /* DAT_00733b5c preference; grey stand-in */
+        } else if (n->fof == NOV_FOF_HOSTILE &&
+                   n->ai_state == NOV_AI_ENGAGE) {
+            r = 255;
+            g = 0;
+            b = 0; /* is-attacking-the-player (0040f6d0 stand-in) */
+        } else if (n->role == 1) {
+            r = 0;
             g = 220;
-            b = 120;
-        } else if (n->fof == NOV_FOF_NEUTRAL) {
-            r = 220;
-            g = 200;
-            b = 60;
+            b = 0; /* DAT_00733b32 preference; escort green stand-in */
         }
     }
     if (out_r) {
@@ -560,38 +586,212 @@ static float angle_delta(float from_deg, float to_deg)
 }
 
 /*
+ * PE: FUN_0046c7a0 [IsCloaked] — match.
+ *
+ * Three thresholds, all strictly greater-than, and all three read out of
+ * the binary rather than guessed: 24 at 0x00575840, 8 at 0x00575844 and
+ * 16 at 0x00575848. Above 24 while engaging, above 8 while fading out,
+ * above 16 otherwise. The asymmetry is the point — a ship is hidden late
+ * on the way in and early on the way out, so decloaking to shoot costs
+ * real time.
+ */
+int nov_cloak_level_hides(float level, int dir)
+{
+    if (level > 24.0f && dir >= 0) {
+        return 1;
+    }
+    if (level > 8.0f && dir < 0) {
+        return 1;
+    }
+    return level > 16.0f;
+}
+
+/*
  * PE: FUN_0046c7a0 — match.
  */
 int nov_npc_cloaked(const nov_npc *n)
 {
-    if (n == NULL || !n->has_cloak) {
+    if (n == NULL) {
         return 0;
     }
-    /* >24 while engaging, >8 while fading out, >=16 else. */
-    if (n->cloak > 24.0f && n->cloak_dir >= 0) {
-        return 1;
+    /*
+     * A ship under somebody else's area cloak has no device of its own
+     * and is hidden all the same, so the level is what counts, not the
+     * hardware.
+     */
+    if (!n->has_cloak && !n->cloak_forced && n->cloak <= 0.0f) {
+        return 0;
     }
-    if (n->cloak > 8.0f && n->cloak_dir < 0) {
-        return 1;
+    return nov_cloak_level_hides(n->cloak, n->cloak_dir);
+}
+
+/* PE: FUN_0046c7a0 — match. */
+int nov_player_cloaked(const nov_player_vitals *v)
+{
+    if (v == NULL || !v->has_cloak) {
+        return 0;
     }
-    return n->cloak >= 16.0f;
+    return nov_cloak_level_hides(v->cloak, v->cloak_dir);
+}
+
+/* PE: HandleShip 00434260 — close, its cloak block. */
+void nov_player_cloak_step(nov_player_vitals *v, float dt)
+{
+    int want;
+
+    if (v == NULL || !v->has_cloak || dt <= 0.0f) {
+        if (v != NULL && !v->has_cloak) {
+            v->cloak = 0.0f;
+            v->cloak_dir = -1;
+        }
+        return;
+    }
+    want = v->cloak_want;
+    /*
+     * "Cloak deactivates when ship takes damage". Four of the six stock
+     * devices say so, both Cloaking Organs among them, which is what
+     * makes a Vell-os pilot's cloak a way out of a fight rather than a
+     * way to stay in one.
+     */
+    if (v->cloak_took_hit) {
+        v->cloak_took_hit = 0;
+        if (((unsigned)v->cloak_mod_val & NOV_CLOAK_OFF_ON_HIT) != 0) {
+            want = 0;
+        }
+    }
+    /*
+     * A shield-draining cloak needs the shields in hand before it will
+     * engage — the PE compares the drain against the shields and gives
+     * up when it is short, which is what makes a shield cloak useless in
+     * the middle of a fight.
+     */
+    if (want && v->cloak_shield_drain > 0 &&
+        v->shields < (float)v->cloak_shield_drain) {
+        want = 0;
+    }
+    if (want && v->cloak_fuel_drain > 0 && v->fuel <= 0) {
+        want = 0;
+    }
+    /*
+     * "Immediately drops shields on activation" — the Fed and Rebel
+     * devices, which is the whole reason they are free to run. Charged
+     * once, on the frame the cloak starts coming up.
+     */
+    if (want && !v->cloak_engaged &&
+        ((unsigned)v->cloak_mod_val & NOV_CLOAK_DROP_SHIELDS) != 0) {
+        v->shields = 0.0f;
+    }
+    v->cloak_engaged = want;
+    v->cloak_want = want;
+    v->cloak_dir = want ? 1 : -1;
+    /*
+     * One level a frame, the same rate NPCs use. This number is OURS.
+     *
+     * The PE's own rate has been looked for and not found, so save the
+     * next reader the search: the level lives at ship +0x64 and is read
+     * by IsCloaked (FUN_0046c7a0) and by Decloak (FUN_00468190), but it
+     * is not written by anything in the frame. FUN_00419210 is the
+     * frame's whole per-object sweep and EVERY one of its passes has now
+     * been read: HandleShip, FUN_00428340 (per ship), the HandleShot
+     * walk, FUN_0042cd10 (stellar sprites), FUN_0042e160 (effects),
+     * FUN_0042c660 (explosions), FUN_0042c1b0 (debris), FUN_0042d890
+     * (stellar defence fire), FUN_00436910 (asteroids), FUN_0042e590
+     * (starfield), FUN_0042eac0 and FUN_0042ede0 (the two bracket
+     * overlays). None touches +0x64. Neither do FUN_004680d0 (Cloak) or
+     * FUN_00468190 (Decloak), which set only the direction at +0xc8d8,
+     * nor FUN_00411d00, which decides whether to cloak and never how
+     * fast.
+     *
+     * What is left is the sprite layer itself — SpriteWorld — which is
+     * where a fade would naturally be integrated and which is a
+     * placeholder in this port.
+     *
+     * Until that rate is known, wëap ModVal 0x0001 "faster fading"
+     * cannot be implemented without inventing a multiplier, and both
+     * Cloaking Organs set it.
+     */
+    v->cloak += (want ? 1.0f : -1.0f) * dt * 30.0f;
+    if (v->cloak > 32.0f) {
+        v->cloak = 32.0f;
+    }
+    if (v->cloak < 0.0f) {
+        v->cloak = 0.0f;
+    }
+    if (!nov_player_cloaked(v)) {
+        return;
+    }
+    if (v->cloak_shield_drain > 0) {
+        v->shields -= (float)v->cloak_shield_drain * dt;
+        if (v->shields < 0.0f) {
+            v->shields = 0.0f;
+        }
+    }
+    if (v->cloak_fuel_drain > 0) {
+        /* Fuel is a whole number, so the fraction is carried over. */
+        v->cloak_fuel_tenths +=
+            (int)((float)v->cloak_fuel_drain * dt * 10.0f + 0.5f);
+        while (v->cloak_fuel_tenths >= 10 && v->fuel > 0) {
+            v->fuel--;
+            v->cloak_fuel_tenths -= 10;
+        }
+    }
 }
 
 /*
- * PE NPCs derive afterburner (+0xbd, FUN_0046b260) and cloak
- * (FUN_00467e80 NPC branch) from the class default outfits.
+ * The cloak an NPC flies comes from its class default outfits; the
+ * afterburner does NOT — FUN_0046b260 reads shïp Flags2 alone:
  *
- * PE: FUN_0046b260 — close, the afterburner flag ship+0xbd; the cloak
- * nibbles come from GetCloakFuelDrain 00464db0 and only the two outfits
- * the engine simulates are resolved.
+ *   0x0400 refuses outright;
+ *   0x0040 always grants;
+ *   0x0020 grants when rnd(1344) + 256 <= rating / shuttle-Strength,
+ *          the rating being the player's accumulator (rating_points).
+ *
+ * So late-game traffic — as the accumulator climbs past 256 x the
+ * shuttle's Strength — starts outrunning the player, which reading it
+ * off a ModType-15 default outfit never did.
+ *
+ * PE: FUN_0046b260 — match, the afterburner arm; the cloak nibbles are
+ * GetCloakFuelDrain 00464db0.
  */
-static void resolve_default_outfits(nov_npc *n, const nov_store *store)
+static void resolve_default_outfits(nov_traffic *t, nov_npc *n,
+                                    const nov_store *store)
 {
     int i;
     nov_type t_outf;
+    unsigned f2;
+
     if (n == NULL || store == NULL) {
         return;
     }
+    f2 = n->cls.flags2;
+    if ((f2 & 0x0400u) != 0u) {
+        n->has_afterburner = 0;
+    } else if ((f2 & 0x0040u) != 0u) {
+        n->has_afterburner = 1;
+    } else if ((f2 & 0x0020u) != 0u && t != NULL) {
+        /* shipclass[0] is the Shuttle (id 128); its Strength gates it. */
+        int base = 1;
+        nov_type t_ship;
+        const nov_res_ref *sref;
+
+        if (nov_type_parse("ship", &t_ship) == NOV_OK &&
+            (sref = nov_store_find(store, &t_ship, 128)) != NULL) {
+            const nov_u8 *sb;
+            nov_u32 sl = 0;
+            nov_ship_class shuttle;
+
+            sb = nov_store_data(store, sref, &sl);
+            if (sb != NULL &&
+                nov_ship_parse(&shuttle, 128, sref->name, sb, (size_t)sl) ==
+                    NOV_OK &&
+                shuttle.strength > 0) {
+                base = shuttle.strength;
+            }
+        }
+        n->has_afterburner =
+            nov_rnd(0x540) + 0x100 <= t->rating_points / base ? 1 : 0;
+    }
+
     (void)nov_type_parse("outf", &t_outf);
     for (i = 0; i < 8; i++) {
         const nov_res_ref *ref;
@@ -612,12 +812,16 @@ static void resolve_default_outfits(nov_npc *n, const nov_store *store)
                            (size_t)len) != NOV_OK) {
             continue;
         }
-        if (item.mod_type == NOV_MOD_AFTERBURNER) {
-            n->has_afterburner = 1;
-        } else if (item.mod_type == NOV_MOD_CLOAK) {
-            n->has_cloak = 1;
-            n->cloak_fuel_drain = (item.mod_val >> 4) & 0xf;
-            n->cloak_shield_drain = (item.mod_val >> 8) & 0xf;
+        {
+            /* Any of the four mod slots may carry the cloak (#51). */
+            nov_i16 cv = 0;
+
+            if (nov_outf_find_mod(&item, NOV_MOD_CLOAK, &cv)) {
+                n->has_cloak = 1;
+                n->cloak_fuel_drain = (cv >> 4) & 0xf;
+                n->cloak_shield_drain = (cv >> 8) & 0xf;
+                n->cloak_mod_val = cv;
+            }
         }
     }
 }
@@ -706,7 +910,18 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     /* Heuristic FOF until gövt tables: even ship IDs tend trader/friendly. */
     n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
     n->courage = 0.35f;
+    /*
+     * Courage class from rnd(3) ^ 2 (PE nov_ai_move_init): the XOR maps
+     * {0,1,2} to {2,3,0}, so class 1 — the 0.30 timid retreat tier — is
+     * NEVER rolled for ordinary traffic; ships are brave (2), fearless
+     * (0/3), and none are the jumpy kind. Deterministic per spawn.
+     */
+    n->courage_class = (int)((unsigned)ship_id * 2654435761u >> 13) % 3;
+    n->courage_class ^= 2;
     n->role = 0;
+    n->misn_slot = -1;
+    n->misn_id = -1;
+    n->misn_ordinal = 0;
     n->parent = -1;
     n->pers_id = -1;
     n->dock_dwell = 0.0f;
@@ -714,7 +929,7 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     n->dest_spob = -1;
     n->board_victim = -1;
     n->cloak_dir = -1;
-    resolve_default_outfits(n, store);
+    resolve_default_outfits(t, n, store);
     /*
      * PE FUN_004254b0: ship+0x40 = FUN_0046b870(class) — per-ship speed
      * factor uniform in [1−V/100, 1+V/100], V = shïp Skill (1..50).
@@ -764,9 +979,12 @@ int nov_traffic_spawn_special(nov_traffic *t,
 }
 
 /*
- * PE: FUN_00421fd0 — close, the stellar defender launch: stationary on
- * the stellar, marked with it and set on the player (FUN_00410700). The
- * hull comes from the dëde's first ship rather than a weighted pick.
+ * PE: FUN_00421fd0 — match, the stellar defender launch: it comes off
+ * the stellar at FULL SPEED on its OWN random heading (GetMaxSpeed then
+ * add_polar(rnd(360), maxSpeed)), marked with the stellar and set on
+ * the player. The caller's heading only orients the hull; the velocity
+ * is the defender's own. The hull is the dëde's first ship rather than
+ * a weighted pick.
  */
 int nov_traffic_launch_defender(nov_traffic *t,
                                 const nov_store *store,
@@ -783,7 +1001,20 @@ int nov_traffic_launch_defender(nov_traffic *t,
     if (t == NULL || dude_id < 128) {
         return -1;
     }
-    ship_id = nov_dude_first_ship(store, dude_id);
+    /*
+     * The hull is a WEIGHTED pick over the dëde's ship list (FUN_00421fd0
+     * -> FUN_0046b4b0), not its first ship — a multi-ship defence dëde
+     * launches a random member. #51.
+     */
+    {
+        nov_dude dude;
+
+        if (nov_dude_load(&dude, store, dude_id) == NOV_OK) {
+            ship_id = nov_dude_pick_ship(&dude, (unsigned)(x * 3.0f + y));
+        } else {
+            ship_id = nov_dude_first_ship(store, dude_id);
+        }
+    }
     if (ship_id < 0) {
         return -1;
     }
@@ -795,11 +1026,22 @@ int nov_traffic_launch_defender(nov_traffic *t,
     {
         nov_npc *n = &t->npcs[slot];
 
+        float ms = 0.0f;
+        float rad;
+        int rh = nov_rnd(360);
+
+        const nov_govt *dg =
+            govt >= 128 ? nov_govt_get(t->govts, govt) : NULL;
+
         n->def_stellar = spob_id;
         n->gov = govt;
-        /* PE launches them stationary, pointed out from the stellar. */
-        n->body.vx = 0.0f;
-        n->body.vy = 0.0f;
+        n->no_disable = dg != NULL && (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+        /* Full speed on the defender's own random heading (0042216d). */
+        nov_ship_motion_params(&n->cls, &ms, NULL, NULL);
+        rad = (float)rh * (float)(M_PI / 180.0);
+        n->body.vx = ms * (float)sin((double)rad);
+        n->body.vy = -ms * (float)cos((double)rad);
+        n->body.heading_deg = (float)rh;
         n->ai_state = NOV_AI_ENGAGE;
         n->ai_order = NOV_AIO_DEFRET;
     }
@@ -811,14 +1053,14 @@ int nov_traffic_launch_defender(nov_traffic *t,
  * (ModTypes 33-36) at each jam roll.
  */
 void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
-                                int (*roll100)(void))
+                                int (*rnd)(int))
 {
     int i;
 
     if (t == NULL) {
         return;
     }
-    t->jam_roll = roll100;
+    t->jam_roll = rnd;
     if (jam == NULL) {
         t->player_jam_set = 0;
         return;
@@ -869,6 +1111,8 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
             t->pickups[i].alive = 1;
             t->pickups[i].x = x;
             t->pickups[i].y = y;
+            t->pickups[i].vx = 0.0f;
+            t->pickups[i].vy = 0.0f;
             t->pickups[i].tons = tons;
             t->pickups[i].life = life > 0.0f ? life : 60.0f;
             t->pickups[i].from_asteroid = 0;
@@ -877,6 +1121,52 @@ int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
         }
     }
     return -1;
+}
+
+/*
+ * PE: FUN_0041f800 [SpawnCargoPod] — close; see nov_traffic.h. The
+ * scatter and the life match now, but the PE also walks the pod's
+ * POSITION back off the tail before it touches the velocity —
+ * 0043b4a0(heading + 180, round(sprite span * 0.5), slot + 4) — so its
+ * pods start half a sprite behind the ship and ours start stacked on the
+ * ship's centre. That needs the hull's sprite span, which this call does
+ * not carry.
+ */
+int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
+                               float vy, float heading_deg, int tons)
+{
+    int slot = nov_traffic_spawn_pickup(t, x, y, tons, 0.0f);
+    float away;
+    float push;
+
+    if (slot < 0) {
+        return -1;
+    }
+    /* Life is rnd(90) + 180 frames at 30 Hz: six to nine seconds. */
+    t->pickups[slot].life = (float)(nov_rnd(90) + 180) / 30.0f;
+    /*
+     * The push goes off the ship's tail, scattered. Two independent
+     * rolls make the angle — rnd(30) added, rnd(15) taken away — so the
+     * spread is 45 degrees wide and its mean sits 7.5 degrees off the
+     * tail, not centred on it. The heading is truncated to a whole
+     * degree first (0041fa7d), and the speed is (rnd(40) + 30) / 100.
+     */
+    away = (float)(int)heading_deg + 180.0f +
+           (float)(nov_rnd(30) - nov_rnd(15));
+    push = (float)(nov_rnd(40) + 30) / 100.0f;
+    /*
+     * The push uses the engine's add_polar convention (FUN_0043b4a0,
+     * every other site): x += sin(a) x mag, y -= cos(a) x mag. Using
+     * cos/sin the other way round pushed the pod 90 degrees rotated and
+     * mirrored off its intended tail direction. #51.
+     */
+    {
+        double rad = (double)away * 3.14159265358979323846 / 180.0;
+
+        t->pickups[slot].vx = vx + push * (float)sin(rad);
+        t->pickups[slot].vy = vy - push * (float)cos(rad);
+    }
+    return slot;
 }
 
 /*
@@ -955,8 +1245,12 @@ int nov_traffic_take_pickup(nov_traffic *t, int idx)
 }
 
 /*
- * PE: FUN_0041cf40 [MisnShipSpawn] — close, the mission ship-swap: the
- * hull comes from the mission's dëde and the original stops existing.
+ * PE: FUN_0041cf40 [MisnShipSpawn] — close. It has NO victim: it
+ * allocates a fresh slot, honours a mission's pinned ShipType, and
+ * otherwise walks the dëde twice (enabled hulls first). It despawns
+ * nothing. Our `victim` argument is the engine's own accounting — the
+ * ship being replaced in a mission's roster — and the caller decides
+ * its fate; we no longer destroy a live NPC the original leaves flying.
  * PE keeps the mïsn runtime linkage this does not.
  */
 int nov_traffic_swap_mission_ship(nov_traffic *t,
@@ -998,11 +1292,21 @@ int nov_traffic_swap_mission_ship(nov_traffic *t,
     fresh->body.vy = old->body.vy;
     fresh->body.heading_deg = old->body.heading_deg;
     fresh->gov = dude.govt;
+    {
+        const nov_govt *dg =
+            dude.govt >= 128 ? nov_govt_get(t->govts, dude.govt) : NULL;
+
+        fresh->no_disable =
+            dg != NULL && (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+    }
     if (dude.ai_type > 0) {
         fresh->ai_type = dude.ai_type;
     }
-    /* The original ship simply stops existing (PE clears +0xb8). */
-    nov_traffic_despawn(t, victim);
+    /*
+     * The original keeps flying — FUN_0041cf40 despawns nobody. The
+     * caller that wanted a slot returned gets the fresh one; whether
+     * the victim leaves is the mission's business, not the spawner's.
+     */
     return idx;
 }
 
@@ -1134,8 +1438,11 @@ int nov_traffic_nearest_ship_at(const nov_traffic *t,
  * is what lets `alt` reach a derelict you mean to board.
  *
  * PE: FUN_00461bd0 — subset, the candidate test: alive (ship+0xb8), not
- * cloaked, escorts only when the modifier asks. PE also requires the
- * candidate to be in the player's system and not dying.
+ * cloaked, escorts only when the modifier asks. The PE's two further
+ * gates — the candidate in the player's system and not in its death
+ * throes — have no counterpart state here: our pool is a single system
+ * and a ship is removed the frame it dies, so there is no dying-but-
+ * targetable window to exclude.
  */
 static int target_ok(const nov_npc *o, int include_escorts,
                      int include_disabled)
@@ -1195,13 +1502,25 @@ int nov_traffic_target_cycle(const nov_traffic *t,
 }
 
 /*
- * PE: FUN_00462bd0 — match; PE keeps the include-disabled variant as a
- * second function (FUN_00462850) where this takes a flag.
+ * PE: FUN_00462bd0 / FUN_00462850 — close, the two nearest-ship walks.
+ *
+ * Plain R (FUN_00462bd0) takes the nearest HOSTILE: the PE accepts a
+ * candidate only if 0040f6d0 says it is alive, undisabled, unbusy and
+ * aiming at the player, or if it is fighting a live player escort. Our
+ * per-ship model keeps a friend-or-foe standing rather than the PE's
+ * live target links, so "hostile to the player" stands in for both
+ * arms — a passing trader or your own government's patrol is never
+ * offered.
+ *
+ * The `any` variant (FUN_00462850, Alt) drops the hostility gate AND
+ * the disabled test — which is how a derelict gets selected for
+ * boarding — but skips ships still emerging from hyperspace
+ * (order 21, via FUN_004159c0).
  */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,
                                float y,
-                               int include_disabled,
+                               int any,
                                float *out_dist)
 {
     int i;
@@ -1217,7 +1536,13 @@ int nov_traffic_target_nearest(const nov_traffic *t,
         float dy;
         float d2;
 
-        if (!target_ok(o, 0, include_disabled)) {
+        if (!target_ok(o, 0, any)) {
+            continue;
+        }
+        if (!any && o->fof != NOV_FOF_HOSTILE) {
+            continue;
+        }
+        if (any && o->ai_order == NOV_AIO_EMERGE) {
             continue;
         }
         dx = o->body.x - x;
@@ -1364,6 +1689,20 @@ int nov_traffic_spawn_system(nov_traffic *t,
         }
         {
             int k = nov_traffic_spawn_ship(t, store, ship_id, x, y, h);
+            /*
+             * AppearOn (PE class +0xa41, evaluated at 00448514 and read
+             * to zero the spawn weight at 00426380): a class whose
+             * AppearOn expression is false does not exist in the
+             * universe at all. 135 shipped classes set it — the whole
+             * Rebel navy, the cloaked Polaris variants, the "you already
+             * bought one" pirate hulls — so a fresh pilot must not meet
+             * them before the story unlocks them.
+             */
+            if (k >= 0 && t->bits != NULL &&
+                !nov_ship_appears(&t->npcs[k].cls, t->bits)) {
+                nov_traffic_despawn(t, k);
+                k = -1;
+            }
             if (k >= 0) {
                 spawned++;
                 {
@@ -1383,6 +1722,8 @@ int nov_traffic_spawn_system(nov_traffic *t,
                                 NOV_OK) {
                                 t->npcs[k].speed_mult *=
                                     nov_govt_speed_mult(&g);
+                                t->npcs[k].no_disable =
+                                    (g.flags & NOV_GOVT_NO_RECORD) != 0u;
                             }
                         }
                         if (dude.ai_type > 0) {

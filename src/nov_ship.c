@@ -1,5 +1,7 @@
 #include "nov_ship.h"
 
+#include "nov_bits.h"
+
 #include "nov_endian.h"
 
 #include <stdio.h>
@@ -73,6 +75,43 @@ int nov_ship_parse(nov_ship_class *out,
     if (size >= 0x64u) {
         out->flags2 = (nov_u16)nov_read_be16(data + 0x62);
     }
+    /*
+     * PE loader: a negative disk Cargo marks a fixed hold — stored
+     * positive with type byte +0xa40 cleared (004c19f9/004c4300). The
+     * struct keeps the signed value (callers take the magnitude); the
+     * flag carries the expandability.
+     */
+    out->cargo_expandable = out->cargo >= 0;
+    /* PE loader: shipyard DispWeight mem +0xa0e ← disk +0x3c. */
+    if (size >= 0x3eu) {
+        out->disp_weight = nov_read_be16s(data + 0x3c);
+    }
+    /*
+     * PE loader (004c15dd): UpgradeTo ← disk +0x728, rebased below 128
+     * to -1; EscUpgrdCost ← +0x72a; EscSellValue ← +0x72e.
+     */
+    out->upgrade_to = -1;
+    if (size >= 0x732u) {
+        nov_i16 up = nov_read_be16s(data + 0x728);
+
+        out->upgrade_to = up >= 128 ? up : (nov_i16)-1;
+        out->upgrade_cost = (nov_i32)nov_read_be32(data + 0x72a);
+        out->sell_value = (nov_i32)nov_read_be32(data + 0x72e);
+    }
+    /* PE loader: the +0x9ec flag word ← disk +0x726. */
+    if (size >= 0x728u) {
+        out->shop_flags = nov_read_be16(data + 0x726);
+    }
+    /* PE loader: Contribute mem +0xa30/+0xa34 ← disk +0x64/+0x68. */
+    if (size >= 0x6cu) {
+        out->contribute[0] = nov_read_be32(data + 0x64);
+        out->contribute[1] = nov_read_be32(data + 0x68);
+    }
+    /* PE loader: Require mem +0xa38/+0xa3c ← disk +0x380/+0x384. */
+    if (size >= 0x388u) {
+        out->require[0] = nov_read_be32(data + 0x380);
+        out->require[1] = nov_read_be32(data + 0x384);
+    }
     /* Default outfits: ids 1–4 @+0x4e, counts @+0x56; 5–8 @+0x370/+0x378. */
     {
         int i;
@@ -100,8 +139,19 @@ int nov_ship_parse(nov_ship_class *out,
     }
 
     /*
-     * Stock weapons (first four) immediately after shield_rech:
-     *   WeapType[4], WeapCount[4], AmmoLoad[4]  — 24 bytes, BE shorts.
+     * Stock weapons. There are EIGHT slots, not four. The first four sit
+     * immediately after shield_rech — WeapType[4], WeapCount[4],
+     * AmmoLoad[4], 24 bytes of BE shorts — and the second four live far
+     * down the record at +0x6ce / +0x6d6 / +0x6de. The loader reads both
+     * halves in one i = 0..3 loop (004c1a83 and 004c1abc) into a single
+     * eight-entry array, and the Bible says "WeapType (x8)".
+     *
+     * Fifty-two of the 288 shipped classes populate the second half, and
+     * every one of them has all four of the first slots already full —
+     * the Pirate Carrier's second half is four more weapon types, the
+     * Fed Carrier's is three plus ammunition. Reading only the first
+     * four launched every carrier in the game, and the Federation
+     * Destroyer, with part of its armament missing.
      */
     out->weapon_count = 0;
     if (size >= 42u) {
@@ -111,6 +161,18 @@ int nov_ship_parse(nov_ship_class *out,
             slot->weap_id = nov_read_be16s(data + 18 + (size_t)i * 2u);
             slot->count = nov_read_be16s(data + 26 + (size_t)i * 2u);
             slot->ammo = nov_read_be16s(data + 34 + (size_t)i * 2u);
+            if (slot->weap_id > 0 && slot->count > 0) {
+                out->weapon_count++;
+            }
+        }
+    }
+    if (size >= 0x6e6u) {
+        int i;
+        for (i = 0; i < 4; i++) {
+            nov_ship_weapon_slot *slot = &out->weapons[4 + i];
+            slot->weap_id = nov_read_be16s(data + 0x6ce + (size_t)i * 2u);
+            slot->count = nov_read_be16s(data + 0x6d6 + (size_t)i * 2u);
+            slot->ammo = nov_read_be16s(data + 0x6de + (size_t)i * 2u);
             if (slot->weap_id > 0 && slot->count > 0) {
                 out->weapon_count++;
             }
@@ -160,6 +222,7 @@ int nov_ship_parse(nov_ship_class *out,
     }
     out->availability[0] = '\0';
     if (size >= 76u) {
+        out->inherent_ai = nov_read_be16s(data + 0x42);
         out->crew = nov_read_be16s(data + 68);
         out->strength = nov_read_be16s(data + 70);
         out->flags = nov_read_be16(data + 74);
@@ -205,10 +268,31 @@ int nov_ship_parse(nov_ship_class *out,
         }
         out->availability[i] = '\0';
     }
+    /* AppearOn @ +0x16b — the spawn gate, not the shop gate. */
+    out->appear_on[0] = '\0';
+    if (size > 0x16bu) {
+        size_t rem = size - 0x16bu;
+        size_t i;
+
+        if (rem > 255u) {
+            rem = 255u;
+        }
+        for (i = 0; i < rem; i++) {
+            if (data[0x16bu + i] == 0) {
+                break;
+            }
+            out->appear_on[i] = (char)data[0x16bu + i];
+        }
+        out->appear_on[i] = '\0';
+    }
     /*
-     * InherentGovt @ +0x48, split into the two govt slots the PE keeps.
-     * The three ranges are the scenario's way of saying "this hull reads
-     * as Federation for attributes, for combat, or for both".
+     * InherentGovt @ +0x48, split into the two govt slots the PE keeps
+     * at class +0x9f4 (combat) and +0x9f6 (attributes). The Bible pins
+     * the bands: 128 fills both, 1128-1383 is "an inherent ATTRIBUTES
+     * govt but no inherent combat govt" (the loader writes -1 into
+     * +0x9f4 there), and 2128-2383 the reverse. 192 of the 288 shipped
+     * hulls sit in the 1128 band, so getting these two crossed
+     * mislabels three quarters of the table.
      */
     out->inherent_govt = -1;
     out->inherent_combat_govt = -1;
@@ -219,9 +303,9 @@ int nov_ship_parse(nov_ship_class *out,
             out->inherent_govt = (nov_i16)(v - 128);
             out->inherent_combat_govt = out->inherent_govt;
         } else if (v >= 1128 && v <= 1383) {
-            out->inherent_combat_govt = (nov_i16)(v - 1128);
+            out->inherent_govt = (nov_i16)(v - 1128);
         } else if (v >= 2128 && v <= 2383) {
-            out->inherent_govt = (nov_i16)(v - 2128);
+            out->inherent_combat_govt = (nov_i16)(v - 2128);
         }
     }
     /*
@@ -269,6 +353,11 @@ int nov_ship_parse(nov_ship_class *out,
  * gets to be inertialess by outfit: FUN_0046df70 returns 0 outright for a
  * ship with a non-zero owner field. So an NPC that somehow mounted a
  * dampener still carries its inertia.
+ *
+ * One arm precedes even the flag (0046df77): a non-player ship WITH a
+ * parent whose escort substate (+0xc8ca) is 12 answers 0 outright. Our
+ * escorts never enter that substate, so the arm has nothing to test
+ * against yet; recorded here so its adopter knows where it goes.
  */
 int nov_ship_inertialess(const nov_ship_class *cls,
                          int is_player,
@@ -281,6 +370,20 @@ int nov_ship_inertialess(const nov_ship_class *cls,
 }
 
 /*
+ * PE: FUN_004229d0 [SettleEscortOrders] — match; see nov_ship.h.
+ */
+nov_i32 nov_ship_escort_sell_value(const nov_ship_class *cls)
+{
+    if (cls == NULL) {
+        return 0;
+    }
+    if (cls->sell_value > 0) {
+        return cls->sell_value;
+    }
+    return cls->cost / 10; /* Bible: a tenth of the original cost */
+}
+
+/*
  * PE: Bible shïp Flags 0x0010 — match, disable at 10% of armor instead
  * of the usual 33%.
  */
@@ -290,7 +393,8 @@ float nov_ship_disable_armor_frac(const nov_ship_class *cls)
     if (cls != NULL && (cls->flags & NOV_SHIP_FLAG_DISAB_10) != 0) {
         return 0.10f;
     }
-    return 0.33f;
+    /* The PE's default is a third exactly (0x00575808 = 1/3), not 0.33. */
+    return 1.0f / 3.0f;
 }
 
 /*
@@ -373,3 +477,16 @@ int nov_ship_jump_days(int mass, int hyper_speed_mod)
     return days < 1 ? 1 : days;
 }
 
+/*
+ * PE: FUN_00448090 @00448514 — subset; see nov_ship.h.
+ */
+int nov_ship_appears(const nov_ship_class *cls, const struct nov_bits *bits)
+{
+    if (cls == NULL) {
+        return 0;
+    }
+    if (cls->appear_on[0] == '\0') {
+        return 1; /* blank is always true */
+    }
+    return nov_bits_eval((const nov_bits *)bits, cls->appear_on) ? 1 : 0;
+}

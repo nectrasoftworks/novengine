@@ -228,6 +228,21 @@ int main(void)
                "the Finder is case-insensitive");
         expect(nov_map_name_matches("Solace", "sol") == 1,
                "it is a prefix match, not an exact one");
+        /*
+         * The strip applies to both sides. 298 of the 545 shipped system
+         * names carry a space, hyphen or apostrophe, so comparing the
+         * raw name lost every query that spanned one.
+         */
+        expect(nov_map_name_matches("Tau Ceti", "tauc") == 1,
+               "a query can span a word break");
+        expect(nov_map_name_matches("Barnard's Star", "barnards") == 1,
+               "and an apostrophe");
+        expect(nov_map_name_matches("HJG-1034", "hjg10") == 1,
+               "and a hyphen, digits included");
+        expect(nov_map_name_matches("Tau Ceti", "tau ceti") == 1,
+               "and the query is stripped the same way");
+        expect(nov_map_name_matches("Tau Ceti", "taud") == 0,
+               "but a wrong letter after the break still misses");
         expect(nov_map_name_matches("Sol", "solace") == 0,
                "a prefix longer than the name does not match");
         expect(nov_map_name_matches("Kania", "sol") == 0, "and misses miss");
@@ -255,9 +270,20 @@ int main(void)
         nov_map_cycle_dest(&m, links, +1);
         expect(m.nav_mode == NOV_NAV_HYPER, "a normal jump target is set");
 
-        nov_map_gate_begin(&m, dests, 3);
+        expect(nov_map_gate_begin(&m, dests, 3) == 0,
+               "gate mode opens with real destinations");
         expect(m.gate_mode == 1, "gate mode is on");
         expect(m.gate_count == 2, "only real destinations are kept");
+        /* An empty gate does NOT enter gate mode (PE returns -1). */
+        {
+            nov_map_state em;
+            nov_i16 none[2] = {-1, -1};
+
+            nov_map_init(&em);
+            expect(nov_map_gate_begin(&em, none, 2) == -1,
+                   "a gate with no in-range destination is refused");
+            expect(em.gate_mode == 0, "and no empty gate mode is entered");
+        }
         expect(m.nav_mode == NOV_NAV_OFF && m.nav_index == -1,
                "entering gate mode clears the previous selection");
 
@@ -296,7 +322,7 @@ int main(void)
         expect(m.route_len == 2, "two hops planned");
 
         /* Closing the map turns hop 1 into the destination. */
-        nov_map_route_commit(&m, links);
+        nov_map_route_commit(&m, links, NULL, NULL);
         expect(nov_map_dest_syst(&m, links) == 145,
                "the first hop becomes the jump destination");
 
@@ -307,6 +333,40 @@ int main(void)
                "the route is capped at 32 hops");
         nov_map_route_clear(&m);
         expect(m.route_len == 0, "and can be cleared");
+    }
+
+    /*
+     * A hop that is not reachable from here leaves every field alone.
+     * FUN_004a8080 writes nav_mode, nav_index and its redraw flag only
+     * on a match and falls off the end otherwise — it does not clear the
+     * destination and it never touches the selection. Routing through
+     * nov_map_select did both, producing nav_mode HYPER with nav_index
+     * -1, a state the original cannot reach.
+     */
+    {
+        nov_map_state m;
+        nov_i16 links[16];
+        int i;
+
+        for (i = 0; i < 16; i++) {
+            links[i] = -1;
+        }
+        links[3] = 145;
+
+        nov_map_init(&m);
+        expect(nov_map_route_add(&m, 145) == 1, "plot a reachable hop");
+        nov_map_route_commit(&m, links, NULL, NULL);
+        expect(m.nav_index == 3 && m.nav_mode == NOV_NAV_HYPER,
+               "a reachable hop arms the jump");
+
+        /* Now plot one that is not a neighbour and re-commit. */
+        nov_map_route_clear(&m);
+        (void)nov_map_route_add(&m, 999);
+        nov_map_route_commit(&m, links, NULL, NULL);
+        expect(m.nav_index == 3 && m.nav_mode == NOV_NAV_HYPER,
+               "an unreachable hop leaves the armed destination alone");
+        expect(m.selected != 999,
+               "and does not move the selection, which the PE never does here");
     }
 
 
@@ -333,26 +393,56 @@ int main(void)
         expect(nov_map_route_add(&m, 300), "second hop plots");
         expect(m.route_len == 2, "the course is two hops");
 
-        nov_map_route_commit(&m, links_a);
+        nov_map_route_commit(&m, links_a, NULL, NULL);
         expect(nov_map_dest_syst(&m, links_a) == 200,
                "closing the map makes hop 1 the destination");
 
         /* Arriving somewhere off the course changes nothing. */
-        expect(nov_map_route_arrive(&m, 999, links_b) == 0,
+        expect(nov_map_route_arrive(&m, 999, links_b, NULL, NULL) == 0,
                "arriving off-course consumes no hop");
         expect(m.route_len == 2, "and leaves the course intact");
 
-        expect(nov_map_route_arrive(&m, 200, links_b) == 1,
+        expect(nov_map_route_arrive(&m, 200, links_b, NULL, NULL) == 1,
                "arriving at hop 1 consumes it");
         expect(m.route_len == 1, "leaving one hop");
         expect(nov_map_dest_syst(&m, links_b) == 300,
                "and the next hop becomes the destination");
 
-        expect(nov_map_route_arrive(&m, 300, links_b) == 1,
+        expect(nov_map_route_arrive(&m, 300, links_b, NULL, NULL) == 1,
                "arriving at the last hop consumes it too");
         expect(m.route_len == 0, "the course is complete");
         expect(nov_map_dest_syst(&m, links_b) == -1,
                "and no destination is left set");
+    }
+
+    /*
+     * The border raster's coarse-to-fine schedule (PE 004a9d10 restart,
+     * 004a9d50 pass): 8, 4, 2, 1, then exact and idle until something
+     * moves the view.
+     */
+    {
+        nov_map_state bm;
+
+        nov_map_init(&bm);
+        expect(bm.border_step == 8 && !bm.border_done,
+               "a fresh map starts at the coarsest step");
+        expect(nov_map_borders_step(&bm) == 8, "first pass rasterizes at 8");
+        expect(nov_map_borders_step(&bm) == 4, "then 4");
+        expect(nov_map_borders_step(&bm) == 2, "then 2");
+        expect(nov_map_borders_step(&bm) == 1, "then exact");
+        expect(bm.border_done, "and marks itself done");
+        expect(nov_map_borders_step(&bm) == 1 && bm.border_done,
+               "a finished raster stays finished");
+
+        /* Zooming invalidates it, and the schedule starts over. */
+        bm.scale = 1.0f;
+        expect(nov_map_zoom_in(&bm), "zoom in accepted");
+        expect(!bm.border_done && bm.border_step == 8,
+               "a zoom restarts the refinement");
+        (void)nov_map_borders_step(&bm);
+        nov_map_borders_restart(&bm);
+        expect(bm.border_step == 8 && !bm.border_done,
+               "and so does an explicit restart");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

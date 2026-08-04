@@ -188,5 +188,8 @@ int nov_shiprt_fleet_spacing(int max_sprite_size)
     if (v > 60) {
         v = 60;
     }
+    if (v < 24) {
+        v = 24; /* the PE's floor (0x18) beside its 0x3c ceiling */
+    }
     return v;
 }

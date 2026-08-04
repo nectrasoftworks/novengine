@@ -253,7 +253,8 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_y,
                         int view_w,
                         int view_h,
-                        nov_roid_rnd rnd)
+                        nov_roid_rnd rnd,
+                        int edge)
 {
     int slot;
     int type = -1;
@@ -299,7 +300,13 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
     a = &f->rock[slot];
     a->active = 1;
     a->type = type;
-    /* Seeded in a screen-sized box around the player, widened by 128. */
+    /*
+     * Two seeding arms (PE FUN_00421830): the initial fill (param 0)
+     * scatters in a screen box around the player; the per-frame top-up
+     * (param 1, FrameSimUpdate) enters at the VIEW EDGE so replacement
+     * rocks drift IN rather than popping into the middle of the screen.
+     * #51.
+     */
     {
         int w = view_w + 0x80;
         int h = view_h;
@@ -310,12 +317,39 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
         if (h < 1) {
             h = 1;
         }
-        a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
-        a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+        if (edge) {
+            /* On a random edge, just outside the box. */
+            int side = rnd(4);
+
+            if (side == 0) { /* left */
+                a->x = player_x - (float)w * 0.5f;
+                a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+            } else if (side == 1) { /* right */
+                a->x = player_x + (float)w * 0.5f;
+                a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+            } else if (side == 2) { /* top */
+                a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+                a->y = player_y - (float)h * 0.5f;
+            } else { /* bottom */
+                a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+                a->y = player_y + (float)h * 0.5f;
+            }
+        } else {
+            a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+            a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+        }
     }
     a->vx = (float)(rnd(400) - 200) * 0.01f;
     a->vy = (float)(rnd(400) - 200) * 0.01f;
-    a->frame = 0.0f;
+    /*
+     * The animation frame is SEEDED RANDOMLY, exactly as spawn_frag
+     * already does it — FUN_00421830 rolls rnd(frameCount) into the
+     * frame slot at +0x14. Starting every rock at 0 made a freshly
+     * filled field tumble in visible lockstep.
+     */
+    a->frame = (f->have_sprite[type] && f->sprite[type].frame_count > 0)
+                   ? (float)rnd(f->sprite[type].frame_count)
+                   : 0.0f;
     /*
      * (rand(41) + 80) * SpinRate * 0.01 * 0.01, sign flipped half the
      * time. The PE applies 0.01 twice — once in the röid loader when it
@@ -365,6 +399,29 @@ void nov_asteroid_step(nov_asteroid_field *f, float dt)
         a->x += a->vx * dt * NOV_TICK_HZ;
         a->y += a->vy * dt * NOV_TICK_HZ;
         a->frame += a->spin * dt * NOV_TICK_HZ;
+        /*
+         * The PE wraps the frame in the step, both ways — spin is
+         * sign-flipped by rnd(2) at spawn, so half of all rocks count
+         * down:
+         *
+         *   if (frame < 0.0f)          frame += frameCount;
+         *   if (frameCount <= frame)   frame -= frameCount;
+         *
+         * The renderer already folds a negative index back, so nothing
+         * was visibly wrong; without this the stored value simply walks
+         * off in one direction for as long as the rock lives.
+         */
+        if (a->type >= 0 && a->type < NOV_ROID_MAX &&
+            f->have_sprite[a->type] && f->sprite[a->type].frame_count > 0) {
+            float fc = (float)f->sprite[a->type].frame_count;
+
+            if (a->frame < 0.0f) {
+                a->frame += fc;
+            }
+            if (a->frame >= fc) {
+                a->frame -= fc;
+            }
+        }
     }
 }
 
@@ -459,8 +516,11 @@ int nov_asteroid_hit(nov_asteroid_field *f,
         int roll = (rnd != NULL) ? rnd(0x65) : 50;
 
         d.yield_type = r->yield_type;
-        /* PE: round(YieldQty * (rand(101) + 50) * 0.01) — the "+/- 50%". */
-        d.yield_qty = (int)(((long)r->yield_qty * (roll + 50) + 50) / 100);
+        /*
+         * TRUNCATED: the PE is `(rnd(101) + 50) * YieldQty * 0.01`
+         * (0x00575738) through the x87 truncate idiom, not rounded.
+         */
+        d.yield_qty = (int)(((long)r->yield_qty * (roll + 50)) / 100);
         d.box_size = (type >> 2) + 1;
     }
     /* 2. Particles. */
@@ -470,15 +530,21 @@ int nov_asteroid_hit(nov_asteroid_field *f,
     d.explode_type = r->explode_type;
 
     /*
-     * 4. Sub-asteroids: rand(FragCount) + (FragCount+1)/2, each of
-     * FragType1 or FragType2 (chosen at random when both are set).
-     * The parent slot is freed first so a fragment can reuse it.
+     * 4. Sub-asteroids: rnd(FragCount) + FragCount/2 — the halving
+     * FLOORS, `(n + 1 - (n < 0x80000000)) >> 1` being Ghidra's rendering
+     * of the signed halve, which for a positive count is `n >> 1`.
+     * Each fragment is FragType1 or FragType2, chosen at random when
+     * both are set.
+     *
+     * The parent slot is freed LAST, not first: `*(param_1 + 8) = 0` is
+     * the second-to-last statement of FUN_00462550, after the loop. With
+     * all sixteen slots busy the original therefore spawns no fragments
+     * at all, where freeing first always let one take the slot the
+     * destroyed rock had just vacated.
      */
-    a->active = 0;
     if (r->frag_count > 0 &&
         (r->frag_type[0] >= 0 || r->frag_type[1] >= 0)) {
-        int n = (rnd != NULL ? rnd(r->frag_count) : 0) +
-                (r->frag_count + 1) / 2;
+        int n = (rnd != NULL ? rnd(r->frag_count) : 0) + r->frag_count / 2;
         int k;
 
         for (k = 0; k < n; k++) {
@@ -494,6 +560,8 @@ int nov_asteroid_hit(nov_asteroid_field *f,
             d.frag_count++;
         }
     }
+    /* Only now is the parent's slot released. */
+    a->active = 0;
 
     if (out != NULL) {
         *out = d;

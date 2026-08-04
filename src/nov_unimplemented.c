@@ -57,7 +57,7 @@
  *   004d8ae0  GetHandleSize: returns handle+4, ignoring its magic arg
  *   004f1c70  FixMul: saturating 16.16 multiply
  *
- * Also absent, for a different reason: 14 functions that ARE work but
+ * Also absent, for a different reason: 3 functions that ARE work but
  * cannot be written yet, because each needs runtime state or a
  * subsystem the engine does not have. They are listed here rather
  * than stubbed because a stub reading "TODO: unknown" teaches
@@ -66,17 +66,6 @@
  *   0044c2e0  flight-key branch: hyper countdown vs DAT_00575538, the abort-the-jump arm
  *   0044d371  flight-key branch: a speed compare feeding GetMaxSpeed (FUN_004642e0)
  *   0044eed5  flight-key branch: two instructions dispatching into the 0044c2e0 pair
- *   0047d180  Holovid news presentation: govt NewsPic with the 9000 fallback
- *   004853a0  offer/response dialog on DLOG 1022 (control-bit validated)
- *   0048b280  main-screen dialog over prefs and the calendar (PICT 139)
- *   00491950  outfit availability: SpecialTech list, count-vs-max cap, ModType 2/3/16/21 gates
- *   00497eb0  hull-permission prompt at capture: may the player fly this hull
- *   004982a0  player-info panel painter: tabs and financial rows (PICT 8527)
- *   0049c050  player-info text construction beyond the honors list (which is ported)
- *   0049e8e0  trade quantity prompt behaviour (DLOG 1003): clamp to cash and hold
- *   004a9d10  map political borders: restart pass
- *   004a9d50  map political borders: coarse-to-fine refinement
- *   004ca120  auto-open the last pilot file at startup
  */
 #include "nov_unimplemented.h"
 

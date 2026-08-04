@@ -136,7 +136,17 @@ void nov_menu_layout_buttons6(int view_w,
  *
  * PE: FUN_00475e20 [SpritePtInMask] — close, the PE tests the pixel mask.
  */
-int nov_menu_hit_button6(int mx, int my, const nov_menu_btn_rect rects[6]);
+/*
+ * Which button is under the cursor. With `sprites`, the hit is tested
+ * against the button art's pixel mask — the PE's SpritePtInMask
+ * (FUN_00475e20) — so the gaps between the shaped buttons are misses.
+ * NULL sprites (or a button with no art) fall back to the rectangle.
+ */
+struct nov_sprite;
+int nov_menu_hit_button6(int mx,
+                         int my,
+                         const nov_menu_btn_rect rects[6],
+                         const struct nov_sprite *sprites);
 
 /*
  * Map PE-style lowercase hotkey to NOV_MENU_* or -1.
@@ -265,14 +275,17 @@ void nov_menu_hover_init(nov_menu_hover *h, int neutral_frame, int lit);
 
 /*
  * One PE hover evaluation (rate-limited to one step per 1/60 s).
- * hit = hovered button 0..5, or -1 for none (target becomes neutral_frame).
+ * hit = hovered button 0..5, or -1 for none (target becomes
+ * neutral_frame). `slides_done` gates the rollover: the PE suppresses it
+ * (level 0, no advance) until all three slides have finished.
  *
- * PE: FUN_0048c210 [MainScreenHoverTick] — close; the PE hit-tests too.
+ * PE: FUN_0048c210 [MainScreenHoverTick] — match; the PE hit-tests too.
  */
 void nov_menu_hover_tick(nov_menu_hover *h,
                          unsigned now_ms,
                          int hit,
-                         int neutral_frame);
+                         int neutral_frame,
+                         int slides_done);
 
 /*
  * Uniform art transform. PE never scales: origin = window center −

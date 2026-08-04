@@ -16,6 +16,25 @@ endif()
 
 find_package(SDL2 REQUIRED)
 
+#
+# SDL2_ttf is OPTIONAL. The game ships Geneva.ttf and Charcoal.ttf beside
+# the executable — they are the faces the original draws with, and the CE
+# read-me says so outright ("forced font substitution has been disabled,
+# allowing original Mac fonts such as Geneva and Charcoal to work"). When
+# SDL2_ttf is present we render with them; when it is not, nov_font falls
+# back to its built-in 5x7 glyphs so the build and the tests still run
+# without either the library or a local copy of the game.
+#
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(SDL2_TTF QUIET SDL2_ttf)
+endif()
+if(SDL2_TTF_FOUND)
+  message(STATUS "SDL2_ttf found: rendering text with the shipped Mac faces")
+else()
+  message(STATUS "SDL2_ttf not found: falling back to the built-in 5x7 font")
+endif()
+
 set(NOV_CORE_SOURCES
   src/nov_endian.c
   src/nov_rez.c
@@ -29,6 +48,10 @@ set(NOV_CORE_SOURCES
   src/nov_syst.c
   src/nov_spob.c
   src/nov_cron.c
+  src/nov_junk.c
+  src/nov_news.c
+  src/nov_oops.c
+  src/nov_playerinfo.c
   src/nov_dominate.c
   src/nov_flet.c
   src/nov_ion.c
@@ -36,6 +59,7 @@ set(NOV_CORE_SOURCES
   src/nov_interf.c
   src/nov_keys.c
   src/nov_world.c
+  src/nov_pd.c
   src/nov_weap.c
   src/nov_combat.c
   src/nov_traffic.c
@@ -76,6 +100,9 @@ set(NOV_CORE_SOURCES
   src/nov_map.c
   src/nov_rank.c
   src/nov_log.c
+  src/nov_notify.c
+  src/nov_mapinfo.c
+  src/nov_scriptfx.c
   src/nov_rnd.c
   src/nov_rules.c
   src/nov_starfield.c
@@ -204,6 +231,12 @@ target_link_libraries(nov-test-flet PRIVATE novcore)
 add_executable(nov-test-cron tools/nov_test_cron.c)
 target_link_libraries(nov-test-cron PRIVATE novcore)
 
+add_executable(nov-test-oops tools/nov_test_oops.c)
+target_link_libraries(nov-test-oops PRIVATE novcore)
+
+add_executable(nov-test-junk tools/nov_test_junk.c)
+target_link_libraries(nov-test-junk PRIVATE novcore)
+
 add_executable(nov-test-dominate tools/nov_test_dominate.c)
 target_link_libraries(nov-test-dominate PRIVATE novcore)
 
@@ -279,6 +312,9 @@ target_link_libraries(nov-test-trade PRIVATE novcore)
 add_executable(nov-test-weapons tools/nov_test_weapons.c)
 target_link_libraries(nov-test-weapons PRIVATE novcore)
 
+add_executable(nov-test-pd tools/nov_test_pd.c)
+target_link_libraries(nov-test-pd PRIVATE novcore)
+
 add_executable(nov-test-walkthrough tools/nov_test_walkthrough.c)
 target_link_libraries(nov-test-walkthrough PRIVATE novcore)
 
@@ -294,6 +330,7 @@ add_library(novapp STATIC
   src/nov_app_state.c
   src/nov_draw.c
   src/nov_mapui.c
+  src/nov_scriptfx_app.c
   src/nov_dlgui.c
   src/nov_session.c
   src/nov_events.c
@@ -305,6 +342,12 @@ add_library(novapp STATIC
   src/nov_port_ui.c
 )
 target_link_libraries(novapp PUBLIC novcore SDL2::SDL2)
+if(SDL2_TTF_FOUND)
+  target_compile_definitions(novapp PUBLIC NOV_HAVE_TTF=1)
+  target_include_directories(novapp PUBLIC ${SDL2_TTF_INCLUDE_DIRS})
+  target_link_libraries(novapp PUBLIC ${SDL2_TTF_LIBRARIES})
+  target_link_directories(novapp PUBLIC ${SDL2_TTF_LIBRARY_DIRS})
+endif()
 # App headers live beside their sources; novapp consumers need them.
 target_include_directories(novapp PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(NOT TARGET SDL2::SDL2)
@@ -321,6 +364,11 @@ target_link_libraries(novengine PRIVATE novapp novcore SDL2::SDL2)
 # used to live in the same translation unit as main().
 add_executable(nov-test-app tools/nov_test_app.c)
 target_link_libraries(nov-test-app PRIVATE novapp)
+
+# Presentation regression: draws into an offscreen software renderer and
+# compares a coarse ink signature, so a surface that stops drawing fails.
+add_executable(nov-test-render tools/nov_test_render.c)
+target_link_libraries(nov-test-render PRIVATE novapp)
 
 # On some Homebrew installs the imported target is SDL2::SDL2, on others
 # only the legacy SDL2_LIBRARIES variables exist.

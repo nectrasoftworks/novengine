@@ -1,5 +1,7 @@
 #include "nov_cron.h"
 
+#include "nov_govt.h"
+
 #include "nov_endian.h"
 
 #include <stdio.h>
@@ -58,8 +60,22 @@ int nov_cron_parse(nov_cron *out,
     out->duration = nov_read_be16s(data + 0x0e);
     out->pre_holdoff = nov_read_be16s(data + 0x10);
     out->post_holdoff = nov_read_be16s(data + 0x12);
-    out->flags = nov_read_be16(data + 0x14);
-    out->ind_news_str = nov_read_be16s(data + 0x16);
+    /*
+     * These two are the other way round from the Bible's field order.
+     * The data is unambiguous: +0x14 holds 0, -1 or a value in the
+     * 15007..15085 band, which is a news STR# id; +0x16 holds only 0, 1
+     * or 2, which is exactly the documented Flags mask (0x0001
+     * iterative start, 0x0002 iterative end).
+     *
+     * Read the other way, thirty-eight of CE's 125 crons had a flags
+     * word of 0xffff or 0x3aXX — and 0xffff sets both iteration bits,
+     * so thirteen crons re-evaluated their OnStart and OnEnd to a fixed
+     * point every day when the designer asked for neither. The Bible's
+     * own warning about that flag is "this can create infinite loops,
+     * so be careful!".
+     */
+    out->ind_news_str = nov_read_be16s(data + 0x14);
+    out->flags = nov_read_be16(data + 0x16);
 
     copy_str(out->enable_on, sizeof(out->enable_on), data + 0x018, 0xff);
     copy_str(out->on_start, sizeof(out->on_start), data + 0x117, 0xff);
@@ -162,23 +178,66 @@ static int part_ok(int field, int now, int is_first)
 }
 
 /*
- * PE: FUN_0046c800 — close, the PE folds month and year into a single
- * month*32 + year comparison when both are set; ours tests each component
- * independently.
+ * Is today inside the crön's window?
+ *
+ * The year is a plain independent bound, but month and day are NOT — when
+ * both are set the PE folds them into `month * 32 + day` and compares the
+ * pair as one ordered value (0046c800). Testing them independently is
+ * what it looks like, and it is wrong at the ends: crön 156, the Auroran
+ * Drop Bear Mating Season, runs (1, 9) to (30, 12), and the PE's end test
+ * is `12*32 + 30 = 414 < month*32 + day`, so the 31st of October passes
+ * and only the 31st of December fails. Testing the day alone rejected the
+ * 31st of every month and switched the season off six weeks early.
+ *
+ * The single-component arms keep their own shapes: a month of zero with a
+ * day set tests the day alone, and a month set with a day of zero tests
+ * the month alone. Note the closing day-only arm is `<=`, not `<`.
+ *
+ * PE: FUN_0046c800 — match.
+ */
+static int month_day_after(int lim_month, int lim_day, int month, int day)
+{
+    /* True when (month, day) is strictly past the (lim_month, lim_day) start. */
+    if (lim_month == 0 && lim_day > 0) {
+        return day >= lim_day;
+    }
+    if (lim_month >= 1 && lim_day == 0) {
+        return month >= lim_month;
+    }
+    if (lim_month > 0 && lim_day > 0) {
+        return month * 32 + day >= lim_month * 32 + lim_day;
+    }
+    return 1; /* both unset: no lower bound */
+}
+
+/* PE: FUN_0046c800 — match, its closing month/day pair. */
+static int month_day_before(int lim_month, int lim_day, int month, int day)
+{
+    if (lim_month == 0 && lim_day > 0) {
+        return day <= lim_day;
+    }
+    if (lim_month >= 1 && lim_day == 0) {
+        return month <= lim_month;
+    }
+    if (lim_month > 0 && lim_day > 0) {
+        return lim_month * 32 + lim_day >= month * 32 + day;
+    }
+    return 1;
+}
+
+/*
+ * PE: FUN_0046c800 — match.
  */
 int nov_cron_date_ok(const nov_cron *c, int day, int month, int year)
 {
     if (c == NULL) {
         return 0;
     }
-    /*
-     * The three components are independent wildcards rather than a single
-     * ordered date, which is what makes "every January" expressible.
-     */
-    return part_ok(c->first_year, year, 1) && part_ok(c->last_year, year, 0) &&
-           part_ok(c->first_month, month, 1) &&
-           part_ok(c->last_month, month, 0) &&
-           part_ok(c->first_day, day, 1) && part_ok(c->last_day, day, 0);
+    if (!part_ok(c->first_year, year, 1) || !part_ok(c->last_year, year, 0)) {
+        return 0;
+    }
+    return month_day_after(c->first_month, c->first_day, month, day) &&
+           month_day_before(c->last_month, c->last_day, month, day);
 }
 
 /*
@@ -343,6 +402,16 @@ int nov_cron_day_tick(nov_cron_table *t,
  * PE: FUN_0046cca0 — subset, the crön half; the PE also ORs the player's
  * shipclass, ränk and oütf Contribute fields into the same pair.
  */
+/*
+ * The crön half of GetPlayerContribute: OR every active crön's
+ * Contribute into the pair. The PE's FUN_0046cca0 also ORs the
+ * player's shipclass, ränk and oütf Contribute — those are added by the
+ * caller (run_cron_day now ORs nov_port_player_contribute in), so the
+ * crön day-tick's Require tests see the same full mask mission
+ * availability does.
+ *
+ * PE: FUN_0046cca0 — subset, the crön arm.
+ */
 void nov_cron_contribute(const nov_cron_table *t,
                          nov_u32 *out_lo,
                          nov_u32 *out_hi)
@@ -371,7 +440,9 @@ void nov_cron_contribute(const nov_cron_table *t,
  * PE: FUN_0047d600 — subset, the STR# choice; the PE picks at random among
  * all matching crons and builds the rest of the news screen.
  */
-nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt)
+nov_i16 nov_cron_news_str(const nov_cron_table *t,
+                          nov_i16 govt,
+                          const struct nov_govt_table *govts)
 {
     int i;
     int k;
@@ -387,14 +458,23 @@ nov_i16 nov_cron_news_str(const nov_cron_table *t, nov_i16 govt)
             continue;
         }
         for (k = 0; k < 4; k++) {
-            if (c->news_govt[k] >= 128 && c->news_govt[k] == govt) {
+            if (c->news_govt[k] >= 128 &&
+                (c->news_govt[k] == govt ||
+                 (govts != NULL &&
+                  nov_govt_allied(govts, govt, c->news_govt[k])))) {
                 /*
-                 * Local news wins outright, even when its STR# is unset —
-                 * that is how a scenario silences one government while
-                 * everyone else reports the story.
+                 * A local entry with no STR# contributes NOTHING — it
+                 * does not silence anything. FUN_0047d600 only records a
+                 * candidate on `0 < GovtNewsStr`, and its picker loops
+                 * `while (sVar3 < 1)`, so a blank entry is skipped and
+                 * the remaining cröns are still scanned. Returning -1
+                 * here let one crön with a blank headline suppress every
+                 * other active crön's news, which the original cannot do.
                  */
-                return c->govt_news_str[k] > 0 ? c->govt_news_str[k]
-                                               : (nov_i16)-1;
+                if (c->govt_news_str[k] > 0) {
+                    return c->govt_news_str[k];
+                }
+                break; /* this crön has nothing to say to us; try the next */
             }
         }
         if (independent < 0 && c->ind_news_str > 0) {

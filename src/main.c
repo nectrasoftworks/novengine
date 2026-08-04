@@ -50,6 +50,8 @@
 #include "nov_world.h"
 
 #include "nov_app.h"
+#include "nov_log.h"
+#include "nov_notify.h"
 #include "nov_app_state.h"
 
 #include <SDL.h>
@@ -145,11 +147,49 @@ int main(int argc, char **argv)
     g_port.comm_npc = -1;
     nov_nebu_set_init(&nebulae);
     hyper_dests_clear(&g_sim.hyper);
+    /*
+     * Give the core rules somewhere to speak. Mission completions and
+     * the like were reaching stdout and nowhere the player could see.
+     */
+    nov_notify_set(nov_message_post);
+    /*
+     * And somewhere to act. Five set-expression operators change the
+     * ship, the system or a stellar, which core cannot reach on its own.
+     */
+    install_scriptfx();
     nov_galaxy_init(&galaxy);
+    /* The first system counts as an arrival: roll every mission once. */
+    nov_misn_reroll_availability(&misn_rolls);
     nov_misn_log_init(&g_sim.missions);
     nov_calendar_init(&g_sim.cal);
     nov_escort_init(&g_sim.escorts);
+    /*
+     * The displayed date starts from the scenario's chär, not from the
+     * engine's fallback. nov_calendar_init seeds 1 January 2250, which
+     * is what the PE uses when a scenario ships no chär at all
+     * (FUN_004cd4b0's defaults) — stock Nova ships one saying the 23rd
+     * of June 1177, with " NC" as its suffix. Leaving the fallback in
+     * place meant the main screen read "Jan. 1st, 2250" before a pilot
+     * existed, and again after loading one, since a save carries only
+     * the elapsed day count and replays it on top of whatever the
+     * calendar was seeded with.
+     */
+    {
+        nov_char dc;
+
+        if (nov_char_default(&dc, &store) == NOV_OK) {
+            nov_calendar_set_start(&g_sim.cal, dc.start_day, dc.start_month,
+                                   dc.start_year, dc.date_prefix,
+                                   dc.date_suffix);
+        }
+    }
+    g_port.hub_pressed = -1;
     memset(&g_port.outfit_shop, 0, sizeof(g_port.outfit_shop));
+    /* Slot 0 is a real jünk record; the empty seat is -1. */
+    g_port.junk_bought_row = -1;
+    g_port.junk_sold_row = -1;
+    g_port.capture_ask = 0;
+    g_port.capture_npc = -1;
     memset(&g_port.ship_shop, 0, sizeof(g_port.ship_shop));
     memset(&g_sim.pilot, 0, sizeof(g_sim.pilot));
     memset(&g_sim.vitals, 0, sizeof(g_sim.vitals));
@@ -170,6 +210,18 @@ int main(int argc, char **argv)
     printf("Loaded %zu resources from %zu archives\n", store.ref_count,
            store.file_count);
 
+    /*
+     * Text. The game directory holds Geneva.ttf and Charcoal.ttf, which
+     * are the faces the original draws with; without them we are on the
+     * built-in 5x7 glyphs, which is a placeholder and looks like one.
+     */
+    if (nov_font_init(root)) {
+        printf("Text: Geneva and Charcoal from \"%s\"\n", root);
+    } else {
+        printf("Text: built-in fallback font (no Geneva.ttf in \"%s\")\n",
+               root);
+    }
+
     (void)nov_nebu_set_load(&nebulae, &store);
     (void)nov_galaxy_load(&galaxy, &store);
 
@@ -186,8 +238,9 @@ int main(int argc, char **argv)
     }
     /*
      * PE registers named profiler slots and brackets each phase of the
-     * frame with Begin/End (0046fde0 / 0046fe20 / 0046fe80). Same slots,
-     * same nesting.
+     * frame with Begin/End (0046fde0 / 0046fe20 / 0046fe80). The PE names
+     * 21 slots; we bracket the five that matter for our loop shape, with
+     * the same nesting for those five.
      */
     nov_profile_reset();
     nov_profile_register(0, "GameLoop");
@@ -203,6 +256,14 @@ int main(int argc, char **argv)
     {
         int nc = nov_cron_load(&crons, &store);
         printf("  cröns: %d timed events\n", nc);
+    }
+    {
+        int no = nov_oops_table_load(&oopses, &store);
+        printf("  öops: %d disasters\n", no);
+    }
+    {
+        int nj = nov_junk_table_load(&junks, &store);
+        printf("  jünk: %d specialised commodities\n", nj);
     }
     {
         int nf = nov_flet_load(&flets, &store);
@@ -222,7 +283,7 @@ int main(int argc, char **argv)
                g_sim.starfield.sprite.height,
                g_sim.starfield.sprite.frame_count);
     }
-    if (nov_world_load_system(&g_sim.world, &store, syst_id) != NOV_OK) {
+    if (nov_world_load_system(&g_sim.world, &store, syst_id, &g_sim.pilot) != NOV_OK) {
         fprintf(stderr, "Could not load system %d\n", (int)syst_id);
         nov_galaxy_free(&galaxy);
     nov_starfield_free(&g_sim.starfield);
@@ -558,9 +619,44 @@ int main(int argc, char **argv)
         }
     }
     snprintf(pilot_file, sizeof(pilot_file), "%s", NOV_MENU_SAVE_SLOT);
+    menu_pilot_loaded = 0;
+    /*
+     * The last pilot opens itself (PE 004ca120): the menu comes up with
+     * Resume already available rather than making the player find their
+     * own save. A .plt import needs the CE reader, so only our own
+     * NOVP saves auto-open; the rest is what Open is for.
+     */
     {
+        char last[64];
+
+        if (newest_pilot_file(root, last, sizeof(last)) &&
+            strstr(last, ".npil") != NULL) {
+            char path[600];
+            nov_save_blob blob;
+
+            snprintf(path, sizeof(path), "%s/Pilots/%s", root, last);
+            if (nov_save_read(path, &blob) == NOV_OK) {
+                apply_save_blob(&blob, &g_sim, &store);
+                nov_legal_init(&g_sim.legal, &legal_map, &govts);
+                nov_save_unpack_legal(&blob, &g_sim.legal);
+                g_sim.pilot.legal =
+                    nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                nov_traffic_set_player_record(&g_sim.traffic,
+                                              g_sim.pilot.combat_rating,
+                                              g_sim.pilot.rating_points);
+                menu_pilot_loaded = 1;
+                menu_sel = NOV_MENU_RESUME;
+                snprintf(pilot_file, sizeof(pilot_file), "%s", last);
+                printf("  Opened last pilot %s — %s, $%d.\n", last,
+                       g_sim.pilot.name[0] ? g_sim.pilot.name : "(unnamed)",
+                       g_sim.pilot.credits);
+            }
+        }
+    }
+    if (!menu_pilot_loaded) {
         char boot_names[16][64];
         int boot_saves = scan_pilot_files(root, boot_names, 16);
+
         if (boot_saves > 0) {
             menu_sel = NOV_MENU_OPEN; /* highlight Open when saves exist */
             printf("  %d g_sim.pilot file(s) in Pilots/ — Open available.\n",
@@ -570,7 +666,6 @@ int main(int argc, char **argv)
             printf("  No save yet — choose New Pilot.\n");
         }
     }
-    menu_pilot_loaded = 0;
     menu_confirm_new = 0;
     menu_overlay = MENU_OVL_NONE;
     /* Traffic spawns when leaving menu into space (not at boot). */
@@ -665,9 +760,9 @@ int main(int argc, char **argv)
             fps_frames++;
             if (fnow - fps_since >= 2000u) {
                 char fbuf[32];
+                /* The PE TRUNCATES the FPS figure, not rounds it. */
                 int n = (int)((float)fps_frames * 1000.0f /
-                                  (float)(fnow - fps_since) +
-                              0.5f);
+                              (float)(fnow - fps_since));
 
                 if (nov_strl_get_one(&store, 2002, 283, fbuf,
                                      sizeof(fbuf)) != NOV_OK) {
@@ -684,6 +779,43 @@ int main(int argc, char **argv)
          * restarted whenever it has stopped; a timed one replays every
          * 8-16 s. A negative timer means this stellar has no ambient.
          */
+        /*
+         * Somebody comes over with a job. Five screens do this — the
+         * spaceport, bar, trade centre, outfitter and shipyard — each
+         * firing MisnOfferOne from its own dialog's null events once
+         * the deadline passes (the bar's is at 0047cdb0). Only the
+         * mission computer shows a browsable list.
+         */
+        if (mode == MODE_LANDED && g_sim.landed != NULL) {
+            int oloc = -1;
+
+            switch (g_port.screen) {
+            case LAND_HUB:
+                oloc = NOV_MISN_LOC_SPACEPORT;
+                break;
+            case LAND_BAR:
+                oloc = NOV_MISN_LOC_BAR;
+                break;
+            case LAND_TRADE:
+                oloc = NOV_MISN_LOC_TRADE;
+                break;
+            case LAND_SHIPYARD:
+                oloc = NOV_MISN_LOC_SHIPYARD;
+                break;
+            case LAND_OUTFIT:
+                oloc = NOV_MISN_LOC_OUTFIT;
+                break;
+            default:
+                break;
+            }
+            if (oloc >= 0 &&
+                port_tick_offer(&g_port, oloc, &store, &g_sim)) {
+                pui.offer_return = g_port.screen;
+                g_port.screen = LAND_OFFER;
+                nov_log("A job is offered: %s\n", g_port.offers[0].def.name);
+            }
+        }
+
         if (mode == MODE_LANDED && g_sim.landed != NULL &&
             g_sim.landed->spob.cust_snd_id >= 128 && ambient_timer >= 0.0f) {
             char tag[32];
@@ -713,13 +845,6 @@ int main(int argc, char **argv)
 
         if (mode == MODE_SPACE) {
             space_tick(dt, win_w, win_h);
-        } else if (mode == MODE_HYPER) {
-            /* Freeze flight; still tick stellar animations for backdrop. */
-            g_sim.player.body.thrust = 0;
-            g_sim.player.body.turn = 0;
-            g_player_acc.fire_primary = 0;
-            g_player_acc.fire_secondary = 0;
-            nov_world_step(&g_sim.world, dt);
         }
 
         frames_per = g_sim.player.shan.frames_per > 0
@@ -793,11 +918,15 @@ int main(int argc, char **argv)
                 /*
                  * PE GameLoop 00417aa3: the star scroll delta is DOUBLED
                  * (_DAT_005751f8 = 2.0) while DAT_00596d34 is set, which
-                 * is the "x2 warp" selector — true whenever the longer
-                 * Warp up.x2 sound is the one playing, i.e. during a
-                 * hyperspace departure that is still more than 10 degrees
-                 * off its departure vector. It makes the field streak
-                 * harder exactly while the ship is swinging round.
+                 * is the "x2 warp" selector — true during a hyperspace
+                 * departure still more than 10 degrees off its vector.
+                 *
+                 * The PE does MORE than double the streak: it runs a
+                 * SECOND whole FrameSimUpdate(0) that frame, so the world
+                 * itself advances twice. We only streak the stars, so a
+                 * departure covers half the sim time the original does;
+                 * recorded here as the gap to close when the frame sim is
+                 * safely re-entrant from this loop.
                  */
                 float sdx = star_prev_x - g_sim.player.body.x;
                 float sdy = star_prev_y - g_sim.player.body.y;
@@ -920,18 +1049,10 @@ int main(int argc, char **argv)
                      g_sim.world.syst.name, gs->name, (int)gs->id,
                      linked ? " [LINK]" : "",
                      g_sim.vitals.fuel, "links");
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            snprintf(title, sizeof(title),
-                     "HYPER %.60s → [%d/%d] %s (#%d)  fuel %d/%d  "
-                     "↑↓ select  J/Enter jump  Esc cancel",
-                     g_sim.world.syst.name, g_sim.hyper.selected + 1,
-                     g_sim.hyper.count, g_sim.hyper.name[g_sim.hyper.selected],
-                     (int)g_sim.hyper.id[g_sim.hyper.selected],
-                     g_sim.vitals.fuel, g_sim.vitals.max_fuel);
         } else {
             snprintf(title, sizeof(title),
                      "%.60s — %.60s  day %d  S %.0f/%.0f A %.0f  F %d  $%d  "
-                     "misn %d | %.60s%s  [H g_sim.hyper]",
+                     "misn %d | %.60s%s  [M map]",
                      g_sim.world.syst.name, g_sim.player.cls.name,
                      g_sim.cal.day + 1, (double)g_sim.vitals.shields,
                      (double)g_sim.vitals.max_shields,

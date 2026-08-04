@@ -138,6 +138,13 @@ typedef struct nov_ai_in {
     float shields;
     float max_shields;
     int   courage_class;   /* +0xc8cc */
+    /*
+     * The attached përs's Coward percentage; pers_attached 0 leaves the
+     * courage class in charge. The PE (FUN_00402e50) takes the retreat
+     * threshold from the përs whenever +0xc8d0 names one.
+     */
+    int   pers_attached;
+    int   pers_coward;
     float odds;            /* +0xc914 from CalcAIOdds */
     float govt_max_odds;   /* govt MaxOdds ratio (govt+0x60) */
     int   govt_retreats;   /* govt flag 0x0010 */
@@ -184,7 +191,10 @@ int nov_ai_retreat_on_shields(float shields,
                               float max_shields,
                               int courage_class,
                               int has_parent,
-                              int govt_retreats);
+                              int govt_retreats,
+                              int has_target,
+                              int pers_attached,
+                              int pers_coward);
 /*
  * Odds rule: only while shields are below half, and only when the govt
  * retreats — flee when the enemy/friend strength ratio exceeds MaxOdds.

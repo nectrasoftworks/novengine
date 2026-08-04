@@ -43,20 +43,31 @@ int main(void)
     fails = 0;
     nov_bits_clear_all(&b);
 
-    /* Legacy bare-number MVP still works */
+    /*
+     * The PE refuses any expression whose FIRST character is not one of
+     * b B ( ! P p G g O o E e (FUN_00447f20), before parsing anything.
+     * A bare digit run is not on that list, so the convenience syntax
+     * these tests used — "7", "3&5" — is false in the original however
+     * the bits are set. All 830 expressions in the shipped data start
+     * with '!', 'b', '(' or 'P', so nothing real is affected.
+     */
     expect(nov_bits_eval(&b, "") == 1, "empty true");
-    expect(nov_bits_eval(&b, "7") == 0, "bit7 unset");
+    expect(nov_bits_eval(&b, "7") == 0,
+           "a bare digit is not a legal leading token");
     nov_bits_set(&b, 7);
     expect(nov_bits_test(&b, 7) == 1, "bit7 set");
-    expect(nov_bits_eval(&b, "7") == 1, "expr 7 true");
-    expect(nov_bits_eval(&b, "!7") == 0, "not 7 false when set");
+    expect(nov_bits_eval(&b, "7") == 0, "and stays false with the bit set");
+    expect(nov_bits_eval(&b, "b7") == 1, "the b-prefixed form is the real one");
+    expect(nov_bits_eval(&b, "!b7") == 0, "not b7 false when set");
     nov_bits_clear(&b, 7);
-    expect(nov_bits_eval(&b, "!7") == 1, "not 7 true when clear");
+    expect(nov_bits_eval(&b, "!b7") == 1, "not b7 true when clear");
     nov_bits_set(&b, 3);
     nov_bits_set(&b, 5);
-    expect(nov_bits_eval(&b, "3&5") == 1, "and both");
-    expect(nov_bits_eval(&b, "3&9") == 0, "and missing");
-    expect(nov_bits_eval(&b, "9|3") == 1, "or one");
+    expect(nov_bits_eval(&b, "b3&b5") == 1, "and both");
+    expect(nov_bits_eval(&b, "b3&b9") == 0, "and missing");
+    expect(nov_bits_eval(&b, "b9|b3") == 1, "or one");
+    /* A leading space is not a legal token either. */
+    expect(nov_bits_eval(&b, " b3") == 0, "a leading space refuses outright");
 
     /* Bible PE-style test expressions (real CE AvailBits shapes) */
     nov_bits_clear_all(&b);
@@ -100,6 +111,35 @@ int main(void)
     expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 0, "P unregistered");
     ctx.paid = 1;
     expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 1, "P registered");
+    /* With a real progress counter the argument decides. */
+    ctx.paid = 0;
+    ctx.paid_count = 20;
+    expect(nov_bits_eval_ctx(&b, "P30", &ctx) == 1,
+           "P30 passes past a counter of 20");
+    expect(nov_bits_eval_ctx(&b, "P10", &ctx) == 0,
+           "P10 fails within a counter of 20");
+    ctx.paid_count = 0;
+    ctx.paid = 1;
+
+    /*
+     * The parser must not short-circuit past the unread operand: the
+     * "and not" half of a gate stays live even when the first disjunct
+     * is already true.
+     */
+    nov_bits_clear_all(&b);
+    nov_bits_set(&b, 217); /* first disjunct true */
+    nov_bits_set(&b, 324);
+    expect(nov_bits_eval_ctx(&b, "(b217 | b316) & b324", &ctx) == 1,
+           "the AND after a settled OR is still evaluated (true)");
+    nov_bits_clear(&b, 324);
+    expect(nov_bits_eval_ctx(&b, "(b217 | b316) & b324", &ctx) == 0,
+           "and gates the whole expression false when it fails");
+    nov_bits_set(&b, 1301); /* first disjunct true */
+    nov_bits_set(&b, 1302); /* the negated bit is set → !b1302 is false */
+    expect(nov_bits_eval_ctx(&b, "(b1301 | b319) & !b1302", &ctx) == 0,
+           "an 'and not' after a true OR is not skipped");
+    nov_bits_clear_all(&b);
+    ctx.paid = 1;
     /* CE outf Availability shape */
     expect(nov_bits_eval_ctx(&b, "b78 & P30", &ctx) == 0, "b78&P30 need b78");
     nov_bits_set(&b, 78);
@@ -172,25 +212,25 @@ int main(void)
         nov_bits_set(&cb, 10);
         nov_bits_set(&cb, 11);
         /* Two of the three bits are set. */
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#2") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] =#2)") == 1,
                "bracket count equals two");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] =#3") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] =#3)") == 0,
                "bracket count is not three");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#1") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] >#1)") == 1,
                "bracket count exceeds one");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] >#2") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] >#2)") == 0,
                "bracket count does not exceed two");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#3") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] <#3)") == 1,
                "bracket count is below three");
-        expect(nov_bits_eval(&cb, "[b10 b11 b12] <#2") == 0,
+        expect(nov_bits_eval(&cb, "([b10 b11 b12] <#2)") == 0,
                "bracket count is not below two");
         /* Negation inside a group still counts terms. */
-        expect(nov_bits_eval(&cb, "[b10 !b12] =#2") == 1,
+        expect(nov_bits_eval(&cb, "([b10 !b12] =#2)") == 1,
                "negated terms count when true");
         /* A bare group is true when anything matched. */
-        expect(nov_bits_eval(&cb, "[b10 b12]") == 1,
+        expect(nov_bits_eval(&cb, "([b10 b12])") == 1,
                "a bare bracket group is true when a term matches");
-        expect(nov_bits_eval(&cb, "[b12 b13]") == 0,
+        expect(nov_bits_eval(&cb, "([b12 b13])") == 0,
                "a bare bracket group with no matches is false");
         /* Groups compose with the documented operators. */
         expect(nov_bits_eval(&cb, "b10 & [b10 b11] =#2") == 1,
@@ -225,6 +265,73 @@ int main(void)
         qctx.misn_slot = NOV_BITS_MISN_SLOTS;
         expect(!nov_bits_msg_expands(&qctx), "one past the last is not");
         expect(!nov_bits_msg_expands(NULL), "NULL is safe");
+    }
+
+    /*
+     * The five operators that reach past the pilot. They used to fall
+     * into the VM's default arm and vanish, which left the Vell-os and
+     * Pirate 009 chains unreachable: those missions grant their hull
+     * with H, and AvailShipType then requires it.
+     */
+    {
+        nov_bits fxb;
+        nov_bits_ctx c;
+
+        nov_bits_clear_all(&fxb);
+
+        /* H: the shape mission 197 uses to hand over a Vell-os Dart. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "b422 H381 T25040 G207", &c);
+        expect(c.ship_change == 381, "H381 asks for hull 381");
+        expect(c.ship_change_mode == 'H', "and says which flavour");
+        expect(c.rename_str == 25040, "T25040 renames from that STR#");
+        expect(c.n_grant_outf == 1 && c.grant_outf[0] == 207,
+               "the outfit grant still lands");
+        expect(nov_bits_test(&fxb, 422), "and so does the bit");
+
+        /* C and E are the same operator with different rack handling. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "C165", &c);
+        expect(c.ship_change == 165 && c.ship_change_mode == 'C',
+               "C keeps the rack");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "e165", &c);
+        expect(c.ship_change == 165 && c.ship_change_mode == 'E',
+               "E is case-insensitive, as the PE's toupper makes it");
+
+        /* Out of range is dropped, not clamped — the PE just skips it. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "H127 H896", &c);
+        expect(c.ship_change == -1, "a hull id outside 128..895 is ignored");
+
+        /* M/N move the player; the mode says how. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "M472", &c);
+        expect(c.move_syst == 472 && c.move_syst_mode == 'M',
+               "M472 is the endgame teleport");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "N300", &c);
+        expect(c.move_syst == 300 && c.move_syst_mode == 'N',
+               "N keeps your coordinates");
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "M127", &c);
+        expect(c.move_syst == -1, "and a bad system id is ignored");
+
+        /* Y and U are lists: a script may touch several stellars. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "Y200 Y201 U202", &c);
+        expect(c.n_destroy_spob == 2 && c.destroy_spob[0] == 200 &&
+                   c.destroy_spob[1] == 201,
+               "two stellars destroyed");
+        expect(c.n_regen_spob == 1 && c.regen_spob[0] == 202,
+               "and one put back");
+
+        /* Nothing set means nothing asked for. */
+        nov_bits_ctx_init(&c);
+        (void)nov_bits_apply_ctx(&fxb, "b1 b2", &c);
+        expect(c.ship_change == -1 && c.move_syst == -1 &&
+                   c.rename_str == -1 && c.n_destroy_spob == 0,
+               "a plain bit expression asks for none of it");
     }
 
     if (fails == 0) {

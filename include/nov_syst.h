@@ -53,7 +53,18 @@ typedef struct nov_syst {
      * another call is possible. 344 CE systems set one.
      */
     nov_i16 reinforce_fleet;    /* raw 128-based flët id, or -1 */
-    nov_i16 reinforce_interval; /* frames between calls */
+    /*
+     * Bible ReinfTime (disk +0x198): frames between the call and the
+     * fleet's arrival — CE uses 300..900, ten to thirty seconds.
+     */
+    nov_i16 reinforce_time;
+    /*
+     * Bible ReinfIntrval (disk +0x19a): DAYS until the fleet is
+     * available again after a call — CE uses 1..9. The PE keeps the
+     * countdown on the resident sÿst record (+0xc4) and the day tick
+     * decrements it; it persists across visits.
+     */
+    nov_i16 reinforce_interval;
     nov_u16 ast_types;
 } nov_syst;
 

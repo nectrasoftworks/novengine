@@ -19,6 +19,8 @@ void nov_legal_map_init(nov_legal_map *m)
     memset(m, 0, sizeof(*m));
     for (i = 0; i < NOV_LEGAL_MAX_SYST; i++) {
         m->syst[i].govt = -2; /* absent */
+        m->syst[i].dup_head = -1;
+        m->syst[i].dup_next = -1;
         for (j = 0; j < 16; j++) {
             m->syst[i].links[j] = -1;
         }
@@ -31,6 +33,8 @@ void nov_legal_map_init(nov_legal_map *m)
  */
 int nov_legal_map_load(nov_legal_map *m, const nov_store *store)
 {
+    static nov_i16 gx[NOV_LEGAL_MAX_SYST];
+    static nov_i16 gy[NOV_LEGAL_MAX_SYST];
     nov_type t;
     int id;
     if (m == NULL || store == NULL) {
@@ -57,10 +61,79 @@ int nov_legal_map_load(nov_legal_map *m, const nov_store *store)
         }
         m->syst[id].govt = s.government;
         m->syst[id].inhabited = 1; /* every real sÿst reacts (PE +0x1eb) */
+        gx[id] = s.galaxy_x;
+        gy[id] = s.galaxy_y;
         for (j = 0; j < 16 && j < NOV_SYST_MAX_HYPER; j++) {
             m->syst[id].links[j] = s.hyperlinks[j];
         }
         m->count++;
+    }
+    /*
+     * The PE REPAIRS one-way hyperlinks as it loads: a link with no
+     * reciprocal is written into the target's first free slot
+     * ("assuming implicit reciprocal link"). The flood fill walks this
+     * mirror, so it repairs the same way.
+     */
+    for (id = 128; id < NOV_LEGAL_MAX_SYST; id++) {
+        int j;
+
+        if (m->syst[id].govt < -1) {
+            continue;
+        }
+        for (j = 0; j < 16; j++) {
+            nov_i16 to = m->syst[id].links[j];
+            int k;
+            int found = 0;
+            int freeslot = -1;
+
+            if (to < 128 || to >= NOV_LEGAL_MAX_SYST || to == id ||
+                m->syst[to].govt < -1) {
+                continue;
+            }
+            for (k = 0; k < 16; k++) {
+                if (m->syst[to].links[k] == id) {
+                    found = 1;
+                    break;
+                }
+                if (freeslot < 0 && m->syst[to].links[k] < 128) {
+                    freeslot = k;
+                }
+            }
+            if (!found && freeslot >= 0) {
+                m->syst[to].links[freeslot] = (nov_i16)id;
+            }
+        }
+    }
+
+    /*
+     * Duplicate-position groups (loader scan 004beb49..004bef75, and the
+     * grouping nov_galaxy.c documents): systems at one galaxy x,y are
+     * chained, and the legal flood fill lands on every member.
+     */
+    for (id = 128; id < NOV_LEGAL_MAX_SYST; id++) {
+        int j;
+        int prev;
+
+        if (m->syst[id].govt < -1 || m->syst[id].dup_head != -1) {
+            continue;
+        }
+        prev = -1;
+        for (j = id + 1; j < NOV_LEGAL_MAX_SYST; j++) {
+            if (m->syst[j].govt < -1 || m->syst[j].dup_head != -1) {
+                continue;
+            }
+            if (gx[j] != gx[id] || gy[j] != gy[id]) {
+                continue;
+            }
+            if (prev == -1) {
+                m->syst[id].dup_head = (nov_i16)id;
+                m->syst[id].dup_next = (nov_i16)j;
+            } else {
+                m->syst[prev].dup_next = (nov_i16)j;
+            }
+            m->syst[j].dup_head = (nov_i16)id;
+            prev = j;
+        }
     }
     return m->count;
 }
@@ -201,7 +274,14 @@ int nov_legal_scan_fine(const nov_govt_table *govts,
 }
 
 /*
- * PE: FUN_00467140 — match.
+ * The penalty one system records for one crime, before the flood fill
+ * spreads it.
+ *
+ * PE: FUN_00467140 — subset, the per-system arm of the walk. The four
+ * constants are the PE's and have been read back out of the binary:
+ * 0.5 at 0x005757c8 for the ally and enemy cross-scale, 0.25 at
+ * 0x005757f0 for uninhabited space, 0.65 at 0x005757e8 per hop, and the
+ * +/-32000 clamp as floats at 0x005757e0 and 0x005757e4.
  */
 double nov_legal_delta(const nov_govt_table *govts,
                        nov_i16 syst_govt,
@@ -261,10 +341,21 @@ double nov_legal_delta(const nov_govt_table *govts,
 }
 
 /*
- * One system, then its links with a decayed scale.
+ * One stop of the flood fill: the whole duplicate-position group at
+ * this system, then the sixteen hyperlinks with a decayed scale.
  *
- * PE: FUN_00467140 — close, the same decayed flood fill; the PE recurses
- * on the guard array alone where we also cap the depth.
+ * PE: FUN_00467140 — match:
+ *
+ *   - the penalty lands on EVERY member of the duplicate chain (group
+ *     head +0xba, chain +0xb8), each judged by its own government;
+ *   - a delta only applies when its magnitude reaches a whole point
+ *     (|delta| >= 1.0 against the doubles at 0x00575778/0x005757d0);
+ *   - the links are recursed only if some member's delta applied — a
+ *     penalty too small to shift anybody ends the spread right there —
+ *     and each link is normalised to its own group head first
+ *     (FUN_0046b9b0);
+ *   - the new record is rec - delta TRUNCATED, clamped to +/-32000;
+ *   - there is no depth cap: the guard array alone bounds the walk.
  */
 static int legal_walk(nov_legal *l,
                       const nov_legal_map *map,
@@ -272,60 +363,81 @@ static int legal_walk(nov_legal *l,
                       int syst_id,
                       nov_i16 victim_govt,
                       int crime,
-                      double scale,
-                      int depth)
+                      double scale)
 {
-    double delta;
     int changed = 0;
+    int applied = 0;
+    int m;
     int j;
 
-    if (syst_id < 0 || syst_id >= NOV_LEGAL_MAX_SYST || depth > 8) {
+    if (syst_id < 0 || syst_id >= NOV_LEGAL_MAX_SYST) {
         return 0;
     }
     if (l->seen[syst_id]) {
         return 0;
     }
     l->seen[syst_id] = 1;
-    if (map->syst[syst_id].govt < -1 || !map->syst[syst_id].inhabited) {
+    if (map->syst[syst_id].govt < -1) {
         return 0;
     }
 
-    delta = nov_legal_delta(govts, map->syst[syst_id].govt, victim_govt, crime,
-                            scale);
-    if (delta != 0.0) {
-        /* PE subtracts the penalty: a positive penalty worsens the record. */
-        double v = (double)l->rec[syst_id] - delta;
-        int iv;
-        if (v > (double)NOV_LEGAL_MAX) {
-            v = (double)NOV_LEGAL_MAX;
+    m = map->syst[syst_id].dup_head >= 0 ? (int)map->syst[syst_id].dup_head
+                                         : syst_id;
+    for (; m >= 0 && m < NOV_LEGAL_MAX_SYST; m = (int)map->syst[m].dup_next) {
+        double delta;
+
+        l->seen[m] = 1;
+        if (!map->syst[m].inhabited) {
+            continue;
         }
-        if (v < (double)NOV_LEGAL_MIN) {
-            v = (double)NOV_LEGAL_MIN;
+        delta = nov_legal_delta(govts, map->syst[m].govt, victim_govt, crime,
+                                scale);
+        if (delta < 1.0 && delta > -1.0) {
+            continue; /* too small to move anybody's record */
         }
-        iv = (int)(v < 0.0 ? v - 0.5 : v + 0.5);
-        if (iv != (int)l->rec[syst_id]) {
-            l->rec[syst_id] = (nov_i16)iv;
-            changed++;
+        applied = 1;
+        {
+            double v = (double)l->rec[m] - delta;
+            int iv;
+
+            if (v >= (double)NOV_LEGAL_MAX) {
+                iv = NOV_LEGAL_MAX;
+            } else if (v <= (double)NOV_LEGAL_MIN) {
+                iv = NOV_LEGAL_MIN;
+            } else {
+                iv = (int)v; /* the PE's FIST idiom: truncation */
+            }
+            if (iv != (int)l->rec[m]) {
+                l->rec[m] = (nov_i16)iv;
+                changed++;
+            }
         }
     }
 
-    /* Neighbours hear about it, with less force each hop. */
-    if (scale * NOV_LEGAL_HOP_DECAY > 0.01) {
-        for (j = 0; j < 16; j++) {
-            nov_i16 nb = map->syst[syst_id].links[j];
-            if (nb < 128) {
-                continue;
-            }
-            changed += legal_walk(l, map, govts, nb, victim_govt, crime,
-                                  scale * NOV_LEGAL_HOP_DECAY, depth + 1);
+    if (!applied) {
+        return changed;
+    }
+    for (j = 0; j < 16; j++) {
+        nov_i16 nb = map->syst[syst_id].links[j];
+
+        if (nb < 128) {
+            continue;
         }
+        /* FUN_0046b9b0: the link enters through its own group head. */
+        if (map->syst[nb].dup_head >= 0) {
+            nb = map->syst[nb].dup_head;
+        }
+        changed += legal_walk(l, map, govts, nb, victim_govt, crime,
+                              scale * NOV_LEGAL_HOP_DECAY);
     }
     return changed;
 }
 
 /*
- * PE: FUN_00466fc0 — subset, the record half; the PE also wakes nearby
- * patrols and can revoke ranks over the same crime.
+ * PE: FUN_00466fc0 — subset, the record half. The rank-revocation half
+ * (flags 0x0040 any-crime, 0x0004 affiliated-kill) is now applied at the
+ * crime drain in nov_frame_sim via nov_rank_on_crime; the patrol-waking
+ * half — spawning nearby police to respond — still has no counterpart.
  */
 int nov_legal_apply(nov_legal *l,
                     const nov_legal_map *map,
@@ -347,7 +459,7 @@ int nov_legal_apply(nov_legal *l,
         return 0;
     }
     memset(l->seen, 0, sizeof(l->seen));
-    return legal_walk(l, map, govts, syst_id, victim_govt, crime, 1.0, 0);
+    return legal_walk(l, map, govts, syst_id, victim_govt, crime, 1.0);
 }
 
 /*

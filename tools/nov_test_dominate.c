@@ -3,7 +3,10 @@
  * FUN_00421fd0.
  */
 #include "nov_dominate.h"
+#include "nov_port.h"
+#include "nov_save.h"
 #include "nov_store.h"
+#include "nov_syst.h"
 #include "nov_world.h"
 
 #include <stdio.h>
@@ -331,15 +334,32 @@ int main(void)
             float far_v = 0.0f;
             float ignore = 0.0f;
 
+            /*
+             * Outside the floor. The PE clamps the SCALED square at 30,
+             * which is 548 px, so a test at 250 and 500 px would compare
+             * two clamped values and pass whatever the exponent was.
+             */
             w.stellars[0].spob.gravity = 100;
-            (void)nov_world_gravity_step(&w, 250.0f, 0.0f, &near_v, &ignore,
+            (void)nov_world_gravity_step(&w, 2000.0f, 0.0f, &near_v, &ignore,
                                          1.0f, 0);
             ignore = 0.0f;
-            (void)nov_world_gravity_step(&w, 500.0f, 0.0f, &far_v, &ignore,
+            (void)nov_world_gravity_step(&w, 4000.0f, 0.0f, &far_v, &ignore,
                                          1.0f, 0);
             /* Both negative; compare magnitudes. */
             expect(-near_v > -far_v * 3.5f && -near_v < -far_v * 4.5f,
                    "the pull is inverse-square in distance");
+
+            /* Inside the floor it stops growing, which is what the floor
+             * is for: a ship that drifts onto a stellar is held, not
+             * slingshotted. */
+            near_v = far_v = ignore = 0.0f;
+            (void)nov_world_gravity_step(&w, 100.0f, 0.0f, &near_v, &ignore,
+                                         1.0f, 0);
+            ignore = 0.0f;
+            (void)nov_world_gravity_step(&w, 400.0f, 0.0f, &far_v, &ignore,
+                                         1.0f, 0);
+            expect(near_v == far_v,
+                   "and flat inside the 548 px floor the PE clamps at");
         }
 
         /* The minimum-distance clamp keeps it finite at the centre. */
@@ -355,11 +375,23 @@ int main(void)
                "an exempt ship is skipped entirely");
         expect(vx == 0.0f, "and keeps its velocity");
 
-        expect(nov_world_grav_exempt(1, 0),
+        expect(nov_world_grav_exempt(0, 1, 0),
                "an inertialess ship is exempt");
-        expect(nov_world_grav_exempt(0, 1),
+        expect(nov_world_grav_exempt(0, 0, 1),
                "and so is one with ModType 41 gravity resistance");
-        expect(!nov_world_grav_exempt(0, 0), "an ordinary ship is not");
+        expect(!nov_world_grav_exempt(0, 0, 0), "an ordinary ship is not");
+        /*
+         * Arm 1 of FUN_0046e120: a hull carrying shïp +0x726 bit 0x20 is
+         * exempt outright, before the inertialess test and before the
+         * outfit scan. No shipped hull sets it, so this is plug-in-only
+         * — but it is the arm the PE tries first.
+         */
+        expect(nov_world_grav_exempt(1, 0, 0),
+               "the hull flag alone exempts a class");
+        expect(nov_world_grav_exempt(1, 0, 0) &&
+                   nov_world_grav_exempt(0, 1, 0) &&
+                   nov_world_grav_exempt(0, 0, 1),
+               "and each of the three exempting arms stands alone");
     }
 
     /* Real CE data: the tribute default must have been expanded at parse. */
@@ -408,6 +440,112 @@ int main(void)
             expect(expanded > 0,
                    "and some take the 1000 x TechLevel default tribute");
         }
+    }
+
+    /*
+     * The thinned fleet is persistent (PE spöb +0x466): survivors ride
+     * the pilot, override a rebuilt world, regrow at 1/450 per day
+     * while dominated, and round-trip the v9 save tail.
+     */
+    {
+        nov_ship_class hull;
+        nov_pilot p;
+        nov_save_blob blob;
+
+        memset(&hull, 0, sizeof(hull));
+        nov_pilot_init(&p, &hull, 0);
+        expect(nov_pilot_def_left(&p, 200) == -1,
+               "a fresh pilot has every fleet at authored strength");
+        nov_pilot_set_def_left(&p, 200, 3);
+        nov_pilot_set_def_left(&p, 900, 0);
+        expect(nov_pilot_def_left(&p, 200) == 3 &&
+                   nov_pilot_def_left(&p, 900) == 0,
+               "thinned counts stick by spöb id");
+        expect(nov_pilot_def_left(&p, 5000) == -1,
+               "an out-of-range id reads authored");
+
+        memset(&blob, 0, sizeof(blob));
+        nov_save_pack_defense(&blob, &p);
+        expect(blob.def_count == 2, "pack keeps only thinned fleets");
+        nov_pilot_set_def_left(&p, 200, -1);
+        nov_pilot_set_def_left(&p, 900, -1);
+        nov_save_unpack_defense(&blob, &p);
+        expect(nov_pilot_def_left(&p, 200) == 3 &&
+                   nov_pilot_def_left(&p, 900) == 0,
+               "v9 tail round-trips the survivors");
+    }
+
+    /*
+     * Reinforcement timing: disk +0x198 is ReinfTime (frames to
+     * arrival), +0x19a ReinfIntrval (days to regenerate) — the CE data
+     * uses 300..900 and 1..9 respectively, which settles the order.
+     * The day countdown persists on the pilot and rides the v10 tail.
+     */
+    {
+        nov_u8 blob[0x19c];
+        nov_syst sy;
+        nov_ship_class hull;
+        nov_pilot p;
+        nov_save_blob sv;
+
+        memset(blob, 0, sizeof(blob));
+        blob[0x196] = 0x00;
+        blob[0x197] = 0xc8; /* ReinfFleet 200 */
+        blob[0x198] = 0x01;
+        blob[0x199] = 0xc2; /* ReinfTime 450 frames */
+        blob[0x19b] = 0x03; /* ReinfIntrval 3 days */
+        expect(nov_syst_parse(&sy, 128, "fixture", blob, sizeof(blob)) == 0,
+               "syst reinforcement fixture parses");
+        expect(sy.reinforce_fleet == 200 && sy.reinforce_time == 450 &&
+                   sy.reinforce_interval == 3,
+               "ReinfTime and ReinfIntrval split correctly");
+
+        memset(&hull, 0, sizeof(hull));
+        nov_pilot_init(&p, &hull, 0);
+        p.reinf_days[128 - 128] = 3;
+        p.reinf_days[700] = 1;
+        memset(&sv, 0, sizeof(sv));
+        nov_save_pack_reinf(&sv, &p);
+        expect(sv.reinf_count == 2, "pack keeps only counting systems");
+        memset(p.reinf_days, 0, sizeof(p.reinf_days));
+        nov_save_unpack_reinf(&sv, &p);
+        expect(p.reinf_days[0] == 3 && p.reinf_days[700] == 1,
+               "v10 tail round-trips the countdowns");
+    }
+
+
+    /*
+     * FUN_0046e3f0 is two tests and no more — CanLand, and destroyed
+     * equalling the LAND_IF_DEAD bit. It has no uninhabited term and no
+     * transit term, and TryLandOrDock adds neither, so an uninhabited
+     * stellar that sets CanLand is landable. 61 of the 411 shipped
+     * stellars are in exactly that state (Reflex-ion, Neo New York,
+     * Spica, Pan and 57 more, all Flags1 0x21) and were all refused.
+     */
+    {
+        nov_spob u;
+
+        memset(&u, 0, sizeof(u));
+        u.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_UNINHABITED;
+        expect(nov_spob_can_land_state(&u, 0),
+               "an uninhabited stellar that sets CanLand is landable");
+        expect(nov_spob_is_port_state(&u, 0),
+               "and counts as a port, the PE having no uninhabited term");
+
+        /* The destroyed equality is still both ways round. */
+        u.flags1 = NOV_SPOB_CAN_LAND;
+        expect(nov_spob_can_land_state(&u, 0), "intact ordinary stellar lands");
+        expect(!nov_spob_can_land_state(&u, 1), "and a destroyed one does not");
+        u.flags1 = NOV_SPOB_CAN_LAND | NOV_SPOB_LAND_IF_DEAD;
+        expect(!nov_spob_can_land_state(&u, 0), "land-if-dead intact does not");
+        expect(nov_spob_can_land_state(&u, 1), "and destroyed does");
+
+        /* is_port still drops transit bodies; can_land_state does not. */
+        u.flags1 = NOV_SPOB_CAN_LAND;
+        u.flags2 = NOV_SPOB2_HYPERGATE;
+        expect(nov_spob_can_land_state(&u, 0),
+               "a hypergate passes the CanLand test itself");
+        expect(!nov_spob_is_port_state(&u, 0), "but is not a port");
     }
 
     printf(fails ? "FAILED (%d)\n" : "PASSED\n", fails);

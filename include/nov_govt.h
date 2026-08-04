@@ -65,8 +65,16 @@ typedef struct nov_govt {
      * < 1 → 100. nov_govt_speed_mult() gives the resolved factor.
      */
     nov_i16 skill_mult;
-    nov_i16 news_pic;     /* < 128 → generic 9000 (disk +0x34, unverified —
-                             +0x34 also begins the name string; suspect) */
+    /*
+     * Bible NewsPic: "ID of a PICT resource to use as the background of
+     * the news window … values less than 128 are ignored and the
+     * standard independent/generic news background (ID 9000) is
+     * substituted instead." Disk +0xae → PE govt runtime +0x44, which
+     * Holovid (0047d180) reads and floors to 9000 itself. An earlier
+     * guess of disk +0x34 was inside the name string — the eight CE
+     * governments that set the field prove +0xae (9000..9008).
+     */
+    nov_i16 news_pic;
     /*
      * Bible Interface, disk +0xac (PE loader 004bd3c0 → govt runtime
      * +0x42, floored to -1 below 128): "ID of an ntf resource to use
@@ -114,7 +122,16 @@ typedef struct nov_govt {
 #define NOV_GOVT_NO_RECORD      0x0800u
 #define NOV_GOVT_GREEDY_BRIBE   0x8000u /* larger bribe %, planets always take */
 
-enum { NOV_GOVT_MAX = 256, NOV_GOVT_FIRST_ID = 128 };
+/*
+ * The loader sweeps ids 128 through 383 — 004c2ce2's `SUB EBX,-0x80` over
+ * a 256-iteration loop bounded by `CMP BP,0x100` — and IsAlly/IsEnemy
+ * range-check their arguments in that same index space. A bound of 256
+ * made ids 256..383 unreachable twice over, once in the sweep and again
+ * in nov_govt_get, so a conversion with more than 128 governments lost
+ * every one above 255 and each read back as "unset". Stock Nova ships 68,
+ * ids 128..195, so nothing there is affected.
+ */
+enum { NOV_GOVT_MAX = 384, NOV_GOVT_FIRST_ID = 128 };
 
 int nov_govt_parse(nov_govt *out,
                    nov_i16 id,
@@ -145,7 +162,22 @@ const nov_govt *nov_govt_get(const nov_govt_table *t, nov_i16 id);
  * PE: Bible gövt Classes / Allies / Enemies — match.
  */
 int nov_govt_allied(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+
+/*
+ * The news-window background PICT for a stellar owned by `govt`: the
+ * government's NewsPic, or the generic 9000 when it has none (or the
+ * stellar is independent).
+ *
+ * PE: FUN_0047d180 [Holovid] — match, its PICT choice and 9000 fallback.
+ */
+nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt);
 int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b);
+
+/*
+ * Classmates: the same government, or two naming the same class in the
+ * same slot. AvailStel's 30000 and 31000 bands use it.
+ */
+int nov_govt_classmate(const nov_govt_table *t, nov_i16 a, nov_i16 b);
 
 /* MaxOdds as a ratio (PE stores this at govt+0x60): 200 → 2.0. */
 float nov_govt_max_odds_ratio(const nov_govt *g);

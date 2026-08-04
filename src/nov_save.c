@@ -1,4 +1,5 @@
 #include "nov_save.h"
+#include "nov_oops.h"
 
 #include "nov_legal.h"
 
@@ -76,6 +77,7 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     }
     blob->legal = p->legal;
     blob->combat_rating = p->combat_rating;
+    blob->rating_points = p->rating_points;
     blob->dominated_any = p->dominated_any;
     blob->dominated_spob = p->dominated_spob;
     memcpy(blob->visited, p->visited, sizeof(blob->visited));
@@ -84,6 +86,8 @@ void nov_save_pack_pilot_meta(nov_save_blob *blob, const nov_pilot *p)
     snprintf(blob->ship_name, sizeof(blob->ship_name), "%s", p->ship_name);
     blob->gender = (nov_i16)p->gender;
     blob->strict = (nov_i16)p->strict;
+    blob->dead = p->dead;
+    memcpy(blob->pers_retired, p->pers_retired, sizeof(blob->pers_retired));
 }
 
 /* PE: none — marshalling step, see nov_save_pack_pilot_meta. */
@@ -94,6 +98,7 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     }
     p->legal = blob->legal;
     p->combat_rating = blob->combat_rating;
+    p->rating_points = blob->rating_points;
     p->dominated_any = blob->dominated_any;
     p->dominated_spob = blob->dominated_spob;
     memcpy(p->visited, blob->visited, sizeof(p->visited));
@@ -102,6 +107,8 @@ void nov_save_unpack_pilot_meta(const nov_save_blob *blob, nov_pilot *p)
     snprintf(p->ship_name, sizeof(p->ship_name), "%s", blob->ship_name);
     p->gender = blob->gender != 0;
     p->strict = blob->strict != 0;
+    p->dead = blob->dead != 0;
+    memcpy(p->pers_retired, blob->pers_retired, sizeof(p->pers_retired));
 }
 
 /*
@@ -155,10 +162,18 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
         m->cargo_picked = a->cargo_picked;
         m->cargo_dropped = a->cargo_dropped;
         m->deadline_day = a->deadline_day;
-        m->kills_at_accept = a->kills_at_accept;
-        m->kills_needed = a->kills_needed;
+        m->kills_at_accept = 0; /* v10 and older wire slot, now unused */
+        m->kills_needed = 0; /* v10 and older wire slot, now unused */
         m->combat_goal_done = a->combat_goal_done;
-        m->escort_required = a->escort_required;
+        m->escort_required = 0; /* v10 and older wire slot, now unused */
+        snprintf(m->ship_name, sizeof(m->ship_name), "%.63s", a->ship_name);
+        snprintf(m->ship_subtitle, sizeof(m->ship_subtitle), "%.63s",
+                 a->ship_subtitle);
+        m->specials_destroyed = a->specials_destroyed;
+        m->specials_disabled = a->specials_disabled;
+        m->date_post_inc = a->date_post_inc;
+        m->ship_done_fired = a->ship_done_fired;
+        m->specials_seen = a->specials_seen;
         m->special_quota = a->special_quota;
         m->special_prog = a->special_prog;
         m->specials_spawned = a->specials_spawned;
@@ -171,9 +186,14 @@ void nov_save_pack_missions(nov_save_blob *blob, const nov_misn_log *log)
  * store when the id still resolves, so a plug-in's edited On* strings
  * take effect on load; the saved copy is the fallback.
  *
- * PE: FUN_004cb260 [PilotFileRead] — close, the PE restores the runtime
- * image it saved rather than re-reading the mïsn, and validates ids by
- * warning and zeroing rather than falling back.
+ * PE: FUN_004cb260 [PilotFileRead] — subset. Two things the anchor's
+ * per-slot tail does and we do not: it re-fetches both mission quote
+ * strings and RE-ROLLS each of the sixteen slots' ship-name timer
+ * (+0x69 = rnd(0x46) + 0x46, +0x67 = 0) — sixteen RNG draws every load,
+ * so our stream sits sixteen draws ahead of the original's. The
+ * warn-and-zero id validation belongs to the stellar/system/ship/outfit
+ * fields of this function, NOT to missions, which fall back to the saved
+ * copy. Modelling the re-roll waits on a mission ship-name timer field.
  */
 void nov_save_unpack_missions(const nov_save_blob *blob,
                               nov_misn_log *log,
@@ -245,10 +265,15 @@ void nov_save_unpack_missions(const nov_save_blob *blob,
         a->cargo_picked = m->cargo_picked;
         a->cargo_dropped = m->cargo_dropped;
         a->deadline_day = m->deadline_day;
-        a->kills_at_accept = m->kills_at_accept;
-        a->kills_needed = m->kills_needed;
         a->combat_goal_done = m->combat_goal_done;
-        a->escort_required = m->escort_required;
+        snprintf(a->ship_name, sizeof(a->ship_name), "%.63s", m->ship_name);
+        snprintf(a->ship_subtitle, sizeof(a->ship_subtitle), "%.63s",
+                 m->ship_subtitle);
+        a->specials_destroyed = m->specials_destroyed;
+        a->specials_disabled = m->specials_disabled;
+        a->date_post_inc = m->date_post_inc;
+        a->ship_done_fired = m->ship_done_fired;
+        a->specials_seen = m->specials_seen;
         a->special_quota = m->special_quota;
         a->special_prog = m->special_prog;
         a->specials_spawned = m->specials_spawned;
@@ -284,6 +309,19 @@ static void wr_misn(FILE *f, const nov_save_misn *m)
     wr_i32(f, m->special_quota);
     wr_i32(f, m->special_prog);
     wr_i32(f, m->specials_spawned);
+}
+
+/*
+ * Smaller of the two, for counts that must not outrun their array.
+ *
+ * PE: none — NOVP plumbing.
+ */
+static int clampi(int n, int cap)
+{
+    if (n < 0) {
+        return 0;
+    }
+    return n > cap ? cap : n;
 }
 
 /* PE: none — NOVP mission record, see nov_save_pack_missions. */
@@ -358,8 +396,16 @@ static int rd_misn(FILE *f, nov_save_misn *m)
  * Store the per-system legal records sparsely — most systems are zero.
  *
  * PE: FUN_004cb260 [PilotFileRead] — close, the CE record holds the
- * same thing as a dense 0x40-entry i16 array at +0xe6ce; this drops the
- * zeroes and caps at 128 entries.
+ * same thing as a dense **0x800**-entry i16 array at **+0x141a**; this
+ * drops the zeroes and caps at 128 entries.
+ *
+ * The offset this note used to give, +0xe6ce, is the 64-slot escort
+ * ship-type roster — 004cb260 reads it with a `% 1000` and an "invalid
+ * escort ship type" warning. Sizing this block from that would have
+ * truncated 2048 systems' records to 64 and landed them on the escort
+ * list. DAT_00733bc8 is confirmed as the legal array by ApplyStartChar,
+ * which walks all 0x800 system slots at stride 0x1fc writing the chär's
+ * per-government starting status into it.
  */
 void nov_save_pack_legal(nov_save_blob *blob, const struct nov_legal *l)
 {
@@ -394,6 +440,220 @@ void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l)
 }
 
 /*
+ * PE: none — NOVP tail plumbing; the PE persists the resident sÿst
+ * table's +0xc4 column inside the .plt record.
+ */
+void nov_save_pack_reinf(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->reinf_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800 && blob->reinf_count < 64; i++) {
+        if (pilot->reinf_days[i] > 0) {
+            blob->reinf_slot[blob->reinf_count] = (nov_i16)i;
+            blob->reinf_left[blob->reinf_count] = pilot->reinf_days[i];
+            blob->reinf_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_reinf).
+ */
+void nov_save_unpack_reinf(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    memset(pilot->reinf_days, 0, sizeof(pilot->reinf_days));
+    for (i = 0; i < blob->reinf_count && i < 64; i++) {
+        int slot = blob->reinf_slot[i];
+
+        if (slot >= 0 && slot < 0x800 && blob->reinf_left[i] > 0) {
+            pilot->reinf_days[slot] = blob->reinf_left[i];
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing; the PE persists its resident spöb
+ * table's +0x466 column inside the .plt record.
+ */
+void nov_save_pack_defense(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->def_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800 && blob->def_count < 64; i++) {
+        if (pilot->def_left[i] >= 0) {
+            blob->def_slot[blob->def_count] = (nov_i16)i;
+            blob->def_ships[blob->def_count] = pilot->def_left[i];
+            blob->def_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — v16 tail plumbing: the stellar life map the PE keeps as
+ * live armour/countdown columns of its resident spöb table.
+ */
+void nov_save_pack_dead(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->dead_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800 && blob->dead_count < 64; i++) {
+        if (pilot->spob_dead[i] != 0) {
+            blob->dead_slot[blob->dead_count] = (nov_i16)i;
+            blob->dead_state[blob->dead_count] = pilot->spob_dead[i];
+            blob->dead_count++;
+        }
+    }
+}
+
+/* PE: none — restores the packed destroyed-spöb list into the pilot. */
+void nov_save_unpack_dead(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800; i++) {
+        pilot->spob_dead[i] = 0;
+    }
+    for (i = 0; i < blob->dead_count && i < 64; i++) {
+        int slot = blob->dead_slot[i];
+
+        if (slot >= 0 && slot < 0x800) {
+            pilot->spob_dead[slot] = blob->dead_state[i];
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_defense).
+ */
+void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < 0x800; i++) {
+        pilot->def_left[i] = -1;
+    }
+    for (i = 0; i < blob->def_count && i < 64; i++) {
+        int slot = blob->def_slot[i];
+
+        if (slot >= 0 && slot < 0x800 && blob->def_ships[i] >= 0) {
+            pilot->def_left[slot] = blob->def_ships[i];
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing; the PE keeps the same column in the
+ * .plt record (jünk holdings, FUN_004cb260's +0x22 reads).
+ */
+void nov_save_pack_junk(nov_save_blob *blob, const nov_pilot *pilot)
+{
+    int i;
+
+    blob->junk_count = 0;
+    if (pilot == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_JUNK_MAX && blob->junk_count < 32; i++) {
+        if (pilot->junk[i] > 0) {
+            blob->junk_slot[blob->junk_count] = (nov_i16)i;
+            blob->junk_tons[blob->junk_count] = pilot->junk[i];
+            blob->junk_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_junk).
+ */
+void nov_save_unpack_junk(const nov_save_blob *blob, nov_pilot *pilot)
+{
+    int i;
+
+    if (pilot == NULL) {
+        return;
+    }
+    memset(pilot->junk, 0, sizeof(pilot->junk));
+    for (i = 0; i < blob->junk_count && i < 32; i++) {
+        int slot = blob->junk_slot[i];
+
+        if (slot >= 0 && slot < NOV_JUNK_MAX && blob->junk_tons[i] > 0) {
+            pilot->junk[slot] = blob->junk_tons[i];
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing; the PE persists the same state inside
+ * the .plt record's öops region (read back by FUN_004cb260).
+ */
+void nov_save_pack_oops(nov_save_blob *blob, const struct nov_oops_table *t)
+{
+    int i;
+
+    blob->oops_count = 0;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_OOPS_MAX && blob->oops_count < 16; i++) {
+        if (t->loaded[i] && t->st[i].days_left > 0 &&
+            t->st[i].active_spob >= 128) {
+            blob->oops_slot[blob->oops_count] = (nov_i16)i;
+            blob->oops_spob[blob->oops_count] = t->st[i].active_spob;
+            blob->oops_days[blob->oops_count] = t->st[i].days_left;
+            blob->oops_count++;
+        }
+    }
+}
+
+/*
+ * PE: none — NOVP tail plumbing (see nov_save_pack_oops).
+ */
+void nov_save_unpack_oops(const nov_save_blob *blob,
+                          struct nov_oops_table *t)
+{
+    int i;
+
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_OOPS_MAX; i++) {
+        t->st[i].active_spob = -1;
+        t->st[i].days_left = -1;
+    }
+    for (i = 0; i < blob->oops_count && i < 16; i++) {
+        int slot = blob->oops_slot[i];
+
+        if (slot >= 0 && slot < NOV_OOPS_MAX && t->loaded[slot]) {
+            t->st[slot].active_spob = blob->oops_spob[i];
+            t->st[slot].days_left = blob->oops_days[i];
+        }
+    }
+}
+
+/*
  * Write a NOVP pilot file. Each version appended a tail rather than
  * changing what came before, so old files still load (nov_save_read).
  *
@@ -422,13 +682,30 @@ int nov_save_write(const char *path, const nov_save_blob *s)
         wr_i32(f, s->cargo[i]);
     }
     fwrite(s->bits.bytes, 1, sizeof(s->bits.bytes), f);
-    wr_u16(f, (unsigned)s->inv_count);
+    /*
+     * Every count written here is the number of records that actually
+     * follow it. Writing a larger one and then truncating the loop puts
+     * a lie in the stream, and the reader has no way to recover: it
+     * would consume the wrong number of bytes and every later field —
+     * including the version tails — would be read from the middle of
+     * something else.
+     */
+    wr_u16(f, (unsigned)clampi(s->inv_count, NOV_PORT_INV_MAX));
     for (i = 0; i < s->inv_count && i < NOV_PORT_INV_MAX; i++) {
         wr_u16(f, (unsigned)s->inv[i].id);
         wr_u16(f, (unsigned)s->inv[i].count);
         wr_i32(f, (int)s->inv[i].unit_price);
     }
-    wr_u16(f, (unsigned)s->escorts.count);
+    {
+        int used = 0;
+
+        for (i = 0; i < NOV_ESCORT_MAX; i++) {
+            if (s->escorts.slots[i].used) {
+                used++;
+            }
+        }
+        wr_u16(f, (unsigned)used); /* what follows, not what was claimed */
+    }
     for (i = 0; i < NOV_ESCORT_MAX; i++) {
         if (!s->escorts.slots[i].used) {
             continue;
@@ -442,7 +719,7 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     wr_i32(f, s->combat_rating);
     wr_i32(f, s->dominated_any);
     wr_u16(f, (unsigned)s->dominated_spob);
-    wr_u16(f, (unsigned)s->mission_count);
+    wr_u16(f, (unsigned)clampi(s->mission_count, NOV_MISN_ACTIVE_MAX));
     for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
         wr_misn(f, &s->missions[i]);
     }
@@ -473,6 +750,58 @@ int nov_save_write(const char *path, const nov_save_blob *s)
                         (s->escorts.slots[i].upgrade ? 2 : 0),
                     f);
     }
+    /* v7 tail: active öops disasters. */
+    wr_u16(f, (unsigned)s->oops_count);
+    for (i = 0; i < s->oops_count && i < 16; i++) {
+        wr_u16(f, (unsigned)s->oops_slot[i]);
+        wr_u16(f, (unsigned)s->oops_spob[i]);
+        wr_u16(f, (unsigned)s->oops_days[i]);
+    }
+    /* v8 tail: jünk holdings. */
+    wr_u16(f, (unsigned)s->junk_count);
+    for (i = 0; i < s->junk_count && i < 32; i++) {
+        wr_u16(f, (unsigned)s->junk_slot[i]);
+        wr_u16(f, (unsigned)s->junk_tons[i]);
+    }
+    /* v9 tail: thinned defense fleets. */
+    wr_u16(f, (unsigned)s->def_count);
+    for (i = 0; i < s->def_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->def_slot[i]);
+        wr_u16(f, (unsigned)s->def_ships[i]);
+    }
+    /* v10 tail: reinforcement regeneration countdowns. */
+    wr_u16(f, (unsigned)s->reinf_count);
+    for (i = 0; i < s->reinf_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->reinf_slot[i]);
+        wr_u16(f, (unsigned)s->reinf_left[i]);
+    }
+    /* v11 tail: mission ship names and the specials each mission has lost. */
+    for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        const nov_save_misn *m = &s->missions[i];
+
+        fwrite(m->ship_name, 1, 64, f);
+        fwrite(m->ship_subtitle, 1, 64, f);
+        wr_i32(f, m->specials_destroyed);
+        wr_i32(f, m->specials_disabled);
+        wr_i32(f, m->date_post_inc);
+    }
+    /* v12 tail: the two flags a reload must not replay. */
+    for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+        wr_i32(f, s->missions[i].ship_done_fired);
+        wr_i32(f, s->missions[i].specials_seen);
+    }
+    /* v13 tail: the death mark. */
+    wr_i32(f, s->dead);
+    /* v14 tail: the people this pilot has finished with. */
+    fwrite(s->pers_retired, 1, sizeof(s->pers_retired), f);
+    /* v15 tail: rating points, which are not the kill count. */
+    wr_i32(f, s->rating_points);
+    /* v16 tail: galaxy-wide stellar life state, sparse. */
+    wr_u16(f, (unsigned)s->dead_count);
+    for (i = 0; i < s->dead_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->dead_slot[i]);
+        wr_u16(f, (unsigned)s->dead_state[i]);
+    }
     fclose(f);
     return NOV_OK;
 }
@@ -494,6 +823,8 @@ int nov_save_read(const char *path, nov_save_blob *s)
     unsigned u;
     int i;
     int nesc;
+    int ninv;
+    int nmisn;
     if (path == NULL || s == NULL) {
         return NOV_ERR_ARG;
     }
@@ -543,29 +874,33 @@ int nov_save_read(const char *path, nov_save_blob *s)
         fclose(f);
         return NOV_ERR_FORMAT;
     }
-    s->inv_count = (int)u;
-    if (s->inv_count > NOV_PORT_INV_MAX) {
-        s->inv_count = NOV_PORT_INV_MAX;
-    }
-    for (i = 0; i < s->inv_count; i++) {
+    /*
+     * A count past our capacity is read to the end and the surplus
+     * dropped, not skipped over: leaving those bytes in the stream
+     * would misalign every field after them.
+     */
+    ninv = (int)u;
+    s->inv_count = ninv > NOV_PORT_INV_MAX ? NOV_PORT_INV_MAX : ninv;
+    for (i = 0; i < ninv; i++) {
+        nov_inv_slot spill;
+        nov_inv_slot *dst = i < NOV_PORT_INV_MAX ? &s->inv[i] : &spill;
+        int pr = 0;
+
         if (!rd_u16(f, &u)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->inv[i].id = (nov_i16)u;
+        dst->id = (nov_i16)u;
         if (!rd_u16(f, &u)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->inv[i].count = (nov_i16)u;
-        {
-            int pr = 0;
-            if (!rd_i32(f, &pr)) {
-                fclose(f);
-                return NOV_ERR_FORMAT;
-            }
-            s->inv[i].unit_price = pr;
+        dst->count = (nov_i16)u;
+        if (!rd_i32(f, &pr)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
         }
+        dst->unit_price = pr;
     }
     if (!rd_u16(f, &u)) {
         fclose(f);
@@ -573,21 +908,27 @@ int nov_save_read(const char *path, nov_save_blob *s)
     }
     nesc = (int)u;
     nov_escort_init(&s->escorts);
-    for (i = 0; i < nesc && i < NOV_ESCORT_MAX; i++) {
+    for (i = 0; i < nesc; i++) {
+        nov_escort_slot spill;
+        nov_escort_slot *dst =
+            i < NOV_ESCORT_MAX ? &s->escorts.slots[i] : &spill;
         int cost = 0;
+
         if (!rd_u16(f, &u) || !rd_i32(f, &cost)) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->escorts.slots[i].used = 1;
-        s->escorts.slots[i].ship_id = (nov_i16)u;
-        s->escorts.slots[i].hire_cost = cost;
-        if (fread(s->escorts.slots[i].name, 1, 32, f) != 32) {
+        dst->used = 1;
+        dst->ship_id = (nov_i16)u;
+        dst->hire_cost = cost;
+        if (fread(dst->name, 1, 32, f) != 32) {
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->escorts.slots[i].name[31] = '\0';
-        s->escorts.count++;
+        dst->name[31] = '\0';
+        if (i < NOV_ESCORT_MAX) {
+            s->escorts.count++;
+        }
     }
     if (ver >= 2) {
         if (!rd_i32(f, &s->legal) || !rd_i32(f, &s->combat_rating) ||
@@ -604,12 +945,15 @@ int nov_save_read(const char *path, nov_save_blob *s)
             fclose(f);
             return NOV_ERR_FORMAT;
         }
-        s->mission_count = (int)u;
-        if (s->mission_count > NOV_MISN_ACTIVE_MAX) {
-            s->mission_count = NOV_MISN_ACTIVE_MAX;
-        }
-        for (i = 0; i < s->mission_count; i++) {
-            if (!rd_misn(f, &s->missions[i])) {
+        nmisn = (int)u;
+        s->mission_count =
+            nmisn > NOV_MISN_ACTIVE_MAX ? NOV_MISN_ACTIVE_MAX : nmisn;
+        for (i = 0; i < nmisn; i++) {
+            nov_save_misn spill;
+            nov_save_misn *dst =
+                i < NOV_MISN_ACTIVE_MAX ? &s->missions[i] : &spill;
+
+            if (!rd_misn(f, dst)) {
                 fclose(f);
                 return NOV_ERR_FORMAT;
             }
@@ -678,6 +1022,154 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->escorts.slots[i].sell_off = (b & 1) ? 1 : 0;
             s->escorts.slots[i].upgrade = (b & 2) ? 1 : 0;
+        }
+    }
+    if (ver >= 7) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 16u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->oops_count = (int)n;
+        for (i = 0; i < s->oops_count; i++) {
+            unsigned slot = 0;
+            unsigned spb = 0;
+            unsigned days = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &spb) || !rd_u16(f, &days)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->oops_slot[i] = (nov_i16)slot;
+            s->oops_spob[i] = (nov_i16)spb;
+            s->oops_days[i] = (nov_i16)days;
+        }
+    }
+    if (ver >= 8) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 32u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->junk_count = (int)n;
+        for (i = 0; i < s->junk_count; i++) {
+            unsigned slot = 0;
+            unsigned tons = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &tons)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->junk_slot[i] = (nov_i16)slot;
+            s->junk_tons[i] = (nov_i16)tons;
+        }
+    }
+    if (ver >= 9) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 64u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->def_count = (int)n;
+        for (i = 0; i < s->def_count; i++) {
+            unsigned slot = 0;
+            unsigned ships = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &ships)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->def_slot[i] = (nov_i16)slot;
+            s->def_ships[i] = (nov_i16)ships;
+        }
+    }
+    if (ver >= 10) {
+        unsigned n = 0;
+
+        if (!rd_u16(f, &n) || n > 64u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->reinf_count = (int)n;
+        for (i = 0; i < s->reinf_count; i++) {
+            unsigned slot = 0;
+            unsigned left = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &left)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->reinf_slot[i] = (nov_i16)slot;
+            s->reinf_left[i] = (nov_i16)left;
+        }
+    }
+    if (ver >= 11) {
+        for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_save_misn *m = &s->missions[i];
+
+            if (fread(m->ship_name, 1, 64, f) != 64 ||
+                fread(m->ship_subtitle, 1, 64, f) != 64 ||
+                !rd_i32(f, &m->specials_destroyed) ||
+                !rd_i32(f, &m->specials_disabled) ||
+                !rd_i32(f, &m->date_post_inc)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            m->ship_name[63] = '\0';
+            m->ship_subtitle[63] = '\0';
+        }
+    }
+    if (ver >= 12) {
+        for (i = 0; i < s->mission_count && i < NOV_MISN_ACTIVE_MAX; i++) {
+            nov_save_misn *m = &s->missions[i];
+
+            if (!rd_i32(f, &m->ship_done_fired) ||
+                !rd_i32(f, &m->specials_seen)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+        }
+    }
+    if (ver >= 13) {
+        if (!rd_i32(f, &s->dead)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 14) {
+        if (fread(s->pers_retired, 1, sizeof(s->pers_retired), f) !=
+            sizeof(s->pers_retired)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 15) {
+        if (!rd_i32(f, &s->rating_points)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+    }
+    if (ver >= 16) {
+        unsigned dn = 0;
+
+        if (!rd_u16(f, &dn)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->dead_count = (int)dn > 64 ? 64 : (int)dn;
+        for (i = 0; i < s->dead_count; i++) {
+            unsigned a = 0;
+            unsigned b = 0;
+
+            if (!rd_u16(f, &a) || !rd_u16(f, &b)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->dead_slot[i] = (nov_i16)a;
+            s->dead_state[i] = (nov_i16)b;
         }
     }
     fclose(f);

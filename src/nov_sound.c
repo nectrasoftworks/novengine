@@ -106,8 +106,9 @@ float nov_sound_duration(const unsigned char *snd, unsigned long size)
  * Play a cue and remember how long it should last, so nov_sound_playing
  * can answer without a mixer.
  *
- * PE: FUN_0046aad0 — subset, the PE hands the resource to the mixer and
- * asks it later (FUN_004d6770); duration never enters the picture.
+ * PE: FUN_004bc2a0 — subset, the resource-to-mixer play path (FUN_0046aad0
+ * that the old note cited is a one-line volume/pan setter). The PE asks
+ * later through FUN_004d6770; duration never enters its picture.
  */
 int nov_sound_play_for(const char *tag, float dur_s)
 {

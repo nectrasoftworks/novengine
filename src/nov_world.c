@@ -1,5 +1,7 @@
 #include "nov_world.h"
 
+#include "nov_bits.h"
+#include "nov_port.h"
 #include "nov_endian.h"
 #include "nov_rmap.h"
 
@@ -208,7 +210,7 @@ int nov_stellar_animates(const nov_stellar *st)
      * CustPicID (see nov_stellar_anim_step). A gate that is no longer in
      * use still animates until it has closed back down to frame 0.
      */
-    if (nov_spob_is_transit(&st->spob)) {
+    if (nov_spob_is_hypergate(&st->spob)) {
         return st->gate_active > 0.0f || st->frame > 0;
     }
     inverted = (st->spob.flags2 & NOV_SPOB2_ANIM_DEAD) != 0u;
@@ -219,9 +221,11 @@ int nov_stellar_animates(const nov_stellar *st)
 /*
  * Advance one stellar's animation.
  *
- * PE: FUN_0042cd10 — close, AnimDelay, Frame0Bias, Flags2 0x0001 / 0x0002
- * and the gate's open-work-close strip; the PE advances frames through its
- * sprite library (FUN_004781f0) instead of a per-stellar timer.
+ * PE: FUN_0042cd10 — match. It keeps a per-stellar timer (spob+0x490 +=
+ * frameDelta, compared against AnimDelay at +0x470); the gate branch is
+ * the hypergate flag 0x1000 alone (wormholes take the plain strip);
+ * AnimDelay 0 steps every frame; and the out-of-range split defaults to
+ * floor(frames/2).
  */
 void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
 {
@@ -239,9 +243,13 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
             st->gate_active = 0.0f;
         }
     }
-    if (st->anim_delay <= 0.0f) {
-        return;
-    }
+    /*
+     * AnimDelay 0 means EVERY frame, not never: the PE steps when
+     * frames <= its per-stellar timer, and 0 <= timer is always true.
+     * All 35 shipped hypergates sit in the zero bucket, so a zero here
+     * must animate, not freeze. A step of 0 is clamped to dt below so
+     * exactly one frame advances per call.
+     */
     sp = nov_stellar_current_sprite(st, NULL, NULL);
     if (sp == NULL) {
         return;
@@ -252,6 +260,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     }
     if (st->frame < 0 || st->frame >= frames) {
         st->frame = 0;
+    }
+    if (st->next_frame < 0 || st->next_frame >= frames) {
+        st->next_frame = 0;
     }
 
     /*
@@ -265,16 +276,20 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
      * opening backwards down to frame 0, where it rests closed. Cycling
      * the whole strip modulo is what made gates open and shut forever.
      */
-    if (nov_spob_is_transit(&st->spob)) {
+    if (nov_spob_is_hypergate(&st->spob)) {
         int split = st->spob.cust_pic_id;
         int active = st->gate_active > 0.0f;
 
+        /* Out-of-range CustPicID splits at floor(frames/2), as the PE. */
         if (split < 1 || split >= frames - 1) {
-            split = (frames + 1) / 2;
+            split = frames / 2;
         }
         step = st->anim_delay;
         if (active && st->frame == split && st->spob.frame0_bias > 1) {
             step *= (float)st->spob.frame0_bias;
+        }
+        if (step <= 0.0f) {
+            step = dt; /* AnimDelay 0: one frame per call */
         }
         st->anim_t += dt;
         while (st->anim_t >= step) {
@@ -313,6 +328,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
             if (active && st->frame == split && st->spob.frame0_bias > 1) {
                 step *= (float)st->spob.frame0_bias;
             }
+            if (step <= 0.0f) {
+                step = dt;
+            }
         }
         return;
     }
@@ -320,38 +338,66 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     /*
      * Bible Frame0Bias: "if greater than 1, this is used as a multiplier
      * to extend the display time of the first frame". PE applies it only
-     * while frame 0 is showing and only when no return-to-zero flag is
-     * pending.
+     * while frame 0 is showing.
+     *
+     * The PE keeps TWO frame counters (spob +0x476 the displayed frame,
+     * +0x478 the advancing source) and, unlike a plain modulo counter,
+     * resets its timer to ZERO on each step and advances AT MOST one
+     * frame per call — it discards the timer remainder rather than
+     * carrying it. Frame0Bias only ever multiplies the delay, never
+     * bounds the frame. #51.
      */
     step = st->anim_delay;
     if (st->frame == 0 && st->spob.frame0_bias > 1) {
         step *= (float)st->spob.frame0_bias;
     }
+    if (step <= 0.0f) {
+        step = dt; /* AnimDelay 0: one frame per call */
+    }
 
     st->anim_t += dt;
-    while (st->anim_t >= step) {
-        st->anim_t -= step;
-        if ((st->spob.flags2 & NOV_SPOB2_FRAME0_BETWEEN) != 0u &&
-            st->frame != 0) {
-            /* 0x0001: frame 0 is shown after each subsequent frame. */
-            st->frame = 0;
-        } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
-                   rnd != NULL) {
-            int next = st->frame;
-            int guard = 0;
+    if (st->anim_t < step) {
+        return;
+    }
+    st->anim_t = 0.0f; /* PE clears the timer; it does not subtract. */
 
-            /* 0x0002: never the same frame twice in a row. */
-            while (next == st->frame && guard++ < 32) {
-                next = rnd(frames);
-            }
-            st->frame = next;
+    if ((st->spob.flags2 & NOV_SPOB2_FRAME0_BETWEEN) != 0u) {
+        /*
+         * 0x0001: frame 0 is shown after each subsequent frame, so the
+         * sequence is 0, 1, 0, 2, 0, 3 ... The source counter (+0x478)
+         * carries which real frame comes next and steps over frame 0 —
+         * a plain modulo counter cannot, and animated 0, 1, 0, 1 here.
+         */
+        if (st->frame != 0) {
+            st->frame = 0;
         } else {
-            st->frame = (st->frame + 1) % frames;
+            st->frame = st->next_frame;
+            if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) == 0u) {
+                st->next_frame = (st->next_frame + 1) % frames;
+                if (st->next_frame == 0) {
+                    st->next_frame = 1;
+                }
+            } else if (rnd != NULL && frames > 1) {
+                int guard = 0;
+
+                do {
+                    st->next_frame = rnd(frames);
+                } while ((st->next_frame == 0 ||
+                          st->next_frame == st->frame) && guard++ < 32);
+            }
         }
-        step = st->anim_delay;
-        if (st->frame == 0 && st->spob.frame0_bias > 1) {
-            step *= (float)st->spob.frame0_bias;
+    } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
+               rnd != NULL) {
+        /* 0x0002: never the same frame twice in a row. */
+        int next = st->frame;
+        int guard = 0;
+
+        while (next == st->frame && guard++ < 32) {
+            next = rnd(frames);
         }
+        st->frame = next;
+    } else {
+        st->frame = (st->frame + 1) % frames;
     }
 }
 
@@ -442,17 +488,33 @@ int nov_world_stellar_fire(nov_world *w,
 /*
  * PE 0046e2f0 clamps the squared distance so a ship sitting on top of a
  * stellar is not flung to infinity. Distances are scaled by 0.01 first —
- * the same hundredths-of-a-pixel unit the asteroid and shot code uses.
+ * the same hundredths-of-a-pixel unit the asteroid and shot code uses —
+ * and the floor on the SCALED square is 30.0 (the float at 0x00575860),
+ * so the pull stops growing about 550 pixels out. A floor of 0.01 here
+ * let it keep growing to within ten pixels, three thousand times too
+ * strong at the bottom, which slingshotted anything that drifted close.
  */
 #define NOV_GRAV_UNIT 0.01f
-#define NOV_GRAV_MIN_D2 0.01f
+#define NOV_GRAV_MIN_D2 30.0f
 
 /*
+ * All four arms are here now. The hull flag (arm 1) is shïp disk +0x726
+ * bit 0x20 — a different bit in a different word from the inertialess
+ * flag — and the player-only gate on the outfit scan (arm 3) is the
+ * caller's, which is why an NPC must pass has_grav_resist = 0. No
+ * shipped hull sets the flag, so arm 1 is plug-in-only.
+ *
  * PE: FUN_0046e120 — match.
  */
-int nov_world_grav_exempt(int inertialess, int has_grav_resist)
+int nov_world_grav_exempt(int hull_exempt,
+                          int inertialess,
+                          int has_grav_resist)
 {
-    return (inertialess || has_grav_resist) ? 1 : 0;
+    /* Arms 1 and 2 answer for anyone; arm 4 is the caller's to gate. */
+    if (hull_exempt || inertialess) {
+        return 1;
+    }
+    return has_grav_resist ? 1 : 0;
 }
 
 /*
@@ -518,7 +580,9 @@ static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
      */
     size = (float)(disp_w > 0 ? disp_w : (disp_h > 0 ? disp_h : 0));
     if (size <= 0.0f) {
-        size = NOV_LAND_WIDTH_NO_SPRITE;
+        /* No sprite at all: the PE lands within a flat 75, not the
+         * width-scaled figure it uses for a real sprite. */
+        return NOV_LAND_WIDTH_NO_SPRITE;
     }
     return (float)(int)(size * NOV_LAND_RADIUS_SCALE + 0.5f);
 }
@@ -553,7 +617,10 @@ static int in_aabb(float x, float y, const nov_stellar *st, float half)
  * PE: none — the PE has every sÿst and spöb resident from FUN_004bd3c0 and
  * only moves an index; nothing there corresponds to loading a system.
  */
-int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
+int nov_world_load_system(nov_world *w,
+                          const nov_store *store,
+                          nov_i16 syst_id,
+                          const struct nov_pilot *pilot)
 {
     nov_type t_syst;
     nov_type t_spob;
@@ -620,8 +687,19 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
         /* PE seeds current armour from Strength (runtime +0x3c <- +0x40). */
         st->armour = spob.strength;
         st->destroyed = 0;
-        st->regen_left = 0.0f;
+        st->regen_days = -1;
         nov_dom_init(&st->dom, &spob);
+        /*
+         * The surviving defense count is persistent (PE spöb +0x466):
+         * a fleet thinned on an earlier visit stays thinned.
+         */
+        if (pilot != NULL && spob.id >= 128 && spob.id < 128 + 0x800) {
+            nov_i16 left = nov_pilot_def_left(pilot, spob.id);
+
+            if (left >= 0) {
+                st->dom.fleet_left = left;
+            }
+        }
         nov_combat_init(&st->combat);
         st->has_weapon =
             spob.weapon >= 128 &&
@@ -636,10 +714,37 @@ int nov_world_load_system(nov_world *w, const nov_store *store, nov_i16 syst_id)
          *
          * PE: FUN_004b4690 — close, the START_DEAD arm.
          */
-        if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
+        /*
+         * The PE's START_DEAD arm has no Strength condition — Flags2
+         * 0x0040 alone starts the stellar destroyed (no shipped spöb
+         * sets it, so this is plug-in-only).
+         */
+        if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u) {
             st->destroyed = 1;
             st->armour = -1;
-            st->regen_left = (float)spob.dead_time;
+            st->regen_days = spob.dead_time;
+        }
+        /*
+         * The pilot's galaxy-wide life map overrides the authored
+         * state: a world destroyed (or regenerated) from another
+         * system arrives here in the state the script left it in.
+         */
+        if (pilot != NULL) {
+            nov_i16 dead = nov_pilot_spob_dead(pilot, spob.id);
+
+            if (dead == -2) {
+                st->destroyed = 0;
+                st->regen_days = -1;
+                st->armour = spob.strength;
+            } else if (dead == -1) {
+                st->destroyed = 1;
+                st->armour = -1;
+                st->regen_days = -1; /* never comes back; tick pins it */
+            } else if (dead > 0) {
+                st->destroyed = 1;
+                st->armour = -1;
+                st->regen_days = dead - 1;
+            }
         }
         n++;
     }
@@ -847,7 +952,9 @@ const nov_stellar *nov_world_approach_target(const nov_world *w,
             !nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
-        near_r = st->radius > NOV_LAND_NEAR_R ? st->radius : NOV_LAND_NEAR_R;
+        /* The approach box is a FLAT 250 (PE) — it does not widen
+         * with the stellar's landing radius. */
+        near_r = NOV_LAND_NEAR_R;
         if (in_aabb(x, y, st, near_r)) {
             return st;
         }
@@ -871,7 +978,18 @@ const nov_stellar *nov_world_transit_target(const nov_world *w,
     }
     for (i = 0; i < w->stellar_count; i++) {
         const nov_stellar *st = &w->stellars[i];
+
         if (!st->valid || !nov_spob_is_transit(&st->spob)) {
+            continue;
+        }
+        /*
+         * The PE applies the CanLand gate (FUN_0046e3f0) to everything
+         * and only branches on the transit flags AFTER the approach
+         * succeeds — so a transit body with CanLand clear is refused.
+         * Sixteen shipped hypergates carry Flags1 0x30 (bit 0 clear) and
+         * are not enterable in the original; our scan let them through.
+         */
+        if (!nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
         if (in_aabb(x, y, st, st->radius)) {
@@ -937,51 +1055,69 @@ int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
         return 0;
     }
     st->armour -= damage;
-    if (st->armour > 0) {
+    /* The PE destroys strictly below zero (FUN_0046e3c0: armour < 0);
+     * a stellar sitting at exactly 0 armour survives. */
+    if (st->armour >= 0) {
         return 0;
     }
-    st->armour = 0;
     st->destroyed = 1;
     /*
-     * DeadTime: 0 regenerates at the end of the day, -1 never. We hold a
-     * seconds countdown; the day case is driven by the caller's calendar.
+     * Arm the DeadTime counter in DAYS (PE StellarTick 004381b5 copies
+     * +0x47a to +0x47c on death): 0 comes back at the next day boundary,
+     * a negative value never does — the day tick pins it.
      */
-    st->regen_left = (st->spob.dead_time > 0)
-                         ? (float)st->spob.dead_time
-                         : 0.0f;
+    st->regen_days = st->spob.dead_time;
     return 1;
 }
 
 /*
- * PE: FUN_00437e20 [StellarTick] — close, the DeadTime countdown; the PE
- * runs the end-of-day DeadTime 0 case from FUN_00466cb0 instead.
+ * PE: FUN_00466cb0 [DayTick] — match, its per-spöb armour arm: the
+ * daily heal for living stellars, the day-count DeadTime, the OnRegen
+ * string on the way back.
  */
-int nov_world_regen_step(nov_world *w, float dt)
+int nov_world_day_tick(nov_world *w,
+                       struct nov_bits *bits,
+                       int *regen_idx,
+                       int max_out)
 {
     int i;
+    int n = 0;
 
-    if (w == NULL || dt <= 0.0f) {
-        return -1;
+    if (w == NULL) {
+        return 0;
     }
     for (i = 0; i < w->stellar_count; i++) {
         nov_stellar *st = &w->stellars[i];
 
-        if (!st->valid || !st->destroyed) {
+        if (!st->valid) {
+            continue;
+        }
+        if (!st->destroyed) {
+            /* Living stellars heal to full every day (00466cb0). */
+            if (st->spob.strength > 0) {
+                st->armour = st->spob.strength;
+            }
+            st->regen_days = -1;
             continue;
         }
         if (st->spob.dead_time < 0) {
-            continue; /* never regenerates on its own */
+            st->regen_days = 1; /* pinned: never counts out */
+            continue;
         }
-        if (st->spob.dead_time == 0) {
-            continue; /* the caller regenerates these on the day tick */
+        st->regen_days--;
+        if (st->regen_days >= 1) {
+            continue;
         }
-        st->regen_left -= dt;
-        if (st->regen_left <= 0.0f) {
-            st->destroyed = 0;
-            st->armour = st->spob.strength;
-            st->regen_left = 0.0f;
-            return i;
+        st->regen_days = -1;
+        st->destroyed = 0;
+        st->armour = st->spob.strength;
+        if (bits != NULL && st->spob.on_regen[0] != '\0') {
+            (void)nov_bits_apply(bits, st->spob.on_regen);
         }
+        if (regen_idx != NULL && n < max_out) {
+            regen_idx[n] = i;
+        }
+        n++;
     }
-    return -1;
+    return n;
 }

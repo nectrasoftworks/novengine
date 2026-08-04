@@ -11,6 +11,50 @@
 #endif
 
 /*
+ * PE: FUN_00469760 — match, its escort sweep: only a hull whose class
+ * AiType is below 3 adds its Cargo, so the freighter wingmen carry for
+ * you and the warships do not. The 32000 clamp is the caller's, taken
+ * with the player's own hold.
+ */
+int nov_escort_cargo_capacity(const nov_escort_fleet *f,
+                              const nov_store *store)
+{
+    nov_type t;
+    int i;
+    int total = 0;
+
+    if (f == NULL || store == NULL ||
+        nov_type_parse("ship", &t) != NOV_OK) {
+        return 0;
+    }
+    for (i = 0; i < NOV_ESCORT_MAX; i++) {
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_ship_class cls;
+
+        if (!f->slots[i].used) {
+            continue;
+        }
+        ref = nov_store_find(store, &t, f->slots[i].ship_id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_ship_parse(&cls, f->slots[i].ship_id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if (cls.inherent_ai >= 3) {
+            continue;
+        }
+        total += (int)cls.cargo;
+    }
+    return total;
+}
+
+/*
  * Empty the roster.
  *
  * PE: none — PE keeps one global 16-slot roster; ours is caller-owned
@@ -27,7 +71,13 @@ void nov_escort_init(nov_escort_fleet *f)
 /*
  * Is there room for one more escort?
  *
- * PE: FUN_00468920 [CanHireEscort] — match.
+ * PE: FUN_00468920 [CanHireEscort] — close. The limit of six is the
+ * PE's, but what it counts is not what we count. The PE sweeps the live
+ * ship array and counts ships that are alive, parented to the player
+ * (+0x9a == 0), in escort state (+0x88 == 6) and NOT linked to a mission
+ * (+0xc8d2 == -1). So a mission's escort does not use up a hire slot,
+ * and a roster entry with no ship in the sky does not either. We count
+ * roster entries, which is neither.
  */
 int nov_escort_can_hire(const nov_escort_fleet *f)
 {
@@ -39,11 +89,14 @@ int nov_escort_can_hire(const nov_escort_fleet *f)
 }
 
 /*
- * Take on an escort, charging the player.
+ * Take on an escort, charging the player a TENTH of the hull's adjusted
+ * price. The hire arm subtracts AdjustPrice(cost) x 0.1 (0x00575950 =
+ * 0.1, through the truncate idiom), not the full price — the same tenth
+ * a sold escort refunds (nov_escort_settle_orders) — and re-rolls the
+ * hull's hire availability afterward. We charged a quarter with a
+ * 1000-credit floor.
  *
- * PE: FUN_00492f30 [ShipyardDialog] — close, PE hires through the
- * shipyard in hire mode and charges the hull's adjusted price; the
- * cost ÷ 4 default here is ours.
+ * PE: FUN_00492f30 [ShipyardDialog] — match, its hire-mode charge.
  */
 int nov_escort_hire(nov_escort_fleet *f,
                     const nov_store *store,
@@ -75,9 +128,10 @@ int nov_escort_hire(nov_escort_fleet *f,
         }
     }
     if (price <= 0) {
-        price = cls.cost > 0 ? (int)(cls.cost / 4) : 10000;
-        if (price < 1000) {
-            price = 1000;
+        /* A tenth of the hull's cost, truncated (PE 0x00575950). */
+        price = cls.cost > 0 ? (int)((float)cls.cost * 0.1f) : 1000;
+        if (price < 1) {
+            price = 1;
         }
     }
     if (credits != NULL) {
@@ -152,7 +206,10 @@ int nov_escort_nth_used(const nov_escort_fleet *f, int n)
 /*
  * Dismiss by list position, which is what the escort dialog selects.
  *
- * PE: FUN_00446150 [EscortDialog] — subset, its item 5.
+ * PE: none. FUN_00446150 is the MISSION dialog — its item 5 is Abort
+ * Mission (docking the legal record by 5 x mission+0x1e per system),
+ * which releases mission-linked ships and only resembles dismissal.
+ * There is no PE anchor for dismissing a hired escort by list index.
  */
 int nov_escort_dismiss_nth(nov_escort_fleet *f, int n)
 {
@@ -293,7 +350,12 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
             continue;
         }
         if (io_credits != NULL) {
-            *io_credits += (int)cls.cost;
+            /*
+             * Bible EscSellValue, not the purchase price: a sold escort
+             * pays what its class is worth secondhand, defaulting to a
+             * tenth of the hull's cost.
+             */
+            *io_credits += (int)nov_ship_escort_sell_value(&cls);
         }
         memset(sl, 0, sizeof(*sl));
         if (f->count > 0) {
@@ -311,8 +373,35 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
         if (nov_escort_ship_class(&cls, store, sl->ship_id) != NOV_OK) {
             continue;
         }
+        /*
+         * The upgrade only happens when the class HAS one (Bible
+         * UpgradeTo; the PE's own dialog greys the order out otherwise),
+         * and it costs EscUpgrdCost — not the price of a new hull.
+         */
+        if (cls.upgrade_to < 128) {
+            sl->upgrade = 0;
+            continue;
+        }
+        /*
+         * The upgrade only fires when the player can AFFORD it, and the
+         * order flag clears on success alone (PE FUN_004229d0): an
+         * unaffordable upgrade is left standing, not run into negative
+         * credits, and retries next visit.
+         */
         if (io_credits != NULL) {
-            *io_credits -= (int)cls.cost;
+            if (*io_credits < (int)cls.upgrade_cost) {
+                continue;
+            }
+            *io_credits -= (int)cls.upgrade_cost;
+        }
+        /* The escort becomes the better ship. */
+        sl->ship_id = cls.upgrade_to;
+        {
+            nov_ship_class up;
+
+            if (nov_escort_ship_class(&up, store, sl->ship_id) == NOV_OK) {
+                snprintf(sl->name, sizeof(sl->name), "%.63s", up.name);
+            }
         }
         sl->upgrade = 0;
         upgraded++;

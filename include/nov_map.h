@@ -71,6 +71,15 @@ typedef struct nov_map_state {
     nov_i16 pan_y;
     nov_i16 selected; /* system id under the cursor/brackets, or -1 */
     int     show_borders;
+    /*
+     * The border raster's coarse-to-fine state (PE DAT_007dcf8e step and
+     * DAT_007dcf46 done flag). The PE rasterizes at 1/8 resolution first
+     * so the map appears at once, then halves the step each pass — 8, 4,
+     * 2, 1 — until the raster is exact, and stops recomputing. Any pan,
+     * zoom or re-toggle restarts it at 8 (FUN_004a9d10).
+     */
+    int     border_step;
+    int     border_done;
     /* Destination selection, mirroring ship +0x6a / +0x6c. */
     int     nav_mode;
     int     nav_index;
@@ -128,6 +137,26 @@ void nov_map_unproject(const nov_map_state *m,
  *
  * PE: 004a74f0 [MapFilter, no Ghidra function symbol] — match.
  */
+/*
+ * Restart the border raster at its coarsest step. Called whenever what
+ * the raster depends on moves: a pan, a zoom, or the Show Borders
+ * toggle going back on.
+ *
+ * PE: FUN_004a9d10 [BorderRasterRestart] — match (its step 8, cleared
+ * done flag and invalidated cache).
+ */
+void nov_map_borders_restart(nov_map_state *m);
+
+/*
+ * Advance one refinement pass: returns the step to rasterize at now,
+ * and halves it for next time. Returns 1 once the raster is exact, and
+ * keeps returning 1 without further work after that.
+ *
+ * PE: FUN_004a9d50 [BorderRasterPass] — match, its step clamp and the
+ * halving its caller drives.
+ */
+int nov_map_borders_step(nov_map_state *m);
+
 int nov_map_zoom_in(nov_map_state *m);
 int nov_map_zoom_out(nov_map_state *m);
 
@@ -232,7 +261,7 @@ int nov_map_name_matches(const char *name, const char *prefix);
  *
  * PE: FUN_00456480 [HypergateUse] — subset.
  */
-void nov_map_gate_begin(nov_map_state *m,
+int nov_map_gate_begin(nov_map_state *m,
                         const nov_i16 *dests,
                         int count);
 void nov_map_gate_end(nov_map_state *m);
@@ -247,7 +276,12 @@ int nov_map_gate_select(nov_map_state *m, nov_i16 syst_id);
 
 void nov_map_route_clear(nov_map_state *m);
 int nov_map_route_add(nov_map_state *m, nov_i16 syst_id);
-void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
+struct nov_galaxy;
+struct nov_store;
+void nov_map_route_commit(nov_map_state *m,
+                          const nov_i16 *links,
+                          const struct nov_galaxy *g,
+                          const struct nov_store *store);
 
 /*
  * Arriving in `syst_id` consumes the leading hop of a plotted route and
@@ -258,7 +292,9 @@ void nov_map_route_commit(nov_map_state *m, const nov_i16 *links);
  */
 int nov_map_route_arrive(nov_map_state *m,
                          nov_i16 syst_id,
-                         const nov_i16 *links);
+                         const nov_i16 *links,
+                         const struct nov_galaxy *g,
+                         const struct nov_store *store);
 
 #ifdef __cplusplus
 }

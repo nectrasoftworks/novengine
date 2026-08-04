@@ -4,8 +4,21 @@
  * respawn set, and the save-blob pack/apply pair — carved out of
  * main.c. App layer only.
  */
-#include "nov_app.h"
+#include "nov_notify.h"
 #include "nov_rnd.h"
+#include "nov_app.h"
+
+/*
+ * Owned by the app layer (nov_app_state.c). The offer list needs the
+ * spöb -> system table, the government relations AvailStel's ally,
+ * enemy and classmate bands ask about, and AvailRandom's roll table.
+ * Pulling in nov_app_state.h would drag every other global with it and
+ * shadow half this file's parameters.
+ */
+extern nov_galaxy galaxy;
+extern nov_govt_table govts;
+extern nov_misn_rolls misn_rolls;
+extern nov_misn_pool misn_pool;
 
 #include "nov_bits.h"
 #include "nov_char.h"
@@ -14,6 +27,7 @@
 #include "nov_font.h"
 #include "nov_hail.h"
 #include "nov_intf.h"
+#include "nov_log.h"
 #include "nov_pers.h"
 #include "nov_plt.h"
 #include "nov_trade.h"
@@ -72,6 +86,11 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_pilot_meta(blob, pilot);
     nov_save_pack_legal(blob, lg);
     nov_save_pack_missions(blob, missions);
+    nov_save_pack_oops(blob, &oopses);
+    nov_save_pack_junk(blob, pilot);
+    nov_save_pack_defense(blob, pilot);
+    nov_save_pack_dead(blob, pilot);
+    nov_save_pack_reinf(blob, pilot);
 }
 
 /*
@@ -330,7 +349,14 @@ void apply_char_start(const nov_char *c,
         return;
     }
     pilot->credits = c->cash;
-    pilot->combat_rating = c->kills;
+    /*
+     * chär +0x1e goes to DAT_00735444, the rating accumulator
+     * (004cd55c) — not to the kill counter. Landing it in combat_rating
+     * left rating_points at zero, so every rating-gated mission and the
+     * STR# 138 rating word were wrong from the first frame.
+     */
+    pilot->rating_points = c->kills;
+    pilot->combat_rating = 0;
 
     /* Resource ids are 128-based; chär stores already-rebased indices. */
     if (game_ship_load(player, store, (nov_i16)(128 + c->ship_index)) !=
@@ -340,7 +366,8 @@ void apply_char_start(const nov_char *c,
     }
 
     syst_idx = nov_char_pick_system(c, char_rnd4);
-    if (nov_world_load_system(world, store, (nov_i16)(128 + syst_idx)) ==
+    if (nov_world_load_system(world, store, (nov_i16)(128 + syst_idx),
+                              pilot) ==
         NOV_OK) {
         hyper_dests_build(hyper, store, &world->syst);
     }
@@ -419,39 +446,42 @@ const char *hub_name(int id)
 void land_build_hub(const nov_spob *spob,
                            int can_recharge,
                            int *hub_ids,
+                           int *hub_on,
                            int *hub_n)
 {
+    int inhabited;
     int n = 0;
     if (spob == NULL || hub_ids == NULL || hub_n == NULL) {
         return;
     }
     /*
-     * PE order (draw table in 004a0220, DITL 1000): Leave, Recharge, Trade
-     * Center, Outfitter, Shipyard, Mission BBS, Bar. The Mission BBS and
-     * Recharge are gated only on the stellar being inhabited — spöb flag
-     * 0x0020 marks it uninhabited — while the three shops each have their
-     * own flag. Recharge is additionally gated at draw time on having
-     * credits and a part-empty tank, which the caller supplies.
+     * All seven, always, in the PE's own draw order (004a0220, DITL
+     * 1000). The PE never re-flows this list: every service keeps its
+     * fixed rect and the ones the stellar does not offer are drawn
+     * greyed. We used to omit them, so the buttons moved from planet to
+     * planet and a player could not learn where anything was.
+     *
+     * The Mission BBS and Recharge are gated only on the stellar being
+     * inhabited — spöb flag 0x0020 marks it uninhabited — while the
+     * three shops each have their own flag. Recharge is additionally
+     * gated on having credits and a part-empty tank, which the caller
+     * supplies. Leave is always live.
      */
-    if (!(spob->flags1 & NOV_SPOB_UNINHABITED) && can_recharge) {
-        hub_ids[n++] = HUB_RECHARGE;
-    }
-    if (nov_spob_has_trade(spob)) {
-        hub_ids[n++] = HUB_TRADE;
-    }
-    if (nov_spob_has_outfit(spob)) {
-        hub_ids[n++] = HUB_OUTFIT;
-    }
-    if (nov_spob_has_shipyard(spob)) {
-        hub_ids[n++] = HUB_SHIPYARD;
-    }
-    if (!(spob->flags1 & NOV_SPOB_UNINHABITED)) {
-        hub_ids[n++] = HUB_MISSIONS;
-    }
-    if (nov_spob_has_bar(spob)) {
-        hub_ids[n++] = HUB_BAR;
-    }
-    hub_ids[n++] = HUB_LEAVE;
+    inhabited = (spob->flags1 & NOV_SPOB_UNINHABITED) == 0;
+    hub_ids[n] = HUB_RECHARGE;
+    hub_on[n++] = inhabited && can_recharge;
+    hub_ids[n] = HUB_TRADE;
+    hub_on[n++] = nov_spob_has_trade(spob) != 0;
+    hub_ids[n] = HUB_OUTFIT;
+    hub_on[n++] = nov_spob_has_outfit(spob) != 0;
+    hub_ids[n] = HUB_SHIPYARD;
+    hub_on[n++] = nov_spob_has_shipyard(spob) != 0;
+    hub_ids[n] = HUB_MISSIONS;
+    hub_on[n++] = inhabited;
+    hub_ids[n] = HUB_BAR;
+    hub_on[n++] = nov_spob_has_bar(spob) != 0;
+    hub_ids[n] = HUB_LEAVE;
+    hub_on[n++] = 1;
     *hub_n = n;
 }
 
@@ -481,20 +511,49 @@ void print_desc_preview(const char *label, const char *text)
 }
 
 /*
+ * The player's Contribute mask for the offer builders, from the same
+ * source the shops use.
+ *
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset, see nov_port.h.
+ */
+void player_contrib_mask(const nov_store *st,
+                         sim_state *sim,
+                         nov_u32 out[2])
+{
+    nov_u32 clo = 0;
+    nov_u32 chi = 0;
+
+    nov_port_player_contribute(st, &sim->player.cls, &sim->pilot, &ranks,
+                               out);
+    /*
+     * Active cröns contribute too — the third arm of GetPlayerContribute
+     * (0046cca0 walks the crön runtime at DAT_005914c0, not a mission
+     * table as an earlier note here guessed).
+     */
+    nov_cron_contribute(&crons, &clo, &chi);
+    out[0] |= clo;
+    out[1] |= chi;
+}
+
+/*
  * Touch down: build the hub, start the ambient sound, advance the date
  * and pay the day's salary/tribute/cröns, roll the spaceport's own
  * mission offers and settle any mission that lands here.
  *
- * PE: FUN_00455e10 — subset, the half before PE hands off to its
- * spaceport dialog. The day tick (00466cb0) and the AvailLoc 3 offer
- * chain (00448670) are PE's, but it runs them from inside 00491f30.
+ * PE: FUN_00455e10 — subset. One ORDERING difference stands: the PE runs
+ * the day tick (00466cb0) on TAKEOFF, after the spaceport dialog returns
+ * (called from 00455e10 at the lift, not the landing), so a crön that
+ * fires changes prices and opens missions on the NEXT landing, and the
+ * day's tribute is not spendable until then. We advance the date here on
+ * landing instead. The AvailLoc 3 offer chain (00448670) is likewise
+ * the PE's, run from inside its own dialog. Moving the tick to takeoff
+ * is invasive enough to leave as a known divergence.
  */
 void enter_landed(const nov_stellar *st,
                   sim_state *sim,
                   port_state *port,
                   const nov_store *store,
                   SDL_Renderer *ren,
-                  int escort_fleet_count,
                   float *ambient)
 {
     /* The nineteen it used to take, unpacked from the two it takes now. */
@@ -529,7 +588,8 @@ void enter_landed(const nov_stellar *st,
         int can_recharge =
             vitals->fuel < vitals->max_fuel &&
             (dominated || (pilot != NULL && pilot->credits > 0));
-        land_build_hub(&st->spob, can_recharge, hub_ids, hub_n);
+        land_build_hub(&st->spob, can_recharge, hub_ids, port->hub_on,
+                       hub_n);
     }
     /* Caller binds nov_port_ui slots after enter_landed when pui available. */
     /*
@@ -586,23 +646,57 @@ void enter_landed(const nov_stellar *st,
                    pay > 0 ? "salary" : "dues", pay, pilot->credits);
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, cal, pilot);
+        {
+            nov_u32 base[2] = {0, 0};
+
+            nov_port_player_contribute(store, &sim->player.cls,
+                                       &sim->pilot, &ranks, base);
+            run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot,
+                         base[0], base[1]);
+        }
     }
     /*
      * PE 00448670(3): the spaceport dialog itself offers AvailLoc 3
      * missions, separately from the bar and the mission computer.
      */
     if (misn_offers != NULL && misn_offer_count != NULL && pilot != NULL) {
+        nov_u32 contrib[2];
+
+        player_contrib_mask(store, sim, contrib);
         *misn_offer_loc = NOV_MISN_LOC_SPACEPORT;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, st->spob.id,
-            NOV_MISN_LOC_SPACEPORT,
-            (unsigned)syst_id * 31u + (unsigned)st->spob.id + 7u,
-            &pilot->bits, pilot);
+        /*
+         * The PE rebuilds its whole available list here, in
+         * TryLandOrDock, and every screen you open afterwards reads
+         * that one list. Rebuilding per screen instead is the thing
+         * that would let a mission appear halfway through a visit.
+         */
+        nov_misn_pool_rebuild(
+            &misn_pool, store, st->spob.id,
+            &(nov_misn_avail){.bits = &pilot->bits,
+                              .pilot = pilot,
+                              .contrib = contrib,
+                              .log = missions,
+                              .fuel = vitals != NULL ? vitals->fuel : 0,
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .spob_syst = galaxy.spob_syst,
+                              .hull = &sim->player.cls,
+                              .spob_govt = st != NULL ? st->spob.government
+                                                      : (nov_i16)-1,
+                              .spob_id = st != NULL ? st->spob.id
+                                                    : (nov_i16)-1,
+                              .govts = &govts,
+                              .syst_links = sim->world.syst.hyperlinks,
+                              .syst_link_count = NOV_SYST_MAX_HYPER,
+                              .rolls = &misn_rolls,
+                              .syst_id = sim->world.syst.id});
+        /*
+         * The spaceport offers on the same timer the bar does — it is
+         * one of the five screens that call MisnOfferOne (00492224,
+         * 00492835). Only the mission computer shows a list.
+         */
+        *misn_offer_count = 0;
         *misn_offer_sel = 0;
-        if (*misn_offer_count > 0) {
-            printf("  Spaceport offers %d mission(s).\n", *misn_offer_count);
-        }
+        port_arm_offer(port, NOV_MISN_LOC_SPACEPORT);
     }
 
     if (missions != NULL && pilot != NULL) {
@@ -612,7 +706,8 @@ void enter_landed(const nov_stellar *st,
         mw.ranks = &ranks;
         mw.legal = &g_sim.legal;
         mw.legal_map = &legal_map;
-        int pay = nov_misn_on_land(missions, pilot, escort_fleet_count, &mw,
+        mw.govts = &govts;
+        int pay = nov_misn_on_land(missions, pilot, &mw,
                                    &ncomp);
         /* pay already applied to pilot->credits inside nov_misn_on_land */
         if (pay > 0) {
@@ -718,17 +813,136 @@ void leave_landed(sim_state *sim, port_state *port, int *mode)
 
 
 /*
- * PE 00448670(loc): each port dialog runs the offer chain for its own
- * AvailLoc when it opens — trading center 4, shipyard 5, outfitter 6 —
- * and a qualifying mission pops its offer dialog over the shop. Without
- * these three surfaces, 21 campaign missions could never be offered.
+ * Rebuild the available list after a mission has changed state. The PE
+ * does this from the tail of its mission arrival handler (FUN_00443780
+ * at 004438c0), which is the second and last place it rebuilds — an
+ * accepted mission leaves the board, and one its OnAccept unlocked
+ * joins it, without waiting for the next landing.
  *
- * PE: FUN_00448670 — close, PE's per-AvailLoc offer chain; the screen
- * switch and return-screen bookkeeping around it are ours.
+ * PE: FUN_0043cf00 — match, called from that site.
+ */
+void misn_pool_refresh(const nov_store *store, sim_state *sim,
+                       const nov_stellar *st)
+{
+    nov_u32 contrib[2];
+
+    if (store == NULL || sim == NULL || st == NULL) {
+        return;
+    }
+    player_contrib_mask(store, sim, contrib);
+    nov_misn_pool_rebuild(
+        &misn_pool, store, st->spob.id,
+        &(nov_misn_avail){.bits = &sim->pilot.bits,
+                          .pilot = &sim->pilot,
+                          .contrib = contrib,
+                          .log = &sim->missions,
+                          .fuel = sim->vitals.fuel,
+                          .hull_ai = sim->player.cls.inherent_ai,
+                          .spob_syst = galaxy.spob_syst,
+                          .hull = &sim->player.cls,
+                          .spob_govt = st->spob.government,
+                          .spob_id = st->spob.id,
+                          .govts = &govts,
+                          .syst_links = sim->world.syst.hyperlinks,
+                          .syst_link_count = NOV_SYST_MAX_HYPER,
+                          .rolls = &misn_rolls,
+                          .syst_id = sim->world.syst.id});
+}
+
+/*
+ * Arrive at a location that offers missions: forget nothing you have
+ * not been made to forget, and start the clock on the next approach.
+ *
+ * The PE arms the deadline at `now + 15` ticks on entering the bar
+ * (0047c938) and at `rnd(30) + now + 30` after each offer (004488ec).
+ * Ticks are the Mac's sixtieths of a second.
+ *
+ * PE: FUN_0047c8e0 / FUN_00448670 — match.
+ */
+void port_arm_offer(port_state *port, int avail_loc)
+{
+    if (port == NULL) {
+        return;
+    }
+    nov_misn_offer_enter(&port->offer_state, avail_loc);
+    port->offer_due_ms =
+        SDL_GetTicks() + NOV_MISN_OFFER_FIRST_TICKS * 1000u / 60u;
+}
+
+/*
+ * Somebody comes over. Returns 1 when an offer was put on screen.
+ *
+ * PE: FUN_00448670 [MisnOfferOne] — match, its scan, its MisnAvail
+ * re-test and its re-arm; the PE's re-test is FUN_00441b40 with
+ * param_2 = 1, which also refreshes the cached AvailBits byte.
+ */
+int port_tick_offer(port_state *port, int avail_loc, const nov_store *st,
+                    sim_state *sim)
+{
+    int idx;
+
+    if (port == NULL || sim == NULL || SDL_GetTicks() < port->offer_due_ms) {
+        return 0;
+    }
+    /*
+     * The deadline re-arms only when an offer actually fires
+     * (FUN_00448670 writes DAT_00776af4 on the return-1 path alone):
+     * a tick that finds nothing offerable retries next frame, and
+     * burns no RNG draw the PE would not.
+     */
+    {
+        nov_u32 contrib[2];
+
+        player_contrib_mask(st, sim, contrib);
+        idx = nov_misn_offer_next(
+            &misn_pool, &port->offer_state, avail_loc,
+            &(nov_misn_avail){.bits = &sim->pilot.bits,
+                              .pilot = &sim->pilot,
+                              .contrib = contrib,
+                              .log = &sim->missions,
+                              .fuel = sim->vitals.fuel,
+                              .hull_ai = sim->player.cls.inherent_ai,
+                              .hull = &sim->player.cls,
+                              .spob_govt = sim->landed != NULL
+                                               ? sim->landed->spob.government
+                                               : (nov_i16)-1,
+                              .spob_id = sim->landed != NULL
+                                             ? sim->landed->spob.id
+                                             : (nov_i16)-1,
+                              .govts = &govts});
+    }
+    if (idx < 0) {
+        return 0;
+    }
+    port->offer_due_ms = SDL_GetTicks() +
+                         (unsigned)(nov_rnd(NOV_MISN_OFFER_GAP_TICKS) +
+                                    NOV_MISN_OFFER_GAP_TICKS) *
+                             1000u / 60u;
+    port->offers[0] = misn_pool.entry[idx];
+    port->offer_count = 1;
+    port->offer_sel = 0;
+    return 1;
+}
+
+/*
+ * Each port dialog offers for its own AvailLoc — trading centre 4,
+ * shipyard 5, outfitter 6 — and a qualifying mission pops its offer
+ * dialog over the shop. Without these three surfaces, 21 campaign
+ * missions could never be offered.
+ *
+ * Entering only arms the approach timer; the offer itself arrives from
+ * the idle pass, as it does in the bar. All five of these screens call
+ * MisnOfferOne from their own dialogs (0048cad3, 0048ed09, 0049315c,
+ * and the spaceport's 00492224); only the mission computer shows a
+ * browsable list.
+ *
+ * PE: none for the enter hook. FUN_00448670 is not the offer chain —
+ * it sets *count = 0, calls a timer, then tests if (*count > 0), which
+ * is dead. The actual offering is the idle pass (port_tick_offer); this
+ * function only arms the approach timer.
  */
 void shop_offers_on_enter(int loc,
                           int ret_screen,
-                          unsigned seed,
                           const nov_store *store,
                           const nov_stellar *st,
                           sim_state *sim,
@@ -741,13 +955,25 @@ void shop_offers_on_enter(int loc,
     int *sel = &port->offer_sel;
     int *offer_loc = &port->offer_loc;
     int *land_screen = &port->screen;
+
+    (void)store;
+    (void)st;
     if (offers == NULL || count == NULL || pilot == NULL) {
         return;
     }
+    /*
+     * Read the list the landing built. The shop dialogs do not rebuild
+     * it — the PE only rebuilds on landing and when a mission changes
+     * state, and a shop you walk into is neither.
+     */
+    /*
+     * Trade, outfitter and shipyard offer on the timer too — all three
+     * call MisnOfferOne from their own dialogs (0048cad3, 0048ed09,
+     * 0049315c). Nothing here builds a list.
+     */
     *offer_loc = loc;
-    *count = nov_misn_build_offers(offers, NOV_MISN_OFFER_MAX, store,
-                                   st->spob.id, loc, seed, &pilot->bits,
-                                   pilot);
+    *count = 0;
+    port_arm_offer(port, loc);
     *sel = 0;
     if (*count > 0) {
         *offer_return = ret_screen;
@@ -788,7 +1014,6 @@ void activate_hub_service(int svc,
     int *misn_offer_sel = &port->offer_sel;
     int *misn_offer_loc = &port->offer_loc;
     nov_misn_log *missions = &sim->missions;
-    const nov_world *world = &sim->world;
     nov_player_vitals *vitals = &sim->vitals;
     nov_calendar *cal = &sim->cal;
     int *hub_ids = port->hub_ids;
@@ -829,7 +1054,8 @@ void activate_hub_service(int svc,
         if (hub_ids != NULL && hub_n != NULL) {
             int can = vitals->fuel < vitals->max_fuel &&
                       (dominated || pilot->credits > 0);
-            land_build_hub(&(*landed)->spob, can, hub_ids, hub_n);
+            land_build_hub(&(*landed)->spob, can, hub_ids, port->hub_on,
+                           hub_n);
         }
         return;
     }
@@ -841,25 +1067,52 @@ void activate_hub_service(int svc,
             pilot->credits = 0;
         }
         (void)pay_daily_tribute(store, pilot);
-        run_cron_day(&crons, cal, pilot);
-        nov_port_set_day(cal->day);
-        if (nov_port_build_outfits_for(outfit_shop, store, &(*landed)->spob, 0,
-                                   &pilot->bits,
-                                   nov_rank_price_mult(
-                                       &ranks, &govts,
-                                       (*landed)->spob.government),
-                                   pilot) ==
+        {
+            nov_u32 base[2] = {0, 0};
+
+            nov_port_player_contribute(store, &sim->player.cls,
+                                       &sim->pilot, &ranks, base);
+            run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot,
+                         base[0], base[1]);
+        }
+        {
+            nov_u32 contrib[2];
+
+            nov_port_player_contribute(store, &sim->player.cls, pilot, &ranks,
+                                       contrib);
+            if (nov_port_build_outfits_for(outfit_shop, store,
+                                           &(*landed)->spob, 0, &pilot->bits,
+                                           nov_rank_price_mult(
+                                               &ranks, &govts,
+                                               (*landed)->spob.government),
+                                           pilot, contrib) ==
             NOV_OK) {
             *land_screen = LAND_OUTFIT;
+            /* PE 0048eb2d: the per-visit map/record flags reset at open. */
+            port->outfit_bought_map = 0;
+            port->outfit_cleaned_record = 0;
+            /* And the owned-count snapshot the full-refund rule reads. */
+            {
+                int oi;
+
+                memset(port->outfit_open_owned, 0,
+                       sizeof(port->outfit_open_owned));
+                for (oi = 0; oi < pilot->inv_count; oi++) {
+                    int slot = (int)pilot->inv[oi].id - 128;
+
+                    if (slot >= 0 && slot < 0x200) {
+                        port->outfit_open_owned[slot] = pilot->inv[oi].count;
+                    }
+                }
+            }
             printf("Outfitter: %d items  free mass %d  credits %d\n",
                    outfit_shop->count, pilot->free_mass, pilot->credits);
             printf("  ↑↓ browse  Enter/B buy  Esc back  (clickable later)\n");
-        } else {
-            printf("Outfitter: nothing in stock.\n");
+            } else {
+                printf("Outfitter: nothing in stock.\n");
+            }
         }
         shop_offers_on_enter(NOV_MISN_LOC_OUTFIT, *land_screen,
-                             (unsigned)world->syst.id * 41u +
-                                 (unsigned)(*landed)->spob.id + 13u,
                              store, *landed, sim, port, misn_offer_return);
         return;
     }
@@ -876,15 +1129,29 @@ void activate_hub_service(int svc,
                     pilot->credits = 0;
                 }
                 (void)pay_daily_tribute(store, pilot);
-                run_cron_day(&crons, cal, pilot);
+                {
+            nov_u32 base[2] = {0, 0};
+
+            nov_port_player_contribute(store, &sim->player.cls,
+                                       &sim->pilot, &ranks, base);
+            run_cron_day(&crons, &oopses, &sim->world, store, cal, pilot,
+                         base[0], base[1]);
+        }
             }
         }
-        nov_port_set_day(cal->day);
-        if (nov_port_build_ships(ship_shop, store, &(*landed)->spob,
-                                 &pilot->bits,
-                                 nov_rank_price_mult(
-                                     &ranks, &govts,
-                                     (*landed)->spob.government)) == NOV_OK) {
+        {
+            nov_u32 contrib[2];
+
+            nov_port_player_contribute(store, &sim->player.cls, pilot, &ranks,
+                                       contrib);
+            (void)nov_port_build_ships(ship_shop, store, &(*landed)->spob,
+                                       &pilot->bits,
+                                       nov_rank_price_mult(
+                                           &ranks, &govts,
+                                           (*landed)->spob.government),
+                                       contrib, 0);
+        }
+        if (ship_shop->count > 0) {
             *land_screen = LAND_SHIPYARD;
             printf("Shipyard: %d hulls  credits %d  trade-in %d\n",
                    ship_shop->count, pilot->credits,
@@ -894,8 +1161,6 @@ void activate_hub_service(int svc,
             printf("Shipyard: empty lot.\n");
         }
         shop_offers_on_enter(NOV_MISN_LOC_SHIPYARD, *land_screen,
-                             (unsigned)world->syst.id * 37u +
-                                 (unsigned)(*landed)->spob.id + 5u,
                              store, *landed, sim, port, misn_offer_return);
         return;
     }
@@ -908,32 +1173,28 @@ void activate_hub_service(int svc,
             NOV_OK) {
             print_desc_preview("  ", d.text);
         }
+        /*
+         * Nobody hands you a menu of jobs. The PE arms a timer on the
+         * way in and somebody comes over when it expires; the list is
+         * only ever consulted one entry at a time.
+         */
         *misn_offer_loc = NOV_MISN_LOC_BAR;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
-            NOV_MISN_LOC_BAR,
-            (unsigned)world->syst.id * 1000u + (unsigned)(*landed)->spob.id,
-            &pilot->bits, pilot);
+        *misn_offer_count = 0;
         *misn_offer_sel = 0;
-        printf("  Bar jobs: %d  Enter accept  Esc back\n", *misn_offer_count);
+        port_arm_offer(port, NOV_MISN_LOC_BAR);
         return;
     }
     if (svc == HUB_MISSIONS) {
         *land_screen = LAND_MISSIONS;
         *misn_offer_loc = NOV_MISN_LOC_COMPUTER;
-        *misn_offer_count = nov_misn_build_offers(
-            misn_offers, NOV_MISN_OFFER_MAX, store, (*landed)->spob.id,
-            NOV_MISN_LOC_COMPUTER,
-            (unsigned)world->syst.id * 17u + (unsigned)(*landed)->spob.id + 3u,
-            &pilot->bits, pilot);
+        *misn_offer_count =
+            nov_misn_pool_select(&misn_pool, NOV_MISN_LOC_COMPUTER,
+                                 misn_offers, NOV_MISN_OFFER_MAX);
         {
-            int nb = nov_misn_build_offers(
+            int nb = nov_misn_pool_select(
+                &misn_pool, NOV_MISN_LOC_BAR,
                 misn_offers + *misn_offer_count,
-                NOV_MISN_OFFER_MAX - *misn_offer_count, store,
-                (*landed)->spob.id, NOV_MISN_LOC_BAR,
-                (unsigned)world->syst.id * 1000u +
-                    (unsigned)(*landed)->spob.id,
-                &pilot->bits, pilot);
+                NOV_MISN_OFFER_MAX - *misn_offer_count);
             *misn_offer_count += nb;
         }
         *misn_offer_sel = 0;
@@ -944,12 +1205,18 @@ void activate_hub_service(int svc,
     }
     if (svc == HUB_TRADE) {
         *land_screen = LAND_TRADE;
+        /* PE 0048c730: seat the stellar's jünk pair when the doors open. */
+        port->junk_bought_row =
+            nov_junk_bought_here(&junks, (*landed)->spob.id, &pilot->bits);
+        port->junk_sold_row =
+            nov_junk_sold_here(&junks, (*landed)->spob.id, &pilot->bits);
+        if (port->trade_sel >= 6) {
+            port->trade_sel = 0;
+        }
         printf("Trade Center on %s  cargo free %d/%d\n", (*landed)->spob.name,
                nov_pilot_cargo_free(pilot), pilot->cargo_cap);
         printf("  ↑↓ good  B buy  V sell  Esc done\n");
         shop_offers_on_enter(NOV_MISN_LOC_TRADE, LAND_TRADE,
-                             (unsigned)world->syst.id * 13u +
-                                 (unsigned)(*landed)->spob.id + 11u,
                              store, *landed, sim, port, misn_offer_return);
     }
 }
@@ -968,6 +1235,7 @@ int do_hyper_jump(game_ship *player,
                   nov_combat *combat,
                   nov_traffic *traffic,
                   nov_player_vitals *vitals,
+                  const nov_pilot *pilot,
                   const nov_store *store,
                   const nov_nebu_set *nebulae,
                   const nov_nebu **active_nebu,
@@ -995,7 +1263,7 @@ int do_hyper_jump(game_ship *player,
     from_gy = world->syst.galaxy_y;
     from_id = world->syst.id;
 
-    if (nov_world_load_system(world, store, dest_id) != NOV_OK) {
+    if (nov_world_load_system(world, store, dest_id, pilot) != NOV_OK) {
         printf("Hyper: failed to load system %d.\n", (int)dest_id);
         return NOV_ERR_NOTFOUND;
     }
@@ -1041,16 +1309,28 @@ void after_hyper_calendar(nov_misn_log *missions,
     mw.ranks = &ranks;
     mw.legal = &g_sim.legal;
     mw.legal_map = &legal_map;
+    mw.govts = &govts;
     nov_misn_on_day_pass(missions, 1, pilot, &mw, &nf);
+    /*
+     * Bible AvailRandom: "Mission randomizing values are recalculated
+     * each time you warp into a system". Landing does not move them,
+     * which is why the bar looks the same all afternoon and different
+     * after a jump.
+     */
+    nov_misn_reroll_availability(&misn_rolls);
     printf("  calendar day %d\n", cal->day + 1);
 }
 
 /*
  * Mission special ships (Bible ShipSyst/Dude) after jump / lift.
  *
- * PE: FUN_0041cf40 [MisnShipSpawn] — close, PE spawns the same ships from
- * its per-frame mission tick (frame slot 14, 0041d6e0); we re-seed them
- * once per system entry instead.
+ * PE: FUN_0041af90 — subset. The PE spawns mission ships ON ARRIVAL, the
+ * same hook we use (FUN_0041cf40 is the per-ship spawn it calls, not the
+ * scheduler). Its arrival loop carries filters we do not: it requires
+ * mission+0x4b < 0, and for ShipSyst == -6 with +0xc == 1 it subtracts
+ * already-live mission-linked ships from ShipCount; +0x55 & 1 forces an
+ * auto-abort. Our per-entry nov_pers_pick also stands in for the PE's
+ * once-per-slot rnd(7) == 0 draw.
  */
 void respawn_mission_specials(nov_misn_log *missions,
                                     nov_traffic *traffic,
@@ -1063,7 +1343,130 @@ void respawn_mission_specials(nov_misn_log *missions,
         return;
     }
     nov_misn_clear_specials_flags(missions);
-    (void)nov_misn_spawn_specials(missions, traffic, store, syst_id, px, py);
+    (void)nov_misn_spawn_specials(missions, traffic, store, syst_id,
+                                  galaxy.spob_syst, px, py);
+    /*
+     * And somebody you might have heard of. FUN_004235c0 runs the same
+     * draw whenever a system is populated, so this belongs on the same
+     * hook: CE ships 516 named characters and until now not one of them
+     * had ever been in the sky.
+     */
+    {
+        nov_i16 present[NOV_MAX_NPCS];
+        int np = 0;
+        int i;
+        nov_i16 who;
+
+        for (i = 0; i < NOV_MAX_NPCS; i++) {
+            if (traffic->npcs[i].alive && traffic->npcs[i].pers_id >= 128) {
+                present[np++] = traffic->npcs[i].pers_id;
+            }
+        }
+        who = nov_pers_pick(store, syst_id, g_sim.world.syst.government,
+                            &govts, &g_sim.pilot.bits,
+                            g_sim.pilot.pers_retired, present, np, nov_rnd);
+        if (who >= 128) {
+            nov_pers pr;
+
+            if (nov_pers_load(&pr, store, who) == NOV_OK &&
+                pr.ship_type >= 128) {
+                int slot = nov_traffic_spawn_special(
+                    traffic, store, pr.ship_type,
+                    px + (float)(nov_rnd(2000) - 1000),
+                    py + (float)(nov_rnd(2000) - 1000),
+                    (float)nov_rnd(360), NOV_FOF_NEUTRAL, 0);
+
+                if (slot >= 0) {
+                    nov_npc *n = &traffic->npcs[slot];
+
+                    n->pers_id = who;
+                    /*
+                     * Their own weapons, on top of whatever the hull
+                     * carries as standard. Applied to this ship's copy
+                     * of the class, so the combat pool has to be built
+                     * again from it.
+                     */
+                    nov_pers_apply_weapons(&n->cls, &pr);
+                    (void)nov_combat_load_ship(&n->combat, store, &n->cls);
+                    snprintf(n->name, sizeof(n->name), "%.*s",
+                             (int)sizeof(n->name) - 1, pr.name);
+                    if (pr.govt >= 128) {
+                        n->gov = pr.govt;
+                        {
+                            const nov_govt *dg =
+                                pr.govt >= 128
+                                    ? nov_govt_get(&govts, pr.govt)
+                                    : NULL;
+
+                            n->no_disable =
+                                dg != NULL &&
+                                (dg->flags & NOV_GOVT_NO_RECORD) != 0u;
+                        }
+                    }
+                    /*
+                     * AI type and aggression come straight off the
+                     * record; the PE clamps aggression to the courage
+                     * classes it understands, below one to one and
+                     * above two to four.
+                     */
+                    if (pr.ai_type > 0) {
+                        n->ai_type = (int)pr.ai_type;
+                    }
+                    n->courage_class = (int)pr.aggression;
+                    if (n->courage_class < 1) {
+                        n->courage_class = 1;
+                    }
+                    if (n->courage_class > 2) {
+                        n->courage_class = 4;
+                    }
+                    /* Coward is the shield percentage they run at. */
+                    n->pers_coward = pr.coward;
+                    if (pr.coward > 0) {
+                        n->courage = (float)pr.coward / 100.0f;
+                    }
+                    /*
+                     * Credits carried, +/- 25%, for whoever boards
+                     * them. Negative means "work it out from the hull",
+                     * which is what everybody else does.
+                     */
+                    if (pr.credits > 0) {
+                        int spread = (int)(pr.credits / 2);
+                        n->credits = (int)pr.credits - spread / 2 +
+                                     (spread > 0 ? nov_rnd(spread) : 0);
+                    }
+                    /*
+                     * ShieldMod is a percentage of the stock hull, and
+                     * anything below zero means invincible — the PE
+                     * scales the loaded shields and armour by it.
+                     */
+                    if (pr.shield_mod > 0) {
+                        n->max_shields *= (float)pr.shield_mod / 100.0f;
+                        n->shields = n->max_shields;
+                        n->max_armor *= (float)pr.shield_mod / 100.0f;
+                        n->armor = n->max_armor;
+                    }
+                    /*
+                     * A person of a government carrying gövt flag
+                     * 0x800 is placed as a hulk, not a pilot: no
+                     * shields, barely any armour and dead in space.
+                     * That is what CE's "Drifting Derelict" përs are.
+                     */
+                    {
+                        const nov_govt *pg = nov_govt_get(&govts, pr.govt);
+
+                        if (pg != NULL && (pg->flags & 0x0800u) != 0u) {
+                            n->shields = 0.0f;
+                            n->armor = n->max_armor * 0.1f;
+                            n->disabled = 1;
+                            n->body.vx = 0.0f;
+                            n->body.vy = 0.0f;
+                        }
+                    }
+                    nov_log("%s is here.\n", pr.name);
+                }
+            }
+        }
+    }
 }
 
 /*
@@ -1288,11 +1691,39 @@ void apply_save_blob(const nov_save_blob *blob,
     pilot->inv_count = blob->inv_count;
     memcpy(pilot->inv, blob->inv, sizeof(pilot->inv));
     *escorts = blob->escorts;
-    cal->day = blob->day;
+    /*
+     * The save carries only the elapsed day count, so the displayed
+     * date has to be rebuilt: seed from the scenario's chär — which is
+     * where the start date, the prefix and the " NC" suffix live — and
+     * replay the elapsed days over it. Assigning cal->day alone left
+     * the display showing whatever the calendar was last seeded with,
+     * which for a pilot loaded at startup was the engine's no-chär
+     * fallback of 1 January 2250.
+     */
+    {
+        nov_char dc;
+
+        if (store != NULL && nov_char_default(&dc, store) == NOV_OK) {
+            nov_calendar_set_start(cal, dc.start_day, dc.start_month,
+                                   dc.start_year, dc.date_prefix,
+                                   dc.date_suffix);
+        }
+        if (blob->day > 0) {
+            nov_calendar_add_days(cal, blob->day);
+        }
+        cal->day = blob->day;
+    }
     saved_fuel = blob->fuel;
     deaths = vitals->deaths;
     nov_save_unpack_pilot_meta(blob, pilot);
     nov_save_unpack_missions(blob, missions, store);
+    /* The restored slots arrive already carrying. */
+    nov_misn_sync_cargo(missions, pilot);
+    nov_save_unpack_oops(blob, &oopses);
+    nov_save_unpack_junk(blob, pilot);
+    nov_save_unpack_defense(blob, pilot);
+    nov_save_unpack_dead(blob, pilot);
+    nov_save_unpack_reinf(blob, pilot);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }
@@ -1305,7 +1736,7 @@ void apply_save_blob(const nov_save_blob *blob,
                                                  : saved_fuel;
     vitals->deaths = deaths;
     if (blob->syst_id >= 128 && blob->syst_id != world->syst.id) {
-        (void)nov_world_load_system(world, store, blob->syst_id);
+        (void)nov_world_load_system(world, store, blob->syst_id, pilot);
         place_at_first_stellar(player, world);
         hyper_dests_build(hyper, store, &world->syst);
     }

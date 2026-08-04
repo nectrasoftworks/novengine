@@ -6,6 +6,11 @@
 #include "nov_app.h"
 #include "nov_cicn.h"
 
+#include "nov_legal.h"
+#include "nov_mapinfo.h"
+#include "nov_misn.h"
+#include "nov_strl.h"
+#include "nov_trade.h"
 #include "nov_font.h"
 #include "nov_dominate.h"
 
@@ -14,42 +19,78 @@
 #include <math.h>
 
 /*
- * Prefix match over known system names, case-insensitive, as the Finder
- * does. On a hit the system is selected and the map centres on it.
+ * The system finder, the PE's way: the typed text is stripped to
+ * [a-z0-9], every KNOWN system's name likewise, and the winner is the
+ * candidate sharing the LONGEST common prefix with the query — ties go
+ * to the shorter name — with a beep instead of a selection when the
+ * best prefix is under two characters.
  *
- * PE: FUN_004aab30 [SystemFinder, DLOG 3005] — close, the PE strips the
- * typed text to [a-z0-9], keeps the longest common prefix rather than the
- * first hit, breaks ties by the shorter name, and beeps when the best
- * prefix is under two characters (docs/re/map.md §11).
+ * PE: FUN_004aab30 [SystemFinder, DLOG 3005] — match
+ * (docs/re/map.md §11).
  */
+static int find_strip(const char *in, char *out, size_t out_sz)
+{
+    size_t n = 0;
+
+    for (; *in != '\0' && n + 1 < out_sz; in++) {
+        char c = *in;
+
+        if (c >= 'A' && c <= 'Z') {
+            c = (char)(c - 'A' + 'a');
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) {
+            out[n++] = c;
+        }
+    }
+    out[n] = '\0';
+    return (int)n;
+}
+
+/* PE: none — drives the map find box over our own nov_map_state. */
 void map_find_apply(nov_map_state *m,
                            const nov_galaxy *gal,
                            const char *text,
                            const nov_i16 *links)
 {
-    size_t n;
+    char q[64];
     int i;
+    int best = -1;
+    int best_len = 0;
+    int best_name = 0;
 
     if (m == NULL || gal == NULL || text == NULL) {
         return;
     }
-    n = strlen(text);
-    if (n == 0) {
+    if (find_strip(text, q, sizeof(q)) == 0) {
         return;
     }
     for (i = 0; i < gal->count; i++) {
+        char nm[64];
+        int nl;
+        int cl = 0;
+
         if (!gal->sys[i].visited) {
             continue; /* you cannot find what you have not heard of */
         }
-        if (nov_map_name_matches(gal->sys[i].name, text)) {
-            nov_map_select(m, gal->sys[i].id, links);
-            m->pan_x = gal->sys[i].gx;
-            m->pan_y = gal->sys[i].gy;
-            printf("Found %s.\n", gal->sys[i].name);
-            return;
+        nl = find_strip(gal->sys[i].name, nm, sizeof(nm));
+        while (q[cl] != '\0' && nm[cl] != '\0' && q[cl] == nm[cl]) {
+            cl++;
+        }
+        if (cl > best_len || (cl == best_len && best >= 0 && nl < best_name)) {
+            best = i;
+            best_len = cl;
+            best_name = nl;
         }
     }
-    printf("No known system starts with \"%s\".\n", text);
+    if (best < 0 || best_len < 2) {
+        printf("\a");
+        printf("No known system matches \"%s\".\n", text);
+        return;
+    }
+    nov_map_select(m, gal->sys[best].id, links);
+    m->pan_x = gal->sys[best].gx;
+    m->pan_y = gal->sys[best].gy;
+    printf("Found %s.\n", gal->sys[best].name);
 }
 
 
@@ -250,194 +291,6 @@ void hyper_dests_build(hyper_dests *hd,
 }
 
 
-/*
- * Mini galaxy map: current system + hyperlinks; selected ringed.
- *
- * PE: none — an invention. There is no separate hyperspace screen: the
- * map dialog is the destination picker, and it is a fixed 1:SCALE window,
- * not this fit-to-bounds panel (docs/re/map.md §12 rows 1-2).
- */
-void draw_hyper_map(SDL_Renderer *ren,
-                           int win_w,
-                           int win_h,
-                           const nov_syst *here,
-                           const hyper_dests *hd)
-{
-    SDL_Rect panel;
-    int min_x;
-    int max_x;
-    int min_y;
-    int max_y;
-    int i;
-    float span_x;
-    float span_y;
-    float span;
-    int map_x;
-    int map_y;
-    int map_w;
-    int map_h;
-    int pad = 28;
-
-    (void)win_h;
-    if (here == NULL || hd == NULL) {
-        return;
-    }
-
-    panel.w = win_w / 3;
-    if (panel.w < 220) {
-        panel.w = 220;
-    }
-    if (panel.w > 360) {
-        panel.w = 360;
-    }
-    panel.h = panel.w;
-    panel.x = win_w - panel.w - 16;
-    panel.y = 16;
-
-    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-    SDL_SetRenderDrawColor(ren, 6, 10, 24, 210);
-    SDL_RenderFillRect(ren, &panel);
-    SDL_SetRenderDrawColor(ren, 80, 140, 220, 255);
-    SDL_RenderDrawRect(ren, &panel);
-
-    min_x = here->galaxy_x;
-    max_x = here->galaxy_x;
-    min_y = here->galaxy_y;
-    max_y = here->galaxy_y;
-    for (i = 0; i < hd->count; i++) {
-        if (hd->gx[i] < min_x) {
-            min_x = hd->gx[i];
-        }
-        if (hd->gx[i] > max_x) {
-            max_x = hd->gx[i];
-        }
-        if (hd->gy[i] < min_y) {
-            min_y = hd->gy[i];
-        }
-        if (hd->gy[i] > max_y) {
-            max_y = hd->gy[i];
-        }
-    }
-    span_x = (float)(max_x - min_x);
-    span_y = (float)(max_y - min_y);
-    if (span_x < 20.0f) {
-        span_x = 20.0f;
-        min_x -= 10;
-    }
-    if (span_y < 20.0f) {
-        span_y = 20.0f;
-        min_y -= 10;
-    }
-    span = span_x > span_y ? span_x : span_y;
-    /* Square view with margin. */
-    {
-        float cx = ((float)min_x + (float)max_x) * 0.5f;
-        float cy = ((float)min_y + (float)max_y) * 0.5f;
-        min_x = (int)(cx - span * 0.5f - 8.0f);
-        max_x = (int)(cx + span * 0.5f + 8.0f);
-        min_y = (int)(cy - span * 0.5f - 8.0f);
-        max_y = (int)(cy + span * 0.5f + 8.0f);
-        span_x = (float)(max_x - min_x);
-        span_y = (float)(max_y - min_y);
-    }
-
-    map_x = panel.x + pad;
-    map_y = panel.y + pad;
-    map_w = panel.w - pad * 2;
-    map_h = panel.h - pad * 2;
-
-    /* Links: lines from here to each dest. */
-    {
-        int hx = map_x +
-                 (int)(((float)here->galaxy_x - (float)min_x) / span_x *
-                       (float)map_w);
-        int hy = map_y +
-                 (int)(((float)here->galaxy_y - (float)min_y) / span_y *
-                       (float)map_h);
-        for (i = 0; i < hd->count; i++) {
-            int dx = map_x +
-                     (int)(((float)hd->gx[i] - (float)min_x) / span_x *
-                           (float)map_w);
-            int dy = map_y +
-                     (int)(((float)hd->gy[i] - (float)min_y) / span_y *
-                           (float)map_h);
-            if (i == hd->selected) {
-                SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
-            } else {
-                SDL_SetRenderDrawColor(ren, 40, 70, 110, 200);
-            }
-            SDL_RenderDrawLine(ren, hx, hy, dx, dy);
-        }
-        /* Dest dots */
-        for (i = 0; i < hd->count; i++) {
-            int dx = map_x +
-                     (int)(((float)hd->gx[i] - (float)min_x) / span_x *
-                           (float)map_w);
-            int dy = map_y +
-                     (int)(((float)hd->gy[i] - (float)min_y) / span_y *
-                           (float)map_h);
-            SDL_Rect d;
-            d.w = (i == hd->selected) ? 10 : 6;
-            d.h = d.w;
-            d.x = dx - d.w / 2;
-            d.y = dy - d.h / 2;
-            if (i == hd->selected) {
-                SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
-            } else {
-                SDL_SetRenderDrawColor(ren, 80, 180, 255, 255);
-            }
-            SDL_RenderFillRect(ren, &d);
-        }
-        /* Current system */
-        {
-            SDL_Rect c;
-            c.w = 12;
-            c.h = 12;
-            c.x = hx - 6;
-            c.y = hy - 6;
-            SDL_SetRenderDrawColor(ren, 255, 210, 60, 255);
-            SDL_RenderFillRect(ren, &c);
-            SDL_SetRenderDrawColor(ren, 255, 255, 200, 255);
-            SDL_RenderDrawRect(ren, &c);
-        }
-    }
-
-    /* Selection index pips along the bottom of the panel. */
-    for (i = 0; i < hd->count && i < 16; i++) {
-        SDL_Rect pip;
-        pip.w = 10;
-        pip.h = 10;
-        pip.x = panel.x + 12 + i * 14;
-        pip.y = panel.y + panel.h - 18;
-        if (i == hd->selected) {
-            SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
-        } else {
-            SDL_SetRenderDrawColor(ren, 70, 100, 150, 255);
-        }
-        SDL_RenderFillRect(ren, &pip);
-    }
-
-    /* Dest list labels */
-    {
-        int list_y = panel.y + 12;
-        char line[56];
-        SDL_SetRenderDrawColor(ren, 180, 200, 230, 255);
-        nov_font_draw(ren, panel.x + 12, list_y, "Hyperspace", 2);
-        list_y += 20;
-        for (i = 0; i < hd->count && i < 12; i++) {
-            snprintf(line, sizeof(line), "%c %s",
-                     i == hd->selected ? '>' : ' ', hd->name[i]);
-            if (i == hd->selected) {
-                SDL_SetRenderDrawColor(ren, 255, 230, 120, 255);
-            } else {
-                SDL_SetRenderDrawColor(ren, 140, 160, 190, 255);
-            }
-            nov_font_draw(ren, panel.x + 12, list_y, line, 1);
-            list_y += 10;
-        }
-    }
-    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
-}
 
 
 
@@ -450,8 +303,7 @@ void draw_hyper_map(SDL_Renderer *ren,
  *
  * PE: FUN_004a51f0 [MapDraw] + FUN_004a8100 [MapDrawSpace] — subset. The
  * draw order, transform, dot rule, border raster and gate arrows are the
- * PE's; still missing are the info panels' Goods Traded / Services /
- * Legal Status rows and the progressive border refinement.
+ * PE's; still missing is the progressive border refinement.
  */
 void draw_galaxy_full(SDL_Renderer *ren,
                              int win_w,
@@ -465,7 +317,9 @@ void draw_galaxy_full(SDL_Renderer *ren,
                              const nov_legal *lg,
                              int (*dominated_here)(nov_i16 syst_id),
                              const nov_govt_table *gt,
-                             const nov_misn_log *missions)
+                             const nov_misn_log *missions,
+                             const nov_store *store,
+                             const nov_calendar *cal)
 {
     SDL_Rect canvas;
     SDL_Rect infobar;
@@ -564,6 +418,15 @@ void draw_galaxy_full(SDL_Renderer *ren,
         /* Two parallel byte planes, exactly as PE keeps them. */
         static unsigned char slot_govt[512 * 512 * NOV_MAP_BORDER_SLOTS];
         static unsigned char slot_w[512 * 512 * NOV_MAP_BORDER_SLOTS];
+        /*
+         * The coarse-to-fine step (PE 004a9d50): 8 first so the map
+         * appears at once, then 4, 2, 1 on the frames that follow. Only
+         * every step-th cell is computed; the block-expansion below
+         * fills the rest, so the raster is blocky and sharpens. Once
+         * exact it stops recomputing until something moves.
+         */
+        int step = nov_map_borders_step((nov_map_state *)ms);
+        int keep = ms->border_done && step == 1;
 
         if (cells_w > 512) {
             cells_w = 512;
@@ -571,6 +434,7 @@ void draw_galaxy_full(SDL_Renderer *ren,
         if (cells_h > 512) {
             cells_h = 512;
         }
+        if (!keep) {
         memset(slot_w, 0,
                (size_t)cells_w * (size_t)cells_h * NOV_MAP_BORDER_SLOTS);
         memset(slot_govt, 0,
@@ -617,8 +481,11 @@ void draw_galaxy_full(SDL_Renderer *ren,
             if (rr1 >= cells_h) {
                 rr1 = cells_h - 1;
             }
-            for (ccy = rr0; ccy <= rr1; ccy++) {
-                for (ccx = c0; ccx <= c1; ccx++) {
+            /* Snap the span to the step grid: only sampled cells. */
+            rr0 -= rr0 % step;
+            c0 -= c0 % step;
+            for (ccy = rr0; ccy <= rr1; ccy += step) {
+                for (ccx = c0; ccx <= c1; ccx += step) {
                     int dx = canvas.x + ccx * NOV_MAP_BORDER_CELL - sx;
                     int dy = canvas.y + ccy * NOV_MAP_BORDER_CELL - sy;
                     int w = nov_map_border_weight(dx * dx + dy * dy, r2,
@@ -667,6 +534,41 @@ void draw_galaxy_full(SDL_Renderer *ren,
                     }
                 }
             }
+        }
+        /*
+         * Expand each sampled cell over its step x step block, clipped
+         * to the raster — the PE's own second pass (004a9d50), which is
+         * what makes the coarse frames read as large squares.
+         */
+        if (step > 1) {
+            int by;
+            int bx;
+
+            for (by = 0; by < cells_h; by += step) {
+                for (bx = 0; bx < cells_w; bx += step) {
+                    int src = (by * cells_w + bx) * NOV_MAP_BORDER_SLOTS;
+                    int oy;
+
+                    for (oy = 0; oy < step && by + oy < cells_h; oy++) {
+                        int ox;
+
+                        for (ox = 0; ox < step && bx + ox < cells_w; ox++) {
+                            int dst = ((by + oy) * cells_w + bx + ox) *
+                                      NOV_MAP_BORDER_SLOTS;
+                            int sl;
+
+                            if (dst == src) {
+                                continue;
+                            }
+                            for (sl = 0; sl < NOV_MAP_BORDER_SLOTS; sl++) {
+                                slot_w[dst + sl] = slot_w[src + sl];
+                                slot_govt[dst + sl] = slot_govt[src + sl];
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
         /* Paint each cell from its strongest slot, scaled by that weight. */
         for (j = 0; j < cells_w * cells_h; j++) {
@@ -917,6 +819,11 @@ void draw_galaxy_full(SDL_Renderer *ren,
          */
         if (ms->selected >= 0) {
             int si = nov_galaxy_find(gal, ms->selected);
+            /*
+             * The PE's two knowledge tiers (sÿst +0x90): a name at 1,
+             * goods and services only at 2.
+             */
+            int level = nov_galaxy_known_level(gal, ms->selected);
             nov_i16 gov = si >= 0 ? gal->sys[si].govt : (nov_i16)-1;
             const nov_govt *gv =
                 gt != NULL && gov >= 128 ? nov_govt_get(gt, gov) : NULL;
@@ -928,13 +835,92 @@ void draw_galaxy_full(SDL_Renderer *ren,
             nov_font_draw(ren, panel.x + 6, ty,
                           gv != NULL ? gv->name : "Independent", 1);
             ty += 18;
+
             /*
-             * The PE also lists Legal Status here, from STR# 134 ("No
-             * Record" … "Public Enemy"). Which entry a given record
-             * score maps to is a threshold table nobody has reversed
-             * yet, so the row is left out rather than guessed.
+             * Legal Status, from STR# 134 — the eighteen-entry ladder
+             * the PE names a record with, indexed the same way.
              */
-            (void)lg;
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Legal Status", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            {
+                char st[64];
+                int rec = lg != NULL ? (int)nov_legal_get(lg, ms->selected) : 0;
+                int idx = nov_legal_status_index(rec, 0, 0, 0, 0);
+
+                st[0] = '\0';
+                if (store == NULL ||
+                    nov_strl_get_one(store, 134, idx + 1, st, sizeof(st)) !=
+                        NOV_OK ||
+                    st[0] == '\0') {
+                    snprintf(st, sizeof(st), "%d", rec);
+                }
+                nov_font_draw(ren, panel.x + 6, ty, st, 1);
+            }
+            ty += 18;
+
+            /*
+             * Goods Traded and Services, the two rows the PE gates on
+             * the second knowledge tier (sÿst +0x90 >= 2, docs/re/map.md
+             * §10.2). We keep one visited flag rather than two tiers, so
+             * a visited system shows them and an unvisited one says
+             * <Unknown> — the tier split is the remaining gap.
+             */
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Goods Traded", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            if (level < 2) {
+                nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
+                ty += 12;
+            } else {
+                unsigned goods =
+                    nov_mapinfo_goods(store, gal->spob_syst, ms->selected);
+                int c;
+                int shown = 0;
+
+                for (c = 0; c < NOV_CARGO_TYPES; c++) {
+                    if ((goods & (1u << c)) == 0) {
+                        continue;
+                    }
+                    nov_font_draw(ren, panel.x + 6, ty, nov_trade_name(c), 1);
+                    ty += 12;
+                    shown++;
+                }
+                if (shown == 0) {
+                    nov_font_draw(ren, panel.x + 6, ty, "None", 1);
+                    ty += 12;
+                }
+            }
+            ty += 6;
+
+            SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+            nov_font_draw(ren, panel.x + 6, ty, "Services", 1);
+            ty += 12;
+            SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+            if (level < 2) {
+                nov_font_draw(ren, panel.x + 6, ty, "<Unknown>", 1);
+            } else {
+                unsigned svc =
+                    nov_mapinfo_services(store, gal->spob_syst, ms->selected);
+                static const char *const k_svc[3] = {"Trading", "Outfitting",
+                                                     "Shipyard"};
+                int b;
+                int shown = 0;
+
+                for (b = 0; b < 3; b++) {
+                    if ((svc & (1u << b)) == 0) {
+                        continue;
+                    }
+                    nov_font_draw(ren, panel.x + 6, ty, k_svc[b], 1);
+                    ty += 12;
+                    shown++;
+                }
+                if (shown == 0) {
+                    nov_font_draw(ren, panel.x + 6, ty, "None Available", 1);
+                }
+            }
         }
     }
 
@@ -944,12 +930,62 @@ void draw_galaxy_full(SDL_Renderer *ren,
         nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
                       " - Please select a hypergate destination - ", 2);
     } else if (infobar.w > 8) {
+        /*
+         * The PE's bottom bar is Ports on one line and Navigation
+         * Hazards on the next, with the date right-aligned (§10.1).
+         * The key legend is ours and sits under them.
+         */
+        char line[512];
+
         SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
-        nov_font_draw(ren, infobar.x + 8, infobar.y + 8,
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 8, "Ports:", 1);
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        if (ms->selected >= 0) {
+            /* Ports need only the first tier: knowing the system exists. */
+            if (nov_galaxy_known_level(gal, ms->selected) >= 1) {
+                (void)nov_mapinfo_ports(line, sizeof(line), store,
+                                        gal->spob_syst, ms->selected);
+            } else {
+                snprintf(line, sizeof(line), "<Unknown>");
+            }
+        } else {
+            line[0] = '\0';
+        }
+        nov_font_draw_clip(ren, infobar.x + 56, infobar.y + 8, line, 1,
+                           infobar.x, infobar.y, infobar.w, infobar.h);
+
+        SDL_SetRenderDrawColor(ren, 150, 165, 195, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 22,
+                      "Navigation Hazards:", 1);
+        SDL_SetRenderDrawColor(ren, 210, 220, 240, 255);
+        line[0] = '\0';
+        if (ms->selected == here_id && here != NULL) {
+            (void)nov_mapinfo_hazards(line, sizeof(line), store,
+                                      gal->spob_syst, here);
+        }
+        nov_font_draw_clip(ren, infobar.x + 156, infobar.y + 22, line, 1,
+                           infobar.x, infobar.y, infobar.w, infobar.h);
+
+        /*
+         * The date, right-aligned in the bar as the PE places it
+         * (§10.1), in the darker of the two greys.
+         */
+        if (cal != NULL) {
+            char datestr[64];
+
+            (void)nov_calendar_format(cal, store, datestr, sizeof(datestr));
+            SDL_SetRenderDrawColor(ren, 130, 140, 160, 255);
+            nov_font_draw(ren,
+                          infobar.x + infobar.w - 5 -
+                              nov_font_text_w(datestr, 1),
+                          infobar.y + 22, datestr, 1);
+        }
+
+        SDL_SetRenderDrawColor(ren, 120, 135, 165, 255);
+        nov_font_draw(ren, infobar.x + 8, infobar.y + 38,
                       "Tab destination   +/- zoom   arrows pan   "
-                      "click select   shift-click route", 1);
-        nov_font_draw(ren, infobar.x + 8, infobar.y + 24,
-                      "b borders   c clear route   f find   Esc close", 1);
+                      "click select   shift-click route   b borders   "
+                      "c clear route   f find   Esc close", 1);
     }
 
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);

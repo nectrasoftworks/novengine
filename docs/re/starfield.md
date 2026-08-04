@@ -297,24 +297,26 @@ Two things a naive `%` wrap gets wrong:
 ### 5.3 Draw position
 
 ```
-screenX = round(star.x - camX) + DAT_005997b8 - viewW/2
-screenY = round(star.y - camY) + DAT_005997ba - h        // h = 5
+screenX = trunc(star.x - camX) + DAT_005997b8 - w        // w = 5, sprite width
+screenY = trunc(star.y - camY) + DAT_005997ba - h        // h = 5
 SetSpritePos(spr, screenX, screenY);        // FUN_00475af0, 0x0042e95a
 ```
 
 `DAT_005997b8` / `DAT_005997ba` = the viewport centre, written once in
 `FUN_004ac380` at `0x004ac4cd` as `round(width * 0.5)` / `round(height * 0.5)`
-(`_DAT_00575a88 = 0.5`, verified).
+(`_DAT_00575a88 = 0.5`, verified). Both conversions are the x87 TRUNCATE
+idiom, not a round.
 
-> **Ghidra discrepancy — read the disassembly, not the decompile.** The
-> decompiler renders the X subtrahend as `sVar10` (the sprite width). The
-> instruction is `SUB ECX, dword ptr [ESP+0x20]` at `0x0042e94a`, taken while
-> one extra argument (`PUSH EDX`, `0x0042e8f2`) is already on the stack — the
-> `+4` shift is corroborated by `FIST dword ptr [ESP+0x4]` at `0x0042e905` where
-> the rest of the function uses `[ESP]` for the same scratch slot. So the slot
-> is frame-`[ESP+0x24]`, set at `0x0042e674`–`0x0042e685` to `viewW/2`. The Y
-> subtrahend genuinely *is* `h` (`SUB EDI,EBX`, `EBX` = sprite height from
-> `0x0042e797`, untouched in between).
+> **Corrected (#91) — the earlier note here had the stack shift backwards.**
+> The decompiler's `sVar10` (the sprite width) is right. `SUB ECX,
+> [ESP+0x20]` at `0x0042e94a` runs with one extra `PUSH EDX` (`0x0042e8f2`)
+> live, so the slot is frame-`[ESP+0x1c]` — LOWER, not higher: a live push
+> moves ESP down, so `[ESP+n]` reaches `frame+n-4`. The proof is the same
+> scratch slot the note originally cited: Y's truncation writes `FIST
+> [ESP]` before the push and X's writes `FIST [ESP+0x4]` after it. The Y
+> subtrahend is `h` (`SUB EDI,EBX`, EBX = sprite height), and X's is the
+> sprite WIDTH — every star sat 5 px right of the original until the code
+> followed suit.
 
 So X is centred on the viewport while Y is offset by a whole sprite height —
 asymmetric, and probably a copy/paste slip in the original (the explosion

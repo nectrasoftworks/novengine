@@ -56,6 +56,28 @@ int main(void)
         expect(nov_cron_date_ok(&c, 1, 7, 1177), "a month-only window matches");
         expect(nov_cron_date_ok(&c, 1, 7, 3000), "in any year at all");
         expect(!nov_cron_date_ok(&c, 1, 9, 1177), "but not outside it");
+
+        /*
+         * Month and day fold into one ordered value when both are set.
+         * Crön 156, the Auroran Drop Bear Mating Season, runs (1, 9) to
+         * (30, 12): the end test is 12*32 + 30 = 414, so the 31st of
+         * October (10*32 + 31 = 351) is inside the window and only the
+         * 31st of December falls outside. Testing the day on its own
+         * rejected the 31st of every month and ended the season six
+         * weeks early.
+         */
+        memset(&c, 0, sizeof(c));
+        c.first_day = 1;
+        c.first_month = 9;
+        c.last_day = 30;
+        c.last_month = 12;
+        expect(nov_cron_date_ok(&c, 31, 10, 1177),
+               "the 31st of October is inside a 1 Sep - 30 Dec window");
+        expect(nov_cron_date_ok(&c, 30, 12, 1177), "and so is the last day");
+        expect(!nov_cron_date_ok(&c, 31, 12, 1177),
+               "while the 31st of December is not");
+        expect(!nov_cron_date_ok(&c, 31, 8, 1177),
+               "and neither is the day before the window opens");
     }
 
     /* The full cycle: PreHoldoff, Duration, PostHoldoff. */
@@ -193,15 +215,24 @@ int main(void)
         memset(&bits, 0, sizeof(bits));
         (void)nov_cron_day_tick(&t, 1, 1, 1177, &bits, 0, 0, rnd_always);
         expect(t.st[0].phase == NOV_CRON_ACTIVE, "the news cron is active");
-        expect(nov_cron_news_str(&t, 150) == 9100, "its government sees local news");
-        expect(nov_cron_news_str(&t, 151) == -1,
-               "a local entry with no string silences that government");
-        expect(nov_cron_news_str(&t, 199) == 9000,
+        expect(nov_cron_news_str(&t, 150, NULL) == 9100, "its government sees local news");
+        /*
+         * A local entry with no STR# contributes nothing — it does NOT
+         * silence anything. FUN_0047d600 records a candidate only on
+         * `0 < GovtNewsStr` and its picker loops `while (sVar3 < 1)`, so
+         * the blank entry is skipped and the scan carries on. Government
+         * 151 therefore falls through to the independent line, and one
+         * crön with a blank headline can no longer suppress every other
+         * active crön's news.
+         */
+        expect(nov_cron_news_str(&t, 151, NULL) == 9000,
+               "a local entry with no string falls through, not silences");
+        expect(nov_cron_news_str(&t, 199, NULL) == 9000,
                "everyone else gets the independent line");
 
         /* Nothing is reported while the cron is idle. */
         memset(&t.st[0], 0, sizeof(t.st[0]));
-        expect(nov_cron_news_str(&t, 150) == -1,
+        expect(nov_cron_news_str(&t, 150, NULL) == -1,
                "an inactive cron reports nothing");
     }
 
@@ -254,6 +285,48 @@ int main(void)
                    "crön 128 EnableOn reads back exactly");
             expect(strcmp(t.def[0].on_start, "b1300") == 0,
                    "and so does its OnStart");
+        }
+    }
+
+    /*
+     * The header's last two fields, against the shipped data. The Bible
+     * puts Flags after PostHoldoff and the news string after it; the
+     * record has them the other way round, and reading them the Bible's
+     * way gave thirty-eight of CE's 125 crons a flags word of 0xffff or
+     * 0x3aXX. Thirteen of those set both iteration bits, so they
+     * re-evaluated OnStart and OnEnd to a fixed point every day — the
+     * loop the Bible warns about.
+     */
+    {
+        static nov_store cs;
+
+        if (nov_store_load_game_dir(&cs, "EV Nova") == NOV_OK) {
+            static nov_cron_table ct;
+            int i;
+            int bad_flags = 0;
+            int news = 0;
+
+            if (nov_cron_load(&ct, &cs) > 0) {
+                for (i = 0; i < NOV_CRON_MAX; i++) {
+                    if (!ct.loaded[i]) {
+                        continue;
+                    }
+                    if ((ct.def[i].flags & ~0x0003u) != 0u) {
+                        bad_flags++;
+                    }
+                    if (ct.def[i].ind_news_str > 0) {
+                        news++;
+                    }
+                }
+                expect(ct.count > 100, "CE's crons load");
+                expect(bad_flags == 0,
+                       "and none has a flag bit the Bible does not document");
+                expect(news > 0,
+                       "while the news strings land in a real STR# band");
+            }
+            nov_store_free(&cs);
+        } else {
+            printf("(skip CE crön header check: EV Nova absent)\n");
         }
     }
 

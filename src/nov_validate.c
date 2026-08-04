@@ -99,6 +99,15 @@ static void check_spobs(vctx *v)
             continue;
         }
         /*
+         * The PE's gate also skips transit bodies — hypergates and
+         * wormholes, Flags2 0x1000/0x2000: 43 shipped stellars are
+         * landable AND transit, 20 of them without a dësc, and the PE
+         * warns about none of them.
+         */
+        if ((sp.flags2 & 0x3000u) != 0u) {
+            continue;
+        }
+        /*
          * PE: a custom landing picture that is not there is an error; with
          * none set it falls back to PICT 10000 + Type, which must exist.
          */
@@ -162,8 +171,8 @@ static void check_systs(vctx *v)
             int j;
             int reciprocal = 0;
 
-            if (to < 128) {
-                continue;
+            if (to < 128 || to == sy.id) {
+                continue; /* the PE skips self-links outright */
             }
             if (nov_type_parse("syst", &t) != NOV_OK) {
                 continue;
@@ -189,10 +198,55 @@ static void check_systs(vctx *v)
                 }
             }
             if (!reciprocal) {
+                /*
+                 * The PE names THIS system first and the target second
+                 * — and it repairs the graph, writing the reciprocal
+                 * into the target's first free hyperlink slot. The
+                 * engine's own topology mirror does the same repair at
+                 * load (nov_legal_map_load); the validator only warns.
+                 */
                 warn(v,
                      "warning: assuming implicit reciprocal link from %s "
                      "(%d) to %s (%d)",
-                     other.name, (int)other.id, sy.name, (int)sy.id);
+                     sy.name, (int)sy.id, other.name, (int)other.id);
+            }
+        }
+    }
+
+    /*
+     * The PE's fourth warning in the same pass: a stellar no system
+     * lists. It also clears the orphan's live flags so it cannot be
+     * landed on; here there is nothing live to clear.
+     */
+    {
+        const nov_res_ref *sr = NULL;
+
+        while ((sr = scan_next(v->store, "spob", sr)) != NULL) {
+            const nov_res_ref *r2 = NULL;
+            int found = 0;
+
+            while (!found && (r2 = scan_next(v->store, "syst", r2)) != NULL) {
+                nov_u32 len2 = 0;
+                const nov_u8 *d2 = nov_store_data(v->store, r2, &len2);
+                nov_syst sy2;
+                int k;
+
+                if (d2 == NULL ||
+                    nov_syst_parse(&sy2, r2->id, r2->name, d2,
+                                   (size_t)len2) != NOV_OK) {
+                    continue;
+                }
+                for (k = 0; k < NOV_SYST_MAX_STELLARS; k++) {
+                    if (sy2.stellars[k] == sr->id) {
+                        found = 1;
+                        break;
+                    }
+                }
+            }
+            if (!found) {
+                warn(v,
+                     "warning: stellar %s (%d) does not exist in any system",
+                     sr->name, (int)sr->id);
             }
         }
     }

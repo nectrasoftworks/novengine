@@ -34,11 +34,17 @@ int main(void)
                "Deionize 100 sheds 30 points a second");
         expect(fabsf(nov_ion_decay_rate(200) - 60.0f) < 0.001f,
                "and 200 sheds twice as fast");
-        expect(nov_ion_decay_rate(0) == 0.0f,
-               "a zero rate sheds nothing");
+        /* An unset Deionize decays at the default 1.0/frame (~30/s),
+         * not zero — the PE floors it (#51). */
+        expect(fabsf(nov_ion_decay_rate(0) - 30.0f) < 0.001f,
+               "a zero Deionize sheds at the default rate, not nothing");
     }
 
-    /* Charge accumulates and is capped at IonizeMax. */
+    /*
+     * Charge accumulates WITHOUT a cap: neither writer of ship +0x5c
+     * reads IonizeMax, so sustained fire builds an arbitrarily large
+     * charge and the target stays suppressed until it bleeds off.
+     */
     {
         float c = 0.0f;
 
@@ -47,13 +53,14 @@ int main(void)
         c = nov_ion_add(c, 50, 100);
         expect(c == 80.0f, "hits accumulate");
         c = nov_ion_add(c, 999, 100);
-        expect(c == 100.0f, "charge never exceeds IonizeMax");
-        expect(nov_ion_full(c, 100), "and that counts as fully ionized");
+        expect(c == 1079.0f, "the charge is NOT capped at IonizeMax");
+        expect(nov_ion_full(c, 100), "and well past it is fully ionized");
 
-        /* A hull with no capacity cannot be ionized at all. */
-        expect(nov_ion_add(0.0f, 500, 0) == 0.0f,
-               "IonizeMax 0 means the hull shrugs ion weapons off");
-        expect(!nov_ion_full(0.0f, 0), "and is never fully ionized");
+        /* Even a hull with no capacity carries the charge itself. */
+        expect(nov_ion_add(0.0f, 500, 0) == 500.0f,
+               "IonizeMax 0 does not wipe an incoming charge");
+        expect(!nov_ion_full(500.0f, 0),
+               "though it never reads as fully ionized");
     }
 
     /* Decay is bounded below by zero. */
@@ -162,11 +169,17 @@ int main(void)
                        "one EMP torpedo fully ionizes a Shuttle");
                 expect(nov_ion_mobility(c, 5) == NOV_ION_MIN_MOBILITY,
                        "leaving it barely able to move");
-                /* Deionize 1 sheds 0.3/s, so 5 points take ~17 s. */
-                c = nov_ion_decay(c, 1, 10.0f);
-                expect(c > 0.0f, "and it is still ionized ten seconds on");
-                c = nov_ion_decay(c, 1, 10.0f);
-                expect(c == 0.0f, "but recovers inside twenty");
+                /*
+                 * The WHOLE 100-point charge has to bleed off at
+                 * Deionize 1 — 0.3/s, over five minutes — because
+                 * nothing caps it at IonizeMax 5. That is the point of
+                 * an EMP torpedo against a small hull.
+                 */
+                c = nov_ion_decay(c, 1, 100.0f);
+                expect(c > 0.0f,
+                       "and it is STILL ionized a hundred seconds on");
+                c = nov_ion_decay(c, 1, 300.0f);
+                expect(c == 0.0f, "recovering only past five minutes");
             }
         }
     }

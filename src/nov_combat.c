@@ -1,6 +1,7 @@
 #include "nov_combat.h"
 
 #include "nov_jam.h"
+#include "nov_rnd.h"
 
 #include "nov_endian.h"
 #include "nov_rmap.h"
@@ -182,7 +183,12 @@ int nov_combat_load_ship(nov_combat *c,
     nov_combat_init(c);
     (void)nov_type_parse("weap", &t_weap);
 
-    for (i = 0; i < 4; i++) {
+    /*
+     * All eight banks. The shïp loader reads eight stock weapon slots and
+     * the runtime array is eight wide; stopping at four here left the
+     * second half loaded with nothing.
+     */
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
         const nov_ship_weapon_slot *slot = &ship->weapons[i];
         const nov_res_ref *ref;
         const nov_u8 *blob;
@@ -206,6 +212,8 @@ int nov_combat_load_ship(nov_combat *c,
             continue;
         }
         wr->loaded = 1;
+        /* The loader's weap+0x5c pass: fold the submunition chain in. */
+        wr->def.travel_px = nov_weap_travel_px(store, &wr->def);
         /* Unlimited until the caller supplies stores (Bible AmmoType -1). */
         wr->ammo = -1;
         (void)load_weap_sprite(wr, store);
@@ -219,15 +227,25 @@ int nov_combat_load_ship(nov_combat *c,
                wr->has_sprite ? "" : " (no sprite)");
     }
 
+    /*
+     * Which trigger a weapon sits on is the weapon's own business, not
+     * its slot's: Flags 0x0002 puts it on the second trigger. `primary`
+     * is kept as the representative primary — the AI and the range
+     * readouts want one weapon to reason about — but the pilot's primary
+     * trigger fires all of them, so nothing here decides what shoots.
+     */
     c->primary = -1;
     c->secondary = -1;
-    for (i = 0; i < 4; i++) {
-        if (c->weapons[i].loaded) {
-            if (c->primary < 0) {
-                c->primary = i;
-            } else if (c->secondary < 0) {
+    for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
+        if (!c->weapons[i].loaded) {
+            continue;
+        }
+        if (nov_weap_is_secondary(&c->weapons[i].def)) {
+            if (c->secondary < 0) {
                 c->secondary = i;
             }
+        } else if (c->primary < 0) {
+            c->primary = i;
         }
     }
     if (c->primary < 0) {
@@ -237,11 +255,36 @@ int nov_combat_load_ship(nov_combat *c,
 }
 
 /*
+ * The Flags2 0x0800 arm of the cycle below, over the state this pool
+ * holds: a cloaked owner is refused anything without Flags2 0x4000, and
+ * an ammo-fed weapon with an empty magazine is refused.
+ *
+ * PE: FUN_00468990 — subset, its cloak and ammo arms; the fuel and
+ * carried-target arms read ship state this pool does not keep.
+ */
+static int cycle_can_fire(const nov_combat *c, const nov_weapon_runtime *wr)
+{
+    if (c->cloaked && (wr->def.flags2 & NOV_WEAP2_FIRE_CLOAKED) == 0u) {
+        return 0;
+    }
+    return wr->ammo != 0;
+}
+
+/*
  * PE: 0044eab4 — match, the secondary cycle.
  *
- * Walks forward from the current secondary and takes the next loaded
- * slot that is not the primary, wrapping. A ship with one usable weapon
- * has no secondary to offer and reports -1; the primary keeps it.
+ * Walks forward from the current secondary and takes the next mounted
+ * weapon that sits on the second trigger (Flags 0x0002), wrapping. The
+ * manual is explicit about what this key is for: "if you can't find it
+ * with the W key, then it's safe to assume it's a primary weapon". A
+ * ship carrying nothing but guns has no secondary to offer.
+ *
+ * Second trigger alone is not enough. The PE also demands (0044ebea)
+ * Guidance below 9 — or exactly 99, the fighter bays — so a
+ * point-defence turret or beam carrying the secondary bit never lands
+ * on the W key; and a Flags2 0x0800 weapon is offered only when the
+ * fire predicate would let it shoot right now (0044ec2b), so an empty
+ * launcher so flagged drops out of the cycle.
  */
 int nov_combat_next_secondary(nov_combat *c)
 {
@@ -251,20 +294,25 @@ int nov_combat_next_secondary(nov_combat *c)
     if (c == NULL) {
         return -1;
     }
-    start = (c->secondary >= 0) ? c->secondary : c->primary;
-    if (start < 0) {
-        start = 0;
-    }
+    start = (c->secondary >= 0) ? c->secondary : 0;
     for (i = 1; i <= NOV_SHIP_MAX_WEAPONS; i++) {
         int k = (start + i) % NOV_SHIP_MAX_WEAPONS;
+        const nov_weapon_runtime *wr = &c->weapons[k];
 
-        if (!c->weapons[k].loaded || k == c->primary) {
+        if (!wr->loaded || !nov_weap_is_secondary(&wr->def)) {
+            continue;
+        }
+        if (wr->def.guidance >= 9 && wr->def.guidance != NOV_GUIDE_FIGHTER_BAY) {
+            continue;
+        }
+        if ((wr->def.flags2 & NOV_WEAP2_SELECT_FIREABLE) != 0u &&
+            !cycle_can_fire(c, wr)) {
             continue;
         }
         c->secondary = k;
         return k;
     }
-    /* Nothing else is mounted: leave the trigger where it was. */
+    /* Nothing on the second trigger: leave it where it was. */
     return c->secondary;
 }
 
@@ -274,8 +322,10 @@ int nov_combat_next_secondary(nov_combat *c)
  * live entry. We keep the pool per combat context instead, so the walk
  * is the loop below and there is no separate table pass.
  *
- * PE: FUN_00435830 [HandleShot] — subset, the reload timers plus shot
- * advance and expiry; PE's integrator also runs blast on expiry,
+ * PE: FUN_00435830 [HandleShot] — subset, the shot advance and expiry.
+ * That anchor takes a shot record and only ASSIGNS a reload slot once —
+ * it has no per-frame reload decrement (the reload countdown lives in
+ * the fire predicate). PE's integrator also runs blast on expiry,
  * proximity arming, guided revalidation and frame animation (audit A4).
  */
 void nov_combat_step(nov_combat *c, float dt)
@@ -285,6 +335,7 @@ void nov_combat_step(nov_combat *c, float dt)
     if (c == NULL || dt <= 0.0f) {
         return;
     }
+    c->frame_no++;
     for (i = 0; i < NOV_SHIP_MAX_WEAPONS; i++) {
         if (c->weapons[i].cooldown > 0.0f) {
             c->weapons[i].cooldown -= dt;
@@ -298,13 +349,171 @@ void nov_combat_step(nov_combat *c, float dt)
         if (!s->alive) {
             continue;
         }
+        /*
+         * A shot held over for its detonation is collected here whether
+         * or not anybody made use of it, so a flak burst out of anyone's
+         * reach cannot sit in the pool forever.
+         */
+        if (s->expired) {
+            s->alive = 0;
+            s->expired = 0;
+            continue;
+        }
+        /*
+         * A confused seeker does not fly straight: the 999 arm of
+         * FUN_00431530 swerves it — heading plus or minus the weapon's
+         * turn rate each frame, the side flipping with the global frame
+         * counter's phase (DAT_00597992 % 300 < 150) — and while
+         * confused it rolls a 1-in-1000 chance per frame of turning on
+         * whoever fired it (Seeker 0x8000).
+         */
+        if (s->confused && s->beam_len == 0) {
+            float spd = sqrtf(s->vx * s->vx + s->vy * s->vy);
+
+            if (c->frame_no % 300 < 150) {
+                s->heading_deg -= s->turn_deg;
+            } else {
+                s->heading_deg += s->turn_deg;
+            }
+            while (s->heading_deg < 0.0f) {
+                s->heading_deg += 360.0f;
+            }
+            while (s->heading_deg >= 360.0f) {
+                s->heading_deg -= 360.0f;
+            }
+            if (spd > 0.0f) {
+                float rad = s->heading_deg * (float)(3.14159265358979 / 180.0);
+
+                s->vx = sinf(rad) * spd;
+                s->vy = -cosf(rad) * spd;
+            }
+            if ((s->seeker_flags & NOV_SEEK_ATTACK_PARENT) != 0u &&
+                nov_rnd(1000) == 0) {
+                s->confused = 0;
+                s->seeking = 1;
+                s->team = (s->team == NOV_TEAM_PLAYER) ? NOV_TEAM_ENEMY
+                                                       : NOV_TEAM_PLAYER;
+            }
+        }
         s->x += s->vx * dt;
         s->y += s->vy * dt;
         s->life_left -= dt;
+        s->age_s += dt;
         if (s->life_left <= 0.0f) {
-            s->alive = 0;
+            /*
+             * PE HandleShot 00435830: at the end of the lifespan, a
+             * weapon carrying Flags 0x8000 puts up its explosion and
+             * runs the whole blast sweep where it died — which is what
+             * makes a flak weapon a flak weapon. Everything else simply
+             * stops existing.
+             */
+            if ((s->weap_flags & NOV_WEAP_FLAG_DETONATE_END) != 0u) {
+                s->expired = 1;
+            } else {
+                s->alive = 0;
+            }
         }
     }
+}
+
+/*
+ * Fill a shot from a weapon definition, the caller having already
+ * settled where it starts, which way it points and how fast it goes.
+ * Everything below this line is a property of the weapon, so a shot
+ * spawned by a splitting torpedo is built exactly as one fired from a
+ * gun is.
+ *
+ * PE: FUN_0041fd30 — match, its per-shot field fill.
+ */
+static void stamp_shot(nov_shot *s,
+                       const nov_weap *def,
+                       int team,
+                       float x,
+                       float y,
+                       float heading_deg,
+                       float vx,
+                       float vy,
+                       float life_s)
+{
+    memset(s, 0, sizeof(*s));
+    s->alive = 1;
+    s->team = team;
+    s->x = x;
+    s->y = y;
+    s->vx = vx;
+    s->vy = vy;
+    s->heading_deg = heading_deg;
+    s->life_left = life_s;
+    s->weap_id = def->id;
+    s->mass_damage = def->mass_damage;
+    s->energy_damage = def->energy_damage;
+    s->explode_type = def->explode_type;
+    /*
+     * Signed: negative Impact is a tractor (CE wëap 171, "Flower of
+     * Spring"), and the pull is handled where the shot lands. Clamping
+     * it to zero here made that handling unreachable.
+     */
+    s->impact = (float)def->impact;
+    s->shield_pierce =
+        (def->flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
+    s->weap_flags = def->flags;
+    s->disable_only = (def->flags2 & NOV_WEAP2_DISABLE_ONLY) != 0u;
+    s->weap_flags2 = def->flags2;
+    s->health = def->durability > 0 ? (int)def->durability : 0;
+    s->pd_round = def->guidance == NOV_GUIDE_PD_TURRET;
+    s->decay = def->decay;
+    s->age_s = 0.0f;
+    s->expired = 0;
+    s->planet_type = nov_weap_is_planet_type(def);
+    s->ionization = def->ionization;
+    s->seeker_flags = def->seeker;
+    s->seeking = nov_weap_is_guided(def);
+    s->prox_radius = def->prox_radius > 0 ? (int)def->prox_radius
+                                             : 0;
+    s->blast_radius = def->blast_radius > 0
+                          ? (int)def->blast_radius
+                          : 0;
+    /*
+     * A beam is drawn as a line from the muzzle rather than flown;
+     * BeamLength is its reach. Everything else stays a projectile.
+     */
+    if (nov_weap_is_beam(def)) {
+        s->beam_len = def->beam_length > 0
+                          ? (int)def->beam_length
+                          : 100;
+        s->beam_w = def->beam_width > 0 ? (int)def->beam_width : 1;
+        s->beam_rgb = def->beam_color;
+        s->corona_rgb = def->corona_color;
+        s->falloff = (int)def->falloff;
+        s->li_density = (int)def->li_density;
+        s->li_amplitude = (int)def->li_amplitude;
+        /* It reaches its full length at once, so it does not travel. */
+        s->vx = 0.0f;
+        s->vy = 0.0f;
+    }
+    s->turn_away = 0.0f;
+    /*
+     * The fixed jam draws (PE shot+0x38): one rnd(JamVuln+1) per type,
+     * zero when the weapon is not vulnerable at all. Everything the jam
+     * test will ever decide about this shot is decided here.
+     */
+    {
+        int k;
+
+        for (k = 0; k < 4; k++) {
+            s->jam_draw[k] = def->jam_vuln[k] < 1
+                                 ? 0
+                                 : nov_rnd((int)def->jam_vuln[k] + 1);
+        }
+    }
+    s->turn_deg = (float)def->turn_rate * 0.1f;
+    /*
+     * PE shot+0x34: a random frame of the 36-frame set unless wëap
+     * Flags 0x0004 pins the start, so shots do not animate in lockstep.
+     */
+    s->frame = (def->flags & NOV_WEAP_FLAG_ANIM_FIRST) != 0u
+                   ? 0
+                   : nov_rnd(36);
 }
 
 /*
@@ -326,7 +535,14 @@ static nov_shot *alloc_shot(nov_combat *c)
 }
 
 /*
- * Deterministic ±range degrees (no libc rand; stable across platforms).
+ * Deterministic spread in degrees (no libc rand; stable across platforms).
+ *
+ * The range is [-N, N-1], not [-N, +N]. Both PE fire sites draw the same
+ * way — `rnd(2N)` then subtract N, at FUN_0041fd30 and FUN_0043a310 —
+ * and rnd(n) returns 0..n-1, so there are 2N outcomes and the spread is
+ * asymmetric by one degree. Treating it as symmetric made every
+ * inaccurate weapon a degree wider and half a degree clockwise of the
+ * original.
  *
  * PE: Bible wëap Inaccuracy — close, PE rolls it randomly at fire; the
  * sequence here is deterministic so tests reproduce.
@@ -337,8 +553,8 @@ static float inaccuracy_deg(int seed, int inaccuracy)
     if (inaccuracy <= 0) {
         return 0.0f;
     }
-    /* 0..2*inaccuracy mapped to [-inaccuracy, +inaccuracy] */
-    r = seed % (2 * inaccuracy + 1);
+    /* 0..2N-1 mapped to [-N, N-1] */
+    r = seed % (2 * inaccuracy);
     return (float)(r - inaccuracy);
 }
 
@@ -380,8 +596,9 @@ int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index)
 }
 
 /*
- * PE: FUN_0041fd30 — subset, the reload-timer and supply gates the shot
- * spawner applies before it takes a slot.
+ * PE: FUN_0041fd30 — subset, its two index-range entry checks. The
+ * reload-timer and ammo gates the old note claimed here are in
+ * FUN_00468990 (the fire predicate), not this function.
  */
 int nov_combat_slot_ready(const nov_combat *c, int slot_index)
 {
@@ -414,6 +631,22 @@ int nov_combat_fire(nov_combat *c,
                                  ship_vx, ship_vy, team, 0.0f, 0);
 }
 
+/* PE: FUN_00468990 — subset, the cloak arm of the fire predicate. */
+void nov_combat_set_cloaked(nov_combat *c, int cloaked)
+{
+    if (c != NULL) {
+        c->cloaked = cloaked ? 1 : 0;
+    }
+}
+
+/* PE: 00433254 — the reload pin on Seeker 0x0020 weapons while full. */
+void nov_combat_set_ionized(nov_combat *c, int ionized)
+{
+    if (c != NULL) {
+        c->ionized = ionized ? 1 : 0;
+    }
+}
+
 /*
  * PE: FUN_0041fd30 — close, PE's shot spawner: slot allocation, the
  * ExitType range check and the exit-point cycling match; the inaccuracy
@@ -438,6 +671,7 @@ int nov_combat_fire_aimed(nov_combat *c,
     float speed;
     float life;
     int mounts;
+    int volley;
     int n = 0;
     int m;
     static int fire_seq;
@@ -447,7 +681,8 @@ int nov_combat_fire_aimed(nov_combat *c,
         team = NOV_TEAM_PLAYER;
     }
 
-    if (c == NULL || ship == NULL || slot_index < 0 || slot_index >= 4) {
+    if (c == NULL || ship == NULL || slot_index < 0 ||
+        slot_index >= NOV_SHIP_MAX_WEAPONS) {
         return 0;
     }
     slot = &ship->weapons[slot_index];
@@ -462,9 +697,52 @@ int nov_combat_fire_aimed(nov_combat *c,
         return 0; /* out of rounds */
     }
 
+    /*
+     * How many of the bank go off on one pull. FUN_0046f2c0 answers
+     * this: without Flags 0x0040 it is one, and with it the whole bank.
+     * The cooldown below is the other half of the same rule — a bank
+     * firing one gun at a time reloads in Reload/mounts, so the stream
+     * comes out at the same rate a simultaneous volley would, spread
+     * out instead of stacked. Six CE weapons carry the bit.
+     */
     mounts = slot->count > 0 ? (int)slot->count : 1;
-    if (mounts > 4) {
-        mounts = 4;
+    volley = (wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u ? mounts : 1;
+
+    /*
+     * PE FUN_00468990, the fire predicate: a cloaked ship is refused any
+     * weapon that does not carry Flags2 0x4000, "weapon can be fired
+     * while cloaked". Four CE weapons carry it.
+     */
+    if (c->cloaked &&
+        (wr->def.flags2 & NOV_WEAP2_FIRE_CLOAKED) == 0u) {
+        return 0;
+    }
+
+    /*
+     * A fully ionized ship cannot fire a Seeker-0x0020 weapon: the PE
+     * pins its reload to 1.0 every frame while the charge is at or
+     * above IonizeMax (00433254).
+     */
+    if (c->ionized &&
+        (wr->def.seeker & NOV_SEEK_NO_FIRE_IONIZED) != 0u) {
+        return 0;
+    }
+
+    /*
+     * A full turret will not shoot into its own blind spot. The hull's
+     * shïp Flags and the weapon's own are ORed, either one refusing, and
+     * the sectors are the PE's: front under 46 degrees off the nose,
+     * sides under 136, rear beyond that. Only Guidance 3 and 4 reach it
+     * — the quadrant turrets have their own test and everything else
+     * fires along the hull.
+     */
+    if (has_target && ship != NULL &&
+        (wr->def.guidance == NOV_GUIDE_TURRET ||
+         wr->def.guidance == NOV_GUIDE_TURRET_BEAM) &&
+        nov_weap_turret_blind((unsigned)wr->def.flags,
+                              (unsigned)ship->flags, heading_deg,
+                              target_bearing_deg)) {
+        return 0;
     }
 
     /*
@@ -482,7 +760,7 @@ int nov_combat_fire_aimed(nov_combat *c,
 
     fire_seq++;
 
-    for (m = 0; m < mounts; m++) {
+    for (m = 0; m < volley; m++) {
         nov_shot *s = alloc_shot(c);
         float h;
         float rad;
@@ -503,8 +781,9 @@ int nov_combat_fire_aimed(nov_combat *c,
          */
         if (wr->def.exit_type >= 0) {
             /* Successive shots cycle the class's four exit points. */
-            nov_shan_gun_world_offset(shan, wr->def.exit_type, m & 3,
-                                      heading_deg, &ox, &oy);
+            nov_shan_gun_world_offset(shan, wr->def.exit_type,
+                                      (wr->mount_turn + m) & 3, heading_deg,
+                                      &ox, &oy);
         }
 
         /*
@@ -516,83 +795,180 @@ int nov_combat_fire_aimed(nov_combat *c,
                            (int)wr->def.inaccuracy);
 
         rad = h * (float)(M_PI / 180.0);
-        /* Absolute muzzle velocity along fire heading (no partial ship inherit). */
-        vx = sinf(rad) * speed;
-        vy = -cosf(rad) * speed;
-        /* Bible: freefall bombs launch at 80% of the ship's velocity. */
-        if (wr->def.guidance == NOV_GUIDE_BOMB) {
-            vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
-            vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
-        }
-
-        memset(s, 0, sizeof(*s));
-        s->alive = 1;
-        s->team = team;
-        s->x = x + ox;
-        s->y = y + oy;
-        s->vx = vx;
-        s->vy = vy;
-        s->heading_deg = h;
-        s->life_left = life;
-        s->weap_id = wr->def.id;
-        s->mass_damage = wr->def.mass_damage;
-        s->energy_damage = wr->def.energy_damage;
-        s->explode_type = wr->def.explode_type;
         /*
-         * Signed: negative Impact is a tractor (CE wëap 171, "Flower of
-         * Spring"), and the pull is handled where the shot lands. Clamping
-         * it to zero here made that handling unreachable.
+         * A shot INHERITS the shooter's velocity and adds the muzzle
+         * speed on top. FUN_0041fd30 seeds the shot's velocity from the
+         * ship's (+0x20/+0x24) and then calls add_polar on it:
+         *
+         *   shot[0xc] = ship[0x20];
+         *   shot[0x10] = ship[0x24];
+         *   ...
+         *   FUN_0043b4a0(trunc(heading), weapdef[0x2c], &shot[0xc]);
+         *
+         * Firing at absolute muzzle speed made it impossible to outrun
+         * your own shots, and closing on a target added nothing to their
+         * reach.
          */
-        s->impact = (float)wr->def.impact;
-        s->shield_pierce =
-            (wr->def.flags & NOV_WEAP_FLAG_PASS_SHIELDS) != 0u;
-        s->planet_type = nov_weap_is_planet_type(&wr->def);
-        s->ionization = wr->def.ionization;
-        s->seeker_flags = wr->def.flags;
-        s->seeking = nov_weap_is_guided(&wr->def);
-        s->prox_radius = wr->def.prox_radius > 0 ? (int)wr->def.prox_radius
-                                                 : 0;
-        s->blast_radius = wr->def.blast_radius > 0
-                              ? (int)wr->def.blast_radius
-                              : 0;
         /*
-         * A beam is drawn as a line from the muzzle rather than flown;
-         * BeamLength is its reach. Everything else stays a projectile.
+         * FUN_0041fd30 treats freefall munitions (Guidance 5 bomb, 6
+         * rocket) specially, but ONLY for the player's own ship (index
+         * 0): it drops the muzzle-speed add so the shot leaves at the
+         * ship's velocity, and for a Guidance-5 bomb scales that velocity
+         * by 0.8 (_DAT_005752a0). An NPC bomb keeps the muzzle add and is
+         * NOT scaled. We have no ship index here, so the player team
+         * stands in — escorts ride along with it, which the PE would
+         * count as NPCs. #51.
          */
-        if (nov_weap_is_beam(&wr->def)) {
-            s->beam_len = wr->def.beam_length > 0
-                              ? (int)wr->def.beam_length
-                              : 100;
-            s->beam_w = wr->def.beam_width > 0 ? (int)wr->def.beam_width : 1;
-            s->beam_rgb = wr->def.beam_color;
-            s->corona_rgb = wr->def.corona_color;
-            s->falloff = (int)wr->def.falloff;
-            s->li_density = (int)wr->def.li_density;
-            s->li_amplitude = (int)wr->def.li_amplitude;
-            /* It reaches its full length at once, so it does not travel. */
-            s->vx = 0.0f;
-            s->vy = 0.0f;
-        }
-        s->turn_away = 0.0f;
         {
-            int k;
+            int freefall = wr->def.guidance == NOV_GUIDE_BOMB ||
+                           wr->def.guidance == NOV_GUIDE_ROCKET;
+            int player_shot = team == NOV_TEAM_PLAYER;
 
-            for (k = 0; k < 4; k++) {
-                s->jam_vuln[k] = (int)wr->def.jam_vuln[k];
+            if (freefall && player_shot) {
+                vx = ship_vx;
+                vy = ship_vy;
+                if (wr->def.guidance == NOV_GUIDE_BOMB) {
+                    vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
+                    vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
+                }
+            } else {
+                vx = ship_vx + sinf(rad) * speed;
+                vy = ship_vy - cosf(rad) * speed;
             }
         }
-        s->frame = 0;
+
+        stamp_shot(s, &wr->def, team, x + ox, y + oy, h, vx, vy, life);
         n++;
     }
 
     if (n > 0) {
-        wr->cooldown = nov_weap_reload_s(&wr->def);
-        /* One round per volley (PE decrements the ammo weapon's supply). */
+        float reload = nov_weap_reload_s(&wr->def);
+
+        /*
+         * PE FUN_00414550: a simultaneous bank waits the whole Reload;
+         * anything else waits `fired * Reload / mounts`, which for the
+         * single shot it just took is Reload/mounts.
+         */
+        if ((wr->def.flags & NOV_WEAP_FLAG_SIMULTANEOUS) != 0u) {
+            wr->cooldown = reload;
+        } else {
+            wr->cooldown = (float)n * reload / (float)mounts;
+        }
+        wr->mount_turn = (wr->mount_turn + n) % (mounts > 0 ? mounts : 1);
+        /* The PE spends one round per gun that actually fired. */
         if (wr->ammo > 0) {
-            wr->ammo--;
+            wr->ammo -= n;
+            if (wr->ammo < 0) {
+                wr->ammo = 0;
+            }
         }
     }
     return n;
+}
+
+/*
+ * PE: FUN_00420d30 — match.
+ *
+ * The parent's own weapon says how many children there are and how they
+ * are aimed; the child's weapon says how fast they go and how long they
+ * live. The PE reads exactly that way, and a child of Guidance 6 — a
+ * freefall bomb — inherits the parent's velocity instead of building one
+ * from its heading.
+ */
+int nov_combat_split_shot(nov_combat *c,
+                          const nov_store *store,
+                          const nov_shot *parent,
+                          int at_expiry)
+{
+    nov_type wt;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 blen = 0;
+    nov_weap pdef;
+    nov_weap sdef;
+    float speed;
+    float life;
+    int i;
+    int made = 0;
+
+    if (c == NULL || store == NULL || parent == NULL ||
+        nov_type_parse("weap", &wt) != NOV_OK) {
+        return 0;
+    }
+    ref = nov_store_find(store, &wt, parent->weap_id);
+    if (ref == NULL || (blob = nov_store_data(store, ref, &blen)) == NULL ||
+        nov_weap_parse(&pdef, parent->weap_id, ref->name, blob,
+                       (size_t)blen) != NOV_OK) {
+        return 0;
+    }
+    if (!nov_weap_sub_allowed(&pdef, parent->sub_depth)) {
+        return 0;
+    }
+    /* "Don't launch submunitions when the shot expires" — expiry only. */
+    if (at_expiry && (pdef.flags2 & NOV_WEAP2_NO_SUB_EXPIRE) != 0u) {
+        return 0;
+    }
+    ref = nov_store_find(store, &wt, pdef.sub_type);
+    if (ref == NULL || (blob = nov_store_data(store, ref, &blen)) == NULL ||
+        nov_weap_parse(&sdef, pdef.sub_type, ref->name, blob,
+                       (size_t)blen) != NOV_OK) {
+        return 0;
+    }
+    speed = nov_weap_speed_cs(&sdef);
+    life = nov_weap_lifetime_s(&sdef);
+    if (life <= 0.0f) {
+        life = 0.5f;
+    }
+
+    for (i = 0; i < (int)pdef.sub_count; i++) {
+        nov_shot *s = alloc_shot(c);
+        float h;
+        float rad;
+        float vx;
+        float vy;
+
+        if (s == NULL) {
+            break;
+        }
+        h = nov_weap_sub_heading(parent->heading_deg, (int)pdef.sub_theta, i,
+                                 (int)pdef.sub_count, nov_rnd);
+        rad = h * (float)(M_PI / 180.0);
+        vx = sinf(rad) * speed;
+        vy = -cosf(rad) * speed;
+        /*
+         * The parent's velocity is inherited by a Guidance-6 (rocket)
+         * child — FUN_00420d30 compares against 6, not 5. Guidance 5,
+         * the freefall bombs, is handled elsewhere and differently (the
+         * spawner scales the SHIP's velocity); a bomb submunition
+         * starts from its own fan speed like everything else.
+         */
+        if (sdef.guidance == NOV_GUIDE_ROCKET) {
+            vx = parent->vx;
+            vy = parent->vy;
+        }
+        stamp_shot(s, &sdef, parent->team, parent->x, parent->y, h, vx, vy,
+                   life);
+        s->sub_depth = parent->sub_depth + 1;
+        /*
+         * The PE's target arm: a Guidance-9 child keeps the parent's
+         * target (our PD rounds re-acquire through nov_pd_resolve, so
+         * pd_round from the stamp covers it), and a child whose weapon
+         * carries Flags2 0x0010 acquires a target of its own and turns
+         * toward it. Shots here have no per-shot target — the pool
+         * seeks one point — so "acquires its own" is modelled as the
+         * child seeking whatever the pool is currently given.
+         */
+        /*
+         * The "fire toward the nearest target" bit is read from the
+         * PARENT weapon (FUN_00420d30 tests parent Flags2 0x0010), not
+         * the child — a submunition seeks when its LAUNCHER says so. #51.
+         */
+        if ((pdef.flags2 & 0x0010u) != 0u) {
+            s->seeking = 1;
+        }
+        made++;
+    }
+    return made;
 }
 
 /*
@@ -643,12 +1019,13 @@ void nov_combat_seek(nov_combat *c, float dt, float tx, float ty,
 }
 
 /*
- * PE: Bible wëap JamVuln1-4 / Seeker — match, the four jam types rolled
- * against each live seeker and the Seeker outcomes applied.
+ * PE: FUN_00431530 — match, its jam arm: the stamped draws against the
+ * target's strengths, the Seeker 0x0010 pairing for the outcome, and
+ * the independent 1-in-500 attack-parent chance on top.
  */
 int nov_combat_apply_jamming(nov_combat *c,
                              const int *target_jam,
-                             int (*roll100)(void))
+                             int (*rnd)(int))
 {
     int i;
     int hit = 0;
@@ -658,57 +1035,55 @@ int nov_combat_apply_jamming(nov_combat *c,
     }
     for (i = 0; i < NOV_MAX_SHOTS; i++) {
         nov_shot *s = &c->shots[i];
-        nov_weap probe;
+        nov_jam_result r;
 
-        if (!s->alive || !s->seeking || s->turn_away > 0.0f) {
+        /*
+         * A still-seeking shot is re-tested every frame — the stamped
+         * draws make the LOSE_LOCK / TURN_AWAY outcome idempotent, but
+         * the attack-parent roll below fires afresh each jammed frame,
+         * so an already-turned-away shot must NOT be skipped. #51.
+         */
+        if (!s->alive || !s->seeking) {
             continue;
         }
-        /*
-         * Only the fields nov_jam_check reads: the shot already carries
-         * its weapon's Seeker flags and vulnerabilities are looked up
-         * from the loaded slot it came from.
-         */
-        memset(&probe, 0, sizeof(probe));
-        probe.guidance = 1; /* it is seeking, so it is guided */
-        probe.flags = s->seeker_flags;
-        {
-            int k;
-
-            for (k = 0; k < 4; k++) {
-                probe.jam_vuln[k] = (nov_i16)s->jam_vuln[k];
-            }
+        r = nov_jam_check(s->jam_draw, s->seeker_flags, target_jam);
+        if (r == NOV_JAM_NONE) {
+            continue;
         }
-        switch (nov_jam_check(&probe, target_jam, roll100)) {
-        case NOV_JAM_TURN_AWAY:
-            s->turn_away = 1.0f;
+        if (s->turn_away <= 0.0f) {
+            /* Apply the jam outcome once. */
+            if (r == NOV_JAM_TURN_AWAY) {
+                s->turn_away = 1.0f;
+            } else {
+                s->seeking = 0;
+            }
             hit++;
-            break;
-        case NOV_JAM_ATTACK_PARENT:
-            /*
-             * Bible Seeker 0x8000 "may attack parent ship if jammed":
-             * the shot keeps seeking but its team flips, so it hunts
-             * whoever launched it.
-             */
+        }
+        /*
+         * Bible Seeker 0x8000 "may attack parent ship if jammed": not
+         * an alternative outcome but a 1-in-500 roll EVERY jammed frame,
+         * on top of whatever the jam already did (~17% over a shot's
+         * life, not the 0.2% a single roll gives). The shot keeps
+         * seeking and its team flips, so it hunts whoever launched it.
+         */
+        if ((s->seeker_flags & NOV_SEEK_ATTACK_PARENT) != 0u &&
+            rnd != NULL && rnd(500) == 0) {
             s->team = (s->team == NOV_TEAM_PLAYER) ? NOV_TEAM_ENEMY
                                                    : NOV_TEAM_PLAYER;
+            s->seeking = 1;
             s->turn_away = 0.0f;
-            hit++;
-            break;
-        case NOV_JAM_LOSE_LOCK:
-            s->seeking = 0;
-            hit++;
-            break;
-        case NOV_JAM_NONE:
-        default:
-            break;
         }
     }
     return hit;
 }
 
 /*
- * PE: Bible wëap Seeker 0x0008 ("confused by sensor interference") —
- * match.
+ * PE: FUN_0041fd30 — match, its spawn-time confusion roll: one
+ * rnd(100), once per shot, against the system's Interference. The PE
+ * takes it at the spawner; we take it on the shot's first pass through
+ * here, which is the same one roll a frame later. Re-rolling every
+ * frame confused essentially every seeker within moments instead of
+ * roughly Interference percent of them.
  */
 int nov_combat_apply_interference(nov_combat *c,
                                   int effective_interference,
@@ -717,22 +1092,33 @@ int nov_combat_apply_interference(nov_combat *c,
     int i;
     int hit = 0;
 
-    if (c == NULL || effective_interference <= 0) {
+    if (c == NULL) {
         return 0;
     }
     for (i = 0; i < NOV_MAX_SHOTS; i++) {
         nov_shot *s = &c->shots[i];
 
-        if (!s->alive || !s->seeking) {
+        if (!s->alive || !s->seeking || s->interf_rolled) {
             continue;
         }
         if ((s->seeker_flags & NOV_SEEK_CONFUSED_INTERF) == 0u) {
+            continue;
+        }
+        s->interf_rolled = 1;
+        if (effective_interference <= 0) {
             continue;
         }
         if (roll100 != NULL && roll100() >= effective_interference) {
             continue;
         }
         s->seeking = 0;
+        /*
+         * PE shot +0x30 = 999: a confused missile stops homing AND
+         * drops off point defence's list — it is no longer coming for
+         * anybody. What it does instead is the swerve in
+         * nov_combat_step.
+         */
+        s->confused = 1;
         hit++;
     }
     return hit;

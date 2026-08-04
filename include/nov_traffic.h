@@ -41,6 +41,12 @@ typedef struct nov_npc {
     int            alive;
     nov_i16        ship_id;
     char           name[64];
+    /*
+     * The line under the name on the target display (PE 0045f530's
+     * subtitle chain): a mission ship's ShipSubtitle when it has one,
+     * else the përs or hull subtitle the caller filled in.
+     */
+    char           subtitle[64];
     nov_ship_class cls;
     nov_shan       shan;
     nov_sprite     sprite;
@@ -70,6 +76,21 @@ typedef struct nov_npc {
     float          courage;    /* flee when armor/max < courage */
     float          odds;       /* PE CalcAIOdds score (ship+0xc914) */
     int            role;       /* 0 traffic, 1 escort, 2 mission */
+    /*
+     * The mission slot that owns this ship, -1 for none. PE ship record
+     * +0xc8d2: every goal check compares it against the slot being
+     * tested, so a ship only ever advances its own mission. Two
+     * simultaneous board missions do not feed each other.
+     *
+     * misn_id is the owning mission's resource id and misn_ordinal is
+     * which of its ShipCount ships this is, counted from one. The id
+     * makes the link survive slot reuse: a mission that ends frees its
+     * slot, and an auto-started one can take it the same frame, so the
+     * slot number alone would hand the old ships to the new mission.
+     */
+    int            misn_slot;
+    nov_i16        misn_id;
+    nov_i16        misn_ordinal;
     int            disabled;   /* 1 when armor below PE disable threshold */
     /*
      * PE AI layer (docs/re/ai-and-npcs.md): AiType selects the handler,
@@ -84,6 +105,11 @@ typedef struct nov_npc {
     int            scanned;       /* police already inspected the player */
     nov_u16        booty;         /* dëde Booty flags (boarding loot) */
     /*
+     * Credits this ship carries, or zero to work it out from the hull as
+     * everybody else does. A përs sets it from its own Credits field.
+     */
+    int            credits;
+    /*
      * PE GoStel: idle traffic flies to a stellar and docks there rather than
      * milling about. Destination is supplied by the caller (which owns the
      * world); reaching it ends the ship's visit.
@@ -92,6 +118,8 @@ typedef struct nov_npc {
     float          dest_y;
     int            has_dest;
     int            untouchable;   /* dëde flag 0x0100: no hits with player */
+    /* gövt Flags 0x0800: this government's ships cannot be disabled. */
+    int            no_disable;
     /*
      * Captain Hector (PE përs slot 0x3ff, FUN_0046ac50): flag-gated
      * shareware enforcer. hector_mult scales his shot damage ×2/3/5 by
@@ -104,6 +132,8 @@ typedef struct nov_npc {
      * −1. A përs with a LinkMission offers it when hailed.
      */
     nov_i16        pers_id;
+    /* The përs's Coward %, for the shield-retreat threshold. */
+    nov_i16        pers_coward;
     /*
      * PE ship+0x8c: the spöb whose defence fleet this ship belongs to, or
      * -1. Set by the defender launch (00421fd0) and read by the comm
@@ -184,6 +214,14 @@ typedef struct nov_npc {
      */
     int            cloak_fuel_drain;
     int            cloak_shield_drain;
+    /* The device's whole ModVal, for its behaviour bits. */
+    int            cloak_mod_val;
+    /*
+     * Cloaked from outside: somebody in this ship's formation is running
+     * an area cloak (ModVal 0x1000), so it is hidden whether or not it
+     * carries a device of its own. Set by the frame before the AI runs.
+     */
+    int            cloak_forced;
     float          cloak;
     int            cloak_dir;
 } nov_npc;
@@ -193,6 +231,15 @@ typedef struct nov_npc {
  * PE: FUN_0046c7a0 — match.
  */
 int nov_npc_cloaked(const nov_npc *n);
+
+/*
+ * The cloak level test itself, for anyone who keeps the level and
+ * direction but is not an NPC.
+ *
+ * PE: FUN_0046c7a0 [IsCloaked] — match.
+ */
+int nov_cloak_level_hides(float level, int dir);
+
 
 /*
  * Floating pickups (PE table DAT_005914a8, stride 0x28, 0x40 slots:
@@ -206,6 +253,13 @@ typedef struct nov_pickup {
     int   alive;
     float x;
     float y;
+    /*
+     * A pod keeps the velocity of the ship that dropped it plus a push
+     * roughly opposite its facing (PE +0xc/+0x10, set by 0041f800), so
+     * jettisoned cargo trails behind you instead of hanging still.
+     */
+    float vx;
+    float vy;
     float life;  /* seconds remaining (PE +0x14) */
     int   tons;  /* cargo carried */
     /*
@@ -250,7 +304,52 @@ typedef struct nov_player_vitals {
     int   max_fuel;
     int   alive;
     int   deaths;
+    /*
+     * Cloaking, the same 0..32 level and direction NPCs carry. The drains
+     * are the two nibbles of the ModType 17 outfit's ModVal: fuel per
+     * second and shield per second. A ship with fewer shields in hand
+     * than the shield drain cannot cloak at all (HandleShip 004342b1).
+     */
+    int   has_cloak;
+    float cloak;
+    int   cloak_dir;
+    int   cloak_fuel_drain;
+    int   cloak_shield_drain;
+    int   cloak_want;   /* the pilot has asked for it */
+    int   cloak_fuel_tenths; /* fractional fuel carried between frames */
+    /*
+     * The device's whole ModVal. The behaviour bits live here — visible
+     * on radar, drops shields on activation, deactivates on damage, area
+     * cloak — and in CE they are the entire character of a cloak, since
+     * no stock device drains fuel at all.
+     */
+    int   cloak_mod_val;
+    /* Set by whatever hurt us this frame, read once by the cloak step. */
+    int   cloak_took_hit;
+    /*
+     * Whether the device was actually running last step, as against
+     * cloak_want, which is only what the pilot asked for. The
+     * drop-shields charge is levied on the change between them.
+     */
+    int   cloak_engaged;
 } nov_player_vitals;
+
+/*
+ * Advance the player's cloak one step and pay for it.
+ *
+ * The level runs 0..32 at 32 a second in whichever direction the pilot
+ * asked for, and while it hides them the two drains come off shields and
+ * fuel at their own per-second rates. A ship that cannot pay stops
+ * cloaking rather than going without: HandleShip refuses to engage when
+ * the shield drain is more than the shields in hand.
+ *
+ * PE: HandleShip 00434260 — close, its cloak block; the PE's own level
+ * advance is inside HandleShip's larger state machine.
+ */
+void nov_player_cloak_step(nov_player_vitals *v, float dt);
+
+/* Is the player hidden right now? PE: FUN_0046c7a0 — match. */
+int nov_player_cloaked(const nov_player_vitals *v);
 
 /* Fuel consumed per hyperspace jump (Nova convention). */
 #define NOV_FUEL_PER_JUMP 100
@@ -267,6 +366,10 @@ typedef struct nov_crime_event {
     int     crime; /* nov_legal_crime */
 } nov_crime_event;
 
+/* Mission slots, mirroring NOV_MISN_ACTIVE_MAX without the include. */
+enum { NOV_MISN_SLOTS = 16 };
+
+
 typedef struct nov_traffic {
     nov_npc npcs[NOV_MAX_NPCS];
     nov_fx  fx[NOV_MAX_FX];
@@ -278,7 +381,7 @@ typedef struct nov_traffic {
      */
     int        player_jam[4];
     int        player_jam_set;
-    int      (*jam_roll)(void);
+    int      (*jam_roll)(int);
     nov_i16    gate_used; /* set when a ship transits; -1 otherwise */
     /*
      * Explosions used to re-scan the resource table and re-decode their
@@ -300,6 +403,8 @@ typedef struct nov_traffic {
      * rating_points mirrors DAT_00735444 (Σ Strength of kills).
      */
     const nov_govt_table *govts;
+    /* Player control bits, for the AppearOn gate on spawned classes. */
+    const struct nov_bits *bits;
     int     player_strength;   /* player class Strength */
     int     base_strength;     /* shïp 128 Strength (rating scale base) */
     int     rating_points;     /* Σ Strength of ships the player killed */
@@ -309,6 +414,13 @@ typedef struct nov_traffic {
      * nov_traffic_init on system entry clears it).
      */
     int     player_scanned;
+    /*
+     * Mission specials destroyed since the mission layer last looked,
+     * indexed by owning slot. The PE keeps this count in the mission
+     * record itself (+0x2a); we cannot write there from the combat
+     * path, so the kill is left here and drained each tick.
+     */
+    int            misn_kills[NOV_MISN_SLOTS];
 } nov_traffic;
 
 /* Spawn a floating cargo pickup; returns the slot or −1. */
@@ -319,11 +431,18 @@ typedef struct nov_traffic {
  *
  * PE: Bible ExplodeType — match.
  */
+/*
+ * ExplodeType 0-63 is bööm 128+type; 1000-1063 the same plus a
+ * blast-radius-scaled scatter of small booms; anything else — negatives
+ * included — spawns NOTHING (FUN_004211d0's guard). Callers wanting the
+ * expiry default pass 0.
+ */
 int nov_traffic_spawn_explosion(nov_traffic *t,
                                 const nov_store *store,
                                 float x,
                                 float y,
-                                int explode_type);
+                                int explode_type,
+                                int blast_radius);
 
 /*
  * Spawn an asteroid resource box: needs a mining scoop to collect, and
@@ -336,8 +455,21 @@ int nov_traffic_spawn_ore(nov_traffic *t, float x, float y, int tons,
                           float life, int commodity);
 
 /*
- * TODO(RE): the PE write side of the pickup table (DAT_005914a8) has not
- * been located; only the Scoop state's reads are known.
+ * Drop one cargo pod. `vx`/`vy` are the dropping ship's velocity; the
+ * spawner adds the PE's own random push.
+ *
+ * PE: FUN_0041f800 [SpawnCargoPod] — match: it takes the first slot
+ * whose life has run out, copies the ship's position and velocity,
+ * lives rnd(90)+180 frames, and pushes the pod off the ship's heading.
+ */
+int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
+                               float vy, float heading_deg, int tons);
+
+/*
+ * The still-life form: a pod with no drift, for callers that have no
+ * ship behind them (an asteroid box).
+ *
+ * PE: FUN_0041f800 [SpawnCargoPod] — subset, no velocity.
  */
 int nov_traffic_spawn_pickup(nov_traffic *t, float x, float y, int tons,
                              float life);
@@ -471,7 +603,10 @@ void nov_traffic_clear_crimes(nov_traffic *t);
 /*
  * PE: FUN_004b0c20 — subset, the ship-table reset.
  */
+struct nov_bits;
 void nov_traffic_init(nov_traffic *t);
+/* Supply the player bits the AppearOn spawn gate consults. */
+void nov_traffic_set_bits(nov_traffic *t, const struct nov_bits *bits);
 /*
  * PE: none — releases our decoded sprites.
  */
@@ -586,7 +721,7 @@ int nov_traffic_defenders_alive(const nov_traffic *t, nov_i16 spob_id);
  * PE: none — publishes what PE reads from the outfits at each roll.
  */
 void nov_traffic_set_player_jam(nov_traffic *t, const int *jam,
-                                int (*roll100)(void));
+                                int (*rnd)(int));
 
 /*
  * PE mission ship-swap (0041cf40, reached from the hail mission offer
@@ -695,9 +830,15 @@ typedef struct nov_reinforce_req {
     nov_i16 fleet_gov;      /* that fleet's government, or -1 */
     float   odds;           /* the caller's CalcAIOdds score */
     float   odds_threshold; /* the fleet government's tolerance */
-    float   cooldown_left;  /* seconds until another call is possible */
+    float   cooldown_left;  /* nonzero while a call is barred (day gate) */
     int     already_blocked;/* a previous call was inhibited here */
     int     inhibit_class;  /* the player's ModType 44, or the unset marker */
+    /*
+     * The PE's second parameter: 1 skips the odds tolerance entirely —
+     * passed from the hail path at 0047f5f4, where help is asked for
+     * rather than earned by losing; the two AI handlers pass 0.
+     */
+    int     force;
 } nov_reinforce_req;
 
 /*
@@ -917,10 +1058,15 @@ int nov_traffic_target_cycle(const nov_traffic *t,
  * PE: FUN_00462bd0 — match; PE keeps the include-disabled variant as a
  * second function (FUN_00462850).
  */
+/*
+ * Plain R (any = 0) takes the nearest HOSTILE ship; Alt (any = 1)
+ * takes the nearest anything — disabled included, which is how a
+ * derelict gets boarded — except ships still emerging from hyperspace.
+ */
 int nov_traffic_target_nearest(const nov_traffic *t,
                                float x,
                                float y,
-                               int include_disabled,
+                               int any,
                                float *out_dist);
 
 /*
@@ -940,7 +1086,10 @@ int nov_traffic_target_valid(const nov_traffic *t, int index);
  */
 int nov_traffic_apply_hits(nov_traffic *t,
                            nov_combat *player_combat,
-                           const nov_store *store);
+                           const nov_store *store,
+                           nov_player_vitals *player,
+                           float player_x,
+                           float player_y);
 
 /*
  * Enemy shots vs player vitals. Returns 1 if player was destroyed this frame.
@@ -956,6 +1105,7 @@ int nov_traffic_apply_hits(nov_traffic *t,
  */
 int nov_traffic_apply_combat_hits_player(nov_traffic *t,
                                          nov_combat *c,
+                                         const nov_npc *owner,
                                          const char *killer_name,
                                          int killer_is_hector,
                                          int killer_hector_mult,

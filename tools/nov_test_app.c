@@ -19,6 +19,14 @@
 
 static int fails;
 
+static int gamble_rolls[8];
+static int gamble_n;
+static int gamble_rnd(int n)
+{
+    (void)n;
+    return gamble_rolls[gamble_n < 8 ? gamble_n++ : 7];
+}
+
 static void expect(int cond, const char *msg)
 {
     if (!cond) {
@@ -85,7 +93,7 @@ static void reset_sim(unsigned seed)
     memset(&map, 0, sizeof(map));
     g_dominated_syst = -1;
 
-    (void)nov_world_load_system(&g_sim.world, &store, 130);
+    (void)nov_world_load_system(&g_sim.world, &store, 130, &g_sim.pilot);
     nov_calendar_init(&g_sim.cal);
     nov_combat_init(&g_sim.combat);
     nov_traffic_init(&g_sim.traffic);
@@ -122,61 +130,85 @@ int main(void)
     {
         nov_spob sp;
         int ids[HUB_MAX];
+        int on[HUB_MAX];
         int n = 0;
 
         /*
-         * Leave is always the last entry, and the commodity flag alone is
-         * not a trade centre — nov_spob_has_trade also wants a non-zero
-         * level for some cargo. So this is recharge, outfitter, shipyard,
-         * mission BBS, bar, leave.
+         * All seven, always, in the PE's draw order: it paints every
+         * button in its fixed rect and greys the ones the stellar does
+         * not offer (004a0220). The list never re-flows, so a player
+         * learns where the shipyard is once.
          */
         full_service_spob(&sp);
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 6, "a full-service g_sim.world offers six hub entries");
-        expect(ids[0] == HUB_RECHARGE, "recharge comes first when needed");
-        expect(ids[n - 1] == HUB_LEAVE, "leave is always last");
+        land_build_hub(&sp, 1, ids, on, &n);
+        expect(n == 7, "every port shows all seven buttons");
+        expect(ids[0] == HUB_RECHARGE && ids[6] == HUB_LEAVE,
+               "recharge first and leave last, as the PE draws them");
+        expect(on[0] == 1, "recharge is live with a part-empty tank");
+        expect(on[6] == 1, "and leave always is");
 
-        /* A full tank drops the recharge entry — this is the shrink case. */
-        land_build_hub(&sp, 0, ids, &n);
-        expect(n == 5, "a full tank drops the recharge entry");
-        expect(ids[0] == HUB_OUTFIT, "and the list closes up behind it");
+        /* A full tank greys Recharge; it does not remove it. */
+        land_build_hub(&sp, 0, ids, on, &n);
+        expect(n == 7, "a full tank does not shorten the list");
+        expect(ids[0] == HUB_RECHARGE && on[0] == 0,
+               "it greys the recharge button in place");
 
-        /* An uninhabited rock offers nothing but the way out. */
+        /* An uninhabited rock greys everything but the way out. */
         memset(&sp, 0, sizeof(sp));
         sp.id = 129;
         sp.government = -1;
         sp.flags1 = NOV_SPOB_UNINHABITED;
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 1 && ids[0] == HUB_LEAVE,
-               "an uninhabited stellar offers only Leave");
+        land_build_hub(&sp, 1, ids, on, &n);
+        {
+            int k;
+            int live = 0;
+
+            for (k = 0; k < n; k++) {
+                if (on[k]) {
+                    live++;
+                }
+            }
+            expect(n == 7, "a bare rock still shows seven buttons");
+            expect(live == 1 && on[6] == 1,
+                   "and only Leave is live on it");
+        }
     }
 
     /*
-     * The selection must not survive a shrink. Recharging to full rebuilds
-     * the list mid-visit, and a selection left past the new end pointed at
-     * a service the port no longer offers.
+     * The list is fixed now, so the selection cannot fall off its end —
+     * but each button keeps its own DITL rect, and the binding has to
+     * put it there rather than packing them in order.
      */
     {
         nov_spob sp;
         int ids[HUB_MAX];
+        int on[HUB_MAX];
         int n = 0;
         int sel;
         static nov_port_ui p;
 
         full_service_spob(&sp);
-        land_build_hub(&sp, 1, ids, &n);
-        expect(n == 6, "six services to start");
-
-        sel = 5; /* the last entry */
+        land_build_hub(&sp, 1, ids, on, &n);
+        sel = 6;
         nov_port_ui_bind_hub(&p, ids, n, &sel);
-        expect(sel == 5, "a valid selection is left alone");
+        expect(sel == 6, "a valid selection is left alone");
 
-        /* Now the tank fills and the list shortens under the selection. */
-        land_build_hub(&sp, 0, ids, &n);
-        expect(n == 5, "the list shrank");
+        /*
+         * Filling the tank greys Recharge but moves nothing, so the
+         * selection still points where it did.
+         */
+        land_build_hub(&sp, 0, ids, on, &n);
         nov_port_ui_bind_hub(&p, ids, n, &sel);
-        expect(sel == 4, "the selection is pulled back inside the list");
-        expect(sel < n, "and is a service the port actually offers");
+        expect(sel == 6, "and greying a button does not move it");
+
+        /* Each service sits in its own fixed DITL item (1-based). */
+        expect(p.item_hub[11 - 1] == HUB_BAR, "the bar is item 11");
+        expect(p.item_hub[10 - 1] == HUB_MISSIONS, "the BBS is item 10");
+        expect(p.item_hub[7 - 1] == HUB_TRADE, "the trade centre is item 7");
+        expect(p.item_hub[9 - 1] == HUB_SHIPYARD, "the shipyard is item 9");
+        expect(p.item_hub[8 - 1] == HUB_OUTFIT, "the outfitter is item 8");
+        expect(p.item_hub[4 - 1] == HUB_RECHARGE, "recharge is item 4");
+        expect(p.item_hub[12 - 1] == HUB_LEAVE, "and leave is item 12");
 
         /* An empty list parks the selection at zero rather than -1. */
         n = 0;
@@ -276,7 +308,7 @@ int main(void)
             SDL_Quit();
             goto done;
         }
-        (void)nov_world_load_system(&g_sim.world, &store, 130);
+        (void)nov_world_load_system(&g_sim.world, &store, 130, &g_sim.pilot);
         /*
          * The rule tables the tick consults. Without them the fleet and
          * reinforcement paths short-circuit before they ever draw, which
@@ -403,6 +435,134 @@ int main(void)
 
         nov_log_set_level(NOV_LOG_NORMAL);
         SDL_Quit();
+    }
+
+    /*
+     * The gambling table (PE 0047dc50): draws come from the game RNG,
+     * a repeat of the previous card rerolls, and the reroll can never
+     * land on the player's pick — the house edge in the shipped game.
+     */
+    {
+        nov_pilot gp;
+        nov_ship_class ghull;
+
+        memset(&ghull, 0, sizeof(ghull));
+        nov_pilot_init(&gp, &ghull, 5000);
+        memset(&pui.gmb, 0, sizeof(pui.gmb));
+        pui.gmb.last = -1;
+
+        nov_rnd_set(gamble_rnd);
+        /* Scripted draws: first roll 2 stands (last was -1). */
+        gamble_rolls[0] = 2;
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 2, 1000);
+        expect(gp.credits == 5000 - 1000 + 4000,
+               "a matched pick pays the wager back four times");
+        expect(pui.gmb.last == 2, "the card is remembered");
+
+        /*
+         * Next round: the first roll repeats the last card (2), so it
+         * rerolls; the reroll draws the pick (0) — refused — then 1.
+         */
+        gamble_rolls[0] = 2;
+        gamble_rolls[1] = 2; /* == last again: inner loop rerolls */
+        gamble_rolls[2] = 0; /* != last, but == pick: outer loop rerolls */
+        gamble_rolls[3] = 2; /* == last: inner rerolls once more */
+        gamble_rolls[4] = 1; /* stands */
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 0, 1000);
+        expect(pui.gmb.house == 1 && gp.credits == 8000 - 1000,
+               "a rerolled card can never match the pick");
+        expect(pui.gmb.last == 1, "and it becomes the new memory");
+
+        /* The wager clamps to the purse. */
+        gp.credits = 300;
+        gamble_rolls[0] = 3;
+        gamble_n = 0;
+        nov_bar_gamble_play(&pui, &gp, 0, 1000);
+        expect(pui.gmb.bet == 300, "the wager clamps to the purse");
+        nov_rnd_set(NULL);
+    }
+
+    /*
+     * The tutorial offer, all the way to the screen.
+     *
+     * The gating chain is pinned elsewhere (nov_test_misn walks all five
+     * steps); what could not be shown from there is that the offer
+     * actually arrives — that landing rebuilds the pool, that the
+     * spaceport arms its deadline, that the deadline fires, and that
+     * what comes back is the mission the PE would have offered. That is
+     * the whole of the live path bar the drawing.
+     */
+    if (store.ref_count > 0) {
+        int si;
+        int found = -1;
+
+        if (nov_world_load_system(&g_sim.world, &store, 128, &g_sim.pilot) ==
+            NOV_OK) {
+            for (si = 0; si < g_sim.world.stellar_count; si++) {
+                if (g_sim.world.stellars[si].spob.id == 137) {
+                    found = si;
+                }
+            }
+        }
+        expect(found >= 0, "Kania has Port Kane, where a new pilot lands");
+        if (found >= 0) {
+            nov_stellar *st = &g_sim.world.stellars[found];
+            int fired = 0;
+            int guard;
+
+            memset(&g_sim.pilot.bits, 0, sizeof g_sim.pilot.bits);
+            nov_misn_log_init(&g_sim.missions);
+            g_sim.landed = st;
+            g_sim.vitals.fuel = 300;
+
+            /* What landing does. */
+            misn_pool_refresh(&store, &g_sim, st);
+            port_arm_offer(&g_port, NOV_MISN_LOC_SPACEPORT);
+            expect(g_port.offer_due_ms > 0,
+                   "landing arms the spaceport's deadline");
+
+            /*
+             * And what the idle pass does once it passes. The deadline
+             * is wound forward rather than waited out; the arming above
+             * is what is being tested, not SDL's clock.
+             */
+            for (guard = 0; guard < 8 && !fired; guard++) {
+                g_port.offer_due_ms = 0;
+                if (port_tick_offer(&g_port, NOV_MISN_LOC_SPACEPORT, &store,
+                                    &g_sim)) {
+                    fired = 1;
+                }
+            }
+            expect(fired, "and somebody comes over with a job");
+            expect(g_port.offer_count == 1,
+                   "one at a time, as the PE offers them");
+            expect(fired && g_port.offers[0].def.id == 251,
+                   "and it is 251, the tutorial");
+            expect(fired &&
+                       g_port.offers[0].def.avail_loc ==
+                           NOV_MISN_LOC_SPACEPORT,
+                   "offered where CE puts it, in the spaceport");
+
+            /*
+             * Turn it down and it is not offered again here — the PE
+             * remembers a refusal for as long as you stay put.
+             */
+            nov_misn_offer_mark_refused(&g_port.offer_state,
+                                        g_port.offers[0].def.id);
+            g_port.offer_count = 0;
+            for (guard = 0; guard < 4; guard++) {
+                g_port.offer_due_ms = 0;
+                if (port_tick_offer(&g_port, NOV_MISN_LOC_SPACEPORT, &store,
+                                    &g_sim) &&
+                    g_port.offers[0].def.id == 251) {
+                    expect(0, "a refused job comes back");
+                }
+            }
+            expect(1, "and a refused job stays refused");
+            g_sim.landed = NULL;
+        }
     }
 
 done:

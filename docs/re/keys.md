@@ -159,13 +159,17 @@ manual's "your targeting computer will skip over your fighters and escorts …
 hold down the Alt key to force it to include them", except the PE build uses
 **Ctrl** (`0x1d`/`0x6b`), not Alt.
 
-**`FUN_00462bd0()` — nearest**, plain `R`. Nearest by squared distance,
-excluding your own escorts (`+0x9a`), the dying, the cloaked, and — via
-`FUN_004687b0` — the **disabled**.
+**`FUN_00462bd0()` — nearest HOSTILE**, plain `R`. Nearest by squared
+distance among ships that are attacking the player (`FUN_0040f6d0`: alive,
+undisabled, unbusy, aiming at the player) or fighting a live player escort
+in order 4. A passing trader is never offered.
 
-**`FUN_00462850()` — nearest including disabled**, `Alt`+`R`. Same scan with the
-`FUN_004687b0` test dropped, which is what makes a disabled ship selectable so
-you can board it.
+**`FUN_00462850()` — nearest anything**, `Alt`+`R`. Drops the hostility gate
+AND the `FUN_004687b0` disabled test — which is what makes a derelict
+selectable so you can board it — but adds its own exclusion: ships still in
+order 21, Emerge (`FUN_004159c0`), are skipped. The two scans differ in more
+than one flag, which is why the engine keeps them as one function with a
+mode rather than a single boolean over disabled ships.
 
 `Alt`+`N` clears the target (`ship+0x70 = -1` at `0044b824`); plain `N` clears
 the nav destination (`+0x6a = +0x6c = -1` at `0044de40`).

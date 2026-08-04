@@ -61,16 +61,29 @@ float nov_ion_decay(float charge, int deionize, float dt);
 int nov_ion_full(float charge, int ionize_max);
 
 /*
- * The movement factor to apply while ionized: 1.0 normally, falling to
- * NOV_ION_MIN_MOBILITY once fully ionized — the Bible's "nearly
- * immobilized", which is nearly rather than completely, so a ship can
- * still limp. Between zero charge and full it scales linearly, so an ion
- * weapon degrades a target progressively rather than all at once.
+ * The movement factor to apply while ionized.
  *
- * PE: Bible wëap Ionization ("nearly immobilized") — close, the ramp is
- * ours; the Bible gives no curve.
+ * The Bible gives no curve, but the binary does, in three places that
+ * agree exactly — turn rate (FUN_00463e70), acceleration (GetAccel) and
+ * the speed cap (HandleShip):
+ *
+ *   if (0.2f < charge) { f = min(charge / IonizeMax, 0.7); value *= 1.0 - f; }
+ *
+ * So the penalty is linear in the charge fraction, does not engage at
+ * all below a charge of 0.2, and saturates at seventy per cent — a
+ * fully ionized ship keeps 0.3 of its performance, which is the Bible's
+ * "nearly immobilized". The 0.05 floor this used to ramp to was six
+ * times too harsh, and the old ramp was wrong at every point between.
+ *
+ * The PE applies the factor separately to acceleration, turn rate and
+ * top speed rather than to one aggregate figure.
+ *
+ * Constants: 0.2 at 0x00575744, 0.7 at 0x00575798, 1.0 at 0x00575778.
  */
-#define NOV_ION_MIN_MOBILITY 0.05f
+#define NOV_ION_ENGAGE 0.0f /* PE engages for any charge > 0 (0x00463fec) */
+#define NOV_ION_MAX_PENALTY 0.7f
+/* What a fully ionized ship keeps. Kept as a name for the tests. */
+#define NOV_ION_MIN_MOBILITY (1.0f - NOV_ION_MAX_PENALTY)
 
 float nov_ion_mobility(float charge, int ionize_max);
 

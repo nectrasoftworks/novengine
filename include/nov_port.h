@@ -2,20 +2,31 @@
 #define NOV_PORT_H
 
 #include "nov_outf.h"
+#include "nov_pers.h"
 #include "nov_weap.h"
 #include "nov_ship.h"
 #include "nov_spob.h"
 #include "nov_bits.h"
 #include "nov_store.h"
+#include "nov_govt.h"
+#include "nov_junk.h"
+#include "nov_rank.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 enum {
-    NOV_PORT_MAX_OUTFITS = 96,
+    /*
+     * One slot per oütf id. The PE keeps a 512-entry owned-count table
+     * (DAT_005993b4) and builds its shop list over the same range, so
+     * anything smaller is a cap the PE does not have: at 64 inventory
+     * slots a player deep enough into a campaign simply could not own
+     * another kind of outfit.
+     */
+    NOV_PORT_MAX_OUTFITS = 512,
     NOV_PORT_MAX_SHIPS = 48,
-    NOV_PORT_INV_MAX = 64
+    NOV_PORT_INV_MAX = 512
 };
 
 typedef struct nov_port_outfit_list {
@@ -44,6 +55,56 @@ typedef struct nov_pilot {
     int         free_mass; /* remaining expansion space */
     /* Six standard commodities (PE player +0x7a..); tons. */
     int         cargo[6];
+    /*
+     * jünk holdings by record slot (id − 128); tons. The PE keeps these
+     * at +0x22 of the runtime jünk table and persists them in the pilot
+     * file; pilot state lives on the pilot here. GetCargoUsed counts
+     * them (FUN_0046a5d0's second loop).
+     */
+    nov_i16     junk[NOV_JUNK_MAX];
+    /*
+     * Tons of mission cargo aboard — the sum of every live mission's own
+     * quantity, which the PE keeps in the mission runtime (+0x14) and
+     * never mixes into the six commodity holds. GetCargoUsed adds it in
+     * (FUN_0046a5d0's first loop) so the hold fills, but nothing else
+     * can reach it: the trade centre cannot sell it, one mission cannot
+     * spend another's tonnage, and a police scan finds only the slot
+     * whose ScanMask matched. nov_misn_sync_cargo keeps it true.
+     */
+    int         misn_cargo;
+    /*
+     * Set when the player is destroyed. The manual: a strict pilot who
+     * dies "is truly dead", while an ordinary one reopens the file and
+     * resumes from the last save. Neither respawns, so nothing clears
+     * this except starting over.
+     */
+    int         dead;
+    /*
+     * Per-spöb defense-fleet survivors (PE spöb runtime +0x466, persisted
+     * in the pilot file): −1 means untouched — the authored DefCount
+     * governs — and a demand's wave launches write the thinned count
+     * here so it survives leaving the system. While the stellar is
+     * dominated the day tick regrows it at 1/450 per day (00466cb0).
+     * Indexed by spöb id − 128.
+     */
+    nov_i16     def_left[0x800];
+    /*
+     * Galaxy-wide stellar life state, mirroring the PE's global spöb
+     * table so a set-expression (Yxxx/Uxxx) can reach a world outside
+     * the loaded system: 0 = no record (authored state governs), -2 =
+     * known alive (overrides Flags2 START_DEAD), -1 = destroyed and
+     * never coming back, and a positive value is destroyed with that
+     * many day-ticks to regeneration. Indexed by spöb id - 128.
+     */
+    nov_i16     spob_dead[0x800];
+    /*
+     * Per-system reinforcement regeneration countdown in DAYS (PE sÿst
+     * runtime +0xc4, decremented by the day tick 00466cb0). A call sets
+     * it to the system's ReinfIntrval; the fleet cannot be called again
+     * until it reaches zero. Persists across visits. Indexed by sÿst
+     * id − 128; zero = available.
+     */
+    nov_i16     reinf_days[0x800];
     int         cargo_cap; /* abs(ship.cargo) holds */
     /* Control bits (S5; PE pilot bit table MVP). */
     nov_bits    bits; /* control bits S5 */
@@ -83,10 +144,30 @@ typedef struct nov_pilot {
     int         has_mining_scoop;  /* 31 */
     int         has_repair_sys;    /* 49 */
     int         has_inertial_damp; /* 38 */
+    /*
+     * ModType 17, the cloaking device. The ModVal is kept whole because
+     * both of its nibbles matter — fuel per second and shields per
+     * second — and the Bible's other bits (faster fading, visible on
+     * radar, drops shields on activation, deactivates on damage, area
+     * cloak) live in the same word.
+     */
+    int         cloak_mod_val;
+    /*
+     * The people this pilot has finished with. A përs carrying Flags
+     * 0x0100 retires once its LinkMission is accepted, and this is what
+     * keeps it retired across a reload.
+     */
+    nov_u8      pers_retired[NOV_PERS_RETIRED_BYTES];
     int         map_jumps;         /* 16: jumps of galaxy revealed */
     int         hyper_speed_mod;   /* 22: +/- days per jump */
     int         interference_mod;  /* 24 */
-    int         marines;           /* 25: extra crew for boarding */
+    int         marines;           /* 25: positive ModVals — strength */
+    /*
+     * ModType 25 with a NEGATIVE ModVal: its magnitude goes straight
+     * onto the finished capture percentage, after the division — a
+     * flat bonus, not a scaled one (PE BoardScan FUN_00484230).
+     */
+    int         marines_flat;
     int         murk_mod;          /* 28 */
     int         cloak_scan;        /* 30: bit 0 radar, bit 1 on screen */
     int         multi_jump;        /* 32: extra jumps per entry */
@@ -120,9 +201,10 @@ typedef struct nov_pilot {
     int         dominated_any; /* 1 if player has dominated ≥1 stellar */
     nov_i16     dominated_spob; /* last dominated spob id, or 0 */
     /*
-     * Per-stellar visited flags (PE spob+0x46; pilot file +0xdece).
-     * Landing fees are charged only on the first visit
-     * (TryLandOrDock 00457580).
+     * Per-stellar visited flags (pilot file +0xdece). Landing fees are
+     * charged only on the first visit (TryLandOrDock 00457580). The
+     * runtime spöb byte +0x46 is the DOMINATED flag, not this — the
+     * trade spread and the defense regrowth both read it as such.
      */
     unsigned char visited[(0x800 + 7) / 8];
     /*
@@ -158,11 +240,40 @@ void nov_pilot_spob_set_dominated(nov_pilot *p, nov_i16 spob_id, int on);
 int nov_pilot_dominates_any(const nov_pilot *p);
 void nov_pilot_spob_mark_visited(nov_pilot *p, nov_i16 spob_id);
 
+/*
+ * The persistent defense-fleet record by spöb id: survivors left, or −1
+ * when the authored DefCount still governs (PE spöb +0x466).
+ */
+nov_i16 nov_pilot_def_left(const nov_pilot *p, nov_i16 spob_id);
+nov_i16 nov_pilot_spob_dead(const nov_pilot *p, nov_i16 spob_id);
+void nov_pilot_set_spob_dead(nov_pilot *p, nov_i16 spob_id, nov_i16 state);
+void nov_pilot_set_def_left(nov_pilot *p, nov_i16 spob_id, nov_i16 left);
+
 /* Total cargo tons aboard (PE FUN_0046a5d0 subset: six commodities). */
 int nov_pilot_cargo_used(const nov_pilot *p);
 int nov_pilot_cargo_free(const nov_pilot *p);
 
+/*
+ * The trade center's free hold: the player's capacity plus what the
+ * freighter escorts carry (nov_escort_cargo_capacity), the total
+ * clamped at 32000 as FUN_00469760 clamps it, minus the cargo aboard.
+ */
+int nov_pilot_cargo_free_fleet(const nov_pilot *p, int escort_cap);
+
 void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
+
+/*
+ * The daily shop stock. The PE rerolls rnd(100)+1 per oütf and per shïp
+ * (buy and hire separately) at every day boundary (00466cb0) and stocks
+ * an item while its BuyRandom is at least the roll — so stock is
+ * galaxy-uniform for the day, not per-stellar. Owning an outfit zeroes
+ * its roll: an owned item never leaves the shelf.
+ */
+void nov_port_day_rolls(void);
+void nov_port_reset_rolls(void);
+int nov_port_outf_in_stock(nov_i16 outf_id, int buy_random, int owned);
+int nov_port_ship_in_stock(nov_i16 ship_id, int buy_random);
+int nov_port_ship_for_hire(nov_i16 ship_id, int hire_random);
 /*
  * Bible BuyRandom, shared by shïp and oütf: the percent chance an item is
  * on sale on a given day. The roll has to be stable for that day at that
@@ -180,13 +291,6 @@ void nov_pilot_init(nov_pilot *p, const nov_ship_class *cls, int start_credits);
 int nov_port_buy_available(int buy_random, int day, nov_i16 spob_id,
                            nov_i16 item_id);
 
-/*
- * The game day the shops should roll BuyRandom against. Set once when the
- * calendar advances; the builders read it so their signatures stay put.
- *
- * PE: none — PE has no such setter.
- */
-void nov_port_set_day(int day);
 
 /*
  * A hull available to hire as an escort at this stellar today. Bible
@@ -263,7 +367,11 @@ enum {
  */
 #define NOV_PE_CLOAKSCAN_BIT3 0x8
 
-int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
+struct nov_ship_class;
+int nov_pilot_cloak_scan_bit3(const nov_pilot *p,
+                              int is_player,
+                              const struct nov_ship_class *cls,
+                              const struct nov_store *store);
 
 /*
  * Combat-rating name index for a rating-point total. STR# 138 entry
@@ -278,6 +386,22 @@ int nov_pilot_cloak_scan_bit3(const nov_pilot *p, int is_player);
  * PE: FUN_00469030 — match, the thresholds on DAT_00735444.
  */
 int nov_pilot_rating_index(int rating_points);
+
+/*
+ * Write a money figure the way the game does, into `out` (>= 24 bytes).
+ * Returns `out`.
+ *
+ * Three bands, and the third is the one that shows: under a thousand it
+ * is a plain number; under a million it is thousands-separated, "123,456";
+ * at a million and above it becomes "2.29M" — millions, a point, exactly
+ * two hundredths taken by integer division (so it truncates, never
+ * rounds), and an M. The separators are single-character Pascal strings
+ * in the binary at 0x0056c7f8 (","), 0x0056c7fc ("0"), 0x0056c800 (".")
+ * and 0x0056c804 ("M").
+ *
+ * PE: FUN_00465af0 [DrawCredits] — match.
+ */
+char *nov_fmt_credits(int amount, char *out, size_t out_sz);
 
 /*
  * Can this pilot see cloaked ships, in the sense `kind` asks about?
@@ -323,7 +447,8 @@ int nov_port_build_outfits_for(nov_port_outfit_list *list,
                                int stats_only,
                                const nov_bits *bits,
                                float price_mult,
-                               const nov_pilot *owned);
+                               const nov_pilot *owned,
+                               const nov_u32 *contrib);
 
 /*
  * Build shipyard catalog (tech + optional Availability bits).
@@ -336,7 +461,9 @@ int nov_port_build_ships(nov_port_ship_list *list,
                          const nov_store *store,
                          const nov_spob *spob,
                          const nov_bits *bits,
-                         float price_mult);
+                         float price_mult,
+                         const nov_u32 *contrib,
+                         int hire);
 
 /* Apply ModType effects onto ship class + vitals fields. Returns 1 if applied. */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item);
@@ -370,6 +497,128 @@ int nov_pilot_ammo_for_weapon(const nov_pilot *p,
                               const struct nov_weap *w);
 
 /*
+ * Why the outfitter refuses a purchase, in the order the PE's buy
+ * predicate (FUN_00491950) tests them. NOV_BUY_OK means buyable.
+ */
+typedef enum nov_port_buy_verdict {
+    NOV_BUY_OK = 0,
+    NOV_BUY_BAD_ITEM,     /* no such outfit */
+    NOV_BUY_TECH,         /* stellar's TechLevel/SpecialTech don't offer it */
+    NOV_BUY_AT_MAX,       /* count ceiling (FUN_004656a0) */
+    NOV_BUY_NO_MASS,      /* OutfitMass over the free space */
+    NOV_BUY_BAY_FULL,     /* fighter-bay ammo at capacity */
+    NOV_BUY_FIXED_HOLD,   /* cargo-reducing mod on a non-expandable hull */
+    NOV_BUY_NO_HOLD,      /* cargo-reducing mod without that much free hold */
+    NOV_BUY_MAP_DONE,     /* a map was already bought this visit */
+    NOV_BUY_RECORD_DONE,  /* the record was already cleaned this visit */
+    NOV_BUY_REQUIRE,      /* Require bits unmet where RequireGovt applies */
+    NOV_BUY_AVAILABILITY, /* Availability control-bit test false */
+    NOV_BUY_NO_CREDITS
+} nov_port_buy_verdict;
+
+/*
+ * The player's Contribute mask: hull ∪ owned outfits ∪ active ranks.
+ *
+ * PE: FUN_0046cca0 [GetPlayerContribute] — subset: the PE also ORs the
+ * Contribute pair of every ACTIVE CRÖN (+0x40/+0x44 of the 0x350-stride
+ * crön runtime at DAT_005914c0); the app layer folds that in at its
+ * call sites via nov_cron_contribute.
+ */
+void nov_port_player_contribute(const nov_store *store,
+                                const nov_ship_class *cls,
+                                const nov_pilot *pilot,
+                                const nov_rank_table *ranks,
+                                nov_u32 out[2]);
+
+/*
+ * Is the player at this outfit's count ceiling? Returns 1 when one more
+ * cannot be carried; `limit_out` (nullable) receives the computed cap.
+ *
+ * PE: FUN_004656a0 [GetOutfitCountAndMax] — match: ammo capped at the
+ * launcher's MaxAmmo × installed launcher count; Max multiplied by the
+ * summed count of owned ModType-27 raisers; gun/turret-flagged items
+ * capped by hull mounts plus ModType 45/46 (each raiser type counted
+ * once, the PE's own quirk).
+ */
+int nov_port_outfit_at_max(const nov_store *store,
+                           const nov_ship_class *cls,
+                           const nov_pilot *pilot,
+                           const nov_outf *item,
+                           int *limit_out);
+
+/*
+ * Do this outfit's Require bits apply at this stellar? (Bible
+ * RequireGovt; the four govt-range encodings.)
+ *
+ * PE: FUN_00491950 [OutfitCanBuy] — match, its RequireGovt scoping,
+ * including the quirk that only the 1128 ("this govt, allies and
+ * independents") encoding exempts independent stellars.
+ */
+int nov_port_outfit_require_applies(const nov_outf *item,
+                                    const nov_spob *spob,
+                                    const nov_govt_table *govts);
+
+/*
+ * The whole buy predicate: may the player buy this outfit here, now?
+ * `price` is the adjusted price the shop is asking. `bought_map_here` /
+ * `cleaned_record_here` are the per-visit flags the purchase path sets
+ * (PE statics DAT_007d4c08/09, reset when the outfitter opens).
+ *
+ * PE: FUN_00491950 [OutfitCanBuy] — close. Deviations: the PE's final
+ * cash test prices the dialog's *selected* row (DAT_007d4b9e) rather
+ * than the row asked about — we price the row asked about; the PE gates
+ * the RequireGovt scoping on a global (DAT_007354a9, identity unread)
+ * that is set through normal play; and the fighter-bay capacity count
+ * adds the player's launched fighters, which the engine does not have
+ * yet (FUN_004694a0's deployed-count term).
+ */
+nov_port_buy_verdict nov_port_outfit_can_buy(const nov_store *store,
+                                             const nov_spob *spob,
+                                             const nov_ship_class *cls,
+                                             const nov_pilot *pilot,
+                                             const nov_bits *bits,
+                                             const nov_govt_table *govts,
+                                             const nov_rank_table *ranks,
+                                             const nov_outf *item,
+                                             nov_i32 price,
+                                             int bought_map_here,
+                                             int cleaned_record_here);
+
+/*
+ * Why the outfitter refuses a sale, in the order the PE's sell handler
+ * (0048ea70 item 4) tests them per unit sold.
+ */
+typedef enum nov_port_sell_verdict {
+    NOV_SELL_OK = 0,
+    NOV_SELL_NOT_OWNED,
+    NOV_SELL_PERMANENT,     /* oütf Flags 0x0008 */
+    NOV_SELL_NO_ROOM,       /* negative-mass item: free space would go < 0 */
+    NOV_SELL_RAISED_IN_USE, /* a raise-max target would overflow its cap */
+    NOV_SELL_AMMO_LOADED    /* the launcher's ammo would overflow its cap */
+} nov_port_sell_verdict;
+
+/*
+ * May the player sell `qty` of this outfit? `dep_out` (nullable) gets
+ * the id of the blocking dependent — the raised outfit or the loaded
+ * ammo type — or −1 when the block has no outfit face (a bay's
+ * launched fighters).
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — match, its per-unit sell
+ * guards: a negative-mass item needs its granted space still free;
+ * a ModType-27 raiser cannot come out while the raised item would
+ * exceed (owned_raisers − qty) × Max; a weapon whose MaxAmmo is set
+ * cannot come out while the remaining launchers cannot hold the ammo
+ * aboard (bays count the player's launched fighters — engine subset,
+ * none fly yet).
+ */
+nov_port_sell_verdict nov_port_outfit_can_sell(const nov_store *store,
+                                               const nov_ship_class *cls,
+                                               const nov_pilot *pilot,
+                                               const nov_outf *item,
+                                               int qty,
+                                               nov_i16 *dep_out);
+
+/*
  * Spend rounds from the pilot's ammo stack for weapon w (PE decrements
  * the owned ammo outfit as shots fire). Returns rounds actually spent.
  *
@@ -393,6 +642,18 @@ int nov_port_rebuild_ship(nov_ship_class *out_cls,
                           nov_pilot *pilot);
 
 /* Hull only: round(cost * 0.25) — PE _DAT_005757f0. */
+/*
+ * Keep only the outfits that follow the player onto a new hull, and
+ * drop the rest. Bible oütf Flags 0x0004 is ordinary persistence
+ * (buying or capturing a ship); 0x0020 additionally survives a hull
+ * swap forced by a mission's set expression, which is what by_mission
+ * selects. Returns how many stacks were kept; the caller still has to
+ * rebuild the ship stats.
+ */
+int nov_pilot_keep_persistent(nov_pilot *p,
+                              const nov_store *store,
+                              int by_mission);
+
 int nov_port_trade_in_value(const nov_ship_class *current);
 
 /*

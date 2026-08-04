@@ -91,6 +91,38 @@ int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id)
  */
 static int resolve_index(const nov_galaxy *g,
                          const nov_store *store,
+                         nov_i16 syst_id);
+
+/*
+ * Resolve any system id to the canonical id of its duplicate group, or
+ * -1. With no galaxy or store the id stands for itself.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the same resolution done by
+ * galaxy position over our compacted table.
+ */
+int nov_galaxy_resolve(const nov_galaxy *g,
+                       const nov_store *store,
+                       nov_i16 syst_id)
+{
+    int i;
+
+    if (g == NULL) {
+        return (int)syst_id;
+    }
+    i = resolve_index(g, store, syst_id);
+    return (i >= 0 && i < g->count) ? (int)g->sys[i].id : -1;
+}
+
+/*
+ * Resolve any system resource id to a galaxy INDEX by its galaxy
+ * position (handles 531 to Sol). nov_galaxy_resolve is the id-to-id
+ * wrapper over this.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close, the same duplicate-group
+ * resolution, done by galaxy position over our compacted table.
+ */
+static int resolve_index(const nov_galaxy *g,
+                         const nov_store *store,
                          nov_i16 syst_id)
 {
     int i;
@@ -338,6 +370,58 @@ int nov_galaxy_reveal(nov_galaxy *g, nov_i16 from_id, int jumps)
 }
 
 /*
+ * The exploration level, DERIVED here rather than stored: 2 where the
+ * player has been, 1 one hyperlink out from there, 0 beyond. The map
+ * draws a name at 1 and unlocks goods and services at 2.
+ *
+ * The two-level encoding is ours. The PE keeps them in different places:
+ * arrival writes 1 — never 2 — into sÿst +0x90,
+ *
+ *   sVar3 = FUN_0046b9b0(sVar5);
+ *   if (*(short *)(sVar3 * 0x1fc + 0x90 + DAT_005912b0) < 1) {
+ *       *(undefined2 *)(sVar3 * 0x1fc + 0x90 + DAT_005912b0) = 1;
+ *   }
+ *
+ * and the "one hop out" ring is a separate byte, +0x1ec, written by
+ * RebuildSystemState for a visited system and each of its sixteen links
+ * — and only when the source system itself passes +0x1eb and +0x1ed.
+ * Every reader tests `+0x90 > 0`, never `== 2`.
+ *
+ * Nothing observable differs while our callers only ask ">= 1" or
+ * ">= 2", but the encoding is not the PE's, and the source-side gate on
+ * the neighbour ring has no counterpart here.
+ *
+ * PE: FUN_00432470 [RebuildSystemState] — close, the level that rebuild
+ * leaves behind, held in one field instead of two.
+ */
+int nov_galaxy_known_level(const nov_galaxy *g, nov_i16 syst_id)
+{
+    int i = nov_galaxy_find(g, syst_id);
+    int k;
+
+    if (i < 0) {
+        return 0;
+    }
+    if (g->sys[i].visited) {
+        return 2;
+    }
+    /* One hop from anywhere you have been is "heard of". */
+    for (k = 0; k < g->count; k++) {
+        int l;
+
+        if (!g->sys[k].visited) {
+            continue;
+        }
+        for (l = 0; l < g->sys[k].link_count; l++) {
+            if (g->sys[k].links[l] == syst_id) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+/*
  * PE: FUN_00432470 [RebuildSystemState] — subset, marking one system known;
  * the PE recomputes syst+0x1ec for every system and lights each visited
  * system's neighbours too. FUN_00467970 is its second entry point: the
@@ -435,11 +519,21 @@ void nov_galaxy_select_delta(nov_galaxy *g,
 }
 
 /*
- * PE: FUN_00456ca0 — match.
+ * PE: FUN_00456ca0 — close.
  *
- * The rejection loops are kept, with a bounded fallback so a broken rnd
- * cannot hang: the PE counts candidates first, so its unbounded rolls
- * always terminate, and so do these.
+ * The linked branch matches: a random one of the gate's own links,
+ * retried until it resolves, and the true no-candidate case returns -1
+ * for the caller to fizzle (the PE shows STR# 2002 idx 0x54/0x56 and
+ * plays a sound; the caller prints the "not connected" line).
+ *
+ * The UNLINKED branch deviates on purpose. The PE picks ONE random
+ * wormhole out of the whole galaxy — linked or not — and if that single
+ * pick happens to land on a LINKED wormhole it does not retry: sVar5
+ * stays -1 and the tail sets the destination to the CURRENT system, so
+ * the jump plays out but lands you where you started. We instead build
+ * the list of only-unlinked wormholes and pick uniformly among them, so
+ * an unlinked gate always delivers a real destination and never a
+ * jump-to-self. A bounded fallback keeps a broken rnd from hanging. #51.
  */
 nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
                                  const nov_store *store,
@@ -469,7 +563,8 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
             if (sp < 128) {
                 continue;
             }
-            sy = (sp < 0x800) ? g->spob_syst[sp] : (nov_i16)-1;
+            sy = (sp >= 128 && sp <= 2175) ? g->spob_syst[sp - 128]
+                                           : (nov_i16)-1;
             if (sy >= 0) {
                 return sy;
             }
@@ -477,8 +572,8 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
         for (k = 0; k < 8; k++) {
             nov_i16 sp = gate->hyper_links[k];
 
-            if (sp >= 128 && sp < 0x800 && g->spob_syst[sp] >= 0) {
-                return g->spob_syst[sp];
+            if (sp >= 128 && sp <= 2175 && g->spob_syst[sp - 128] >= 0) {
+                return g->spob_syst[sp - 128];
             }
         }
         return -1;
@@ -513,8 +608,34 @@ nov_i16 nov_galaxy_wormhole_dest(const nov_galaxy *g,
             if ((sp.flags2 & NOV_SPOB2_WORMHOLE) == 0u) {
                 continue;
             }
-            sy = (r->id >= 0 && r->id < 0x800) ? g->spob_syst[r->id]
-                                               : (nov_i16)-1;
+            /*
+             * An unlinked wormhole connects only to other UNLINKED
+             * wormholes. FUN_00456ca0's candidate filter is
+             *
+             *   sVar3 = FUN_0046ebb0(spob);      // count its link slots
+             *   if (sVar3 == 0) { ... count it ... }
+             *
+             * so a candidate that carries its own destination list is
+             * excluded. Without this test an unlinked wormhole could drop
+             * you at one that has an explicit destination, which the
+             * original never does.
+             */
+            {
+                int cl = 0;
+                int q;
+
+                for (q = 0; q < 8; q++) {
+                    if (sp.hyper_links[q] >= 128) {
+                        cl++;
+                    }
+                }
+                if (cl != 0) {
+                    continue;
+                }
+            }
+            sy = (r->id >= 128 && r->id <= 2175)
+                     ? g->spob_syst[r->id - 128]
+                     : (nov_i16)-1;
             if (sy < 0 || sy == cur_syst) {
                 continue;
             }

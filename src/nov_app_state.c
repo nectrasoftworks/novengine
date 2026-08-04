@@ -111,6 +111,8 @@ nov_rank_table ranks;
  * once per game day, alongside rank salary and tribute.
  */
 nov_cron_table crons;
+nov_oops_table oopses;
+nov_junk_table junks;
 
 /*
  * flët — whole fleets that drop into a system together. A flagship plus
@@ -145,6 +147,13 @@ nov_map_state map;
 int g_assist_refusals;
 
 /*
+ * The bribe escalation (PE DAT_007d17e4's permanent +1000 per insult):
+ * every walked-away bribe raises the next demand for the rest of the
+ * session.
+ */
+int g_bribe_extra;
+
+/*
  * Which system holds the stellar the player has dominated, for the map's
  * green ring. The pilot only records the spöb id, so the map answers this
  * through a lookup the main loop keeps current.
@@ -175,13 +184,35 @@ sim_state g_sim;
 char  g_msg_text[256];
 float g_msg_time;
 
+static int g_msg_suppressed;
+
+/*
+ * The suppression gate is the PE's DAT_007354aa: with it raised the
+ * presenter returns immediately and the message line stays silent
+ * wholesale — this is that byte's writer.
+ *
+ * PE: none — writer for the message-suppression gate.
+ */
+void nov_message_suppress(int on)
+{
+    g_msg_suppressed = on ? 1 : 0;
+}
+
 /*
  * Replace the message line and re-arm its timer.
  *
- * PE: FUN_0047e2d0 — match.
+ * PE: FUN_0047e2d0 — subset. That function is the whole message
+ * presenter: it takes seven parameters, stashes the text in two buffers
+ * (0xff and 0xfe wide), converts Pascal to C, sets the font, size and
+ * face from its arguments, optionally adds a style, draws through the
+ * offscreen port and blits. This keeps the text and a timer, which is
+ * ours — the PE holds no timer here at all.
  */
 void nov_message_post(const char *text)
 {
+    if (g_msg_suppressed) {
+        return; /* DAT_007354aa: the line is switched off wholesale */
+    }
     if (text == NULL || text[0] == '\0') {
         return;
     }
@@ -227,9 +258,10 @@ void post_launch_message(const nov_store *st,
  * STR# 2002 [43] normal entry, [44] hyperjump, [45] plain arrival, [46]
  * hypergate, [47] wormhole; then the system, [48] "system on", the date.
  *
- * PE: FUN_0044f3d0 — subset, only the arrival line: STR# 2002 0x2b + the
- * how-selector, the system name, 0x30, then FormatDate, posted through
- * 0047e2d0.
+ * PE: FUN_0044f3d0 — subset, only the arrival line. The PE's lead is
+ * NOT chosen by how you arrived: it is rnd(3) over STR# 2002 43/44/45,
+ * and entries 46/47 are never used on this path. System name, 0x30,
+ * FormatDate, posted through 0047e2d0.
  */
 void post_arrival_message(const nov_store *st,
                           const char *syst_name,
@@ -267,15 +299,23 @@ void post_arrival_message(const nov_store *st,
  * Federation hulls give ïntf 130 "Federation Status bar", pirate hulls
  * 133 "Pirate status bar". Anything unresolved falls back to 128.
  *
- * PE: FUN_004cda50 — match.
+ * PE: FUN_004cda50 — subset. That function is the ïntf PARSER, which
+ * nov_intf_parse already anchors; the id derivation modelled here is
+ * the caller's, class+0x9f6 else class+0x9f4 then gövt+0x42, floored at
+ * 128.
+ *
+ * Note the order: the PE tries +0x9f6, the ATTRIBUTES government,
+ * before +0x9f4, the combat one — which is inherent_govt then
+ * inherent_combat_govt now that the parser fills the bands the
+ * loader's way round.
  */
 void sync_status_bar_intf(void)
 {
     nov_i16 want = 128;
-    nov_i16 g = g_sim.player.cls.inherent_combat_govt;
+    nov_i16 g = g_sim.player.cls.inherent_govt;
 
     if (g < 0) {
-        g = g_sim.player.cls.inherent_govt;
+        g = g_sim.player.cls.inherent_combat_govt;
     }
     if (g >= 0) {
         const nov_govt *gv = nov_govt_get(&govts, (nov_i16)(g + 128));
@@ -298,6 +338,19 @@ void sync_status_bar_intf(void)
 port_state g_port;
 
 nov_govt_table govts;
+/*
+ * AvailRandom's per-mission rolls. The Bible re-rolls these on every
+ * warp into a system, which is what keeps the bar's contents moving;
+ * they are deliberately not saved.
+ */
+nov_misn_rolls misn_rolls;
+/*
+ * The one available-mission list. Rebuilt on landing and when a mission
+ * changes state, exactly as the PE rebuilds its own; every port surface
+ * reads its own AvailLoc out of it rather than sweeping the resources
+ * again (nov_misn.h, FUN_0043cf00).
+ */
+nov_misn_pool misn_pool;
 
 /*
  * Legal records and the system topology they propagate over — PE keeps
@@ -385,6 +438,11 @@ Uint32 fps_since = 0;
 nov_dialog map_find_dlg;
 int map_find_open = 0;
 char map_find_text[64];
+nov_dialog trade_qty_dlg;
+int trade_qty_open = 0;
+int trade_qty_mode = 0;
+int trade_qty_max = 0;
+char trade_qty_text[16];
 SDL_Window *win = NULL;
 SDL_Renderer *ren = NULL;
 SDL_Texture *tex = NULL;

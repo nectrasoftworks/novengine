@@ -68,6 +68,25 @@ typedef enum nov_key_action {
      * other flight key.
      */
     NOV_KEY_SECOND_NEXT,
+    /*
+     * PE: K — jettison cargo (slot 26, DAT_00591504, read at 00451907
+     * through the flight gate). Alt held dumps mission cargo too, which
+     * aborts those missions.
+     */
+    NOV_KEY_JETTISON,
+    /*
+     * PE slot 27 (DAT_00591508, 004510b9): eject in the escape pod.
+     * You leave the hull behind, disabled, exactly where it was, and
+     * fly away in ship 895 — the one CE calls "Escape Pod".
+     */
+    NOV_KEY_EJECT,
+    /*
+     * Toggle the cloaking device. HandleShip 00434260 runs the level up
+     * and down and charges the two ModVal nibbles for it; the fire
+     * predicate FUN_00468990 then refuses every weapon that is not
+     * marked Flags2 0x4000 while it is up.
+     */
+    NOV_KEY_CLOAK,
     NOV_KEY_COUNT
 } nov_key_action;
 
@@ -81,6 +100,28 @@ typedef struct nov_keymap {
 
 /* Restore the engine's built-in defaults. */
 void nov_keys_defaults(nov_keymap *m);
+
+/*
+ * Is `keycode` already bound to some action other than `except`?
+ * Returns that action, or NOV_KEY_COUNT when the binding is free.
+ *
+ * The Key Settings dialog refuses to close while any row conflicts and
+ * selects the offending row instead — two actions cannot share a key.
+ *
+ * PE: FUN_00466c10 [KeyConflict] — match, its scan over the 34 binding
+ * globals skipping the row being asked about.
+ */
+nov_key_action nov_keys_conflict(const nov_keymap *m,
+                                 int keycode,
+                                 nov_key_action except);
+
+/*
+ * The first action whose binding collides with another's, or
+ * NOV_KEY_COUNT when the whole map is clean.
+ *
+ * PE: FUN_0048b280 [KeySettingsDialog] — match, its OK-button sweep.
+ */
+nov_key_action nov_keys_first_conflict(const nov_keymap *m);
 
 /* The action bound to `keycode`, or NOV_KEY_COUNT when none is. */
 nov_key_action nov_keys_action(const nov_keymap *m, int keycode);

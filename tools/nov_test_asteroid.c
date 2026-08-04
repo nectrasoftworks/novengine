@@ -37,6 +37,13 @@ static int seq_rnd(int n)
  * rand(16) against AstTypes, so a constant draw that misses the mask never
  * terminates. Cycle instead, which is what a real RNG does.
  */
+/* Always the low end of a range, so a floor and a ceiling differ. */
+static int zero_rnd(int n)
+{
+    (void)n;
+    return 0;
+}
+
 static int mid_rnd(int n)
 {
     if (n <= 0) {
@@ -99,12 +106,12 @@ int main(void)
         nov_asteroid_field f;
 
         setup(&f, 0, 100, 4);
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         expect(live(&f) == 0, "a system wanting none spawns none");
 
         setup(&f, 4, 100, 4);
         f.ast_types = 0;
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         expect(live(&f) == 0, "no AstTypes means no asteroids");
 
         /* Fills up to the system's count and stops. */
@@ -113,7 +120,7 @@ int main(void)
             int i;
 
             for (i = 0; i < 20; i++) {
-                nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+                nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
             }
         }
         expect(live(&f) == 3, "the field fills to the system's count");
@@ -125,7 +132,7 @@ int main(void)
 
         setup(&f, 4, 100, 4);
         f.ast_types = 0x0002u; /* asks for type 1, which we did not load */
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         expect(live(&f) == 0, "a mask bit with no röid resource is skipped");
     }
 
@@ -134,7 +141,7 @@ int main(void)
         nov_asteroid_field f;
 
         setup(&f, 1, 100, 4);
-        nov_asteroid_spawn(&f, 1000.0f, 2000.0f, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 1000.0f, 2000.0f, 800, 600, mid_rnd, 0);
         expect(f.rock[0].active, "spawned");
         /* Box is (view_w + 128) wide, centred on the player. */
         expect(f.rock[0].x >= 1000.0f - 464.0f &&
@@ -153,7 +160,7 @@ int main(void)
 
         setup(&f, 1, 100, 4);
         g_seq = 0;
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, seq_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, seq_rnd, 0);
         f.rock[0].vx = 10.0f;
         f.rock[0].vy = -4.0f;
         f.rock[0].spin = 2.0f;
@@ -177,7 +184,7 @@ int main(void)
         nov_roid_debris d;
 
         setup(&f, 1, 100, 4);
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         expect(nov_asteroid_hit(&f, 0, 40, &d, mid_rnd) == -1,
                "a glancing hit does not destroy");
         expect(f.rock[0].active && f.rock[0].strength == 60,
@@ -193,7 +200,7 @@ int main(void)
 
         /* An asteroid with no yield ejects nothing. */
         setup(&f, 1, 100, 0);
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         (void)nov_asteroid_hit(&f, 0, 500, &d, mid_rnd);
         expect(d.yield_qty == 0 && d.yield_type == -1,
                "YieldQty 0 ejects nothing");
@@ -223,7 +230,7 @@ int main(void)
         f.types[0].frag_type[0] = 1;
         f.types[0].frag_type[1] = -1;
         f.types[0].frag_count = 4;
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         f.rock[0].x = 500.0f;
         f.rock[0].y = -250.0f;
 
@@ -231,6 +238,35 @@ int main(void)
                "the parent asteroid is destroyed");
         expect(d.frag_count >= 2 && d.frag_count <= 6,
                "fragment count is FragCount +/- 50%");
+        /*
+         * The halve FLOORS. FUN_00462550's addend is Ghidra's rendering
+         * of the signed halve, `(n + 1 - (n < 0x80000000)) >> 1`, which
+         * for a positive count is n >> 1 — so FragCount 5 adds 2, not 3.
+         * An even count cannot tell the two apart, which is why 4 alone
+         * never caught this.
+         */
+        {
+            nov_roid_debris od;
+            nov_asteroid_field of;
+            int lo;
+
+            memset(&of, 0, sizeof(of));
+            of.types[0].strength = 100;
+            of.types[0].spin_rate = 50;
+            of.types[1].strength = 40;
+            of.types[1].spin_rate = 50;
+            of.types[0].frag_type[0] = 1;
+            of.types[0].frag_type[1] = -1;
+            of.types[0].frag_count = 5;
+            nov_asteroid_spawn(&of, 0, 0, 800, 600, mid_rnd, 0);
+            /* Pin the type: the spawn's type roll is not ours to predict. */
+            of.rock[0].active = 1;
+            of.rock[0].type = 0;
+            of.rock[0].strength = 100;
+            (void)nov_asteroid_hit(&of, 0, 500, &od, zero_rnd);
+            lo = od.frag_count;
+            expect(lo == 2, "FragCount 5 with a zero roll gives 2, not 3");
+        }
         alive = 0;
         for (i = 0; i < NOV_ROID_MAX; i++) {
             if (f.rock[i].active) {
@@ -251,7 +287,7 @@ int main(void)
         f.types[0].frag_type[0] = -1;
         f.types[0].frag_type[1] = -1;
         f.types[0].frag_count = 4;
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         (void)nov_asteroid_hit(&f, 0, 500, &d, mid_rnd);
         alive = 0;
         for (i = 0; i < NOV_ROID_MAX; i++) {
@@ -266,7 +302,7 @@ int main(void)
         nov_asteroid_field f;
 
         setup(&f, 2, 100, 4);
-        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+        nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
         f.rock[0].x = 100.0f;
         f.rock[0].y = 0.0f;
         expect(nov_asteroid_find(&f, 105.0f, 0.0f, 20.0f) == 0,
@@ -327,7 +363,7 @@ int main(void)
                 int i;
 
                 for (i = 0; i < 40; i++) {
-                    nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd);
+                    nov_asteroid_spawn(&f, 0, 0, 800, 600, mid_rnd, 0);
                 }
                 expect(live(&f) == sy.asteroids,
                        "the CE field fills to the system's count");

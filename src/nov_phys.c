@@ -1,5 +1,7 @@
 #include "nov_phys.h"
 
+#include "nov_pemath.h"
+
 #include <math.h>
 
 #ifndef M_PI
@@ -72,8 +74,10 @@ static float approach_axis(float cur, float target, float step)
 }
 
 /*
- * PE: FUN_004254b0 — subset, the position/velocity/heading fields of PE's
- * ship-slot init.
+ * PE: FUN_004254b0 — subset, the velocity zero of PE's ship-slot init.
+ * The anchor never writes a heading, and its position is two RNG draws
+ * (rnd(1500) - 750 per axis) rather than the caller-supplied point we
+ * take; only the zeroed velocity is shared.
  */
 void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 {
@@ -91,6 +95,14 @@ void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 
 /*
  * PE: FUN_0043b020 [ThrustVelWriter] — match.
+ *
+ * The heading is TRUNCATED to a whole degree before the polar add, and
+ * the add uses the PE's 360-entry sine and cosine tables rather than a
+ * continuous sinf/cosf. That matters here rather than being a rendering
+ * detail: the thrust direction is one of exactly 360 vectors, and a
+ * continuous one accumulates a different velocity over a long burn.
+ * Truncation, not rounding — the x87 idiom at 0043b020 is the same one
+ * that has caught us four times elsewhere.
  */
 void nov_body_thrust_write_pf(float *vx_pf,
                               float *vy_pf,
@@ -99,9 +111,6 @@ void nov_body_thrust_write_pf(float *vx_pf,
                               float accel_pf,
                               float frame_scale)
 {
-    float rad;
-    float sin_h;
-    float cos_h;
     float tvx;
     float tvy;
     float step;
@@ -124,18 +133,101 @@ void nov_body_thrust_write_pf(float *vx_pf,
     old_vx = *vx_pf;
     old_vy = *vy_pf;
 
-    /* PE FUN_0043b4a0: heading table sin/cos, 0° = up (-Y), CW+. */
-    rad = nov_norm_deg(heading_deg) * (float)(M_PI / 180.0);
-    sin_h = sinf(rad);
-    cos_h = cosf(rad);
-    tvx = sin_h * speed_cmd_pf;
-    tvy = -cos_h * speed_cmd_pf;
+    /* PE FUN_0043b4a0: heading table sin/cos, 0 deg = up (-Y), CW+. */
+    {
+        int deg = (int)nov_norm_deg(heading_deg); /* truncate, as the PE does */
+
+        tvx = nov_pe_sin_deg(deg) * speed_cmd_pf;
+        tvy = -nov_pe_cos_deg(deg) * speed_cmd_pf;
+    }
 
     /* PE step = GetAccel * DAT_005754ac(4.0) * frame_scale */
     step = accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale;
 
     *vx_pf = approach_axis(old_vx, tvx, step);
     *vy_pf = approach_axis(old_vy, tvy, step);
+}
+
+/*
+ * The ORDINARY ship thrust write — the one HandleShip uses for every
+ * non-inertialess hull (FUN_0043b4e0), which is NOT the inertialess
+ * writer above. It projects the max-speed and accel vectors onto the
+ * heading and, PER AXIS, only ever ADDS the accel component while that
+ * axis is still short of its projected cap: it never decelerates an
+ * overshooting axis and never clamps the total speed. So an ordinary
+ * ship keeps whatever cross-heading velocity it has built up, and only
+ * the along-heading axes are pushed toward the cap.
+ *
+ * PE: FUN_0043b4e0 — match (_DAT_005754d8 = 0.0).
+ */
+void nov_body_thrust_write_additive_pf(float *vx_pf,
+                                       float *vy_pf,
+                                       float heading_deg,
+                                       float speed_cmd_pf,
+                                       float accel_pf,
+                                       float frame_scale)
+{
+    int deg;
+    float capx;
+    float capy;
+    float ax;
+    float ay;
+
+    if (vx_pf == NULL || vy_pf == NULL) {
+        return;
+    }
+    if (frame_scale < 0.0f) {
+        frame_scale = 0.0f;
+    }
+    if (speed_cmd_pf < 0.0f) {
+        speed_cmd_pf = 0.0f;
+    }
+    if (accel_pf < 0.0f) {
+        accel_pf = 0.0f;
+    }
+    deg = (int)nov_norm_deg(heading_deg);
+
+    /* Heading-projected max-speed cap and accel step (add_polar). */
+    capx = nov_pe_sin_deg(deg) * speed_cmd_pf;
+    capy = -nov_pe_cos_deg(deg) * speed_cmd_pf;
+    {
+        float step = accel_pf * NOV_THRUST_WRITE_ACCEL_SCALE * frame_scale;
+
+        ax = nov_pe_sin_deg(deg) * step;
+        ay = -nov_pe_cos_deg(deg) * step;
+    }
+
+    /*
+     * The PE's exact three-way per axis (FUN_0043b4e0): when BOTH the
+     * step and the cap component are strictly positive it adds while
+     * below the cap; when both are strictly negative it adds while above
+     * it; and in EVERY other case — the only reachable one being a zero
+     * cap with a non-zero step, i.e. MaxSpeed 0 while thrusting off-axis
+     * — it adds the step UNCONDITIONALLY, so a MaxSpeed-0 hull thrusts
+     * without bound rather than staying put. #51.
+     */
+    if (ax <= 0.0f || capx <= 0.0f) {
+        if (ax < 0.0f && capx < 0.0f) {
+            if (*vx_pf > capx) {
+                *vx_pf += ax;
+            }
+        } else {
+            *vx_pf += ax;
+        }
+    } else if (*vx_pf < capx) {
+        *vx_pf += ax;
+    }
+    if (ay <= 0.0f || capy <= 0.0f) {
+        if (ay < 0.0f && capy < 0.0f) {
+            if (*vy_pf > capy) {
+                *vy_pf += ay;
+            }
+        } else {
+            *vy_pf += ay;
+        }
+    } else if (*vy_pf < capy) {
+        *vy_pf += ay;
+    }
 }
 
 /*
@@ -289,20 +381,27 @@ void nov_body_step_boost2(nov_body *b,
     accel_pf = accel / (hz * hz);
 
     if (thrust_cmd != 0) {
-        /* speed_cmd = max when thrusting (PE ship+0x48 path under thrust). */
-        nov_body_thrust_write_pf(&vx_pf, &vy_pf, b->heading_deg, max_pf,
-                                 accel_pf, frame_scale);
-
         /*
-         * Clamp |v| to the thrust target. PE only steers velocity toward the
-         * cap through the writer; coasting velocity is never hard-clamped
-         * (afterburner release keeps the overshoot until the next burn).
+         * Only INERTIALESS hulls fly through FUN_0043b020's writer, which
+         * drags velocity toward heading x max and hard-clamps the total.
+         * Every ordinary ship uses the additive integrator FUN_0043b4e0,
+         * which accumulates one axis at a time with no total-speed clamp
+         * — this is HandleShip's split, and getting it wrong put every
+         * hull on the inertialess model.
          */
-        spd = sqrtf(vx_pf * vx_pf + vy_pf * vy_pf);
-        if (spd > max_pf && spd > 0.0f) {
-            float s = max_pf / spd;
-            vx_pf *= s;
-            vy_pf *= s;
+        if (cls != NULL &&
+            (cls->flags2 & NOV_SHIP_FLAG2_INERTIALESS) != 0u) {
+            nov_body_thrust_write_pf(&vx_pf, &vy_pf, b->heading_deg, max_pf,
+                                     accel_pf, frame_scale);
+            spd = sqrtf(vx_pf * vx_pf + vy_pf * vy_pf);
+            if (spd > max_pf && spd > 0.0f) {
+                float s = max_pf / spd;
+                vx_pf *= s;
+                vy_pf *= s;
+            }
+        } else {
+            nov_body_thrust_write_additive_pf(&vx_pf, &vy_pf, b->heading_deg,
+                                              max_pf, accel_pf, frame_scale);
         }
     }
 
@@ -313,8 +412,13 @@ void nov_body_step_boost2(nov_body *b,
     b->x += b->vx * dt;
     b->y += b->vy * dt;
 
-    /* PE bank accumulator: ±1/frame toward ±8 while turning, decay
-     * back when straight (HandleShip; A5 banking). */
+    /*
+     * PE bank accumulator: ±1/frame toward ±8 while turning, decay back
+     * when straight (HandleShip; A5 banking). The PE gates the whole
+     * accumulator on the shän bank flag (shipclass+0xa24 & 1) — a hull
+     * whose art does not bank never accumulates — which we cannot honour
+     * until that flag is parsed; recorded for its adopter.
+     */
     if (turn_cmd > 0) {
         b->bank += frame_scale;
     } else if (turn_cmd < 0) {
@@ -374,7 +478,8 @@ int nov_body_frame(const nov_body *b, int frames_per)
         return 0;
     }
     f = b->heading_deg / 360.0f * (float)frames_per;
-    frame = (int)(f + 0.5f);
+    /* Truncated — 00428340's conversion is the x87 idiom. */
+    frame = (int)f;
     if (frame >= frames_per) {
         frame = 0;
     }

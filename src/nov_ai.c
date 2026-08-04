@@ -21,23 +21,43 @@ float nov_ai_retreat_fraction(int courage_class)
 
 /*
  * PE: FUN_00402e50 — match, the shield retreat out of the warship and
- * interceptor handlers.
+ * interceptor handlers. The whole block nests inside a has-target test
+ * (+0x70 != -1) — a ship with nobody to fight does not flee here — and
+ * the threshold comes from the attached përs when +0xc8d0 names one:
+ * Coward x 0.01 (the double at 0x00575020) x MaxShields, instead of the
+ * courage class's 0.3 / 0.15 / never. Either way it is TRUNCATED to a
+ * whole number before the compare, and a përs threshold may come out
+ * negative (Coward -1), which with the PE's negative shield floor can
+ * still fire. The caller excludes orders 2, 3, 7 and 11.
  */
 int nov_ai_retreat_on_shields(float shields,
                               float max_shields,
                               int courage_class,
                               int has_parent,
-                              int govt_retreats)
+                              int govt_retreats,
+                              int has_target,
+                              int pers_attached,
+                              int pers_coward)
 {
-    float frac;
-    if (!govt_retreats || has_parent) {
-        return 0; /* PE requires flag 0x0010 and no parent */
+    int thr;
+
+    if (!govt_retreats || has_parent || !has_target) {
+        return 0; /* PE requires flag 0x0010, no parent, and a target */
     }
-    frac = nov_ai_retreat_fraction(courage_class);
-    if (frac <= 0.0f || max_shields <= 0.0f) {
+    if (max_shields <= 0.0f) {
         return 0;
     }
-    return shields < max_shields * frac ? 1 : 0;
+    if (pers_attached) {
+        thr = (int)((double)pers_coward * 0.01 * (double)max_shields);
+    } else {
+        float frac = nov_ai_retreat_fraction(courage_class);
+
+        if (frac <= 0.0f) {
+            return 0; /* class 4: threshold -32767, never reached */
+        }
+        thr = (int)((double)max_shields * (double)frac);
+    }
+    return shields < (float)thr ? 1 : 0;
 }
 
 /*
@@ -182,12 +202,27 @@ void nov_ai_decide(const nov_ai_in *in, nov_ai_out *out)
     if (in->ai_type != NOV_AITYPE_WIMPY_TRADER &&
         in->ai_type != NOV_AITYPE_BRAVE_TRADER &&
         out->order != NOV_AIO_HYPOUT && out->order != NOV_AIO_DEFRET &&
-        out->order != NOV_AIO_HYPPR) {
-        if (nov_ai_retreat_on_odds(in->shields, in->max_shields, in->odds,
-                                   in->govt_max_odds, in->govt_retreats) ||
-            nov_ai_retreat_on_shields(in->shields, in->max_shields,
+        out->order != NOV_AIO_HYPPR && out->order != NOV_AIO_INSPECT) {
+        /*
+         * The odds retreat is entered only from order EXACTLY 4,
+         * FightShip (PE 00402e50's gate: a live target, a government,
+         * and +0xc8c8 == 4) — an idle or patrolling warship with bad
+         * odds does not flee. The shield retreat carries its own gate.
+         */
+        int flee = 0;
+
+        if (out->order == NOV_AIO_FIGHTSH && in->has_target &&
+            nov_ai_retreat_on_odds(in->shields, in->max_shields, in->odds,
+                                   in->govt_max_odds, in->govt_retreats)) {
+            flee = 1;
+        }
+        if (nov_ai_retreat_on_shields(in->shields, in->max_shields,
                                       in->courage_class, in->has_parent,
-                                      in->govt_retreats)) {
+                                      in->govt_retreats, in->has_target,
+                                      in->pers_attached, in->pers_coward)) {
+            flee = 1;
+        }
+        if (flee) {
             out->order = NOV_AIO_DEFRET;
         }
     }

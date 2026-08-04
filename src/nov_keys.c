@@ -44,14 +44,26 @@ static const int k_defaults[NOV_KEY_COUNT] = {
     'n',          /* target clear (alt); plain n clears the destination */
     '\\',         /* cycle hyperspace destination */
     'a',          /* turn toward the target */
-    'w'           /* next secondary weapon (PE slot 14, DAT_005914e6) */
+    'w',          /* next secondary weapon (PE slot 14, DAT_005914e6) */
+    'k',          /* jettison cargo (PE slot 26, DAT_00591504) */
+    'x',          /* eject in the escape pod (PE slot 27, DAT_00591508) */
+    /*
+     * Left as C, but the evidence is not settled. The cloak toggle at
+     * 00451db0 reads DAT_00591538, which FUN_004b4400 seeds with
+     * scancode 0x16, and DAT_0059154c — the C binding this slot cites —
+     * has no read xref anywhere in the binary. Against that, the
+     * shipped STR# 129 resolves this slot's default to "C", and
+     * nov_test_keys checks every default against that resource. Two
+     * sources disagree; changing it on the weaker one would be a guess.
+     */
+    'c'           /* cloaking device */
 };
 
 static const char *const k_names[NOV_KEY_COUNT] = {
     "thrust", "reverse", "left",   "right",   "fire",   "second",
     "burner", "land",    "hyper",  "jump",    "map",    "hail",
     "board",  "tgtnext", "tgtnear", "tgtclear", "destcycle", "turnto",
-    "secondnext"
+    "secondnext", "jettison", "eject", "cloak"
 };
 
 /*
@@ -62,15 +74,15 @@ static const char *const k_pe_defaults[NOV_KEY_COUNT] = {
     "Up",    "Down", "Left", "Right", "Space", "LCtrl",
     "Z",     "L",    "H",    "J",     "M",     "Y",
     "B",     "`",    "R",    "N",     "\\",    "A",
-    "W"
+    "W",     "K",    "X",    "C"
 };
 
 /*
  * PE: FUN_004b4400 — subset. That function writes the factory bindings
- * into the PE's 54 live key globals; this installs the 18 of the PE's 34
- * rebindable actions the engine currently routes (19 with W, the next
- * secondary weapon at PE slot 14), translated from set-1
- * scancodes to SDL keycodes (docs/re/keys.md).
+ * into the PE's 54 live key globals; this installs the 21 of the PE's 34
+ * rebindable actions the engine currently routes (W at slot 14, K
+ * jettison at slot 26 and X eject at slot 27 among them), translated
+ * from set-1 scancodes to SDL keycodes (docs/re/keys.md).
  */
 void nov_keys_defaults(nov_keymap *m)
 {
@@ -82,6 +94,49 @@ void nov_keys_defaults(nov_keymap *m)
     for (i = 0; i < NOV_KEY_COUNT; i++) {
         m->key[i] = k_defaults[i];
     }
+}
+
+/*
+ * PE: FUN_00466c10 [KeyConflict] — match.
+ */
+nov_key_action nov_keys_conflict(const nov_keymap *m,
+                                 int keycode,
+                                 nov_key_action except)
+{
+    int i;
+
+    if (m == NULL || keycode == 0) {
+        return NOV_KEY_COUNT;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (i == (int)except) {
+            continue;
+        }
+        if (m->key[i] == keycode) {
+            return (nov_key_action)i;
+        }
+    }
+    return NOV_KEY_COUNT;
+}
+
+/*
+ * PE: FUN_0048b280 [KeySettingsDialog] — match, its OK sweep: the first
+ * row that collides is the one the dialog selects and beeps at.
+ */
+nov_key_action nov_keys_first_conflict(const nov_keymap *m)
+{
+    int i;
+
+    if (m == NULL) {
+        return NOV_KEY_COUNT;
+    }
+    for (i = 0; i < NOV_KEY_COUNT; i++) {
+        if (nov_keys_conflict(m, m->key[i], (nov_key_action)i) !=
+            NOV_KEY_COUNT) {
+            return (nov_key_action)i;
+        }
+    }
+    return NOV_KEY_COUNT;
 }
 
 /*
@@ -117,17 +172,16 @@ nov_key_action nov_keys_action(const nov_keymap *m, int keycode)
  */
 void nov_keys_bind(nov_keymap *m, nov_key_action action, int keycode)
 {
-    int i;
-
     if (m == NULL || (int)action < 0 || (int)action >= NOV_KEY_COUNT) {
         return;
     }
-    /* A key drives one action, so taking it frees it from the other. */
-    for (i = 0; i < NOV_KEY_COUNT; i++) {
-        if (i != (int)action && m->key[i] == keycode) {
-            m->key[i] = 0;
-        }
-    }
+    /*
+     * Just write the one slot. The PE's binding commit (FUN_00466a30) is
+     * 34 straight copies with NO de-duplication — two actions can share
+     * a key, and each dispatches on its own binding — so clearing the
+     * key from whatever else held it, as we used to, is something the
+     * original cannot do.
+     */
     m->key[action] = keycode;
 }
 

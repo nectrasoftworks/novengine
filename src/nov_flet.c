@@ -81,8 +81,10 @@ int nov_flet_parse(nov_flet *out,
 /*
  * Read every flët in the store into the table.
  *
- * PE: FUN_004bd3c0 — subset, the flët block; the PE resolves ids against
- * the shïp and gövt tables as it goes and warns about dangling ones.
+ * PE: FUN_004bd3c0 — subset, the flët block. It walks 256 slots, ids
+ * 128-383 (against our NOV_FLET_MAX of 512); the id resolution and
+ * dangling warnings the old note described belong to the DÜDE arm, not
+ * this one.
  */
 int nov_flet_load(nov_flet_table *t, const nov_store *store)
 {
@@ -142,10 +144,34 @@ int nov_flet_link(const nov_flet *f,
     if (v >= 128 && v <= 2175) {
         return syst_id == (nov_i16)v;
     }
-    /* The four banded forms all name a government by (band base + 128). */
+    /*
+     * An unbanded LinkSyst also matches the raw 0-based system INDEX,
+     * with no range test: 004252ea compares the index parameter against
+     * LinkSyst directly, before the 128-rebase arm above. So LinkSyst X
+     * matches both system id X and system id X + 128.
+     *
+     * This is live data — 22 of the 128 shipped flëts carry a plain
+     * LinkSyst (198 at 521, 210 and 238 at 376, 222 at 310, 243 and 244
+     * at 315, and sixteen more), and with 545 systems spanning ids
+     * 128-1127 every one of those values names a valid second system.
+     */
+    if (syst_id >= 128 && (int)(syst_id - 128) == v) {
+        return 1;
+    }
+    /*
+     * The four banded forms all name a government by (band base + 128),
+     * and the last three are guarded on the system HAVING a government —
+     * `-1 < sVar2` in FUN_00425280, the same guard përs LinkSyst carries.
+     * The 20000 "anywhere but this government" band needs it most: 91 of
+     * the shipped systems are independent, and without it every one of
+     * them satisfies the test.
+     */
     if (v >= 10000 && v <= 10255) {
         g = (nov_i16)(v - 10000 + 128);
         return syst_govt == g;
+    }
+    if (syst_govt < 0) {
+        return 0;
     }
     if (v >= 15000 && v <= 15255) {
         g = (nov_i16)(v - 15000 + 128);
@@ -206,19 +232,28 @@ int nov_flet_roster(const nov_flet *f,
         return 0;
     }
     out[n++] = f->lead_ship;
-    for (i = 0; i < NOV_FLET_ESCORTS && n < max_out; i++) {
-        int span;
-        int count;
+    for (i = 0; i < NOV_FLET_ESCORTS; i++) {
+        int span = f->max[i] - f->min[i] + 1;
+        int count = f->min[i];
+        int draw;
         int k;
 
+        if (span < 1) {
+            span = 1;
+        }
+        /*
+         * The PE takes an UNCONDITIONAL rnd(span) per slot — a disabled
+         * slot has min/max zeroed, so span is 1 and the draw is 0, but
+         * FUN_004683b0 still advances the Lehmer state. Skipping the draw
+         * on disabled slots desynchronised the shared RNG stream after
+         * about one slot in five (512 PE draws over the shipped flëts,
+         * we took 408).
+         */
+        draw = rnd != NULL ? rnd(span) : 0;
         if (f->escort[i] < 128) {
             continue;
         }
-        span = f->max[i] - f->min[i] + 1;
-        count = f->min[i];
-        if (span > 1 && rnd != NULL) {
-            count += rnd(span);
-        }
+        count += draw;
         for (k = 0; k < count && n < max_out; k++) {
             out[n++] = f->escort[i];
         }
@@ -260,18 +295,32 @@ const nov_flet *nov_flet_pick(const nov_flet_table *t,
 }
 
 /*
- * PE: Bible flët Quote — match.
+ * Substitute a random digit for each '#'.
+ *
+ * The run matters. The FIRST '#' of a contiguous run rolls 1-9; only the
+ * ones after it roll 0-9, so a number can never come out with a leading
+ * zero. Any other character resets the run.
+ *
+ * PE: FUN_004259b0 — match, its rnd(9) + '1' / rnd(10) + '0' pair.
  */
 void nov_flet_quote_digits(char *s, int (*rnd)(int))
 {
     size_t i;
+    int in_run = 0;
 
     if (s == NULL) {
         return;
     }
     for (i = 0; s[i] != '\0'; i++) {
-        if (s[i] == '#') {
-            s[i] = (char)('0' + ((rnd != NULL) ? rnd(10) % 10 : 0));
+        if (s[i] != '#') {
+            in_run = 0;
+            continue;
         }
+        if (in_run) {
+            s[i] = (char)('0' + ((rnd != NULL) ? rnd(10) % 10 : 0));
+        } else {
+            s[i] = (char)('1' + ((rnd != NULL) ? rnd(9) % 9 : 0));
+        }
+        in_run = 1;
     }
 }

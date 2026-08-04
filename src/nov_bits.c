@@ -88,6 +88,11 @@ void nov_bits_ctx_init(nov_bits_ctx *ctx)
     memset(ctx, 0, sizeof(*ctx));
     ctx->gender = 1;
     ctx->paid = 1;
+    ctx->paid_count = 0;
+    /* Zero is a real hull and a real system, so "none" has to be said. */
+    ctx->ship_change = -1;
+    ctx->move_syst = -1;
+    ctx->rename_str = -1;
     /*
      * No mission in scope. The PE's own default is the same: FUN_00448050
      * writes DAT_00776b00 back to -1 the moment its evaluator returns, so
@@ -178,6 +183,7 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     int val;
     int gender = 1;
     int paid = 1;
+    int paid_count = NOV_BITS_PAID_ALL;
 
     if (ctx != NULL) {
         if (ctx->gender >= 0) {
@@ -185,6 +191,9 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         if (ctx->paid >= 0) {
             paid = ctx->paid ? 1 : 0;
+        }
+        if (ctx->paid_count > 0) {
+            paid_count = ctx->paid_count;
         }
     }
 
@@ -261,12 +270,19 @@ static int eval_primary(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
     }
 
     if (*p == 'P' || *p == 'p') {
-        int days;
+        int n;
         p++;
-        days = parse_index(&p);
-        (void)days;
+        n = parse_index(&p);
         *pp = p;
-        return paid;
+        /*
+         * PE: false ONLY when unregistered AND n <= the shareware
+         * progress counter (class+0xab8 == 0 && n <= DAT_0059799e);
+         * true otherwise. A registered player passes regardless of n.
+         */
+        if (!paid && n >= 0 && n <= paid_count) {
+            return 0;
+        }
+        return 1;
     }
 
     if (*p == 'O' || *p == 'o') {
@@ -337,7 +353,17 @@ static int eval_and(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         p++;
         *pp = p;
-        left = left && eval_not(b, pp, ctx);
+        /*
+         * The parser must ALWAYS advance — the PE (FUN_00449020) is a
+         * flat left-to-right accumulator. C's && would skip eval_not
+         * when left is already false, parking the cursor before the
+         * unread operand and truncating the rest of the expression.
+         */
+        {
+            int right = eval_not(b, pp, ctx);
+
+            left = left && right;
+        }
     }
     return left;
 }
@@ -357,7 +383,12 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         }
         p++;
         *pp = p;
-        left = left || eval_and(b, pp, ctx);
+        /* Always advance the parser (see eval_and): no C || short-cut. */
+        {
+            int right = eval_and(b, pp, ctx);
+
+            left = left || right;
+        }
     }
     return left;
 }
@@ -368,6 +399,41 @@ static int eval_or(const nov_bits *b, const char **pp, nov_bits_ctx *ctx)
  * PE: FUN_00447f20 — close, same grammar and same empty-is-true rule; the
  * PE first rejects an expression that does not open with a legal token and
  * rewrites "((" as "( (" into its scratch buffer before FUN_00449020.
+ */
+/*
+ * The PE refuses an expression that does not START with a legal token.
+ * FUN_00447f20 tests the very first character against a twelve-entry
+ * whitelist and returns false for anything else, before it parses a
+ * thing:
+ *
+ *   if (c != 'b' && c != 'B' && c != '(' && c != '!' && c != 'P' &&
+ *       c != 'p' && c != 'G' && c != 'g' && c != 'O' && c != 'o' &&
+ *       c != 'E' && c != 'e')
+ *     return FALSE;
+ *
+ * Note what is NOT on it: '[' — so a top-level bracket-count expression
+ * is unconditionally false in the original, where eval_primary happily
+ * evaluates one. And an unparsable leading character used to fall
+ * through parse_index to `if (bit < 0) return 1;`, answering TRUE where
+ * the PE answers FALSE.
+ *
+ * Only the leading character is checked; '[' is still legal further in.
+ *
+ * PE: FUN_00447f20 — subset, its leading-token whitelist.
+ */
+static int leading_token_ok(char c)
+{
+    return c == 'b' || c == 'B' || c == '(' || c == '!' || c == 'P' ||
+           c == 'p' || c == 'G' || c == 'g' || c == 'O' || c == 'o' ||
+           c == 'E' || c == 'e';
+}
+
+/*
+ * Evaluate a control-bit expression.
+ *
+ * PE: FUN_00447f20 — close, its whitelist, the empty-is-true rule and
+ * the parse; the PE's flat left-to-right evaluator has no operator
+ * precedence, where this is recursive descent (#102).
  */
 int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 {
@@ -380,6 +446,13 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
     if (expr == NULL || expr[0] == '\0') {
         return 1;
     }
+    /*
+     * The PE tests expr[0] itself, with no whitespace skip — a leading
+     * space is not a legal token and the expression is refused.
+     */
+    if (!leading_token_ok(expr[0])) {
+        return 0;
+    }
     p = expr;
     skip_ws(&p);
     if (*p == '\0') {
@@ -390,7 +463,11 @@ int nov_bits_eval_ctx(const nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 }
 
 /*
- * PE: FUN_00447f20 — match.
+ * PE: FUN_00447f20 — subset; nov_bits_eval_ctx is the anchor's port and
+ * this is a context-free wrapper over it. The `((` rewrite the PE does
+ * before parsing (inserting a space between two adjacent open parens,
+ * so its flat evaluator sees them apart) has no counterpart here and
+ * needs none — our parser is recursive descent and nests them anyway.
  */
 int nov_bits_eval(const nov_bits *b, const char *expr)
 {
@@ -554,8 +631,36 @@ static int apply_one(nov_bits *b, const char **pp, nov_bits_ctx *ctx)
         case 'q': /* show message string */
             (void)push_fx(ctx->show_msg, &ctx->n_show_msg, bit);
             break;
+        /*
+         * The PE clamps each of these to its own range and simply drops
+         * anything outside, so an out-of-range id is a no-op rather than
+         * an error (FUN_00449370).
+         */
+        case 'c': /* keep every outfit, add none */
+        case 'e': /* keep every outfit, add the hull's defaults */
+        case 'h': /* keep the persistent ones, add the hull's defaults */
+            if (bit >= 128 && bit <= 895) {
+                ctx->ship_change = bit;
+                ctx->ship_change_mode = (char)toupper((unsigned char)op);
+            }
+            break;
+        case 'm': /* move, landing on the first stellar */
+        case 'n': /* move, keeping the relative position */
+            if (bit >= 128 && bit < 128 + 0x800) {
+                ctx->move_syst = bit;
+                ctx->move_syst_mode = (char)toupper((unsigned char)op);
+            }
+            break;
+        case 't': /* rename the ship from a STR# */
+            ctx->rename_str = bit;
+            break;
+        case 'y': /* destroy a stellar */
+            (void)push_fx(ctx->destroy_spob, &ctx->n_destroy_spob, bit);
+            break;
+        case 'u': /* regenerate one */
+            (void)push_fx(ctx->regen_spob, &ctx->n_regen_spob, bit);
+            break;
         default:
-            /* C/E/H ship change, M/N move, Y/U stellar, T title — sink */
             break;
         }
         return 0;
@@ -649,7 +754,11 @@ int nov_bits_apply_ctx(nov_bits *b, const char *expr, nov_bits_ctx *ctx)
 }
 
 /*
- * PE: FUN_00448020 — match.
+ * PE: FUN_00448020 — subset. nov_bits_apply_ctx is the port of the
+ * operator interpreter; the only content this anchor adds beyond it is
+ * the `FUN_0046d4b0` recompute it runs afterwards (00448044), which
+ * rebuilds the cached per-outfit and per-government state a set
+ * expression may have invalidated. We do not do that recompute.
  */
 int nov_bits_apply(nov_bits *b, const char *expr)
 {

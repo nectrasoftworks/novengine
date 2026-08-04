@@ -5,6 +5,7 @@
  * meant in the loop: done with this event. App layer only.
  */
 #include "nov_app.h"
+#include "nov_rnd.h"
 #include "nov_app_state.h"
 
 #include "nov_bits.h"
@@ -12,6 +13,7 @@
 #include "nov_desc.h"
 #include "nov_desc_expand.h"
 #include "nov_dude.h"
+#include "nov_news.h"
 #include "nov_font.h"
 #include "nov_hail.h"
 #include "nov_intf.h"
@@ -28,6 +30,175 @@
 static void plunder_action(int item);
 
 /*
+ * Move the hub selection, skipping the services this stellar does not
+ * offer. The PE greys those buttons rather than removing them, so the
+ * cursor has to step over them instead of landing on one.
+ *
+ * PE: none. FUN_004a0220 is the hub DRAW (seven rects, three-way paint)
+ * and carries no cursor at all — the PE selects by mouse rollover
+ * (FUN_0049fe10), so this keyboard cursor is an engine addition with no
+ * PE counterpart to be close to.
+ */
+static void hub_step(int dir)
+{
+    int tries;
+
+    if (g_port.hub_n <= 0) {
+        return;
+    }
+    for (tries = 0; tries < g_port.hub_n; tries++) {
+        g_port.hub_sel =
+            (g_port.hub_sel + dir + g_port.hub_n) % g_port.hub_n;
+        if (g_port.hub_on[g_port.hub_sel]) {
+            return;
+        }
+    }
+}
+
+/*
+ * The trade center's free hold counts the freighter escorts' capacity.
+ *
+ * PE: FUN_00469760 / FUN_0046a5d0 — subset, the hold-space total the
+ * trade dialog shows.
+ */
+static int trade_free_hold(void)
+{
+    return nov_pilot_cargo_free_fleet(
+        &g_sim.pilot, nov_escort_cargo_capacity(&g_sim.escorts, &store));
+}
+
+/*
+ * The end of a successful capture, the way BoardDialog 00482940 ends
+ * it. The DEFAULT is that the captured ship becomes your escort — the
+ * PE stamps escort AI state, parent 0, government -1 and përs -1 onto
+ * the prize and you keep flying what you arrived in. Only when the
+ * prompt (FUN_00497eb0, reachable only with a hull Strength above
+ * zero) said otherwise does FUN_00423fa0 move you across: the prize
+ * takes a default name of its class plus three random digits 1-9, and
+ * your old hull becomes the escort — unless no ship slot is free, in
+ * which case the PE posts STR# 2002 305 and the transfer simply does
+ * not happen.
+ *
+ * PE: FUN_00482940 [BoardDialog] — match, its capture arm.
+ */
+static void capture_finish(int take_prize)
+{
+    char msg[160];
+    nov_i16 prize = g_port.capture_prize;
+    int bi = g_port.capture_npc;
+
+    if (!take_prize) {
+        /* The prize joins the fleet; you stay where you are. */
+        int cr = g_sim.pilot.credits;
+        int slot = nov_escort_hire(&g_sim.escorts, &store, prize, 0, &cr);
+
+        if (slot >= 0) {
+            g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
+            g_sim.escorts.slots[slot].hire_cost = 0;
+            if (bi >= 0 && bi < NOV_MAX_NPCS) {
+                snprintf(msg, sizeof(msg), "Captured %s as an escort.",
+                         g_sim.traffic.npcs[bi].name);
+                nov_message_post(msg);
+                nov_traffic_despawn(&g_sim.traffic, bi);
+            }
+        }
+        g_port.capture_ask = 0;
+        g_port.capture_npc = -1;
+        g_port.board_npc = -1;
+        return;
+    }
+
+    /* Moving across. The old hull becomes the escort, or nothing moves. */
+    {
+        int cr = g_sim.pilot.credits;
+        int slot = nov_escort_hire(&g_sim.escorts, &store, g_sim.player.id, 0,
+                                   &cr);
+
+        if (slot < 0) {
+            /* STR# 2002 [305] — and the PE does NOT transfer. */
+            nov_message_post("You were unable to retain your old ship "
+                             "as an escort.");
+            g_port.capture_ask = 0;
+            g_port.capture_npc = -1;
+            g_port.board_npc = -1;
+            return;
+        }
+        g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
+        g_sim.escorts.slots[slot].hire_cost = 0;
+    }
+    if (bi >= 0 && bi < NOV_MAX_NPCS) {
+        snprintf(msg, sizeof(msg), "Captured %s.",
+                 g_sim.traffic.npcs[bi].name);
+        nov_message_post(msg);
+        /*
+         * The PE offers a rename with "<class name> NNN" prefilled, the
+         * digits each rnd(9)+1 so a zero never appears. We stamp the
+         * default; there is no text-entry surface out here yet.
+         */
+        snprintf(g_sim.pilot.ship_name, sizeof(g_sim.pilot.ship_name),
+                 "%s %d%d%d", g_sim.traffic.npcs[bi].cls.name,
+                 nov_rnd(9) + 1, nov_rnd(9) + 1, nov_rnd(9) + 1);
+    }
+    g_sim.player.id = prize;
+    /*
+     * The Bible puts a capture under the same rule as a purchase: only
+     * outfits flagged 0x0004 come across. We carried the whole rack
+     * onto the prize, which turned every capture into a free transfer
+     * of everything you owned.
+     */
+    (void)nov_pilot_keep_persistent(&g_sim.pilot, &store, 0);
+    if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
+                              &g_sim.pilot) == NOV_OK) {
+        nov_combat_free(&g_sim.combat);
+        nov_combat_init(&g_sim.combat);
+        (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+        sync_status_bar_intf();
+    }
+    if (bi >= 0 && bi < NOV_MAX_NPCS) {
+        nov_traffic_despawn(&g_sim.traffic, bi);
+    }
+    g_port.capture_ask = 0;
+    g_port.capture_npc = -1;
+    g_port.board_npc = -1;
+}
+
+/*
+ * Resolve a spöb id to its name for the news line.
+ *
+ * PE: none — the PE indexes its resident spöb table (+0x48) directly.
+ */
+static const char *news_spob_name(void *user, nov_i16 spob_id)
+{
+    static nov_spob sp;
+    nov_type t;
+    const nov_res_ref *ref;
+    const nov_u8 *blob;
+    nov_u32 len = 0;
+
+    (void)user;
+    if (nov_type_parse("spob", &t) != NOV_OK) {
+        return NULL;
+    }
+    ref = nov_store_find(&store, &t, spob_id);
+    if (ref == NULL) {
+        return NULL;
+    }
+    blob = nov_store_data(&store, ref, &len);
+    if (blob == NULL ||
+        nov_spob_parse(&sp, spob_id, ref->name, blob, (size_t)len) != NOV_OK) {
+        return NULL;
+    }
+    return sp.name;
+}
+static void trade_qty_ok(void);
+static void trade_qty_close(void);
+static void outfitter_checkout(void);
+static void outfit_apply_buy(int qty);
+static void outfit_apply_sell(int qty);
+static void capture_finish(int keep_old);
+
+/*
  * Left mouse-down, routed by mode: the star map's chrome and canvas, the
  * main screen's splash/buttons/modals, the comms and plunder dialogs, and
  * every landed screen's DITL items.
@@ -38,6 +209,48 @@ static void plunder_action(int item);
  */
 void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
 {
+    /* The capture prompt is modal over the flight view. */
+    if (g_port.capture_ask) {
+        int ox;
+        int oy;
+        int hit;
+
+        dialog_origin(&trade_qty_dlg, win_w, win_h, &ox, &oy);
+        hit = nov_dialog_hit(&trade_qty_dlg, ev.button.x - ox,
+                             ev.button.y - oy);
+        if (hit >= 0) {
+            int act = nov_dialog_click(&trade_qty_dlg, hit,
+                                       ev.button.x - ox, ev.button.y - oy,
+                                       DLG_LIST_ROW_H);
+            if (act == NOV_DLG_ACT_OK) {
+                capture_finish(1);
+            } else if (act == NOV_DLG_ACT_CANCEL) {
+                capture_finish(0);
+            }
+        }
+        return;
+    }
+    /* The trade amount prompt is modal over the trade center. */
+    if (mode == MODE_LANDED && trade_qty_open) {
+        int ox;
+        int oy;
+        int hit;
+
+        dialog_origin(&trade_qty_dlg, win_w, win_h, &ox, &oy);
+        hit = nov_dialog_hit(&trade_qty_dlg, ev.button.x - ox,
+                             ev.button.y - oy);
+        if (hit >= 0) {
+            int act = nov_dialog_click(&trade_qty_dlg, hit,
+                                       ev.button.x - ox, ev.button.y - oy,
+                                       DLG_LIST_ROW_H);
+            if (act == NOV_DLG_ACT_OK) {
+                trade_qty_ok();
+            } else if (act == NOV_DLG_ACT_CANCEL) {
+                trade_qty_close();
+            }
+        }
+        return;
+    }
     /*
      * Star map: buttons first, then a click on the canvas
      * selects the nearest system within the PE's 20x20 hit box.
@@ -90,7 +303,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 mode = MODE_SPACE;
                 if (gdst >= 0 &&
                     do_hyper_jump(&g_sim.player, &g_sim.world, &g_sim.combat,
-                                  &g_sim.traffic, &g_sim.vitals, &store,
+                                  &g_sim.traffic, &g_sim.vitals, &g_sim.pilot,
+                                  &store,
                                   &nebulae, &g_sim.active_nebu, ren,
                                   &nebu_tex, &nebu_w, &nebu_h,
                                   gdst) == NOV_OK) {
@@ -118,7 +332,8 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 }
                 break;
             }
-            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks);
+            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks,
+                                 &galaxy, &store);
             mode = MODE_SPACE;
             break;
         case NOV_MAP_ITEM_ZOOM_IN:
@@ -129,6 +344,7 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             break;
         case NOV_MAP_ITEM_BORDERS:
             map.show_borders = !map.show_borders;
+            nov_map_borders_restart(&map);
             break;
         case NOV_MAP_ITEM_CLEAR_ROUTE:
             if (map.route_len > 0) {
@@ -287,34 +503,44 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
         int mx = ev.button.x;
         int my = ev.button.y;
         if (g_port.screen == LAND_HUB && pui.spaceport.loaded) {
+            /*
+             * The PE's hit-test (FUN_0049fe10) answers only for an
+             * AVAILABLE service — an erased one is not there to press —
+             * and nothing happens until the release lands on the same
+             * button (app_on_mouse_up).
+             */
             int act = nov_port_ui_click_hub(&pui, mx, my);
             if (act >= 0) {
                 int hi;
                 for (hi = 0; hi < g_port.hub_n; hi++) {
                     if (g_port.hub_ids[hi] == act) {
-                        g_port.hub_sel = hi;
+                        if (g_port.hub_on[hi]) {
+                            g_port.hub_sel = hi;
+                            g_port.hub_pressed = act;
+                        }
                         break;
                     }
                 }
-                activate_hub_service(act, &g_sim, &g_port, &store, &mode,
-                                     &pui.offer_return);
-                /* The service may have rebuilt the hub list. */
-                nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
-                                     &g_port.hub_sel);
             }
         } else if (g_port.screen == LAND_OUTFIT &&
                    pui.outfit.loaded && g_port.outfit_shop.count > 0) {
             int hit = nov_port_dlg_hit(&pui.outfit, mx, my);
             if (hit == NOV_OUT_DONE) {
+                outfitter_checkout();
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_OUT_UP) {
-                g_port.outfit_shop.selected = (g_port.outfit_shop.selected +
-                                               g_port.outfit_shop.count - 1) %
-                                              g_port.outfit_shop.count;
+                /* PE scrolls the 4-wide grid by one ROW. */
+                if (g_port.outfit_shop.selected >= 4) {
+                    g_port.outfit_shop.selected -= 4;
+                }
             } else if (hit == NOV_OUT_DN) {
-                g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + 1) %
-                    g_port.outfit_shop.count;
+                if (g_port.outfit_shop.selected + 4 <
+                    g_port.outfit_shop.count) {
+                    g_port.outfit_shop.selected += 4;
+                }
+            } else if (hit == NOV_OUT_SELL) {
+                /* PE item 4: the outfitter's Sell button. */
+                outfit_apply_sell(1);
             } else if (hit == NOV_OUT_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -322,30 +548,28 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 ke.key.keysym.sym = SDLK_RETURN;
                 SDL_PushEvent(&ke);
             } else if (hit == NOV_OUT_LIST) {
+                /* The list is the PE's 4-by-5 icon grid. */
                 SDL_Rect lr;
-                int row_h;
                 int view_w = 0;
                 int view_h = 0;
                 SDL_GetWindowSize(win, &view_w, &view_h);
                 view_w = nov_status_view_w(&sbar, view_w);
                 nov_port_dlg_layout(&pui.outfit, view_w, view_h);
                 nov_port_dlg_item_rect(&pui.outfit, NOV_OUT_LIST, &lr);
-                row_h = NOV_FONT_CELL_H + 6;
-                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
-                    int row = (my - lr.y - 2) / row_h;
-                    int show = lr.h / row_h;
-                    int start = g_port.outfit_shop.selected - show / 2;
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (start + show > g_port.outfit_shop.count) {
-                        start = g_port.outfit_shop.count - show;
-                    }
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (row >= 0 && start + row < g_port.outfit_shop.count) {
-                        g_port.outfit_shop.selected = start + row;
+                if (lr.w > 0 && lr.h > 0) {
+                    int col = (mx - lr.x) * NOV_PORT_GRID_COLS / lr.w;
+                    int row = (my - lr.y) * NOV_PORT_GRID_ROWS / lr.h;
+                    int start = nov_port_grid_first(
+                        g_port.outfit_shop.selected,
+                        g_port.outfit_shop.count);
+                    int idx;
+
+                    if (col >= 0 && col < NOV_PORT_GRID_COLS && row >= 0 &&
+                        row < NOV_PORT_GRID_ROWS) {
+                        idx = start + row * NOV_PORT_GRID_COLS + col;
+                        if (idx < g_port.outfit_shop.count) {
+                            g_port.outfit_shop.selected = idx;
+                        }
                     }
                 }
             }
@@ -354,54 +578,79 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             g_port.screen = g_port.brief_return;
         } else if (g_port.screen == LAND_SHIPINFO) {
             /* Modal: Done, or anywhere off the dialog, returns. */
-            if (nov_port_dlg_hit(&pui.shipinfo, mx, my) == NOV_SINF_DONE) {
+            if (nov_port_dlg_hit(pui.shipinfo_plain_active
+                                     ? &pui.shipinfo_plain
+                                     : &pui.shipinfo,
+                                 mx, my) == NOV_SINF_DONE) {
                 g_port.screen = LAND_SHIPYARD;
             }
-        } else if (g_port.screen == LAND_SHIPYARD &&
+        } else if ((g_port.screen == LAND_SHIPYARD ||
+                    g_port.screen == LAND_HIRE) &&
                    pui.shipyard.loaded && g_port.ship_shop.count > 0) {
+            int hiring = g_port.screen == LAND_HIRE;
             int hit = nov_port_dlg_hit(&pui.shipyard, mx, my);
             if (hit == NOV_SHY_DONE) {
-                g_port.screen = LAND_HUB;
+                g_port.screen = hiring ? LAND_BAR : LAND_HUB;
             } else if (hit == NOV_SHY_INFO) {
                 g_port.screen = LAND_SHIPINFO;
             } else if (hit == NOV_SHY_UP) {
-                g_port.ship_shop.selected =
-                    (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
-                    g_port.ship_shop.count;
+                /* PE scrolls the 4-wide grid by one ROW. */
+                if (g_port.ship_shop.selected >= 4) {
+                    g_port.ship_shop.selected -= 4;
+                }
             } else if (hit == NOV_SHY_DN) {
-                g_port.ship_shop.selected =
-                    (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;
+                if (g_port.ship_shop.selected + 4 < g_port.ship_shop.count) {
+                    g_port.ship_shop.selected += 4;
+                }
             } else if (hit == NOV_SHY_BUY) {
-                SDL_Event ke;
-                memset(&ke, 0, sizeof(ke));
-                ke.type = SDL_KEYDOWN;
-                ke.key.keysym.sym = SDLK_RETURN;
-                SDL_PushEvent(&ke);
+                if (hiring) {
+                    const nov_ship_class *sc =
+                        &g_port.ship_shop.items[g_port.ship_shop.selected];
+                    int slot = nov_escort_hire(&g_sim.escorts, &store,
+                                               sc->id, 0,
+                                               &g_sim.pilot.credits);
+
+                    if (slot < 0) {
+                        printf("Hire: cannot hire %s (cash or roster).\n",
+                               sc->name);
+                    } else {
+                        printf("Hire: %s joins for %d cr (%d/%d).\n",
+                               g_sim.escorts.slots[slot].name,
+                               g_sim.escorts.slots[slot].hire_cost,
+                               g_sim.escorts.count, NOV_ESCORT_MAX);
+                        if (!nov_escort_can_hire(&g_sim.escorts)) {
+                            g_port.screen = LAND_BAR;
+                        }
+                    }
+                } else {
+                    SDL_Event ke;
+                    memset(&ke, 0, sizeof(ke));
+                    ke.type = SDL_KEYDOWN;
+                    ke.key.keysym.sym = SDLK_RETURN;
+                    SDL_PushEvent(&ke);
+                }
             } else if (hit == NOV_SHY_LIST) {
+                /* The list is the PE's 4-by-5 icon grid. */
                 SDL_Rect lr;
-                int row_h;
                 int vw = 0;
                 int vh = 0;
                 SDL_GetWindowSize(win, &vw, &vh);
                 vw = nov_status_view_w(&sbar, vw);
                 nov_port_dlg_layout(&pui.shipyard, vw, vh);
                 nov_port_dlg_item_rect(&pui.shipyard, NOV_SHY_LIST, &lr);
-                row_h = NOV_FONT_CELL_H + 6;
-                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
-                    int row = (my - lr.y - 2) / row_h;
-                    int show = lr.h / row_h;
-                    int start = g_port.ship_shop.selected - show / 2;
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (start + show > g_port.ship_shop.count) {
-                        start = g_port.ship_shop.count - show;
-                    }
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (row >= 0 && start + row < g_port.ship_shop.count) {
-                        g_port.ship_shop.selected = start + row;
+                if (lr.w > 0 && lr.h > 0) {
+                    int col = (mx - lr.x) * NOV_PORT_GRID_COLS / lr.w;
+                    int row = (my - lr.y) * NOV_PORT_GRID_ROWS / lr.h;
+                    int start = nov_port_grid_first(
+                        g_port.ship_shop.selected, g_port.ship_shop.count);
+                    int idx;
+
+                    if (col >= 0 && col < NOV_PORT_GRID_COLS && row >= 0 &&
+                        row < NOV_PORT_GRID_ROWS) {
+                        idx = start + row * NOV_PORT_GRID_COLS + col;
+                        if (idx < g_port.ship_shop.count) {
+                            g_port.ship_shop.selected = idx;
+                        }
                     }
                 }
             }
@@ -421,10 +670,14 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
         } else if (g_port.screen == LAND_GAMBLE && pui.gamble.loaded) {
             int hit = nov_port_dlg_hit(&pui.gamble, mx, my);
             if (hit == NOV_GMB_DONE) {
+                int last = pui.gmb.last;
+
                 g_port.screen = LAND_BAR;
                 memset(&pui.gmb, 0, sizeof(pui.gmb));
                 pui.gmb.pick = -1;
                 pui.gmb.house = -1;
+                pui.gmb.pending_face = -1;
+                pui.gmb.last = last; /* the PE's static survives */
             } else if (hit == NOV_GMB_HELP) {
                 snprintf(pui.gmb.msg, sizeof(pui.gmb.msg),
                          "Pick a face. Stake is min(credits,1000). "
@@ -432,8 +685,64 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 pui.gmb.phase = 1;
             } else if (hit >= NOV_GMB_PICK0 &&
                        hit <= NOV_GMB_PICK0 + 3) {
-                nov_bar_gamble_play(&pui, &g_sim.pilot, hit - NOV_GMB_PICK0);
-                printf("Gamble: %s\n", pui.gmb.msg);
+                /*
+                 * The play is guarded (PE 0047dc50): only with no pick
+                 * showing does a click play — a second click while the
+                 * result is on the table CLEARS the pick and the house
+                 * card instead of playing another round.
+                 */
+                if (pui.gmb.pick != -1 && pui.gmb.phase != 0) {
+                    pui.gmb.pick = -1;
+                    pui.gmb.house = -1;
+                    return;
+                }
+                /*
+                 * PE 0047dc50: a plain pick wagers min(credits, 1000);
+                 * with the modifier held the amount prompt opens at up
+                 * to min(credits, 10000).
+                 */
+                if ((SDL_GetModState() & (KMOD_SHIFT | KMOD_ALT)) != 0 &&
+                    g_sim.pilot.credits > 1) {
+                    int max = g_sim.pilot.credits;
+
+                    if (max > 10000) {
+                        max = 10000;
+                    }
+                    pui.gmb.pending_face = hit - NOV_GMB_PICK0;
+                    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d",
+                             max);
+                    {
+                        /*
+                         * The one place the PE really does use [372]
+                         * "Amount to bet:" — FUN_0047dc50 is the only
+                         * caller passing mode 2 — and the one place we
+                         * had an English sentence hard-coded instead.
+                         */
+                        char bcap[64];
+
+                        if (nov_strl_get_one(&store, 2002, 372, bcap,
+                                             sizeof(bcap)) != NOV_OK ||
+                            bcap[0] == '\0') {
+                            snprintf(bcap, sizeof(bcap), "Amount to bet:");
+                        }
+                        build_trade_qty_dialog(&trade_qty_dlg, bcap,
+                                               trade_qty_text,
+                                               sizeof(trade_qty_text));
+                    }
+                    trade_qty_mode = 4;
+                    trade_qty_max = max;
+                    trade_qty_open = 1;
+                    SDL_StartTextInput();
+                } else {
+                    int bet = g_sim.pilot.credits;
+
+                    if (bet > 1000) {
+                        bet = 1000;
+                    }
+                    nov_bar_gamble_play(&pui, &g_sim.pilot,
+                                        hit - NOV_GMB_PICK0, bet);
+                    printf("Gamble: %s\n", pui.gmb.msg);
+                }
             }
         } else if (g_port.screen == LAND_NEWS) {
             /* Empty DITL — any click dismisses (PE item 1). */
@@ -468,28 +777,25 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             /*
              * PE FUN_0047c8e0: only in-frame items 1/2/3/5 are the
              * bar chrome. Item 6 (mission) is outside the DLOG and
-             * drawn disabled — we map desc-well click → mission.
+             * drawn disabled. Item 6 is the mission offer, and nothing
+             * clicks it: the dialog's filter proc raises it from a null
+             * event once the approach timer expires (0047cdb0).
              * Items 8–10 (info/map/g_sim.escorts) are out-of-frame handlers.
              */
             int hit;
-            SDL_Rect desc_r;
             {
                 int vw = 0, vh = 0;
                 SDL_GetWindowSize(win, &vw, &vh);
                 vw = nov_status_view_w(&sbar, vw);
                 nov_port_dlg_layout(&pui.bar, vw, vh);
-                nov_port_dlg_item_rect(&pui.bar, NOV_BAR_DESC, &desc_r);
             }
             hit = nov_port_dlg_hit(&pui.bar, mx, my);
-            /* Desc well = bar person / mission (PE item 6 path). */
-            if (g_port.offer_count > 0 && desc_r.w > 0 &&
-                mx >= desc_r.x && mx < desc_r.x + desc_r.w &&
-                my >= desc_r.y && my < desc_r.y + desc_r.h) {
-                pui.offer_return = LAND_BAR;
-                g_port.screen = LAND_OFFER;
-                printf("Bar mission: %s\n",
-                       g_port.offers[g_port.offer_sel].def.name);
-            } else if (hit == NOV_BAR_DONE &&
+            /*
+             * The desc well is not a mission button in the PE — the
+             * offer arrives on its own timer, from the filter proc.
+             * Clicking here just does nothing.
+             */
+            if (hit == NOV_BAR_DONE &&
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_BAR_GAMBLE &&
@@ -497,9 +803,13 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 if (g_sim.pilot.credits < 1) {
                     printf("Bar: no cash to gamble.\n");
                 } else if (pui.gamble.loaded) {
+                    int last = pui.gmb.last;
+
                     memset(&pui.gmb, 0, sizeof(pui.gmb));
                     pui.gmb.pick = -1;
                     pui.gmb.house = -1;
+                    pui.gmb.pending_face = -1;
+                    pui.gmb.last = last;
                     g_port.screen = LAND_GAMBLE;
                     printf("Bar: gambling table.\n");
                 } else {
@@ -509,6 +819,17 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                        nov_port_dlg_item_in_frame(&pui.bar, hit)) {
                 if (pui.news.loaded) {
                     g_port.screen = LAND_NEWS;
+                    /* PE 0047d600 composes the page as the dialog opens. */
+                    (void)nov_news_header(g_port.news_head,
+                                          sizeof(g_port.news_head), &store);
+                    (void)nov_news_compose(
+                        g_port.news_text, sizeof(g_port.news_text), &store,
+                        &oopses, &crons, &govts,
+                        g_sim.landed != NULL ? g_sim.landed->spob.id
+                                             : (nov_i16)-1,
+                        g_sim.landed != NULL ? g_sim.landed->spob.government
+                                             : (nov_i16)-1,
+                        news_spob_name, NULL);
                     printf("Bar: holovid news.\n");
                 } else {
                     printf("Bar: no holovid available.\n");
@@ -521,29 +842,28 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                            g_sim.escorts.count);
                 } else {
                     /*
-                     * Bible HireRandom: who is recruiting
-                     * varies by day and by the stellar's tech.
+                     * The PE opens the SHIPYARD dialog with its hire
+                     * flag raised and the list built from HireRandom,
+                     * rather than hiring an unseen hull outright.
                      */
-                    nov_i16 hull = -1;
-                    int slot;
+                    nov_u32 contrib[2];
 
-                    if (g_sim.landed != NULL) {
-                        nov_port_set_day(g_sim.cal.day);
-                        hull = nov_port_pick_hireable(
-                            &store, &g_sim.landed->spob);
-                    }
-                    if (hull < 128) {
-                        hull = 128;
-                    }
-                    slot = nov_escort_hire(&g_sim.escorts, &store, hull,
-                                           0, &g_sim.pilot.credits);
-                    if (slot < 0) {
-                        printf("Bar: cannot hire (cash?).\n");
+                    nov_port_player_contribute(&store, &g_sim.player.cls,
+                                               &g_sim.pilot, &ranks,
+                                               contrib);
+                    (void)nov_port_build_ships(
+                        &g_port.ship_shop, &store,
+                        &g_sim.landed->spob, &g_sim.pilot.bits,
+                        nov_rank_price_mult(&ranks, &govts,
+                                            g_sim.landed->spob.government),
+                        contrib, 1);
+                    g_port.ship_shop.selected = 0;
+                    if (g_port.ship_shop.count > 0) {
+                        g_port.screen = LAND_HIRE;
                     } else {
-                        printf("Bar: hired %s for %d cr (%d/%d).\n",
-                               g_sim.escorts.slots[slot].name,
-                               g_sim.escorts.slots[slot].hire_cost,
-                               g_sim.escorts.count, NOV_ESCORT_MAX);
+                        /* STR# 2002 [224]: nobody is recruiting today. */
+                        printf("Bar: there are no ships available for "
+                               "hire.\n");
                     }
                 }
             } else if (hit == NOV_BAR_PLAYER) {
@@ -576,6 +896,10 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit >= NOV_TRD_ROW0 &&
                        hit < NOV_TRD_ROW0 + NOV_CARGO_TYPES) {
                 g_port.trade_sel = hit - NOV_TRD_ROW0;
+            } else if (hit == NOV_TRD_JROW0 && g_port.junk_bought_row >= 0) {
+                g_port.trade_sel = 6;
+            } else if (hit == NOV_TRD_JROW1 && g_port.junk_sold_row >= 0) {
+                g_port.trade_sel = 7;
             }
         } else if (g_port.screen == LAND_OFFER && pui.offer.loaded) {
             int hit = nov_port_dlg_hit(&pui.offer, mx, my);
@@ -590,9 +914,34 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
-                    nov_misn_refuse(&g_sim.missions,
-                                    &g_port.offers[g_port.offer_sel].def,
-                                    &g_sim.pilot, &mw);
+                    mw.govts = &govts;
+                    /*
+                     * A mission the Bible marks non-refusable has no
+                     * Refuse button in the PE's dialog, so every way of
+                     * reaching one here has to accept it instead.
+                     */
+                    if (!nov_misn_refuse(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw)) {
+                        (void)nov_misn_accept_offer(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel],
+                            &g_sim.pilot, &mw);
+                        nov_misn_pool_remove(
+                            &misn_pool,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    } else {
+                        /*
+                         * Turned down here, so not offered here again
+                         * until you go somewhere else (PE's
+                         * DAT_00773eed).
+                         */
+                        nov_misn_offer_mark_refused(
+                            &g_port.offer_state,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    }
+                    g_port.offer_count = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -620,6 +969,8 @@ void app_on_text_input(SDL_Event ev)
         nov_dialog_text_input(&menu_dlg, ev.text.text);
     } else if (mode == MODE_MAP && map_find_open) {
         nov_dialog_text_input(&map_find_dlg, ev.text.text);
+    } else if (mode == MODE_LANDED && trade_qty_open) {
+        nov_dialog_text_input(&trade_qty_dlg, ev.text.text);
     }
 }
 
@@ -633,6 +984,25 @@ void app_on_text_input(SDL_Event ev)
  */
 void app_on_mouse_up(SDL_Event ev)
 {
+    /*
+     * The spaceport commits on release, and only if the release still
+     * sits on the pressed button (PE FUN_0049fe10's track loop returns
+     * -1 for anything else).
+     */
+    if (mode == MODE_LANDED && g_port.screen == LAND_HUB &&
+        g_port.hub_pressed >= 0) {
+        int act = nov_port_ui_click_hub(&pui, ev.button.x, ev.button.y);
+
+        if (act == g_port.hub_pressed) {
+            activate_hub_service(act, &g_sim, &g_port, &store, &mode,
+                                 &pui.offer_return);
+            /* The service may have rebuilt the hub list. */
+            nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
+                                 &g_port.hub_sel);
+        }
+        g_port.hub_pressed = -1;
+        return;
+    }
     /* PE MainScreenClickTrack release: act only if still on it. */
     if (mode == MODE_MENU && menu_pressed >= 0) {
         int hit = menu_hit_mask6(ev.button.x, ev.button.y,
@@ -1016,6 +1386,10 @@ static int landed_hub_hotkey(SDL_Event ev)
 
         for (hi = 0; hi < g_port.hub_n; hi++) {
             if (g_port.hub_ids[hi] == want) {
+                if (!g_port.hub_on[hi]) {
+                    nov_message_post("Not available here.");
+                    break;
+                }
                 g_port.hub_sel = hi;
                 activate_hub_service(want, &g_sim, &g_port, &store, &mode,
                                      &pui.offer_return);
@@ -1030,6 +1404,697 @@ static int landed_hub_hotkey(SDL_Event ev)
         }
     }
     return 0;
+}
+/*
+ * The exchange's spread multiplier at the landed stellar (the criminal
+ * narrowing gated on a governed spöb, domination widening).
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its preamble doubles.
+ */
+static float trade_spread(void)
+{
+    int rec = g_sim.pilot.legal;
+
+    if (g_sim.landed == NULL) {
+        return NOV_TRADE_MULT_DEFAULT;
+    }
+    if (g_sim.landed->spob.government == -1) {
+        rec = 0;
+    }
+    return nov_trade_mult(
+        rec, nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+}
+
+/*
+ * Unit price of an exchange row: the six standard commodities with
+ * their level, disaster and spread rules, or a seated jünk row (slot 6
+ * bought-here at base × spread, slot 7 sold-here at base ÷ spread).
+ * Zero when the row trades nothing here.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its price-table build
+ * (DAT_005979c6[0..5] and the DAT_005979d2/D4 pair behind it).
+ */
+static int trade_row_price(int sel)
+{
+    if (g_sim.landed == NULL) {
+        return 0;
+    }
+    if (sel < NOV_CARGO_TYPES) {
+        int price = nov_trade_unit_price_mult(
+            &g_sim.landed->spob, sel, g_sim.pilot.legal,
+            nov_pilot_spob_dominated(&g_sim.pilot, g_sim.landed->spob.id));
+
+        return nov_oops_price_override(&oopses, g_sim.landed->spob.id, sel,
+                                       price);
+    }
+    if (sel == 6 && g_port.junk_bought_row >= 0) {
+        return nov_junk_price(junks.def[g_port.junk_bought_row].base_price,
+                              trade_spread(), 1);
+    }
+    if (sel == 7 && g_port.junk_sold_row >= 0) {
+        return nov_junk_price(junks.def[g_port.junk_sold_row].base_price,
+                              trade_spread(), 0);
+    }
+    return 0;
+}
+
+/*
+ * PE: none — accessor over the row seating (PE reads DAT_005979a4's
+ * row straight into the player/jünk tables).
+ */
+static int trade_row_junk(int sel)
+{
+    if (sel == 6) {
+        return g_port.junk_bought_row;
+    }
+    if (sel == 7) {
+        return g_port.junk_sold_row;
+    }
+    return -1;
+}
+
+/*
+ * PE: none — the same accessor, for the row's display name.
+ */
+static const char *trade_row_name(int sel)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        return nov_trade_name(sel);
+    }
+    return j >= 0 ? junks.def[j].name : "?";
+}
+
+/*
+ * PE: none — accessor; PE indexes player +0x7a or the jünk table by the
+ * selected row (FUN_00465ea0 is its shape).
+ */
+static int trade_row_held(int sel)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        return g_sim.pilot.cargo[sel];
+    }
+    return j >= 0 ? (int)g_sim.pilot.junk[j] : 0;
+}
+
+/*
+ * PE: none — the matching mutator.
+ */
+static void trade_row_add(int sel, int qty)
+{
+    int j = trade_row_junk(sel);
+
+    if (sel < NOV_CARGO_TYPES) {
+        g_sim.pilot.cargo[sel] += qty;
+    } else if (j >= 0) {
+        g_sim.pilot.junk[j] = (nov_i16)(g_sim.pilot.junk[j] + qty);
+    }
+}
+
+/*
+ * Apply an accepted trade-center amount: the whole quantity moves at the
+ * unit price, atomically — the PE adjusts the hold and the purse from
+ * the same accepted number. Rows 6 and 7 are the seated jünk pair.
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its items 0xd / 0xe
+ * apply step.
+ */
+static void trade_apply(int selling, int qty)
+{
+    int price;
+
+    if (qty <= 0 || g_sim.landed == NULL) {
+        return;
+    }
+    price = trade_row_price(g_port.trade_sel);
+    if (price <= 0) {
+        return;
+    }
+    if (selling) {
+        if (qty > trade_row_held(g_port.trade_sel)) {
+            qty = trade_row_held(g_port.trade_sel);
+        }
+        if (qty <= 0) {
+            return;
+        }
+        trade_row_add(g_port.trade_sel, -qty);
+        g_sim.pilot.credits += price * qty;
+        printf("Sold %dt %s for %d cr  hold %d  $%d\n", qty,
+               trade_row_name(g_port.trade_sel), price * qty,
+               trade_row_held(g_port.trade_sel), g_sim.pilot.credits);
+    } else {
+        int freeh = trade_free_hold();
+
+        if (qty > freeh) {
+            qty = freeh;
+        }
+        /*
+         * Clamp rather than refuse, as nov_trade_click_qty does: the PE
+         * never silently drops a transaction for being one credit over.
+         */
+        if (qty > g_sim.pilot.credits / price) {
+            qty = g_sim.pilot.credits / price;
+        }
+        if (qty <= 0) {
+            return;
+        }
+        trade_row_add(g_port.trade_sel, qty);
+        g_sim.pilot.credits -= price * qty;
+        printf("Bought %dt %s for %d cr  hold %d  $%d\n", qty,
+               trade_row_name(g_port.trade_sel), price * qty,
+               trade_row_held(g_port.trade_sel), g_sim.pilot.credits);
+    }
+}
+
+/*
+ * Rebuild the player's hull, combat block and vitals from the inventory
+ * after a refit, keeping the current charge levels.
+ *
+ * PE: FUN_00463260 [RebuildPlayerStats] — close, the engine's rebuild
+ * path shared by buy and sell.
+ */
+static void player_refit_rebuild(void)
+{
+    float sh = g_sim.vitals.shields;
+    float ar = g_sim.vitals.armor;
+    int fuel = g_sim.vitals.fuel;
+    int deaths = g_sim.vitals.deaths;
+
+    if (nov_port_rebuild_ship(&g_sim.player.cls, &store, g_sim.player.id,
+                              &g_sim.pilot) != NOV_OK) {
+        return;
+    }
+    nov_combat_free(&g_sim.combat);
+    nov_combat_init(&g_sim.combat);
+    (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
+    /*
+     * The PE's refit rebuild (FUN_00463260) touches only the weapon and
+     * ammo arrays and the owned-outfit re-add — it never re-inits or
+     * clamps shields, armour or fuel. Re-init gives us the new maxes,
+     * but the CURRENT charges are restored exactly as they were, without
+     * a clamp: selling an armour or shield outfit does not truncate what
+     * you are carrying (the surplus bleeds off naturally).
+     */
+    nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+    g_sim.vitals.shields = sh;
+    g_sim.vitals.armor = ar;
+    g_sim.vitals.fuel = fuel;
+    g_sim.vitals.deaths = deaths;
+}
+
+/*
+ * Sell `qty` of the selected outfit, unit by unit like the PE: the
+ * dependents guards run before every unit, an item still at or above
+ * the door snapshot refunds the FULL shelf price (a same-visit undo)
+ * and only below it takes the 50% cut (DAT_00575940), OnSell runs per
+ * unit, and the refit rebuild settles the hull afterwards.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-4 sell loop;
+ * the PE rebuilds inside the loop, we settle once after it.
+ */
+static void outfit_apply_sell(int qty)
+{
+    const nov_outf *o;
+    int sold = 0;
+    int i;
+
+    if (g_port.outfit_shop.count < 1) {
+        return;
+    }
+    o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+    for (i = 0; i < qty; i++) {
+        nov_i16 dep = -1;
+        nov_i16 sm = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
+                                               : g_sim.player.cls.free_mass;
+        int unit_price = (int)nov_outf_price(o, sm);
+        nov_port_sell_verdict v = nov_port_outfit_can_sell(
+            &store, &g_sim.player.cls, &g_sim.pilot, o, 1, &dep);
+        int owned;
+        int slot;
+        int refund;
+
+        if (v != NOV_SELL_OK) {
+            switch (v) {
+            case NOV_SELL_PERMANENT:
+                printf("Sell: %s cannot be sold.\n", o->name);
+                break;
+            case NOV_SELL_NOT_OWNED:
+                printf("Sell: not owned: %s\n", o->name);
+                break;
+            case NOV_SELL_NO_ROOM:
+                /* STR# 2002 [207]: no room to take the expansion out. */
+                printf("Sell: not enough free space to remove %s.\n",
+                       o->name);
+                break;
+            case NOV_SELL_RAISED_IN_USE:
+                printf("Sell: sell the extra items it allows first "
+                       "(outfit %d).\n", (int)dep);
+                break;
+            case NOV_SELL_AMMO_LOADED:
+                if (dep >= 0) {
+                    printf("Sell: unload its ammunition first "
+                           "(outfit %d).\n", (int)dep);
+                } else {
+                    printf("Sell: its bay is not empty.\n");
+                }
+                break;
+            default:
+                break;
+            }
+            break;
+        }
+        owned = nov_pilot_owned(&g_sim.pilot, o->id);
+        slot = (int)o->id - 128;
+        /*
+         * The refund: full shelf price while still above the door
+         * snapshot, half below it. The price is the ADJUSTED one the
+         * shelf shows today, not what was once paid.
+         */
+        /*
+         * The refund is the MASS-SCALED price (FUN_0046e910), the same
+         * function buying uses — a Flags 0x0200 outfit refunds cost x
+         * ship mass, not the raw cost. Full above the door snapshot,
+         * half below it (DAT_00575940).
+         */
+        if (slot >= 0 && slot < 0x200 &&
+            owned > (int)g_port.outfit_open_owned[slot]) {
+            refund = unit_price;
+        } else {
+            refund = (int)((float)unit_price * 0.5f);
+        }
+        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1, NULL);
+        g_sim.pilot.credits += refund;
+        if (o->on_sell[0] != '\0') {
+            (void)nov_bits_apply(&g_sim.pilot.bits, o->on_sell);
+        }
+        sold++;
+        printf("Sold %s for %d cr. Credits %d.\n", o->name, refund,
+               g_sim.pilot.credits);
+    }
+    if (sold > 0) {
+        player_refit_rebuild();
+    }
+}
+
+/*
+ * Buy `qty` of the selected outfit, unit by unit like the PE: the whole
+ * predicate (00491950) runs again before every unit, the purchase-apply
+ * rules (00427770) run per unit, and a failed refit refunds.
+ *
+ * The PE does NOT re-price with AdjustPrice — this comment said so and
+ * it is the third place the same dead call has been misread. 0048f889
+ * calls it and 0048f894 clobbers EAX unread; the price actually charged
+ * comes from FUN_0046e910 at 0048f8bc. Our shelf price is the raw one
+ * now, which is what the PE spends, so the figures agree.
+ *
+ * One arm is still missing: on cash underflow the PE clamps credits to
+ * zero and FORGIVES the shortfall, still evaluating OnBuy for that unit.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — close, its item-7 buy loop.
+ */
+static void outfit_apply_buy(int qty)
+{
+    int u;
+
+    for (u = 0; u < qty; u++) {
+        const nov_outf *o;
+        nov_i16 smass;
+        nov_i32 price;
+        nov_port_buy_verdict verdict;
+
+        if (g_port.outfit_shop.count < 1) {
+            return;
+        }
+        o = &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+        smass = g_sim.player.cls.mass > 0 ? g_sim.player.cls.mass
+                                          : g_sim.player.cls.free_mass;
+        price = nov_outf_price(o, smass);
+        verdict = nov_port_outfit_can_buy(
+            &store, &g_sim.landed->spob, &g_sim.player.cls, &g_sim.pilot,
+            &g_sim.pilot.bits, &govts, &ranks, o, price,
+            g_port.outfit_bought_map, g_port.outfit_cleaned_record);
+        if (verdict != NOV_BUY_OK) {
+            return; /* the PE's loop stops quietly mid-batch */
+        }
+        {
+                    nov_desc d;
+                    float sh = g_sim.vitals.shields;
+                    float ar = g_sim.vitals.armor;
+                    int fuel = g_sim.vitals.fuel;
+                    int deaths = g_sim.vitals.deaths;
+                    /*
+                     * PE 00427770 [ApplyOutfitPurchase]: maps, paint jobs
+                     * and record cleaners are CONSUMED — their effect
+                     * fires now and the item never enters the inventory.
+                     * Everything else is inventoried. The chain mirrors
+                     * the PE's: a map or paint job suppresses the
+                     * record-clean and the count; the record-clean
+                     * suppresses the count.
+                     */
+                    nov_i16 map_val = 0;
+                    nov_i16 clean_val = 0;
+                    int is_map = nov_outf_find_mod(o, NOV_MOD_MAP, &map_val);
+                    int is_paint =
+                        nov_outf_find_mod(o, NOV_MOD_PAINT, NULL);
+                    int is_clean = nov_outf_find_mod(o, NOV_MOD_CLEAN_RECORD,
+                                                     &clean_val);
+                    int inventoried = !is_map && !is_paint && !is_clean;
+
+                    g_sim.pilot.credits -= (int)price;
+                    if (is_map) {
+                        if (map_val > 0) {
+                            int n = nov_galaxy_reveal(&galaxy,
+                                                      g_sim.world.syst.id,
+                                                      (int)map_val);
+                            printf("Chart updated: %d system%s revealed.\n",
+                                   n, n == 1 ? "" : "s");
+                        } else if (map_val == -1) {
+                            /* PE: every visible system (FUN_00468af0). */
+                            int gi;
+                            for (gi = 0; gi < galaxy.count; gi++) {
+                                galaxy.sys[gi].visited = 1;
+                            }
+                            printf("Chart updated: whole galaxy.\n");
+                        } else if (map_val < -999) {
+                            /*
+                             * PE: systems whose government lists class
+                             * -(ModVal+1000) (00427770's govt-class walk).
+                             */
+                            nov_i16 want =
+                                (nov_i16)(-((int)map_val + 1000));
+                            int gi;
+                            int n = 0;
+                            for (gi = 0; gi < galaxy.count; gi++) {
+                                const nov_govt *gv = nov_govt_get(
+                                    &govts, galaxy.sys[gi].govt);
+                                int ci;
+                                if (gv == NULL) {
+                                    continue;
+                                }
+                                for (ci = 0; ci < 4; ci++) {
+                                    if (gv->class_id[ci] == want) {
+                                        if (!galaxy.sys[gi].visited) {
+                                            galaxy.sys[gi].visited = 1;
+                                            n++;
+                                        }
+                                        break;
+                                    }
+                                }
+                            }
+                            printf("Chart updated: %d system%s revealed.\n",
+                                   n, n == 1 ? "" : "s");
+                        }
+                        g_port.outfit_bought_map = 1;
+                    } else if (!is_paint && is_clean) {
+                        /*
+                         * Bible ModType 21 "clean legal record": ModVal is
+                         * the government to clear with, or -1 for all. It
+                         * fires once, on purchase, rather than standing.
+                         */
+                        int sy;
+                        int cleared = 0;
+
+                        for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
+                             sy++) {
+                            nov_i16 sg = legal_map.syst[sy].govt;
+
+                            if (sg < -1) {
+                                continue;
+                            }
+                            if (clean_val >= 0 && sg != clean_val) {
+                                continue;
+                            }
+                            if (nov_legal_get(&g_sim.legal,
+                                              (nov_i16)sy) < 0) {
+                                nov_legal_set(&g_sim.legal,
+                                              (nov_i16)sy, 0);
+                                cleared++;
+                            }
+                        }
+                        g_sim.pilot.legal =
+                            nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
+                        printf("Record cleared in %d system%s.\n",
+                               cleared, cleared == 1 ? "" : "s");
+                        g_port.outfit_cleaned_record = 1;
+                    }
+                    if (inventoried) {
+                        (void)nov_pilot_add_outf(&g_sim.pilot, o->id, 1,
+                                                 price);
+                    } else if (is_paint) {
+                        /*
+                         * PE 00427770 also reads a paint job's 15-bit RGB
+                         * into the player tint globals (DAT_00733b4a..4e);
+                         * the engine has no player tint yet, so the coat
+                         * of paint is bought and burned. DEFERRED with the
+                         * shot at the sprite tint path.
+                         */
+                        printf("A fresh coat of paint.\n");
+                    }
+                    /* PE FUN_0048ea70: run OnPurchase set expression. */
+                    if (o->on_purchase[0] != '\0') {
+                        nov_bits_ctx bctx;
+                        int gi;
+                        nov_bits_ctx_init(&bctx);
+                        (void)nov_bits_apply_ctx(&g_sim.pilot.bits,
+                                                 o->on_purchase,
+                                                 &bctx);
+                        for (gi = 0; gi < bctx.n_grant_outf; gi++) {
+                            (void)nov_pilot_add_outf(
+                                &g_sim.pilot, (nov_i16)bctx.grant_outf[gi],
+                                1, 0);
+                        }
+                        for (gi = 0; gi < bctx.n_delete_outf; gi++) {
+                            (void)nov_pilot_remove_outf(
+                                &g_sim.pilot, (nov_i16)bctx.delete_outf[gi],
+                                1, NULL);
+                        }
+                    }
+                    /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
+                    if (nov_port_rebuild_ship(&g_sim.player.cls, &store,
+                                              g_sim.player.id, &g_sim.pilot) ==
+                        NOV_OK) {
+                        nov_combat_free(&g_sim.combat);
+                        nov_combat_init(&g_sim.combat);
+                        (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                                   &g_sim.player.cls);
+                        nov_player_vitals_init(&g_sim.vitals,
+                                               &g_sim.player.cls);
+                        g_sim.vitals.shields = sh > g_sim.vitals.max_shields
+                                                   ? g_sim.vitals.max_shields
+                                                   : sh;
+                        g_sim.vitals.armor = ar > g_sim.vitals.max_armor
+                                                 ? g_sim.vitals.max_armor
+                                                 : ar;
+                        g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel
+                                          ? g_sim.vitals.max_fuel
+                                          : fuel;
+                        g_sim.vitals.deaths = deaths;
+                        printf("Installed %s  (−%d cr, free %d t)  "
+                               "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
+                               o->name, (int)price, g_sim.pilot.free_mass,
+                               (double)g_sim.vitals.max_shields,
+                               (double)g_sim.vitals.max_armor,
+                               g_sim.vitals.max_fuel,
+                               (int)g_sim.player.cls.speed,
+                               g_sim.player.cls.weapon_count);
+                    } else if (inventoried) {
+                        /*
+                         * The rebuild is what installs every ModType we
+                         * act on, so a failure here means the purchase
+                         * did nothing. Refund and take the item back
+                         * rather than charging for a modification that
+                         * was not applied — the PE never reaches this
+                         * because its ship table is resident and cannot
+                         * fail to rebuild. A consumed item (map, paint,
+                         * record cleaner) has already had its effect and
+                         * touched no inventory, so it takes no refund.
+                         */
+                        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1,
+                                                    NULL);
+                        g_sim.pilot.credits += (int)price;
+                        printf("Could not install %s — nothing was "
+                               "charged.\n", o->name);
+                    }
+                    if (nov_desc_load(&d, &store,
+                                      nov_outf_desc_id(o->id)) ==
+                        NOV_OK) {
+                        print_desc_preview("  ", d.text);
+                    }
+        }
+    }
+}
+
+/*
+ * Leaving the outfitter: every owned oütf with Flags 0x0010 — permits
+ * and other intangibles — is taken away, and the hull resettled.
+ *
+ * PE: FUN_0048ea70 [OutfitShopDialog] — match, its close path's
+ * flag-0x10 sweep (the fuel/shield/armor clamp is the rebuild here).
+ */
+static void outfitter_checkout(void)
+{
+    int i;
+    int swept = 0;
+
+    for (i = 0; i < g_sim.pilot.inv_count; i++) {
+        nov_type t;
+        const nov_res_ref *ref;
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf o;
+
+        if (g_sim.pilot.inv[i].count <= 0 ||
+            nov_type_parse("outf", &t) != NOV_OK) {
+            continue;
+        }
+        ref = nov_store_find(&store, &t, g_sim.pilot.inv[i].id);
+        if (ref == NULL) {
+            continue;
+        }
+        blob = nov_store_data(&store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&o, g_sim.pilot.inv[i].id, ref->name, blob,
+                           (size_t)len) != NOV_OK) {
+            continue;
+        }
+        if ((o.flags & 0x0010) != 0) {
+            (void)nov_pilot_remove_outf(&g_sim.pilot, o.id,
+                                        g_sim.pilot.inv[i].count, NULL);
+            swept++;
+            i--;
+        }
+    }
+    if (swept > 0) {
+        player_refit_rebuild();
+    }
+}
+
+/*
+ * PE: none — SDL modal teardown; the PE's dialog loop just returns.
+ */
+static void trade_qty_close(void)
+{
+    trade_qty_open = 0;
+    SDL_StopTextInput();
+}
+
+/*
+ * The prompt's OK: one round of the accept loop. A refused entry is
+ * refilled in place and the dialog stays up, exactly the PE's re-ask.
+ *
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — match via
+ * nov_trade_prompt_filter.
+ */
+static void trade_qty_ok(void)
+{
+    char refill[16];
+    int n = nov_trade_prompt_filter(trade_qty_text, trade_qty_max, refill,
+                                    sizeof(refill));
+
+    if (n < 0) {
+        snprintf(trade_qty_text, sizeof(trade_qty_text), "%s", refill);
+        return;
+    }
+    trade_qty_close();
+    if (trade_qty_mode == 2) {
+        outfit_apply_sell(n);
+    } else if (trade_qty_mode == 3) {
+        outfit_apply_buy(n);
+    } else if (trade_qty_mode == 4) {
+        if (pui.gmb.pending_face >= 0) {
+            nov_bar_gamble_play(&pui, &g_sim.pilot, pui.gmb.pending_face, n);
+            pui.gmb.pending_face = -1;
+            printf("Gamble: %s\n", pui.gmb.msg);
+        }
+    } else {
+        trade_apply(trade_qty_mode, n);
+    }
+}
+
+/*
+ * Open the amount prompt over the trade center, prefilled with the cap:
+ * buying, min(affordable, free hold, 32000); selling, min(held, 32000).
+ *
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its option-click arms of
+ * items 0xd / 0xe (Mac optionKey 0x800; ours is Shift or Alt).
+ */
+static void trade_qty_start(int selling)
+{
+    int price;
+    int max;
+    char caption[96];
+
+    if (g_sim.landed == NULL) {
+        return;
+    }
+    price = trade_row_price(g_port.trade_sel);
+    if (price <= 0) {
+        printf("Trade: not available: %s\n",
+               trade_row_name(g_port.trade_sel));
+        return;
+    }
+    if (selling) {
+        max = trade_row_held(g_port.trade_sel);
+        if (max <= 0) {
+            printf("Trade: none of %s in hold\n",
+                   trade_row_name(g_port.trade_sel));
+            return;
+        }
+    } else {
+        int freeh = trade_free_hold();
+        int afford = g_sim.pilot.credits / price;
+
+        if (freeh < 1) {
+            printf("Trade: hold full (%d/%d)\n",
+                   nov_pilot_cargo_used(&g_sim.pilot), g_sim.pilot.cargo_cap);
+            return;
+        }
+        max = afford < freeh ? afford : freeh;
+    }
+    if (max > 32000) {
+        max = 32000; /* PE clamp before the dialog */
+    }
+    if (max < 0) {
+        max = 0;
+    }
+    /*
+     * PE caption: STR# 2002 [371] "Enter quantity:" for BOTH buying and
+     * selling. FUN_0049e8e0 picks [372] "Amount to bet:" only when its
+     * second argument is 2, and the only caller that passes 2 is the
+     * bar's gamble (0047de03). The trade centre passes 0 and 1, the
+     * outfitter 0 and 1. Selling used to be captioned by the casino.
+     */
+    if (nov_strl_get_one(&store, 2002, 371, caption,
+                         sizeof(caption)) != NOV_OK) {
+        snprintf(caption, sizeof(caption), "How many do you want to %s?",
+                 selling ? "sell" : "buy");
+    }
+    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d", max);
+    build_trade_qty_dialog(&trade_qty_dlg, caption, trade_qty_text,
+                           sizeof(trade_qty_text));
+    trade_qty_mode = selling;
+    trade_qty_max = max;
+    trade_qty_open = 1;
+    SDL_StartTextInput();
+}
+
+/*
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — subset, its OK / Cancel item
+ * dispatch as key events; the OK arm is trade_qty_ok above.
+ */
+static void trade_qty_keydown(SDL_Event ev)
+{
+    if (ev.key.keysym.sym == SDLK_RETURN ||
+        ev.key.keysym.sym == SDLK_KP_ENTER) {
+        trade_qty_ok();
+    } else if (ev.key.keysym.sym == SDLK_ESCAPE) {
+        trade_qty_close();
+    } else if (ev.key.keysym.sym == SDLK_BACKSPACE) {
+        nov_dialog_backspace(&trade_qty_dlg);
+    }
 }
 
 /*
@@ -1165,48 +2230,65 @@ static void plunder_action(int item)
         }
         if ((int)(roll % 100u) < lt->capture_pct) {
             /*
-             * PE FUN_00423fa0: capturing a ship puts you IN it. Your old
-             * hull becomes the escort — it is copied into a free ship
-             * slot at your position, heading and velocity, with its
-             * target and parent cleared — and the captured hull becomes
-             * yours. We had it the other way round, adding the prize to
-             * the roster and leaving the player where they were.
-             *
-             * When no slot is free the PE says so with STR# 2002 305,
-             * "You were unable to retain your old ship as an escort",
-             * and the capture still happens: you lose the old ship, not
-             * the new one.
+             * One capture in ten ends with nothing: on a SUCCESSFUL
+             * roll the PE rolls rnd(10) and, on zero, zeroes the
+             * prize's shields, armour and fuel and posts STR# 2002 113
+             * — the crew scuttling the ship rather than surrender it.
              */
-            int cr = g_sim.pilot.credits;
-            nov_i16 prize = g_sim.traffic.npcs[bi].ship_id;
-            int slot = nov_escort_hire(&g_sim.escorts, &store,
-                                       g_sim.player.id, 0, &cr);
+            if (nov_rnd(10) == 0) {
+                nov_npc *pn = &g_sim.traffic.npcs[bi];
+                char line[160];
 
-            if (slot >= 0) {
-                g_sim.pilot.credits = cr + g_sim.escorts.slots[slot].hire_cost;
-                g_sim.escorts.slots[slot].hire_cost = 0;
-            } else {
-                nov_message_post("You were unable to retain your old ship "
-                                 "as an escort.");
+                pn->shields = 0.0f;
+                pn->armor = 0.0f;
+                line[0] = '\0';
+                (void)nov_strl_get_one(&store, 2002, 113, line,
+                                       sizeof(line));
+                if (line[0] == '\0') {
+                    snprintf(line, sizeof(line),
+                             "The ship's crew destroys their ship rather "
+                             "than let you have it.");
+                }
+                nov_message_post(line);
+                g_port.board_npc = -1;
+                return;
             }
-            snprintf(msg, sizeof(msg), "Captured %s.",
-                     g_sim.traffic.npcs[bi].name);
-            nov_message_post(msg);
-            g_sim.player.id = prize;
-            if (nov_port_rebuild_ship(&g_sim.player.cls, &store, prize,
-                                      &g_sim.pilot) == NOV_OK) {
-                nov_combat_free(&g_sim.combat);
-                nov_combat_init(&g_sim.combat);
-                (void)nov_combat_load_ship(&g_sim.combat, &store,
-                                           &g_sim.player.cls);
-                nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-                sync_status_bar_intf();
+            g_port.capture_prize = g_sim.traffic.npcs[bi].ship_id;
+            g_port.capture_npc = bi;
+            /*
+             * Which ship you end up flying is the PLAYER's choice, not
+             * an automatic swap (PE 00482940 → FUN_00497eb0): the
+             * default is that the PRIZE becomes your escort and you
+             * keep flying what you arrived in. Only when your own hull
+             * has a Strength above zero does the PE even ask about
+             * moving across.
+             */
+            if (g_sim.player.cls.strength > 0) {
+                g_port.capture_ask = 1;
+                build_confirm_dialog(&trade_qty_dlg,
+                                     "Transfer to the captured ship?");
+            } else {
+                capture_finish(0);
             }
         } else {
             nov_message_post("Your boarding party was repelled.");
+            nov_traffic_despawn(&g_sim.traffic, bi);
+            g_port.board_npc = -1;
         }
-        nov_traffic_despawn(&g_sim.traffic, bi);
-        g_port.board_npc = -1;
+        return;
+    }
+
+    /*
+     * A greyed category never delivers its click in the PE — and in
+     * particular it must not reach the risk roll: pressing an empty
+     * button cannot get you scuttled.
+     */
+    if ((item == NOV_PLN_CREDITS && lt->credits <= 0) ||
+        (item == NOV_PLN_CARGO &&
+         (lt->cargo_type < 0 || lt->cargo_qty <= 0)) ||
+        (item == NOV_PLN_AMMO &&
+         (lt->outfit_id < 0 || lt->outfit_count <= 0)) ||
+        (item == NOV_PLN_ENERGY && lt->fuel <= 0)) {
         return;
     }
 
@@ -1366,10 +2448,14 @@ static void target_announce(void)
  * so every case keeps reading naturally while honouring the g_sim.player's
  * bindings. Keys bound to nothing pass through unchanged.
  *
- * PE: FUN_0044b120 — close, PE's in-flight key dispatcher (the per-key
- * sites are tabulated in docs/re/keys.md). Ours also serves the map and
- * the landed screens, which PE gives their own modal loops, and carries
- * the NOV_DEBUG-only development keys.
+ * PE: FUN_0044b120 — subset. The anchor is not a key dispatcher: it is
+ * the whole per-frame player-ship update, with key tests interleaved
+ * with GetMaxSpeed/GetAccel/AddPolar. Two behaviours it carries and we
+ * do not: every action is EDGE-LATCHED on a per-key DAT_007cabXX byte,
+ * so press-and-hold cannot repeat; and the read honours a global
+ * keys-disabled flag and blacklists the five escort-group keys while a
+ * menu is up (nov_keys_gate_allows models the predicate, not the latch).
+ * The per-key sites are tabulated in docs/re/keys.md.
  */
 static void game_keydown(SDL_Event ev)
 {
@@ -1377,9 +2463,10 @@ static void game_keydown(SDL_Event ev)
 
     switch (canon) {
     case SDLK_ESCAPE:
-        if (mode == MODE_HYPER || mode == MODE_MAP) {
+        if (mode == MODE_MAP) {
             /* PE FUN_004a8080: hop 1 becomes the destination. */
-            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks);
+            nov_map_route_commit(&map, g_sim.world.syst.hyperlinks,
+                                 &galaxy, &store);
             mode = MODE_SPACE;
             printf("Map closed.\n");
         } else if (mode == MODE_LANDED) {
@@ -1394,9 +2481,34 @@ static void game_keydown(SDL_Event ev)
                     mw.ranks = &ranks;
                     mw.legal = &g_sim.legal;
                     mw.legal_map = &legal_map;
-                    nov_misn_refuse(&g_sim.missions,
-                                    &g_port.offers[g_port.offer_sel].def,
-                                    &g_sim.pilot, &mw);
+                    mw.govts = &govts;
+                    /*
+                     * A mission the Bible marks non-refusable has no
+                     * Refuse button in the PE's dialog, so every way of
+                     * reaching one here has to accept it instead.
+                     */
+                    if (!nov_misn_refuse(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel].def,
+                            &g_sim.pilot, &mw)) {
+                        (void)nov_misn_accept_offer(
+                            &g_sim.missions,
+                            &g_port.offers[g_port.offer_sel],
+                            &g_sim.pilot, &mw);
+                        nov_misn_pool_remove(
+                            &misn_pool,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    } else {
+                        /*
+                         * Turned down here, so not offered here again
+                         * until you go somewhere else (PE's
+                         * DAT_00773eed).
+                         */
+                        nov_misn_offer_mark_refused(
+                            &g_port.offer_state,
+                            g_port.offers[g_port.offer_sel].def.id);
+                    }
+                    g_port.offer_count = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -1409,9 +2521,14 @@ static void game_keydown(SDL_Event ev)
                        g_port.screen == LAND_NEWS ||
                        g_port.screen == LAND_PLAYER ||
                        g_port.screen == LAND_MAPINFO ||
-                       g_port.screen == LAND_ESCORTS) {
+                       g_port.screen == LAND_ESCORTS ||
+                       g_port.screen == LAND_HIRE) {
                 g_port.screen = LAND_BAR;
             } else if (g_port.screen != LAND_HUB) {
+                if (g_port.screen == LAND_OUTFIT) {
+                    /* PE 0048ea70 close path: the flag-0x10 sweep. */
+                    outfitter_checkout();
+                }
                 g_port.screen = LAND_HUB;
                 printf("Port hub.\n");
             } else {
@@ -1422,7 +2539,7 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_q:
-        if (mode == MODE_HYPER || mode == MODE_MAP) {
+        if (mode == MODE_MAP) {
             mode = MODE_SPACE;
         } else if (mode == MODE_LANDED) {
             leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
@@ -1436,6 +2553,7 @@ static void game_keydown(SDL_Event ev)
             nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
             map.pan_x = g_sim.world.syst.galaxy_x;
             map.pan_y = g_sim.world.syst.galaxy_y;
+nov_map_borders_restart(&map);
             map.selected = g_sim.world.syst.id;
             printf("Star map: %d systems at %.0f%%. Tab cycles "
                    "the jump destination, +/- zoom, arrows pan, "
@@ -1529,6 +2647,22 @@ static void game_keydown(SDL_Event ev)
             nov_map_route_clear(&map);
             printf("Route cleared.\n");
         }
+        /*
+         * The cloaking device. HandleShip 00434260 runs the level up and
+         * down and charges the two ModVal nibbles for it; while it is up
+         * the fire predicate FUN_00468990 refuses every weapon that is
+         * not marked Flags2 0x4000.
+         */
+        if (mode == MODE_SPACE) {
+            if (!g_sim.vitals.has_cloak) {
+                nov_message_post("You have no cloaking device.");
+            } else {
+                g_sim.vitals.cloak_want = !g_sim.vitals.cloak_want;
+                nov_message_post(g_sim.vitals.cloak_want
+                                     ? "Cloaking device engaged."
+                                     : "Cloaking device disengaged.");
+            }
+        }
         break;
     case SDLK_f:
         if (mode == MODE_MAP && !map_find_open) {
@@ -1561,6 +2695,7 @@ static void game_keydown(SDL_Event ev)
             nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
             map.pan_x = g_sim.world.syst.galaxy_x;
             map.pan_y = g_sim.world.syst.galaxy_y;
+nov_map_borders_restart(&map);
             map.selected = g_sim.world.syst.id;
             printf("Map: Tab cycles the jump destination, "
                    "+/- zoom (%.0f%%), Esc closes.\n",
@@ -1577,6 +2712,7 @@ static void game_keydown(SDL_Event ev)
 
             map.pan_x = (nov_i16)(map.pan_x +
                                   (canon == SDLK_RIGHT ? step : -step));
+nov_map_borders_restart(&map);
         }
         break;
     case SDLK_UP:
@@ -1585,18 +2721,12 @@ static void game_keydown(SDL_Event ev)
              * selection cursor. Step by a tenth of a screen. */
             map.pan_y = (nov_i16)(map.pan_y -
                                   (int)(40.0f * map.scale));
+nov_map_borders_restart(&map);
             break;
         }
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
-                g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_LANDED) {
+        if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                g_port.hub_sel =
-                    (g_port.hub_sel + g_port.hub_n - 1) % g_port.hub_n;
+                hub_step(-1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
@@ -1612,7 +2742,8 @@ static void game_keydown(SDL_Event ev)
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (g_port.screen == LAND_SHIPYARD &&
+            } else if ((g_port.screen == LAND_SHIPYARD ||
+                        g_port.screen == LAND_HIRE) &&
                        g_port.ship_shop.count > 0) {
                 g_port.ship_shop.selected =
                     (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
@@ -1643,8 +2774,10 @@ static void game_keydown(SDL_Event ev)
                            (int)m->pay_val);
                 }
             } else if (g_port.screen == LAND_TRADE) {
-                g_port.trade_sel = (g_port.trade_sel + NOV_CARGO_TYPES - 1) %
-                            NOV_CARGO_TYPES;
+                do {
+                    g_port.trade_sel = (g_port.trade_sel + 7) % 8;
+                } while (trade_row_junk(g_port.trade_sel) < 0 &&
+                         g_port.trade_sel >= NOV_CARGO_TYPES);
             }
         }
         break;
@@ -1654,16 +2787,12 @@ static void game_keydown(SDL_Event ev)
              * selection cursor. Step by a tenth of a screen. */
             map.pan_y = (nov_i16)(map.pan_y +
                                   (int)(40.0f * map.scale));
+nov_map_borders_restart(&map);
             break;
         }
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_LANDED) {
+        if (mode == MODE_LANDED) {
             if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
-                g_port.hub_sel = (g_port.hub_sel + 1) % g_port.hub_n;
+                hub_step(1);
                 printf("Port: %s\n", hub_name(g_port.hub_ids[g_port.hub_sel]));
             } else if (g_port.screen == LAND_OUTFIT &&
                        g_port.outfit_shop.count > 0) {
@@ -1679,7 +2808,8 @@ static void game_keydown(SDL_Event ev)
                            (int)o->tech_level,
                            nov_pilot_owned(&g_sim.pilot, o->id));
                 }
-            } else if (g_port.screen == LAND_SHIPYARD &&
+            } else if ((g_port.screen == LAND_SHIPYARD ||
+                        g_port.screen == LAND_HIRE) &&
                        g_port.ship_shop.count > 0) {
                 g_port.ship_shop.selected =
                     (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;
@@ -1708,36 +2838,22 @@ static void game_keydown(SDL_Event ev)
                            (int)m->pay_val);
                 }
             } else if (g_port.screen == LAND_TRADE) {
-                g_port.trade_sel = (g_port.trade_sel + 1) % NOV_CARGO_TYPES;
+                do {
+                    g_port.trade_sel = (g_port.trade_sel + 1) % 8;
+                } while (trade_row_junk(g_port.trade_sel) < 0 &&
+                         g_port.trade_sel >= NOV_CARGO_TYPES);
             }
         }
         break;
     case SDLK_j:
-        if (mode == MODE_MAP && galaxy.selected >= 0) {
-            nov_i16 dest = galaxy.sys[galaxy.selected].id;
-            if (dest == g_sim.world.syst.id) {
-                printf("Map: already in %s.\n", g_sim.world.syst.name);
-            } else if (!nov_galaxy_linked(&galaxy, g_sim.world.syst.id,
-                                         dest)) {
-                printf("Map: %s not linked from here (Tab for all "
-                       "view only).\n",
-                       galaxy.sys[galaxy.selected].name);
-            } else if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                        &g_sim.vitals, &g_sim.world,
-                                        &g_sim.pilot, &store,
-                                        dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
-            }
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
-                                 &store, dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
-            }
-        } else if (mode == MODE_SPACE) {
+        /*
+         * The map never jumps (docs/re/map.md §12 row 15): picking a
+         * system only arms the nav (+0x6a = 3, +0x6c = link index), and
+         * the jump is a flight action. We used to jump straight out of
+         * the map, which made J mean two different things depending on
+         * which screen was up.
+         */
+        if (mode == MODE_SPACE) {
             /*
              * In flight, J jumps to the destination the map
              * committed — nov_map.h: "on closing the map, hop
@@ -1783,9 +2899,6 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_l:
-        if (mode == MODE_HYPER) {
-            break;
-        }
         if (mode == MODE_LANDED) {
             leave_and_form_escorts(&g_sim, &g_port, &store, &mode);
         } else if (mode == MODE_SPACE) {
@@ -1837,7 +2950,9 @@ static void game_keydown(SDL_Event ev)
                 (nov_spob_is_hypergate(&transit->spob) ||
                  nov_spob_is_wormhole(&transit->spob)) &&
                 !land_status_ok(&transit->spob, &g_sim.missions,
-                                &ranks, &govts, g_sim.pilot.legal)) {
+                                &ranks, &govts, g_sim.pilot.legal,
+                                nov_pilot_spob_dominated(&g_sim.pilot,
+                                                         transit->spob.id))) {
                 /*
                  * PE TryLandOrDock: the MinStatus gate runs
                  * before the dispatch on stellar type, so a
@@ -1880,11 +2995,11 @@ static void game_keydown(SDL_Event ev)
                         gd[gn++] = sid;
                     }
                 }
-                if (gn > 0) {
+                if (gn > 0 && nov_map_gate_begin(&map, gd, gn) == 0) {
                     mode = MODE_MAP;
                     map.pan_x = g_sim.world.syst.galaxy_x;
                     map.pan_y = g_sim.world.syst.galaxy_y;
-                    nov_map_gate_begin(&map, gd, gn);
+                    nov_map_borders_restart(&map);
                     printf(" - Please select a hypergate "
                            "destination - \n");
                 } else {
@@ -1911,7 +3026,8 @@ static void game_keydown(SDL_Event ev)
                     printf("Wormhole → system %d\n", (int)dest);
                     if (do_hyper_jump(&g_sim.player, &g_sim.world,
                                       &g_sim.combat, &g_sim.traffic,
-                                      &g_sim.vitals, &store, &nebulae,
+                                      &g_sim.vitals, &g_sim.pilot, &store,
+                                      &nebulae,
                                       &g_sim.active_nebu, ren, &nebu_tex,
                                       &nebu_w, &nebu_h, dest) == NOV_OK) {
                         after_hyper_calendar(&g_sim.missions, &g_sim.cal,
@@ -1945,7 +3061,10 @@ static void game_keydown(SDL_Event ev)
             } else if (g_sim.land_tgt != NULL &&
                        !land_status_ok(&g_sim.land_tgt->spob, &g_sim.missions,
                                        &ranks, &govts,
-                                       g_sim.pilot.legal)) {
+                                       g_sim.pilot.legal,
+                                       nov_pilot_spob_dominated(
+                                           &g_sim.pilot,
+                                           g_sim.land_tgt->spob.id))) {
                 /*
                  * PE TryLandOrDock: status below MinStatus →
                  * denial line and no approach.
@@ -2003,15 +3122,22 @@ static void game_keydown(SDL_Event ev)
                 nov_pilot_spob_mark_visited(&g_sim.pilot,
                                             g_sim.land_tgt->spob.id);
                 enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
-                                 g_sim.escorts.count, &ambient_timer);
+                                 &ambient_timer);
                 nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                      &g_port.hub_sel);
             } else if (near == NULL) {
                 nov_message_post("No stellar objects present.");
             } else if (nov_spob_is_transit(&near->spob)) {
                 land_refuse(&near->spob, NOV_MSG_TOO_FAR);
-            } else if ((near->spob.flags1 & NOV_SPOB_UNINHABITED) != 0u ||
-                       !nov_spob_can_land(&near->spob)) {
+            } else if (!nov_spob_can_land_state(&near->spob,
+                                                near->destroyed)) {
+                /*
+                 * TryLandOrDock applies FUN_0046e3f0 and nothing more —
+                 * no uninhabited filter. An uninhabited stellar that
+                 * sets CanLand is landable in the original, and the
+                 * explicit UNINHABITED rejection that used to be here
+                 * refused it.
+                 */
                 /*
                  * PE composes "Your ship is unable to <land on|dock at>
                  * <name>." from STR# 2002 [84] + [87|88] + name.
@@ -2064,59 +3190,137 @@ static void game_keydown(SDL_Event ev)
         }
         break;
     case SDLK_v:
-        /* Sell one of selected outfit (50% refund, PE DAT_00575940). */
+        /*
+         * Sell the selected outfit (PE 0048ea70 item 4): guards, the
+         * same-visit full refund, OnSell and the refit rebuild live in
+         * outfit_apply_sell; the modifier opens the amount prompt.
+         */
         if (mode == MODE_LANDED && g_port.screen == LAND_OUTFIT &&
             g_port.outfit_shop.count > 0) {
-            const nov_outf *o =
-                &g_port.outfit_shop.items[g_port.outfit_shop.selected];
-            nov_i32 unit = 0;
-            int removed;
+            if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                const nov_outf *o =
+                    &g_port.outfit_shop.items[g_port.outfit_shop.selected];
+                int max = nov_pilot_owned(&g_sim.pilot, o->id);
 
-            /* Bible oütf Flags 0x0008: "this item can't be sold". */
-            if ((o->flags & NOV_OUTF_FLAG_CANT_SELL) != 0) {
-                printf("Sell: %s cannot be sold.\n", o->name);
-                break;
-            }
-            removed = nov_pilot_remove_outf(&g_sim.pilot, o->id, 1, &unit);
-            if (removed <= 0) {
-                printf("Sell: not owned: %s\n", o->name);
+                if (max > 32000) {
+                    max = 32000;
+                }
+                if (max > 1) {
+                    char caption[96];
+
+                    /* Selling outfits is mode 1 in the PE, so [371]. */
+                    if (nov_strl_get_one(&store, 2002, 371, caption,
+                                         sizeof(caption)) != NOV_OK) {
+                        snprintf(caption, sizeof(caption),
+                                 "How many do you want to sell?");
+                    }
+                    snprintf(trade_qty_text, sizeof(trade_qty_text), "%d",
+                             max);
+                    build_trade_qty_dialog(&trade_qty_dlg, caption,
+                                           trade_qty_text,
+                                           sizeof(trade_qty_text));
+                    trade_qty_mode = 2;
+                    trade_qty_max = max;
+                    trade_qty_open = 1;
+                    SDL_StartTextInput();
+                } else {
+                    outfit_apply_sell(1);
+                }
             } else {
-                int refund;
-                if (unit <= 0) {
-                    unit = o->cost;
-                }
-                refund = nov_port_sell_refund(unit);
-                g_sim.pilot.credits += refund;
-                {
-                    nov_i16 sm = g_sim.player.cls.mass > 0
-                                     ? g_sim.player.cls.mass
-                                     : g_sim.player.cls.free_mass;
-                    g_sim.pilot.free_mass += nov_outf_mass_tons(o, sm);
-                }
-                if (o->on_sell[0] != '\0') {
-                    (void)nov_bits_apply(&g_sim.pilot.bits, o->on_sell);
-                }
-                printf("Sold %s for %d cr (50%%). Credits %d.\n",
-                       o->name, refund, g_sim.pilot.credits);
+                outfit_apply_sell(1);
             }
         } else if (mode == MODE_LANDED && g_port.screen == LAND_TRADE &&
                    g_sim.landed != NULL) {
-            /* PE trade sell: 1 ton of selected commodity. */
-            int price = nov_trade_unit_price_mult(
-                &g_sim.landed->spob, g_port.trade_sel, g_sim.pilot.legal, 0);
-            if (price <= 0) {
-                printf("Trade: not sold here: %s\n",
-                       nov_trade_name(g_port.trade_sel));
-            } else if (g_sim.pilot.cargo[g_port.trade_sel] <= 0) {
-                printf("Trade: none of %s in hold\n",
-                       nov_trade_name(g_port.trade_sel));
+            /*
+             * PE 0048c730 item 0xe: a plain Sell moves ten units (or the
+             * whole hold when smaller); the modifier opens the amount
+             * prompt.
+             */
+            if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                trade_qty_start(1);
             } else {
-                g_sim.pilot.cargo[g_port.trade_sel]--;
-                g_sim.pilot.credits += price;
-                printf("Sold 1t %s for %d cr  hold %d  $%d\n",
-                       nov_trade_name(g_port.trade_sel), price,
-                       g_sim.pilot.cargo[g_port.trade_sel],
-                       g_sim.pilot.credits);
+                int price = trade_row_price(g_port.trade_sel);
+                int held = trade_row_held(g_port.trade_sel);
+
+                if (price <= 0) {
+                    printf("Trade: not sold here: %s\n",
+                           trade_row_name(g_port.trade_sel));
+                } else if (held <= 0) {
+                    printf("Trade: none of %s in hold\n",
+                           trade_row_name(g_port.trade_sel));
+                } else {
+                    trade_apply(1, nov_trade_click_qty(held, held, 0));
+                }
+            }
+        }
+        break;
+    case SDLK_x:
+        /*
+         * Eject (PE key slot 27, 004510b9). The hull stays where it is,
+         * disabled, with the shields and armour it had left — you can
+         * go back and board your own ship — and you fly off in ship
+         * 895, "Escape Pod".
+         */
+        if (mode == MODE_SPACE) {
+            nov_i16 pod = -1;
+
+            if (!player_eject(&g_sim.pilot, &g_sim.traffic, &store,
+                              g_sim.player.body.x, g_sim.player.body.y,
+                              g_sim.player.body.vx, g_sim.player.body.vy,
+                              g_sim.player.body.heading_deg, g_sim.player.id,
+                              g_sim.vitals.shields, g_sim.vitals.armor,
+                              &pod)) {
+                nov_message_post("You have no escape pod.");
+            } else {
+                g_sim.player.id = pod;
+                if (nov_port_rebuild_ship(&g_sim.player.cls, &store, pod,
+                                          &g_sim.pilot) == NOV_OK) {
+                    nov_combat_free(&g_sim.combat);
+                    nov_combat_init(&g_sim.combat);
+                    (void)nov_combat_load_ship(&g_sim.combat, &store,
+                                               &g_sim.player.cls);
+                    nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
+                    sync_status_bar_intf();
+                }
+                nov_message_post("You eject in your escape pod.");
+            }
+        }
+        break;
+    case SDLK_k:
+        /*
+         * Jettison (PE key slot 26, 00451907): dump the hold overboard.
+         * The PE reads Alt at the same site to decide whether mission
+         * cargo goes with it — and that aborts those missions.
+         */
+        if (mode == MODE_SPACE) {
+            nov_misn_world mw;
+            int lost = 0;
+            int tons;
+            int with_misn = (ev.key.keysym.mod & KMOD_ALT) != 0;
+
+            nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
+                                g_sim.landed ? g_sim.landed->spob.id : 0,
+                                &g_sim.cal);
+            mw.ranks = &ranks;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
+            tons = jettison_cargo(&g_sim.pilot, &g_sim.traffic,
+                                  &g_sim.missions, &mw, g_sim.player.body.x,
+                                  g_sim.player.body.y, g_sim.player.body.vx,
+                                  g_sim.player.body.vy,
+                                  g_sim.player.body.heading_deg, with_misn,
+                                  &lost);
+            if (tons <= 0) {
+                nov_message_post("There is nothing in your hold to dump.");
+            } else {
+                char line[160];
+
+                snprintf(line, sizeof(line),
+                         lost > 0 ? "Jettisoned %d tons — %d mission%s lost."
+                                  : "Jettisoned %d tons.",
+                         tons, lost, lost == 1 ? "" : "s");
+                nov_message_post(line);
             }
         }
         break;
@@ -2147,11 +3351,18 @@ static void game_keydown(SDL_Event ev)
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-nov_misn_refuse(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot, &mw);
-printf("Job declined.\n");
-g_port.pending_misn_id = -1;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
+            if (nov_misn_refuse(&g_sim.missions, &g_port.pending_misn,
+                                &g_sim.pilot, &mw)) {
+                printf("Job declined.\n");
+            } else {
+                (void)nov_misn_accept(&g_sim.missions, &g_port.pending_misn,
+                                      &g_sim.pilot, &mw);
+                printf("This one cannot be refused.\n");
+            }
+            g_port.pending_misn_id = -1;
         } else if (mode == MODE_SPACE) {
             /*
              * PE: alt-N drops the target (0044b824), plain N the
@@ -2175,8 +3386,9 @@ g_port.pending_misn_id = -1;
             nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
 if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     &mw) >= 0) {
                 printf("Mission %d accepted.\n",
@@ -2220,11 +3432,23 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 hin.target_is_player_escort = (tn->role == 1);
                 hin.target_govt_flags =
                     tg != NULL ? tg->flags : 0u;
+                {
+                    /* The hull type's inherent govt, for the two-govt
+                     * no-comm test (class +0x9f6 → gövt Flags). */
+                    nov_i16 ig = tn->cls.inherent_govt;
+                    const nov_govt *ihg =
+                        ig >= 0 ? nov_govt_get(&govts, (nov_i16)(ig + 128))
+                                : NULL;
+
+                    hin.target_hull_govt_flags =
+                        ihg != NULL ? ihg->flags : 0u;
+                }
                 hin.target_govt_flags2 =
                     tg != NULL ? tg->flags2 : 0u;
                 hin.target_hostile =
                     tn->ai_state == NOV_AI_ENGAGE;
                 hin.target_fof = tn->fof;
+                hin.target_ai_type = tn->ai_type;
                 hin.player_respected =
                     g_sim.pilot.combat_rating > 100 && g_sim.pilot.legal >= 0;
             }
@@ -2266,6 +3490,21 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         tn->ship_id >= 128
                             ? (nov_i16)(5000 + tn->ship_id - 128)
                             : (nov_i16)-1;
+                    /*
+                     * FUN_004a0bc0's item selection: a bribe-taking
+                     * government swaps the set, and the middle label
+                     * follows the target's state.
+                     */
+                    g_port.comm_bribe =
+                        (hin.target_govt_flags2 & 0x0001u) != 0u;
+                    if (hin.target_hostile) {
+                        g_port.comm_middle = NOV_BTN_BEG_MERCY;
+                    } else if (nov_hail_is_own_escort(tn->role == 1,
+                                                      tn->ai_type, 0)) {
+                        g_port.comm_middle = NOV_BTN_RELEASE;
+                    } else {
+                        g_port.comm_middle = NOV_BTN_REQUEST_ASSIST;
+                    }
                     g_port.comm_npc = ti;
                 }
                 /*
@@ -2275,7 +3514,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                  */
                 if ((SDL_GetModState() & KMOD_ALT) != 0) {
                     if (nov_hail_is_own_escort(tn->role == 1,
-                                               tn->ai_type)) {
+                                               tn->ai_type, 0)) {
                         printf("%s awaits orders. Press D to "
                                "dismiss it.\n", tn->name);
                         g_port.escort_hail_npc = ti;
@@ -2311,18 +3550,23 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     float mood = nov_hail_mood(rand(), rand(),
                                                rand());
                     int bribable = nov_hail_bribable(
-                        hin.target_govt_flags, tn->ai_type,
-                        tn->is_hector);
-                    int demand = nov_hail_bribe_demand(
-                        500 + tn->cls.cost / 100, mood);
-                    /* Offer what PE's amount dialog would
-                     * default to: the demanded sum if the
-                     * g_sim.player can cover it. */
-                    int offer = g_sim.pilot.credits >= demand
-                                    ? demand
-                                    : 0;
-                    nov_hail_bribe_result br = nov_hail_bribe(
-                        bribable, offer, demand,
+                        tn->gov, hin.target_govt_flags,
+                        tn->ai_type, tn->is_hector);
+                    /*
+                     * The demand is the shared player-wealth figure
+                     * (PE DAT_007d17e4), plus 1000 for every earlier
+                     * insult this session — not a per-ship price.
+                     */
+                    int demand = nov_hail_assist_price(
+                                     g_sim.pilot.credits, mood,
+                                     (hin.target_govt_flags &
+                                      NOV_GOVT_GREEDY_BRIBE) != 0u,
+                                     rand(), 0) +
+                                 g_bribe_extra;
+                    /* Headless: accept when affordable, else haggle. */
+                    int accept = g_sim.pilot.credits >= demand;
+                    nov_hail_bribe_result br = nov_hail_bribe_resolve(
+                        bribable, accept, rand() % 100, &demand,
                         g_sim.pilot.credits);
                     if (bribable) {
                         printf("%s demands %d credits.\n",
@@ -2339,6 +3583,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         /* PE: pay, it turns AiType 1 and
                          * g_sim.hyper-outs. */
                         g_sim.pilot.credits -= demand;
+                        g_bribe_extra = 0;
                         g_sim.traffic.npcs[ti].ai_type =
                             NOV_AITYPE_WIMPY_TRADER;
                         g_sim.traffic.npcs[ti].ai_order =
@@ -2348,11 +3593,13 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         g_sim.traffic.npcs[ti].took_damage = 0;
                     } else if (br ==
                                NOV_HAIL_BRIBE_INSULTED) {
-                        /* PE FUN_00410700: it attacks. */
+                        /* PE FUN_00410700: it attacks, and the next
+                         * demand rises 1000 for good. */
                         g_sim.traffic.npcs[ti].ai_state =
                             NOV_AI_ENGAGE;
                         g_sim.traffic.npcs[ti].fof =
                             NOV_FOF_HOSTILE;
+                        g_bribe_extra += 1000;
                     }
                     (void)nov_sound_play("comm");
                     break;
@@ -2370,8 +3617,10 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     int assist_free;
                     memset(&ain, 0, sizeof(ain));
                     ain.target_disabled = tn->disabled;
-                    ain.target_not_talkative =
-                        (hin.target_govt_flags2 & 0x0009u) != 0u;
+                    /* Flags2 0x0008 answers with silence, not a refusal. */
+                    ain.target_no_greet =
+                        (hin.target_govt_flags2 & 0x0008u) != 0u;
+                    ain.target_ai_type = tn->ai_type;
                     ain.target_hostile = hin.target_hostile;
                     /* PE: low fuel (with a real tank) or
                      * a disabled g_sim.player — not hull damage. */
@@ -2410,7 +3659,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                          NOV_GOVT2_ROADSIDE_ASSIST) != 0u;
                     if (assist_always) {
                         ain.accepts = 1;
-                        ain.target_not_talkative = 0;
+                        ain.target_no_greet = 0;
                         ain.target_busy = 0;
                     }
                     amsg = nov_hail_assist(&ain);
@@ -2447,8 +3696,16 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                          * when the g_sim.player is disabled.
                          */
                         nov_npc *an = &g_sim.traffic.npcs[ti];
-                        nov_hail_dispatch dsp =
-                            nov_hail_dispatch_for(!g_sim.vitals.alive);
+                        /*
+                         * The PE dispatches Repair on IsDisabled(player),
+                         * not on death — a disabled-but-alive hulk (armour
+                         * at or below zero) needs the repair ship, not a
+                         * refueller. Passing "not alive" gave a live hulk
+                         * the wrong helper.
+                         */
+                        nov_hail_dispatch dsp = nov_hail_dispatch_for(
+                            !g_sim.vitals.alive ||
+                            g_sim.vitals.armor <= 0.0f);
                         an->took_damage = 0;
                         an->ai_state = NOV_AI_CRUISE;
                         an->fof = NOV_FOF_FRIENDLY;
@@ -2534,6 +3791,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                         mw.ranks = &ranks;
                         mw.legal = &g_sim.legal;
                         mw.legal_map = &legal_map;
+                        mw.govts = &govts;
                         nov_type mt;
                         const nov_res_ref *mref;
                         nov_u32 mlen = 0;
@@ -2545,13 +3803,35 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                             mblob = nov_store_data(&store, mref,
                                                    &mlen);
                         }
+                        nov_u32 hail_contrib[2];
+
+                        player_contrib_mask(&store, &g_sim, hail_contrib);
+                        /*
+                         * The PE gates a hailed ship's mission through
+                         * MisnAvail in ship-offer mode before it says a
+                         * word (00454c73). We used to offer it on sight,
+                         * so a përs handed over its job whatever your
+                         * bits, record, rating or hold said — and again
+                         * every time you hailed it.
+                         */
                         if (mblob != NULL &&
                             nov_misn_parse(&def,
                                            pr.link_mission,
                                            mref->name, mblob,
                                            (size_t)mlen) ==
                                 NOV_OK &&
-                            1) {
+                            nov_misn_offer_from_ship_ok(
+                                &def,
+                                &(nov_misn_avail){
+                                    .bits = &g_sim.pilot.bits,
+                                    .pilot = &g_sim.pilot,
+                                    .contrib = hail_contrib,
+                                    .log = &g_sim.missions,
+                                    .fuel = g_sim.vitals.fuel,
+                                    .hull_ai =
+                                        g_sim.player.cls.inherent_ai,
+                                    .hull = &g_sim.player.cls,
+                                    .govts = &govts})) {
                             /*
                              * PE 00442510: the briefing is
                              * dësc 4000+index, and Bible
@@ -2594,6 +3874,14 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                  NOV_PERS_FLAG_DISABLE_AFTER) !=
                                 0u) {
                                 g_sim.traffic.npcs[ti].pers_id = -1;
+                                /*
+                                 * "Deactivate ship after accepting its
+                                 * LinkMission" has to outlive the
+                                 * session, or the person is back the
+                                 * next time the pilot is loaded.
+                                 */
+                                nov_pers_retire(g_sim.pilot.pers_retired,
+                                                pr.id);
                             }
                             /*
                              * PE 0041cf40: with përs flag
@@ -2615,6 +3903,13 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                             ? NOV_FOF_HOSTILE
                                             : NOV_FOF_FRIENDLY);
                                 if (ns >= 0) {
+                                    /*
+                                     * This përs path really does replace
+                                     * its hull, so the caller retires the
+                                     * old one — the spawner itself no
+                                     * longer despawns (PE FUN_0041cf40).
+                                     */
+                                    nov_traffic_despawn(&g_sim.traffic, ti);
                                     printf("%s's ship is "
                                            "replaced by the "
                                            "mission ship.\n",
@@ -2767,6 +4062,7 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 memset(in, 0, sizeof(*in));
                 in->target = &bn->cls;
                 in->booty = bn->booty;
+                in->carried_credits = bn->credits;
                 in->capturable = bn->cls.crew > 0;
                 in->escort_roster_full = !nov_escort_can_hire(&g_sim.escorts);
                 in->player_crew = g_sim.player.cls.crew > 0
@@ -2776,47 +4072,135 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                                           ? (int)g_sim.player.cls.strength
                                           : 100;
                 in->player_marines = g_sim.pilot.marines;
+                in->player_marines_flat = g_sim.pilot.marines_flat;
+                /*
+                 * Escorts help, but only the warships: the PE's sweep
+                 * counts a wingman towards the crew and strength totals
+                 * only when its hull's AiType is above 2.
+                 */
+                {
+                    nov_type ety;
+                    int ei;
+
+                    (void)nov_type_parse("ship", &ety);
+                    for (ei = 0; ei < NOV_ESCORT_MAX; ei++) {
+                        const nov_escort_slot *es =
+                            &g_sim.escorts.slots[ei];
+                        const nov_res_ref *erf;
+                        const nov_u8 *ebl;
+                        nov_u32 eln = 0;
+                        nov_ship_class ecl;
+
+                        if (!es->used) {
+                            continue;
+                        }
+                        erf = nov_store_find(&store, &ety, es->ship_id);
+                        if (erf == NULL) {
+                            continue;
+                        }
+                        ebl = nov_store_data(&store, erf, &eln);
+                        if (ebl == NULL ||
+                            nov_ship_parse(&ecl, es->ship_id, erf->name,
+                                           ebl, (size_t)eln) != NOV_OK) {
+                            continue;
+                        }
+                        if (ecl.inherent_ai <= 2) {
+                            continue;
+                        }
+                        in->escort_crew += (int)ecl.crew;
+                        in->escort_strength += (int)ecl.strength;
+                    }
+                }
                 in->roll = (unsigned)SDL_GetTicks() + (unsigned)bi * 17u;
                 nov_board_roll(in, &g_port.board_loot);
+                /*
+                 * A përs hands over its own GrantClass outfit on top of
+                 * the hull loot (Bible; PE BoardScan përs arm). Only a
+                 * përs carries the three grant fields.
+                 */
+                if (bn->pers_id >= 128) {
+                    nov_type pty;
+                    const nov_res_ref *pref;
+
+                    if (nov_type_parse("pers", &pty) == NOV_OK &&
+                        (pref = nov_store_find(&store, &pty, bn->pers_id)) !=
+                            NULL) {
+                        const nov_u8 *pbl;
+                        nov_u32 pln = 0;
+                        nov_pers pp;
+
+                        pbl = nov_store_data(&store, pref, &pln);
+                        if (pbl != NULL &&
+                            nov_pers_parse(&pp, bn->pers_id, pref->name, pbl,
+                                           (size_t)pln) == NOV_OK) {
+                            nov_board_grant(&store, pp.grant_class,
+                                            pp.grant_prob, pp.grant_count,
+                                            in->roll ^ 0x9e3779b9u,
+                                            &g_port.board_loot.outfit_id,
+                                            &g_port.board_loot.outfit_count);
+                        }
+                    }
+                }
                 g_port.board_loot.capture_pct = nov_board_capture_pct(in);
                 g_port.board_danger = nov_board_start_danger(in->roll);
                 g_port.board_took = 0;
                 g_port.board_npc = bi;
-            }
-        } else if (mode == MODE_HYPER && g_sim.hyper.count > 0 &&
-            ev.key.keysym.sym == SDLK_RETURN) {
-            nov_i16 dest = g_sim.hyper.id[g_sim.hyper.selected];
-            if (begin_hyper_jump(&g_sim.hyper_state, &g_sim.player,
-                                 &g_sim.vitals, &g_sim.world, &g_sim.pilot,
-                                 &store, dest) == NOV_OK) {
-                /* The departure plays out over the next few seconds. */
-                mode = MODE_SPACE;
+                /*
+                 * The boarding party is aboard — that alone is what the
+                 * PE counts (mission runtime +0x28, tested by
+                 * FUN_00443c60), not what you take once you are in
+                 * there. Board and rescue goals advance here, and a
+                 * PickupMode BOARD mission loads its cargo.
+                 */
+                {
+                    nov_misn_world mw;
+
+                    nov_misn_world_init(&mw, &store, g_sim.world.syst.id, 0,
+                                        &g_sim.cal);
+                    mw.ranks = &ranks;
+                    mw.legal = &g_sim.legal;
+                    mw.legal_map = &legal_map;
+                    mw.govts = &govts;
+                    nov_misn_note_boarded(&g_sim.missions, &g_sim.pilot,
+                                          bn->role, bn->misn_slot,
+                                          (int)bn->misn_ordinal, &mw);
+                }
             }
         } else if (mode == MODE_LANDED && g_sim.landed != NULL) {
             if (g_port.screen == LAND_TRADE &&
                 (ev.key.keysym.sym == SDLK_b ||
                  ev.key.keysym.sym == SDLK_RETURN)) {
-                int price = nov_trade_unit_price_mult(&g_sim.landed->spob,
-                                                      g_port.trade_sel,
-                                                      g_sim.pilot.legal, 0);
-                if (price <= 0) {
-                    printf("Trade: not available: %s\n",
-                           nov_trade_name(g_port.trade_sel));
-                } else if (nov_pilot_cargo_free(&g_sim.pilot) < 1) {
-                    printf("Trade: hold full (%d/%d)\n",
-                           nov_pilot_cargo_used(&g_sim.pilot),
-                           g_sim.pilot.cargo_cap);
-                } else if (g_sim.pilot.credits < price) {
-                    printf("Trade: need %d cr\n", price);
+                /*
+                 * PE 0048c730 item 0xd: a plain Buy moves ten units
+                 * (fewer if cash or the hold limit it); with the
+                 * modifier down (Mac optionKey; ours Shift/Alt) it
+                 * opens the amount prompt instead.
+                 */
+                if ((ev.key.keysym.mod & (KMOD_SHIFT | KMOD_ALT)) != 0) {
+                    trade_qty_start(0);
                 } else {
-                    g_sim.pilot.credits -= price;
-                    g_sim.pilot.cargo[g_port.trade_sel]++;
-                    printf("Bought 1t %s for %d cr  hold %d  $%d\n",
-                           nov_trade_name(g_port.trade_sel), price,
-                           g_sim.pilot.cargo[g_port.trade_sel],
-                           g_sim.pilot.credits);
+                    int price = trade_row_price(g_port.trade_sel);
+
+                    if (price <= 0) {
+                        printf("Trade: not available: %s\n",
+                               trade_row_name(g_port.trade_sel));
+                    } else if (trade_free_hold() < 1) {
+                        printf("Trade: hold full (%d/%d)\n",
+                               nov_pilot_cargo_used(&g_sim.pilot),
+                               g_sim.pilot.cargo_cap);
+                    } else if (g_sim.pilot.credits < price) {
+                        printf("Trade: need %d cr\n", price);
+                    } else {
+                        trade_apply(0, nov_trade_click_qty(
+                                           g_sim.pilot.credits / price,
+                                           trade_free_hold(), 0));
+                    }
                 }
             } else if (g_port.screen == LAND_HUB && g_port.hub_n > 0) {
+                if (!g_port.hub_on[g_port.hub_sel]) {
+                    nov_message_post("Not available here.");
+                    break;
+                }
                 activate_hub_service(g_port.hub_ids[g_port.hub_sel], &g_sim,
                                      &g_port, &store, &mode,
                                      &pui.offer_return);
@@ -2827,149 +4211,115 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                        g_port.outfit_shop.count > 0) {
                 const nov_outf *o =
                     &g_port.outfit_shop.items[g_port.outfit_shop.selected];
-                int owned = nov_pilot_owned(&g_sim.pilot, o->id);
                 nov_i16 smass = g_sim.player.cls.mass > 0
                                     ? g_sim.player.cls.mass
                                     : g_sim.player.cls.free_mass;
-                int mass = nov_outf_mass_tons(o, smass);
                 nov_i32 price = nov_outf_price(o, smass);
-                {
-                int emax = nov_pilot_effective_max(
-                    &g_sim.pilot, &store, o->id, (int)o->max);
-                if (o->max > 0 && owned >= emax) {
-                    printf("Buy: already at max (%d) of %s.\n",
-                           emax, o->name);
-                } else if (g_sim.pilot.credits < (int)price) {
-                    printf("Buy: need %d cr (have %d).\n",
-                           (int)price, g_sim.pilot.credits);
-                } else if (mass > g_sim.pilot.free_mass) {
-                    printf("Buy: need %d tons free (have %d).\n",
-                           mass, g_sim.pilot.free_mass);
-                } else if (!nov_port_weapon_mount_fits(
-                               &g_sim.player.cls, &g_sim.pilot, &store, o)) {
-                    /* Bible MaxGun / MaxTur. */
-                    int gn = 0;
-                    int tn = 0;
-                    (void)nov_pilot_count_weapon_mounts(
-                        &g_sim.pilot, &store, &gn, &tn);
-                    printf("Buy: no free mount (%d/%d guns, "
-                           "%d/%d turrets).\n",
-                           gn,
-                           (int)g_sim.player.cls.max_gun +
-                               g_sim.pilot.max_gun_mod,
-                           tn,
-                           (int)g_sim.player.cls.max_tur +
-                               g_sim.pilot.max_tur_mod);
-                } else {
-                    nov_desc d;
-                    float sh = g_sim.vitals.shields;
-                    float ar = g_sim.vitals.armor;
-                    int fuel = g_sim.vitals.fuel;
-                    int deaths = g_sim.vitals.deaths;
-                    g_sim.pilot.credits -= (int)price;
-                    (void)nov_pilot_add_outf(&g_sim.pilot, o->id, 1, price);
+                /* PE 00491950: the whole buy predicate, one call. */
+                nov_port_buy_verdict verdict = nov_port_outfit_can_buy(
+                    &store, &g_sim.landed->spob, &g_sim.player.cls,
+                    &g_sim.pilot, &g_sim.pilot.bits, &govts, &ranks, o,
+                    price, g_port.outfit_bought_map,
+                    g_port.outfit_cleaned_record);
+                if (verdict != NOV_BUY_OK) {
+                    switch (verdict) {
+                    case NOV_BUY_AT_MAX: {
+                        int lim = 0;
+                        (void)nov_port_outfit_at_max(&store,
+                                                     &g_sim.player.cls,
+                                                     &g_sim.pilot, o, &lim);
+                        printf("Buy: already at max (%d) of %s.\n", lim,
+                               o->name);
+                        break;
+                    }
+                    case NOV_BUY_NO_CREDITS:
+                        printf("Buy: need %d cr (have %d).\n", (int)price,
+                               g_sim.pilot.credits);
+                        break;
+                    case NOV_BUY_NO_MASS:
+                        printf("Buy: need %d tons free (have %d).\n",
+                               nov_outf_mass_tons(o, smass),
+                               g_sim.pilot.free_mass);
+                        break;
+                    case NOV_BUY_BAY_FULL:
+                        printf("Buy: no bay space for another %s.\n",
+                               o->name);
+                        break;
+                    case NOV_BUY_FIXED_HOLD:
+                        printf("Buy: this hull's cargo hold cannot be "
+                               "converted.\n");
+                        break;
+                    case NOV_BUY_NO_HOLD:
+                        printf("Buy: not enough free cargo space to "
+                               "convert.\n");
+                        break;
+                    case NOV_BUY_MAP_DONE:
+                        printf("Buy: you already bought a map here.\n");
+                        break;
+                    case NOV_BUY_RECORD_DONE:
+                        printf("Buy: your record was already cleaned "
+                               "here.\n");
+                        break;
+                    case NOV_BUY_REQUIRE:
+                        printf("Buy: you lack the required license for "
+                               "%s.\n", o->name);
+                        break;
+                    default:
+                        printf("Buy: %s is not available here.\n", o->name);
+                        break;
+                    }
+                } else if ((ev.key.keysym.mod &
+                            (KMOD_SHIFT | KMOD_ALT)) != 0) {
                     /*
-                     * Bible ModType 21 "clean g_sim.legal record":
-                     * ModVal is the government to clear with,
-                     * or -1 for all. It fires once, on
-                     * purchase, rather than standing.
+                     * PE item 7 with the modifier: the amount prompt,
+                     * prefilled with what cash, Max and the count
+                     * ceiling allow.
                      */
-                    if (o->mod_type == NOV_MOD_CLEAN_RECORD) {
-                        int sy;
-                        int cleared = 0;
+                    int owned = nov_pilot_owned(&g_sim.pilot, o->id);
+                    int max = price < 1 ? 32000
+                                        : g_sim.pilot.credits / (int)price;
+                    int lim = 0;
 
-                        for (sy = 0; sy < NOV_LEGAL_MAX_SYST;
-                             sy++) {
-                            nov_i16 sg = legal_map.syst[sy].govt;
-
-                            if (sg < -1) {
-                                continue;
-                            }
-                            if (o->mod_val >= 0 &&
-                                sg != (nov_i16)o->mod_val) {
-                                continue;
-                            }
-                            if (nov_legal_get(&g_sim.legal,
-                                              (nov_i16)sy) < 0) {
-                                nov_legal_set(&g_sim.legal,
-                                              (nov_i16)sy, 0);
-                                cleared++;
-                            }
-                        }
-                        g_sim.pilot.legal =
-                            nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
-                        printf("Record cleared in %d system%s.\n",
-                               cleared, cleared == 1 ? "" : "s");
+                    if (max > 32000) {
+                        max = 32000;
                     }
-                    /* PE FUN_0048ea70: run OnPurchase set expression. */
-                    if (o->on_purchase[0] != '\0') {
-                        nov_bits_ctx bctx;
-                        int gi;
-                        nov_bits_ctx_init(&bctx);
-                        (void)nov_bits_apply_ctx(&g_sim.pilot.bits,
-                                                 o->on_purchase,
-                                                 &bctx);
-                        for (gi = 0; gi < bctx.n_grant_outf; gi++) {
-                            (void)nov_pilot_add_outf(
-                                &g_sim.pilot, (nov_i16)bctx.grant_outf[gi],
-                                1, 0);
+                    if (o->max > 0 && owned < (int)o->max &&
+                        (int)o->max - owned < max) {
+                        max = (int)o->max - owned;
+                    }
+                    if (max > 1) {
+                        (void)nov_port_outfit_at_max(&store,
+                                                     &g_sim.player.cls,
+                                                     &g_sim.pilot, o, &lim);
+                        if (lim < max) {
+                            max = lim;
                         }
-                        for (gi = 0; gi < bctx.n_delete_outf; gi++) {
-                            (void)nov_pilot_remove_outf(
-                                &g_sim.pilot, (nov_i16)bctx.delete_outf[gi],
-                                1, NULL);
+                        if (lim - owned < max) {
+                            max = lim - owned;
                         }
                     }
-                    /* PE FUN_0048ea70 path: rebuild hull+weapons from inv. */
-                    if (nov_port_rebuild_ship(&g_sim.player.cls, &store,
-                                              g_sim.player.id, &g_sim.pilot) ==
-                        NOV_OK) {
-                        nov_combat_free(&g_sim.combat);
-                        nov_combat_init(&g_sim.combat);
-                        (void)nov_combat_load_ship(&g_sim.combat, &store,
-                                                   &g_sim.player.cls);
-                        nov_player_vitals_init(&g_sim.vitals,
-                                               &g_sim.player.cls);
-                        g_sim.vitals.shields = sh > g_sim.vitals.max_shields
-                                                   ? g_sim.vitals.max_shields
-                                                   : sh;
-                        g_sim.vitals.armor = ar > g_sim.vitals.max_armor
-                                                 ? g_sim.vitals.max_armor
-                                                 : ar;
-                        g_sim.vitals.fuel = fuel > g_sim.vitals.max_fuel
-                                          ? g_sim.vitals.max_fuel
-                                          : fuel;
-                        g_sim.vitals.deaths = deaths;
-                        printf("Installed %s  (−%d cr, free %d t)  "
-                               "S/A/F %.0f/%.0f/%d spd %d weap %d\n",
-                               o->name, (int)price, g_sim.pilot.free_mass,
-                               (double)g_sim.vitals.max_shields,
-                               (double)g_sim.vitals.max_armor,
-                               g_sim.vitals.max_fuel,
-                               (int)g_sim.player.cls.speed,
-                               g_sim.player.cls.weapon_count);
+                    if (max > 1) {
+                        char caption[96];
+
+                        if (nov_strl_get_one(&store, 2002, 371, caption,
+                                             sizeof(caption)) != NOV_OK) {
+                            snprintf(caption, sizeof(caption),
+                                     "How many do you want to buy?");
+                        }
+                        snprintf(trade_qty_text, sizeof(trade_qty_text),
+                                 "%d", max);
+                        build_trade_qty_dialog(&trade_qty_dlg, caption,
+                                               trade_qty_text,
+                                               sizeof(trade_qty_text));
+                        trade_qty_mode = 3;
+                        trade_qty_max = max;
+                        trade_qty_open = 1;
+                        SDL_StartTextInput();
                     } else {
-                        /*
-                         * The rebuild is what installs every ModType we
-                         * act on, so a failure here means the purchase
-                         * did nothing. Refund and take the item back
-                         * rather than charging for a modification that
-                         * was not applied — the PE never reaches this
-                         * because its ship table is resident and cannot
-                         * fail to rebuild.
-                         */
-                        (void)nov_pilot_remove_outf(&g_sim.pilot, o->id, 1,
-                                                    NULL);
-                        g_sim.pilot.credits += (int)price;
-                        printf("Could not install %s — nothing was "
-                               "charged.\n", o->name);
+                        outfit_apply_buy(1);
                     }
-                    if (nov_desc_load(&d, &store,
-                                      nov_outf_desc_id(o->id)) ==
-                        NOV_OK) {
-                        print_desc_preview("  ", d.text);
-                    }
-                }
+                } else {
+                    outfit_apply_buy(1);
                 }
             } else if (g_port.screen == LAND_SHIPYARD &&
                        g_port.ship_shop.count > 0) {
@@ -2994,8 +4344,14 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 } else if (game_ship_load(&g_sim.player, &store, c->id) ==
                            NOV_OK) {
                     g_sim.pilot.credits -= net;
-                    memset(g_sim.pilot.inv, 0, sizeof(g_sim.pilot.inv));
-                    g_sim.pilot.inv_count = 0;
+                    /*
+                     * Bible oütf Flags 0x0004: a persistent outfit
+                     * follows you onto the new hull. We used to empty
+                     * the whole rack, so every permit, escape pod and
+                     * story item bought over a campaign was left with
+                     * the ship you traded in.
+                     */
+                    (void)nov_pilot_keep_persistent(&g_sim.pilot, &store, 0);
                     g_sim.pilot.free_mass =
                         g_sim.player.cls.free_mass > 0
                             ? (int)g_sim.player.cls.free_mass
@@ -3021,13 +4377,15 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                     last_frame = -1;
                     nov_pilot_seed_stock(&g_sim.pilot, &store,
                                          &g_sim.player.cls);
-                    {
-                        int cap = (int)g_sim.player.cls.cargo;
-                        if (cap < 0) {
-                            cap = -cap;
-                        }
-                        g_sim.pilot.cargo_cap = cap;
-                    }
+                    /*
+                     * The outfits that came along still weigh what they
+                     * weighed and still modify the hull, so the new
+                     * ship has to be built with them on it rather than
+                     * taking the bare hull's numbers.
+                     */
+                    (void)nov_port_rebuild_ship(&g_sim.player.cls, &store,
+                                                g_sim.player.id,
+                                                &g_sim.pilot);
                     printf("Purchased %s for %d cr (trade-in %d). "
                            "Credits %d.\n",
                            g_sim.player.cls.name, net, trade,
@@ -3060,16 +4418,17 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 nov_misn_world_init(&mw, &store, g_sim.world.syst.id,
                                     g_sim.landed->spob.id, &g_sim.cal);
                 mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
-                slot = nov_misn_accept(&g_sim.missions, m, &g_sim.pilot, &mw);
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
+                slot = nov_misn_accept_offer(
+                    &g_sim.missions, &g_port.offers[g_port.offer_sel],
+                    &g_sim.pilot, &mw);
                 if (slot < 0) {
                     printf("Cannot accept (log full or no cargo "
                            "space).\n");
                 } else {
                     nov_misn_active *a = &g_sim.missions.active[slot];
-                    nov_misn_set_kill_baseline(&g_sim.missions, slot,
-                                               g_sim.traffic.kill_count);
                     printf("Accepted: %s\n", m->name);
                     show_mission_brief(m);
                     printf("  travel spob %d  return spob %d  "
@@ -3081,34 +4440,24 @@ mw.legal_map = &legal_map;
                                a->cargo_qty, a->cargo_type,
                                a->cargo_picked);
                     }
-                    if (a->kills_needed > 0) {
-                        printf("  bounty: destroy %d ships\n",
-                               a->kills_needed);
-                    }
-                    if (a->escort_required) {
-                        printf("  escort goal: keep wingman alive\n");
+                    if (a->special_quota > 0) {
+                        printf("  ship goal %d over %d of its ships\n",
+                               (int)a->def.ship_goal, a->special_quota);
                     }
                     /*
-                     * Retire the offer: it is now in the log, and the
-                     * board should not keep advertising it. Without this
-                     * the same offer could be accepted over and over,
-                     * loading its cargo and spawning its ships each time.
+                     * A mission changed state, which is the PE's second
+                     * rebuild trigger. Rebuilding drops the accepted one
+                     * (it is running now, so MisnAvail refuses it) and
+                     * picks up anything its OnAccept unlocked.
                      */
-                    {
-                        int oi;
-                        for (oi = g_port.offer_sel;
-                             oi + 1 < g_port.offer_count; oi++) {
-                            g_port.offers[oi] = g_port.offers[oi + 1];
-                        }
-                        if (g_port.offer_count > 0) {
-                            g_port.offer_count--;
-                        }
-                        if (g_port.offer_sel >= g_port.offer_count) {
-                            g_port.offer_sel = g_port.offer_count > 0
-                                                 ? g_port.offer_count - 1
-                                                 : 0;
-                        }
-                    }
+                    misn_pool_refresh(&store, &g_sim, g_sim.landed);
+                    /*
+                     * The offer is over either way — one at a time
+                     * means the screen goes back to empty until the
+                     * next approach is due.
+                     */
+                    g_port.offer_count = 0;
+                    g_port.offer_sel = 0;
                 }
                 g_port.screen = pui.offer_return != 0
                                   ? pui.offer_return
@@ -3129,7 +4478,7 @@ mw.legal_map = &legal_map;
                     g_sim.player.body.vy = 0.0f;
                     g_player_acc.land_dwell = 0.0f;
                     enter_landed(g_sim.land_tgt, &g_sim, &g_port, &store, ren,
-                                 g_sim.escorts.count, &ambient_timer);
+                                 &ambient_timer);
                     nov_port_ui_bind_hub(&pui, g_port.hub_ids, g_port.hub_n,
                                          &g_port.hub_sel);
                 }
@@ -3172,8 +4521,9 @@ mw.legal_map = &legal_map;
                                 g_sim.landed ? g_sim.landed->spob.id : 0,
                                 &g_sim.cal);
             mw.ranks = &ranks;
-mw.legal = &g_sim.legal;
-mw.legal_map = &legal_map;
+            mw.legal = &g_sim.legal;
+            mw.legal_map = &legal_map;
+            mw.govts = &govts;
             if (nov_misn_abort_first(&g_sim.missions, &g_sim.pilot, &mw) < 0) {
                 printf("No abortable active mission.\n");
             }
@@ -3213,6 +4563,16 @@ mw.legal_map = &legal_map;
             printf("Load failed: %s\n", path);
             break;
         }
+        /*
+         * A strict pilot who died stays dead — the manual's whole point
+         * of the option. An ordinary one reopens here and resumes from
+         * whatever the file holds, which is the last save.
+         */
+        if (blob.dead && blob.strict) {
+            nov_message_post("That pilot is dead.");
+            printf("Refusing to open a dead strict pilot: %s\n", path);
+            break;
+        }
         g_sim.pilot.credits = blob.credits;
         for (slot = 0; slot < 6; slot++) {
             g_sim.pilot.cargo[slot] = blob.cargo[slot];
@@ -3228,6 +4588,8 @@ mw.legal_map = &legal_map;
         nov_legal_init(&g_sim.legal, &legal_map, &govts);
         nov_save_unpack_legal(&blob, &g_sim.legal);
         nov_save_unpack_missions(&blob, &g_sim.missions, &store);
+        /* The restored slots arrive already carrying. */
+        nov_misn_sync_cargo(&g_sim.missions, &g_sim.pilot);
         if (blob.ship_id >= 128) {
             (void)game_ship_load(&g_sim.player, &store, blob.ship_id);
         }
@@ -3245,7 +4607,8 @@ mw.legal_map = &legal_map;
         if (blob.syst_id >= 128) {
             if (blob.syst_id != g_sim.world.syst.id) {
                 (void)nov_world_load_system(&g_sim.world, &store,
-                                            blob.syst_id);
+                                            blob.syst_id,
+                                            &g_sim.pilot);
                 place_at_first_stellar(&g_sim.player, &g_sim.world);
             }
             if (mode == MODE_SPACE) {
@@ -3288,9 +4651,10 @@ mw.legal_map = &legal_map;
             nov_player_vitals_refill(&g_sim.vitals);
         } else if (mode == MODE_SPACE) {
             /*
-             * PE 00462bd0: target nearest. Alt (00462850) drops the
-             * disabled test, which is how a derelict gets selected so
-             * it can be boarded.
+             * PE 00462bd0: target nearest HOSTILE. Alt (00462850)
+             * drops the hostility gate and the disabled test — how a
+             * derelict gets selected for boarding — but skips ships
+             * still emerging from hyperspace.
              */
             g_sim.target = nov_traffic_target_nearest(
                 &g_sim.traffic, g_sim.player.body.x, g_sim.player.body.y,
@@ -3303,23 +4667,17 @@ mw.legal_map = &legal_map;
         }
         break;
     case SDLK_LEFTBRACKET:
-        if (mode != MODE_HYPER && scale > 1) {
+        if (scale > 1) {
             scale--;
         }
         break;
     case SDLK_RIGHTBRACKET:
-        if (mode != MODE_HYPER && scale < 12) {
+        if (scale < 12) {
             scale++;
         }
         break;
     case SDLK_COMMA:
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + g_sim.hyper.count - 1) %
-                g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_SPACE && debug_keys) {
+        if (mode == MODE_SPACE && debug_keys) {
             /*
              * Debug ship-class cycling. It also resets the
              * g_sim.pilot, so on a shipping build it is off: a
@@ -3342,12 +4700,7 @@ mw.legal_map = &legal_map;
         }
         break;
     case SDLK_PERIOD:
-        if (mode == MODE_HYPER && g_sim.hyper.count > 0) {
-            g_sim.hyper.selected =
-                (g_sim.hyper.selected + 1) % g_sim.hyper.count;
-            printf("Hyper: %s (#%d)\n", g_sim.hyper.name[g_sim.hyper.selected],
-                   (int)g_sim.hyper.id[g_sim.hyper.selected]);
-        } else if (mode == MODE_SPACE && debug_keys) {
+        if (mode == MODE_SPACE && debug_keys) {
             /*
              * Debug ship-class cycling. It also resets the
              * g_sim.pilot, so on a shipping build it is off: a
@@ -3372,11 +4725,6 @@ mw.legal_map = &legal_map;
     case SDLK_SPACE:
         if (mode == MODE_SPACE) {
             g_player_acc.fire_primary = 1;
-        }
-        break;
-    case SDLK_x:
-        if (mode == MODE_SPACE) {
-            g_player_acc.fire_secondary = 1;
         }
         break;
     default:
@@ -3434,7 +4782,49 @@ void app_on_keydown(SDL_Event ev)
         }
         if (slot >= 0 && ev.key.keysym.sym == SDLK_u) {
             nov_escort_slot *sl = &g_sim.escorts.slots[slot];
+            nov_ship_class ec;
+            nov_type ty;
+            const nov_res_ref *rf;
+            int can_upgrade = 0;
 
+            /*
+             * The PE's own dialog (004853a0 item 3) only offers the
+             * upgrade when the hull HAS an UpgradeTo — and it checks
+             * that class's Availability before enabling the button.
+             */
+            if (nov_type_parse("ship", &ty) == NOV_OK &&
+                (rf = nov_store_find(&store, &ty, sl->ship_id)) != NULL) {
+                nov_u32 ln = 0;
+                const nov_u8 *bl = nov_store_data(&store, rf, &ln);
+
+                if (bl != NULL &&
+                    nov_ship_parse(&ec, sl->ship_id, rf->name, bl,
+                                   (size_t)ln) == NOV_OK &&
+                    ec.upgrade_to >= 128) {
+                    nov_ship_class up;
+                    const nov_res_ref *uf =
+                        nov_store_find(&store, &ty, ec.upgrade_to);
+
+                    can_upgrade = 1;
+                    if (uf != NULL) {
+                        nov_u32 ul = 0;
+                        const nov_u8 *ub = nov_store_data(&store, uf, &ul);
+
+                        if (ub != NULL &&
+                            nov_ship_parse(&up, ec.upgrade_to, uf->name, ub,
+                                           (size_t)ul) == NOV_OK &&
+                            up.availability[0] != '\0' &&
+                            !nov_bits_eval(&g_sim.pilot.bits,
+                                           up.availability)) {
+                            can_upgrade = 0;
+                        }
+                    }
+                }
+            }
+            if (!can_upgrade) {
+                printf("%s cannot be upgraded.\n", sl->name);
+                return;
+            }
             sl->upgrade = !sl->upgrade;
             sl->sell_off = 0;
             printf("%s: %s\n", sl->name,
@@ -3445,6 +4835,21 @@ void app_on_keydown(SDL_Event ev)
     }
     if (mode == MODE_MAP && map_find_open) {
         map_find_keydown(ev);
+        return;
+    }
+    if (g_port.capture_ask) {
+        if (ev.key.keysym.sym == SDLK_RETURN ||
+            ev.key.keysym.sym == SDLK_KP_ENTER ||
+            ev.key.keysym.sym == SDLK_y) {
+            capture_finish(1);
+        } else if (ev.key.keysym.sym == SDLK_ESCAPE ||
+                   ev.key.keysym.sym == SDLK_n) {
+            capture_finish(0);
+        }
+        return;
+    }
+    if (mode == MODE_LANDED && trade_qty_open) {
+        trade_qty_keydown(ev);
         return;
     }
     game_keydown(ev);

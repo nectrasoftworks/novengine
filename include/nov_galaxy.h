@@ -43,6 +43,12 @@ typedef struct nov_galaxy {
     /*
      * spöb id -> containing system id, built during load. The map needs it
      * to mark the systems holding an active mission's stellars.
+     *
+     * INDEXED BY `spöb id - 128`, not by the id. Stellar ids start at 128
+     * and CE's run to 1420, so the rebase is what lets 0x800 entries cover
+     * the whole range — and reading it raw silently returns the system of
+     * whichever stellar sits 128 ids further on. Use map_spob_syst(), or
+     * the same subtraction, and never the bare id.
      */
     nov_i16 spob_syst[0x800];
     nov_galaxy_sys sys[NOV_GALAXY_MAX];
@@ -55,6 +61,17 @@ typedef struct nov_galaxy {
 } nov_galaxy;
 
 void nov_galaxy_init(nov_galaxy *g);
+
+/*
+ * The PE's exploration level for a system (sÿst runtime +0x90): 0 you
+ * have never heard of it, 1 you have seen it named from a neighbour,
+ * 2 you have been there. The map draws a name at 1 and unlocks goods
+ * and services at 2 (docs/re/map.md §10.2).
+ *
+ * PE: sÿst +0x90 — match, derived here from the visited flags and the
+ * hyperlink graph rather than stored.
+ */
+int nov_galaxy_known_level(const nov_galaxy *g, nov_i16 syst_id);
 void nov_galaxy_free(nov_galaxy *g);
 
 /* Scan store for all sÿst resources; name-dedupe keeps lowest id. */
@@ -74,6 +91,18 @@ void nov_galaxy_visit(nov_galaxy *g, nov_i16 syst_id);
 
 /* Index of system id, or -1. */
 int nov_galaxy_find(const nov_galaxy *g, nov_i16 syst_id);
+
+/*
+ * Resolve any system id to the canonical id of its duplicate group — the
+ * entry our loader kept for that galaxy position — or -1 when the id
+ * names nothing. A NULL galaxy returns the id unchanged, so a caller
+ * without one degrades to raw comparison.
+ *
+ * PE: FUN_0046b920 [SystResolve] — close; see nov_galaxy.c.
+ */
+int nov_galaxy_resolve(const nov_galaxy *g,
+                       const struct nov_store *store,
+                       nov_i16 syst_id);
 
 /* 1 if dest is a hyperlink of from (by id). */
 int nov_galaxy_linked(const nov_galaxy *g, nov_i16 from_id, nov_i16 dest_id);

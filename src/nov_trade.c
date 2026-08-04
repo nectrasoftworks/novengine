@@ -2,6 +2,8 @@
 
 #include "nov_spob.h"
 
+#include <stdio.h>
+
 static const int k_base[NOV_CARGO_TYPES] = {75, 350, 750, 900, 200, 550};
 
 static const char *k_names[NOV_CARGO_TYPES] = {
@@ -156,10 +158,14 @@ float nov_trade_mult(int legal_record, int wide_spread)
 
 /*
  * Unit price at this stellar: base ÷ spread, base, or base × spread,
- * with a five-credit floor.
+ * with a five-credit floor. The float quotient is TRUNCATED — the PE's
+ * float-to-int casts are x87 truncation, so 200 ÷ 1.1 is 181, not 182.
+ * The criminal narrowing only exists on governed stellars: the PE reads
+ * the record gated on the stellar's govt (spöb+0xa != -1), so an
+ * independent port keeps the full 1.25 spread whatever your record.
  *
- * PE: FUN_0048c730 [TradeCenterDialog] — subset, the crön and
- * mission-cargo price adjustments PE applies on top are not ported.
+ * PE: FUN_0048c730 [TradeCenterDialog] — match, its price-table build;
+ * the crön price adjustments PE applies on top are not ported.
  */
 int nov_trade_unit_price_mult(const nov_spob *spob,
                              int cargo_type,
@@ -177,6 +183,9 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
         return 0;
     }
     base = nov_trade_base_price(cargo_type);
+    if (spob != NULL && spob->government == -1) {
+        legal_record = 0;
+    }
     mult = nov_trade_mult(legal_record, wide_spread);
     if (lvl == 1) {
         p = (float)base / mult;
@@ -185,7 +194,7 @@ int nov_trade_unit_price_mult(const nov_spob *spob,
     } else {
         p = (float)base;
     }
-    ip = (int)(p + 0.5f);
+    ip = (int)p; /* PE truncation, not rounding */
     if (ip < 5) {
         ip = 5; /* PE floor */
     }
@@ -228,6 +237,67 @@ int nov_trade_click_qty(int affordable, int space_or_held, int modifier_held)
         n = 32000; /* PE clamp before the amount dialog */
     }
     return n;
+}
+
+/*
+ * PE: FUN_0049e8e0 [TradeQuantityPrompt] — match; see nov_trade.h.
+ */
+int nov_trade_prompt_filter(const char *text,
+                            int max,
+                            char *refill,
+                            size_t refill_sz)
+{
+    size_t i;
+    size_t n = 0;
+    int clean = 1;
+    long v;
+
+    if (refill != NULL && refill_sz > 0) {
+        refill[0] = '\0';
+    }
+    if (text == NULL || text[0] == '\0') {
+        /* PE: beep and clear the field (its refill is the empty string). */
+        return -1;
+    }
+    /*
+     * The digit strip: any character outside '0'..'9' marks the entry
+     * dirty; the digits it did contain become the refill.
+     */
+    v = 0;
+    for (i = 0; text[i] != '\0'; i++) {
+        if (text[i] < '0' || text[i] > '9') {
+            clean = 0;
+            continue;
+        }
+        if (refill != NULL && n + 1 < refill_sz) {
+            refill[n++] = text[i];
+        }
+        /* Saturate rather than wrap; the PE's overflow lands in the
+         * negative branch below either way. */
+        if (v <= 320000L) {
+            v = v * 10 + (text[i] - '0');
+        }
+    }
+    if (refill != NULL && n < refill_sz) {
+        refill[n] = '\0';
+    }
+    if (!clean) {
+        return -1;
+    }
+    if (v < 0) {
+        if (refill != NULL && refill_sz > 1) {
+            refill[0] = '0';
+            refill[1] = '\0';
+        }
+        return -1;
+    }
+    if (v > (long)max) {
+        if (refill != NULL) {
+            snprintf(refill, refill_sz, "%d", max > 0 ? max : 0);
+        }
+        return -1;
+    }
+    return (int)v;
 }
 
 /*

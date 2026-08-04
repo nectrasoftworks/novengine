@@ -231,9 +231,13 @@ void nov_ai_move_attack(nov_ai_move *m,
         t_err = fabsf(nov_ai_angdiff(t_heading_deg, recip));
         if (head_err < NOV_AIM_HEADON_DEG && t_err < NOV_AIM_HEADON_DEG) {
             m->state = NOV_MS_VEEROFF;
+            /*
+             * The PE veers +135 when (index & 1) == 0, not on odd — the
+             * side was inverted here.
+             */
             m->veer_heading =
-                b->heading_deg + ((ship_index & 1) ? NOV_AIM_VEER_ANGLE
-                                                   : -NOV_AIM_VEER_ANGLE);
+                b->heading_deg + ((ship_index & 1) == 0 ? NOV_AIM_VEER_ANGLE
+                                                        : -NOV_AIM_VEER_ANGLE);
             while (m->veer_heading < 0.0f) {
                 m->veer_heading += 360.0f;
             }
@@ -327,7 +331,10 @@ int nov_ai_move_board(nov_ai_move *m,
         if (nov_ai_face(b, retro, turn_dps, dt, NOV_AIM_SLACK_KILLSPD)) {
             m->thrust_mult = 1.0f;
         }
-        if (fabsf(rvx) <= NOV_AIM_RETRO_FULL_V &&
+        /* The PE damps when EITHER axis is within 1.75 px/frame (OR),
+         * not both — we required both, so a match on one axis alone
+         * never engaged the damp. */
+        if (fabsf(rvx) <= NOV_AIM_RETRO_FULL_V ||
             fabsf(rvy) <= NOV_AIM_RETRO_FULL_V) {
             float d = damp_dt(NOV_AIM_STOP_DAMP, dt);
             b->vx = victim->vx + rvx * d;
@@ -412,19 +419,25 @@ int nov_ai_move_goto(nov_ai_move *m,
     }
 
     /* Arrival: KillSpd braking — damp 0.98/frame, retro-face, done when
-     * |v| < 0.35 px/frame (mapper 00405590 + state 1). */
+     * each axis is under 0.35 px/frame (mapper 00405590 + state 1).
+     * The PE tests velocity PER AXIS, not the magnitude, at both the
+     * entry gate and the full-vs-half burn split — a ship at (0.3, 0.3)
+     * is already stopped there and still braking under a magnitude test. */
     m->state = NOV_MS_KILLSPD;
     {
         float d = damp_dt(NOV_AIM_BRAKE_DAMP, dt);
-        float spd;
+        int moving;
         b->vx *= d;
         b->vy *= d;
-        spd = sqrtf(b->vx * b->vx + b->vy * b->vy);
-        if (spd >= NOV_AIM_STOP_V) {
+        moving = fabsf(b->vx) >= NOV_AIM_STOP_V ||
+                 fabsf(b->vy) >= NOV_AIM_STOP_V;
+        if (moving) {
+            int fast = fabsf(b->vx) >= NOV_AIM_RETRO_FULL_V ||
+                       fabsf(b->vy) >= NOV_AIM_RETRO_FULL_V;
             /* Retro-burn: face against velocity, thrust when aligned. */
             float retro = nov_ai_angle_to(0.0f, 0.0f, -b->vx, -b->vy);
             if (nov_ai_face(b, retro, turn_dps, dt, NOV_AIM_SLACK_KILLSPD)) {
-                if (spd >= NOV_AIM_RETRO_FULL_V) {
+                if (fast) {
                     m->thrust_mult = 1.0f;
                 } else {
                     float kd = damp_dt(NOV_AIM_KILL_DAMP, dt);
@@ -490,8 +503,11 @@ void nov_ai_move_chase(nov_ai_move *m,
 }
 
 /*
- * PE: FUN_00408150 — subset, state 18 ChaseSwarm; the leader comes from
- * the caller rather than from ship+0xc906.
+ * PE: FUN_00408150 — subset, state 18 ChaseSwarm. The PE steers at the
+ * leader position PLUS 15 x own max speed along the leader's heading — a
+ * fifteen-frame lead so the swarm closes up while the leader moves. We
+ * steer at the flat leader position, which needs the leader heading and
+ * max speed the caller does not yet pass; recorded for its adopter.
  */
 void nov_ai_move_chase_swarm(nov_ai_move *m,
                              nov_body *b,

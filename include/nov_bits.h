@@ -19,9 +19,20 @@ typedef struct nov_bits {
  */
 enum { NOV_BITS_FX_MAX = 32 };
 
+/* P<n> gates all n when no real counter is supplied. */
+#define NOV_BITS_PAID_ALL 0x7fffffff
+
 typedef struct nov_bits_ctx {
     int gender; /* 0 female, 1 male; default 1 if <0 */
     int paid;   /* 1 if registered; default 1 if <0 */
+    /*
+     * The shareware progress counter P<n> compares against
+     * (DAT_0059799e): an unregistered player fails P<n> while n is at
+     * or below it. 0 (the default) means "every P<n> is gated" — the
+     * pre-argument behaviour — since no caller supplies the real
+     * counter yet; a positive value engages the comparison.
+     */
+    int paid_count;
 
     /* Test Oxxx / Exxx — return 1 if true. */
     int (*has_outfit)(void *user, int outf_id);
@@ -59,6 +70,48 @@ typedef struct nov_bits_ctx {
      */
     int show_msg[NOV_BITS_FX_MAX];
     int n_show_msg;
+
+    /*
+     * Cxxx / Exxx / Hxxx: change the player's ship to hull xxx. The
+     * three differ only in what happens to the outfit rack, which is
+     * why the mode rides alongside the id:
+     *
+     *   'C'  keep every outfit, add none of the hull's own
+     *   'E'  keep every outfit, and add the hull's defaults
+     *   'H'  keep only the persistent ones, and add the hull's defaults
+     *
+     * H's test is the PE's `flags & 0x24` — Bible 0x0004 (persistent
+     * across a ship change) or 0x0020 (persistent across a scripted
+     * one), which is nov_pilot_keep_persistent's by_mission case.
+     *
+     * PE: FUN_00449370 cases 'C', 'E', 'H'.
+     */
+    int ship_change;      /* hull id, or -1 for none this pass */
+    char ship_change_mode; /* 'C', 'E' or 'H' */
+
+    /*
+     * Mxxx / Nxxx: move the player to system xxx. M puts them on the
+     * first stellar with velocity zeroed; N keeps their coordinates
+     * relative to the system centre.
+     *
+     * PE: FUN_00449370 cases 'M', 'N'.
+     */
+    int move_syst;      /* system id, or -1 */
+    char move_syst_mode; /* 'M' or 'N' */
+
+    /*
+     * Txxx: rename the player's ship from a random line of STR# xxx,
+     * with the old name substituted for every '*'.
+     *
+     * PE: FUN_00449370 case 'T'.
+     */
+    int rename_str; /* STR# id, or -1 */
+
+    /* Yxxx destroy stellar / Uxxx regenerate it. */
+    int destroy_spob[NOV_BITS_FX_MAX];
+    int n_destroy_spob;
+    int regen_spob[NOV_BITS_FX_MAX];
+    int n_regen_spob;
 
     /*
      * Which mission slot the expression is being applied on behalf of,

@@ -65,11 +65,11 @@ int main(void)
         expect(r[0].w == 120 && r[0].h == 61, "btn0 PE spin 600 size");
         expect(r[1].w == 99 && r[1].h == 60, "btn1 PE spin 601 size");
         expect(r[3].y == r[0].y, "btn3 same row as btn0 (2-col fallback)");
-        hi = nov_menu_hit_button6(r[0].x + r[0].w / 2, r[0].y + r[0].h / 2, r);
+        hi = nov_menu_hit_button6(r[0].x + r[0].w / 2, r[0].y + r[0].h / 2, r, NULL);
         expect(hi == NOV_MENU_NEW, "hit New");
-        hi = nov_menu_hit_button6(r[5].x + 2, r[5].y + 2, r);
+        hi = nov_menu_hit_button6(r[5].x + 2, r[5].y + 2, r, NULL);
         expect(hi == NOV_MENU_ABOUT, "hit About");
-        hi = nov_menu_hit_button6(0, 0, r);
+        hi = nov_menu_hit_button6(0, 0, r, NULL);
         expect(hi < 0, "miss outside");
     }
 
@@ -132,32 +132,35 @@ int main(void)
         nov_menu_hover_init(&h, 6, 0);
         expect(h.cur == 6 && h.level == 0, "hover starts neutral dark");
         /* Hover button 2: needs one tick to switch (level 0), 8 to full. */
-        nov_menu_hover_tick(&h, ms, 2, 6);
+/* The rollover stays dark while the slides are still moving. */
+        nov_menu_hover_tick(&h, ms, 2, 6, 0);
+        expect(h.level == 0, "no rollover glow until the slides finish");
+                nov_menu_hover_tick(&h, ms, 2, 6, 1);
         expect(h.cur == 2 && h.level == 0, "switch to target at level 0");
         for (i = 0; i < 8; i++) {
             ms += 17u;
-            nov_menu_hover_tick(&h, ms, 2, 6);
+            nov_menu_hover_tick(&h, ms, 2, 6, 1);
         }
         expect(h.cur == 2 && h.level == 32, "fade-in full after 8 ticks");
         /* Rate limit: same-tick call must not step twice. */
-        nov_menu_hover_tick(&h, ms, 2, 6);
+        nov_menu_hover_tick(&h, ms, 2, 6, 1);
         expect(h.level == 32, "capped at 32");
         /* Move to button 5: fades out on 2 first, then switches. */
         ms += 17u;
-        nov_menu_hover_tick(&h, ms, 5, 6);
+        nov_menu_hover_tick(&h, ms, 5, 6, 1);
         expect(h.cur == 2 && h.level == 28, "fade-out keeps old target");
         for (i = 0; i < 7; i++) {
             ms += 17u;
-            nov_menu_hover_tick(&h, ms, 5, 6);
+            nov_menu_hover_tick(&h, ms, 5, 6, 1);
         }
         expect(h.cur == 2 && h.level == 0, "fully faded out on old");
         ms += 17u;
-        nov_menu_hover_tick(&h, ms, 5, 6);
+        nov_menu_hover_tick(&h, ms, 5, 6, 1);
         expect(h.cur == 5, "switched after fade-out");
         /* Leave all buttons: target becomes neutral frame. */
         for (i = 0; i < 20; i++) {
             ms += 17u;
-            nov_menu_hover_tick(&h, ms, -1, 6);
+            nov_menu_hover_tick(&h, ms, -1, 6, 1);
         }
         expect(h.cur == 6, "returns to neutral frame");
     }

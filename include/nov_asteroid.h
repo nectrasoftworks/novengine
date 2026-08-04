@@ -116,7 +116,8 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_y,
                         int view_w,
                         int view_h,
-                        nov_roid_rnd rnd);
+                        nov_roid_rnd rnd,
+                        int edge);
 
 /*
  * Integrate positions and spin; drop anything that has been destroyed.

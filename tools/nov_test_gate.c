@@ -148,6 +148,38 @@ int main(void)
                "and advances one frame per AnimDelay, not two");
     }
 
+    /*
+     * AnimDelay 0 animates EVERY frame (the 35 shipped hypergates are
+     * all in the zero bucket), where it used to freeze.
+     */
+    {
+        nov_stellar z;
+
+        make_gate(&z, 8, 4);
+        z.anim_delay = 0.0f;
+        z.gate_active = 10.0f;
+        nov_stellar_anim_step(&z, 0.033f, NULL);
+        expect(z.frame == 1, "AnimDelay 0 steps a lit gate every frame");
+    }
+
+    /*
+     * A wormhole (flags2 0x2200) takes the PLAIN strip, not the gate
+     * branch — it cycles rather than opening and closing.
+     */
+    {
+        nov_stellar wh;
+
+        memset(&wh, 0, sizeof(wh));
+        wh.valid = 1;
+        wh.spob.flags2 = NOV_SPOB2_WORMHOLE;
+        wh.has_sprite = 1;
+        wh.sprite.frame_count = 8;
+        wh.anim_delay = 0.1f;
+        wh.frame = 0;
+        nov_stellar_anim_step(&wh, 0.1f, NULL);
+        expect(wh.frame == 1, "a wormhole animates on the plain strip");
+    }
+
     if (g_fail) {
         printf("nov_test_gate: FAIL\n");
         return 1;

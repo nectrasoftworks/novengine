@@ -8,9 +8,48 @@
 #endif
 
 /*
- * Signed shortest angular difference a - b, in (-180, 180].
+ * Shortest angular MAGNITUDE between two headings, 0..180.
+ *
+ * This is the PE's helper. FUN_0046b210 takes whole degrees, absolutes
+ * the difference and folds it twice:
+ *
+ *   d = abs(a - b);
+ *   if ((a > 179) != (b > 179)) d = 360 - d;
+ *   if (d > 180)                d = 360 - d;
+ *
+ * It never returns a sign — which is why the signed ang_diff below,
+ * whose sign decides which way a ship turns, carries no anchor.
  *
  * PE: FUN_0046b210 [AngDiff] — match.
+ */
+static float pe_ang_diff(float a, float b)
+{
+    int ia = (int)a;
+    int ib = (int)b;
+    int d = ia - ib;
+
+    if (d < 0) {
+        d = -d;
+    }
+    if ((ia > 179) != (ib > 179)) {
+        d = 360 - d;
+    }
+    if (d > 180) {
+        d = 360 - d;
+    }
+    return (float)d;
+}
+
+/*
+ * Signed shortest angular difference a - b, in (-180, 180].
+ *
+ * The SIGN is ours. The PE's AngDiff returns a magnitude, and the
+ * turn-direction rule this drives has no counterpart in it — the
+ * movement states pick their side from other state. Kept because our
+ * hyperspace steering needs a direction; do not read the anchor above as
+ * covering it.
+ *
+ * PE: none — the magnitude form is pe_ang_diff.
  */
 static float ang_diff(float a, float b)
 {
@@ -150,8 +189,12 @@ int nov_hyper_clear_of_center(float dx_from_center,
  * How long the departure lasts, in 60 Hz ticks: the warp-up sound's
  * length divided by the rate it is played at.
  *
+ * Both cached lengths are 350; see nov_hyper.h for why the PE never
+ * derives them from the sounds. The x2 selector still picks between two
+ * table entries, as the PE does, but they hold the same number.
+ *
  * PE: FUN_0046efb0 [WarpUpSoundTicks] with the watchdog at 0044c76f —
- * match. snd 128 "Warp up" is 364 ticks, snd 129 "Warp up.x2" is 252.
+ * match.
  */
 float nov_hyper_departure_ticks(float jump_speed, int x2)
 {
@@ -245,7 +288,8 @@ void nov_hyper_cancel(nov_hyper *h)
  *
  * PE: FUN_0044aa70 [UpdatePlayer], 0044c4e9 … 0044d000 — close. Same two
  * phases, same 0.98 per-frame velocity decay while not fast-jumping,
- * same GetMaxSpeed x 1.8 per-axis cap, same steer override and the same
+ * a GetMaxSpeed magnitude cap (1x, afterburner off), same steer override
+ * and the same
  * 10-degree test that picks the x2 warp-up sound. The PE finishes when
  * the 30-frame timer has run *and* the warp-up sound has stopped; with
  * no audio clock to consult this uses the PE's own watchdog
@@ -301,7 +345,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         } else {
             body->heading_deg = retro;
         }
-        if (fabsf(ang_diff(retro, body->heading_deg)) < slack) {
+        if (pe_ang_diff(retro, body->heading_deg) < slack) {
             add_polar(body->heading_deg, accel * dt, &body->vx, &body->vy);
         }
         damp = powf(NOV_HYPER_ALIGN_DAMP, frames);
@@ -326,20 +370,23 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         body->vx *= damp;
         body->vy *= damp;
     }
+    /*
+     * The only clamp inside the hyper range (0044c4e9..0044d000) is on
+     * the velocity MAGNITUDE (+0x48) against plain GetMaxSpeed with the
+     * afterburner OFF — 1x, not 1.8x, and not per-axis. The 1.8x cap
+     * belongs to the afterburner block outside the jump; capping the
+     * axes at 1.8x let a jumping ship cover up to 80% more ground.
+     */
     {
         float cap = max_speed * NOV_HYPER_VEL_CAP;
+        float sp2 = body->vx * body->vx + body->vy * body->vy;
 
-        if (body->vx > cap) {
-            body->vx = cap;
-        }
-        if (body->vx < -cap) {
-            body->vx = -cap;
-        }
-        if (body->vy > cap) {
-            body->vy = cap;
-        }
-        if (body->vy < -cap) {
-            body->vy = -cap;
+        if (cap > 0.0f && sp2 > cap * cap) {
+            float sp = (float)sqrt((double)sp2);
+            float k = cap / sp;
+
+            body->vx *= k;
+            body->vy *= k;
         }
     }
 
@@ -373,7 +420,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         if (slack < NOV_HYPER_JUMP_SLACK) {
             slack = NOV_HYPER_JUMP_SLACK;
         }
-        if (fabsf(ang_diff(dest_head, body->heading_deg)) <= slack) {
+        if (pe_ang_diff(dest_head, body->heading_deg) <= slack) {
             t = nov_hyper_advance(h->ticks, jump_speed, h->x2);
             /* T is px per 30 Hz frame, applied to POSITION, not velocity. */
             add_polar(body->heading_deg, t * frames, &body->x, &body->y);
@@ -383,7 +430,7 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
      * PE recomputes the x2 warp-up selector each frame: the longer sound
      * plays while the nose is still more than 10 degrees off target.
      */
-    h->x2 = fabsf(ang_diff(dest_head, body->heading_deg)) > 10.0f;
+    h->x2 = pe_ang_diff(dest_head, body->heading_deg) > 10.0f;
 
     /*
      * PE completes on the timer reaching 30 frames AND the warp-up sound

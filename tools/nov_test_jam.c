@@ -22,9 +22,6 @@ static void expect(int cond, const char *msg)
     }
 }
 
-static int roll_always(void) { return 0; }  /* every roll lands under */
-static int roll_never(void) { return 99; }
-
 /*
  * Real gövt records use -1 in unused class/ally/enemy slots; a zeroed
  * table would make every government allied with every other.
@@ -53,90 +50,61 @@ static void fixture_govt(nov_govt_table *gt, nov_i16 a, nov_i16 b, int allied)
     }
 }
 
-static void guided(nov_weap *w, int v0, int v1, int v2, int v3)
-{
-    memset(w, 0, sizeof(*w));
-    w->guidance = 1;
-    w->jam_vuln[0] = (nov_i16)v0;
-    w->jam_vuln[1] = (nov_i16)v1;
-    w->jam_vuln[2] = (nov_i16)v2;
-    w->jam_vuln[3] = (nov_i16)v3;
-}
-
 int main(void)
 {
-    /* The effective chance is min(JamVuln, jamming). */
+    /*
+     * The PE's jam test (FUN_00431530): a shot carries one fixed draw
+     * per type, rnd(JamVuln+1), and is jammed when 100 - draw <
+     * strength. Additive against a threshold of 100 — not min().
+     */
     {
-        nov_weap w;
-        int jam[4];
+        int d;
+        int n = 0;
 
-        guided(&w, 100, 0, 0, 0);
-        jam[0] = 30; jam[1] = 90; jam[2] = 90; jam[3] = 90;
-        expect(nov_jam_chance(&w, jam, 0) == 30,
-               "weak jamming caps a fully vulnerable weapon");
-        expect(nov_jam_chance(&w, jam, 1) == 0,
-               "and strong jamming of a type it ignores does nothing");
+        expect(!nov_jam_hit(0, 100), "a zero draw never loses");
+        expect(!nov_jam_hit(50, 50),
+               "vuln 50 against strength 50 can never jam");
+        expect(nov_jam_hit(51, 50), "but a draw of 51 loses to 50");
+        expect(nov_jam_hit(100, 1), "a full draw loses to any jamming");
+        expect(!nov_jam_hit(1, 99), "draw 1 survives strength 99");
+        expect(nov_jam_hit(1, 100), "and loses only to 100");
 
-        jam[0] = 100;
-        guided(&w, 40, 0, 0, 0);
-        expect(nov_jam_chance(&w, jam, 0) == 40,
-               "a partly vulnerable weapon caps the chance instead");
+        /* Vuln 30 / strength 90: draws 11..30 lose — 20 of 31, ~64%. */
+        for (d = 0; d <= 30; d++) {
+            n += nov_jam_hit(d, 90) ? 1 : 0;
+        }
+        expect(n == 20, "vuln 30 against strength 90 loses 20 draws of 31");
     }
 
-    /* Unguided weapons ignore jamming entirely (Bible). */
+    /* The Seeker outcomes: 0x0010 pairs with the jam, 0x8000 does not. */
     {
-        nov_weap w;
-        int jam[4];
-        int i;
+        int draws[4] = {100, 0, 0, 0};
+        int jam[4] = {100, 100, 100, 100};
 
-        guided(&w, 100, 100, 100, 100);
-        w.guidance = 0; /* a beam */
-        for (i = 0; i < 4; i++) {
-            jam[i] = 100;
-        }
-        expect(nov_jam_chance(&w, jam, 0) == 0,
-               "JamVuln is ignored for an unguided weapon");
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_NONE,
-               "so it is never jammed");
-    }
-
-    /* The three Seeker outcomes. */
-    {
-        nov_weap w;
-        int jam[4];
-        int i;
-
-        for (i = 0; i < 4; i++) {
-            jam[i] = 100;
-        }
-        guided(&w, 100, 0, 0, 0);
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_LOSE_LOCK,
+        expect(nov_jam_check(draws, 0, jam) == NOV_JAM_LOSE_LOCK,
                "with no Seeker flags a jammed shot just loses its lock");
-        /*
-         * A roll only fails when the chance is under 100 — at 100% there
-         * is nothing to roll for, which is why the jam values matter.
-         */
-        jam[0] = 50;
-        expect(nov_jam_check(&w, jam, roll_never) == NOV_JAM_NONE,
-               "a failed roll leaves it tracking");
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_LOSE_LOCK,
-               "and a successful one still stops it");
-        jam[0] = 100;
-
-        w.flags = NOV_SEEK_TURN_AWAY_JAM;
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_TURN_AWAY,
+        expect(nov_jam_check(draws, NOV_SEEK_TURN_AWAY_JAM, jam) ==
+                   NOV_JAM_TURN_AWAY,
                "Seeker 0x0010 turns it away");
-
-        w.flags = NOV_SEEK_ATTACK_PARENT;
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_ATTACK_PARENT,
-               "Seeker 0x8000 sends it after whoever fired it");
-
-        w.flags = NOV_SEEK_TURN_AWAY_JAM | NOV_SEEK_ATTACK_PARENT;
-        expect(nov_jam_check(&w, jam, roll_always) == NOV_JAM_ATTACK_PARENT,
-               "with both set, attacking the parent wins");
+        /*
+         * 0x8000 is NOT an alternative outcome — the retarget is an
+         * independent 1-in-500 roll the caller makes on top, so the
+         * check itself still reports the ordinary result.
+         */
+        expect(nov_jam_check(draws, NOV_SEEK_ATTACK_PARENT, jam) ==
+                   NOV_JAM_LOSE_LOCK,
+               "Seeker 0x8000 alone still loses the lock");
+        jam[0] = 0;
+        expect(nov_jam_check(draws, 0, jam) == NOV_JAM_NONE,
+               "no strength, no jam");
+        expect(nov_jam_check(NULL, 0, jam) == NOV_JAM_NONE, "NULL is safe");
     }
 
-    /* Freighters get half their government's jamming (gövt Flags 0x0080). */
+    /*
+     * Strength (FUN_00464810): gövt InhJam plus the hull class's default
+     * jamming outfits, halved on gövt Flags 0x0080 for EVERY non-player
+     * ship — the Bible says freighters, the PE never asks the AiType.
+     */
     {
         nov_govt g;
         int out[4];
@@ -145,26 +113,73 @@ int main(void)
         g.inh_jam[0] = 20;
         g.inh_jam[1] = 11;
 
-        nov_jam_from_govt(&g, 3, out);
+        nov_jam_strength(&g, NULL, NULL, out);
         expect(out[0] == 20 && out[1] == 11,
-               "a warship gets the full InhJam");
-
-        nov_jam_from_govt(&g, 1, out);
-        expect(out[0] == 20, "and so does a freighter without the flag");
+               "InhJam seeds the strength");
 
         g.flags = NOV_GOVT_FREIGHTER_JAM;
-        nov_jam_from_govt(&g, 3, out);
-        expect(out[0] == 20, "the flag leaves warships alone");
-        nov_jam_from_govt(&g, 1, out);
+        nov_jam_strength(&g, NULL, NULL, out);
         expect(out[0] == 10 && out[1] == 5,
-               "but halves it for AiType 1 freighters");
-        nov_jam_from_govt(&g, 2, out);
-        expect(out[0] == 10, "and for AiType 2");
+               "gövt Flags 0x0080 halves it — warships included");
 
-        nov_jam_from_govt(NULL, 3, out);
+        g.flags = 0;
+        g.inh_jam[2] = 120;
+        nov_jam_strength(&g, NULL, NULL, out);
+        expect(out[2] == 100, "the total clamps to 100");
+
+        nov_jam_strength(NULL, NULL, NULL, out);
         expect(out[0] == 0, "no government means no jamming");
     }
 
+    /* The class's default jamming outfits add in (synthetic store). */
+    {
+        /* One 0x1e-byte oütf: ModType 33 val 30 in slot 1, 34/50 in 2. */
+        static const nov_u8 blob[0x1e] = {
+            0,0, 0,0, 0,0, 0,33, 0,30, 0,1, 0,0, 0,0,0,0,
+            0,34, 0,50, 0xff,0xff, 0,0, 0xff,0xff, 0,0};
+        static nov_u32 offs[2] = {0, 0};
+        static nov_u32 lens[2] = {0, 0x1e};
+        static nov_store st;
+        static struct nov_store_file sf;
+        static nov_res_ref ref;
+        nov_ship_class cls;
+        nov_govt g;
+        int out[4];
+        int i;
+
+        sf.data = (nov_u8 *)blob;
+        sf.size = sizeof(blob);
+        sf.offsets = offs;
+        sf.lengths = lens;
+        sf.max_index = 1;
+        st.files = &sf;
+        st.file_count = 1;
+        (void)nov_type_parse("outf", &ref.type);
+        ref.id = 900;
+        ref.source = 0;
+        ref.rez_index = 1;
+        ref.length = 0x1e;
+        st.refs = &ref;
+        st.ref_count = 1;
+
+        memset(&cls, 0, sizeof(cls));
+        for (i = 0; i < 8; i++) {
+            cls.default_outf_id[i] = -1;
+        }
+        cls.default_outf_id[0] = 900;
+        cls.default_outf_count[0] = 3; /* count does not multiply */
+
+        memset(&g, 0, sizeof(g));
+        g.inh_jam[0] = 20;
+        nov_jam_strength(&g, &cls, &st, out);
+        expect(out[0] == 50 && out[1] == 50,
+               "each jamming mod slot adds its ModVal once");
+
+        g.flags = NOV_GOVT_FREIGHTER_JAM;
+        nov_jam_strength(&g, &cls, &st, out);
+        expect(out[0] == 25 && out[1] == 25,
+               "and the halving comes after the outfits");
+    }
 
     /* ModType 44 — the reinforcement inhibitor's gate. */
     {
@@ -217,6 +232,11 @@ int main(void)
         rq.odds = 0.5f;
         expect(!nov_reinforce_can_call(&gt, &rq, &blocked),
                "a ship that is winning does not call for help");
+        /* Unless the call is FORCED (PE param_2, the hail path). */
+        rq.force = 1;
+        expect(nov_reinforce_can_call(&gt, &rq, &blocked),
+               "a forced call skips the odds tolerance");
+        rq.force = 0;
         rq.odds = 2.0f;
 
         rq.cooldown_left = 5.0f;
