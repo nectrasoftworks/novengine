@@ -297,6 +297,23 @@ int main(void)
                    nov_bits_test(&plt.bits, 8) == 0,
                ".plt control bits (one byte per bit)");
         expect(plt.rating == 777, ".plt rating points");
+        /*
+         * Active missions: status block slot 2 marked active (byte 0),
+         * runtime image slot 2's +0x4d = mission index 42 (id 170), big
+         * -endian; slot 0 active with index 5 (id 133); slot 5 inactive.
+         */
+        blob[0x281e + 2 * 0x14] = 1;           /* slot 2 active */
+        blob[0x295e + 2 * 0x8e6 + 0x4d] = 0;   /* index 42, BE hi */
+        blob[0x295e + 2 * 0x8e6 + 0x4e] = 42;  /*           BE lo */
+        blob[0x281e + 0 * 0x14] = 1;           /* slot 0 active */
+        blob[0x295e + 0 * 0x8e6 + 0x4d] = 0;
+        blob[0x295e + 0 * 0x8e6 + 0x4e] = 5;   /* index 5 */
+        expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_OK,
+               ".plt re-parses with missions");
+        expect(plt.misn_count == 2,
+               "two active mission slots are read, not dropped");
+        expect(plt.misn_id[0] == 133 && plt.misn_id[1] == 170,
+               "and their resource ids are the index + 128");
         /* PE FUN_008725b0: stellar index >= 0x800 rejects the file. */
         blob[0x00] = 0x08; blob[0x01] = 0x00;
         expect(nov_plt_parse(&plt, blob, sizeof(blob)) == NOV_ERR_FORMAT,

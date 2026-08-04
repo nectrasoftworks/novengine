@@ -251,6 +251,42 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
                 }
                 nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
                 nov_misn_log_init(&g_sim.missions);
+                /*
+                 * Import the active missions the .plt carried (#46). Each
+                 * def is re-parsed from the store and re-accepted, so the
+                 * mission is present and progressable rather than silently
+                 * dropped. Its destinations re-roll (the per-instance
+                 * runtime state in the 0x8e6 image is not yet mapped), so
+                 * a scripted mid-leg mission may point somewhere new; the
+                 * campaign no longer vanishes on import, which was the
+                 * reported failure.
+                 */
+                {
+                    nov_type mt;
+                    int mi;
+
+                    (void)nov_type_parse("misn", &mt);
+                    for (mi = 0; mi < plt.misn_count; mi++) {
+                        const nov_res_ref *mr =
+                            nov_store_find(&store, &mt, plt.misn_id[mi]);
+                        const nov_u8 *mb;
+                        nov_u32 ml = 0;
+                        nov_misn mdef;
+
+                        if (mr == NULL ||
+                            (mb = nov_store_data(&store, mr, &ml)) == NULL ||
+                            nov_misn_parse(&mdef, plt.misn_id[mi], mr->name,
+                                           mb, (size_t)ml) != NOV_OK) {
+                            continue;
+                        }
+                        (void)nov_misn_accept(
+                            &g_sim.missions, &mdef, &g_sim.pilot,
+                            &(nov_misn_world){.store = &store,
+                                              .spob_id = (nov_i16)128,
+                                              .syst_id = (nov_i16)128,
+                                              .cal = NULL});
+                    }
+                }
                 nov_escort_init(&g_sim.escorts);
                 /*
                  * The imported pilot carries its own date. Calling

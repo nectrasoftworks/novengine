@@ -109,6 +109,31 @@ int nov_plt_parse(nov_plt *out, const nov_u8 *data, size_t size)
         }
     }
     memcpy(out->visited, data + 0xdece, sizeof(out->visited));
+    /*
+     * Active missions: sixteen 0x14-byte status blocks at +0x281e and
+     * sixteen 0x8e6-byte runtime images at +0x295e. A slot is active
+     * when the status block's byte 0 is non-zero; its mission index is
+     * the runtime image's +0x4d, rebased by +128 to the resource id
+     * (MisnBegin FUN_0043f100 writes param_1 there and zeroes the
+     * availability slot DAT_00734c20[param_1], confirming param_1 is
+     * the id - 128 index). Re-parsing the def and the per-instance state
+     * is the caller's; this stops the silent drop.
+     */
+    out->misn_count = 0;
+    for (i = 0; i < 16; i++) {
+        size_t st_off = 0x281e + (size_t)i * 0x14;
+        size_t rt_off = 0x295e + (size_t)i * 0x8e6;
+        nov_i16 idx;
+
+        if (data[st_off] == 0) {
+            continue; /* inactive slot */
+        }
+        idx = nov_read_be16s(data + rt_off + 0x4d);
+        if (idx < 0 || idx >= 0x800) {
+            continue; /* out of range: warn-and-skip, as the PE does */
+        }
+        out->misn_id[out->misn_count++] = (nov_i16)(idx + 128);
+    }
     return NOV_OK;
 }
 

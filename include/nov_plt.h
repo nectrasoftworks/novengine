@@ -31,6 +31,14 @@ typedef struct nov_plt {
     nov_i16 ammo[0x100];     /* +0x261a rounds by weapon id − 128 */
     nov_bits bits;           /* +0xb7be one byte per control bit */
     nov_u8  visited[0x800];  /* +0xdece per-stellar explored flags */
+    /*
+     * Active missions imported from the real game's pilot file: 16
+     * status blocks at +0x281e (byte 0 the active flag) and 16 runtime
+     * images at +0x295e whose +0x4d holds the mission INDEX (id - 128).
+     * misn_count active slots, their resource ids in misn_id.
+     */
+    nov_i16 misn_id[16];
+    int     misn_count;
 } nov_plt;
 
 /* Parse a whole .plt blob. NOV_OK, or NOV_ERR_FORMAT on bad size/lead. */
