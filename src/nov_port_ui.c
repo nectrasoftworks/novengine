@@ -3056,7 +3056,6 @@ static void draw_port_news(SDL_Renderer *ren,
                            nov_i16 news_pict)
 {
     port_dlg *d;
-    SDL_Rect done;
 
     if (p == NULL || !p->news.loaded) {
         return;
@@ -3078,26 +3077,38 @@ static void draw_port_news(SDL_Renderer *ren,
         port_preview_draw(ren, p, &back);
     }
     /*
-     * The composed page (PE 0047d600): the STR# 8100 headline over the
-     * story the composer chose when the dialog opened.
+     * The composed page sits in TWO TextEdit fields whose rects
+     * FUN_0047d370 builds from the dialog's own rect, in this order:
+     *
+     *   field 1  (left+10, top+0x8c, right-10, top+0xb4)
+     *   field 2  (left+10, top+0xaa, right-10, bottom-4)
+     *
+     * — so the story starts 140px down, under the government's NewsPic,
+     * rather than at the top of the panel where the headline used to be
+     * stamped over the art. DLOG 1014 is 300x230 and carries NO DITL
+     * items at all, which is why there is no button to draw: the PE's
+     * filter proc dismisses the page on any click, as our caller does.
      */
-    if (head != NULL && head[0] != '\0') {
-        SDL_SetRenderDrawColor(ren, 235, 225, 200, 255);
-        nov_font_draw_clip(ren, d->ox + 18, d->oy + 16, head, 2, d->ox,
-                           d->oy, d->sw - 36, 24);
+    {
+        SDL_Rect f;
+
+        if (head != NULL && head[0] != '\0') {
+            f.x = d->ox + (int)(10.0f * d->sx);
+            f.y = d->oy + (int)(140.0f * d->sy);
+            f.w = d->sw - (int)(20.0f * d->sx);
+            f.h = (int)(40.0f * d->sy);
+            SDL_SetRenderDrawColor(ren, 235, 235, 240, 255);
+            (void)nov_font_draw_wrapped(ren, f.x, f.y, f.w, f.h, head, 1);
+        }
+        if (text != NULL && text[0] != '\0') {
+            f.x = d->ox + (int)(10.0f * d->sx);
+            f.y = d->oy + (int)(170.0f * d->sy);
+            f.w = d->sw - (int)(20.0f * d->sx);
+            f.h = d->sh - (int)(174.0f * d->sy);
+            SDL_SetRenderDrawColor(ren, 235, 235, 240, 255);
+            (void)nov_font_draw_wrapped(ren, f.x, f.y, f.w, f.h, text, 1);
+        }
     }
-    if (text != NULL && text[0] != '\0') {
-        SDL_SetRenderDrawColor(ren, 210, 218, 230, 255);
-        (void)nov_font_draw_wrapped(ren, d->ox + 18, d->oy + 48, d->sw - 36,
-                                    d->sh - 96, text, 1);
-    }
-    /* DITL 1014 is empty in CE data — synthesize a Done strip at bottom. */
-    done.x = d->ox + d->sw / 2 - 50;
-    done.y = d->oy + d->sh - 36;
-    done.w = 100;
-    done.h = 28;
-    nov_port_draw_slice_btn(ren, p, &done, nov_strl_get(&p->btn_labels, NOV_BTN_DONE),
-                        0);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
 
