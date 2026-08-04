@@ -319,8 +319,12 @@ int main(void)
         expect(nov_world_damage_stellar(&w, 0, 40) == 0,
                "a glancing hit does not destroy a stellar");
         expect(w.stellars[0].armour == 60, "and takes armour off");
-        destroyed = nov_world_damage_stellar(&w, 0, 60);
-        expect(destroyed == 1, "the killing hit destroys it");
+        /* The PE destroys strictly below zero, so the killing hit must
+         * overshoot: exactly 0 armour survives. */
+        expect(nov_world_damage_stellar(&w, 0, 60) == 0,
+               "a hit that brings armour to exactly zero does not destroy");
+        destroyed = nov_world_damage_stellar(&w, 0, 1);
+        expect(destroyed == 1, "but one more point past zero destroys it");
         expect(w.stellars[0].destroyed, "and marks it destroyed");
         expect(nov_world_damage_stellar(&w, 0, 10) == 0,
                "a destroyed stellar cannot be destroyed twice");

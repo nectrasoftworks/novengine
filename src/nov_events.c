@@ -2968,12 +2968,11 @@ nov_map_borders_restart(&map);
                         gd[gn++] = sid;
                     }
                 }
-                if (gn > 0) {
+                if (gn > 0 && nov_map_gate_begin(&map, gd, gn) == 0) {
                     mode = MODE_MAP;
                     map.pan_x = g_sim.world.syst.galaxy_x;
                     map.pan_y = g_sim.world.syst.galaxy_y;
-nov_map_borders_restart(&map);
-                    nov_map_gate_begin(&map, gd, gn);
+                    nov_map_borders_restart(&map);
                     printf(" - Please select a hypergate "
                            "destination - \n");
                 } else {

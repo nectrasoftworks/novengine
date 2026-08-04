@@ -416,29 +416,37 @@ int nov_map_name_matches(const char *name, const char *prefix)
  * +0x6a/+0x6c, set DAT_007354a6 and DAT_007354ce, then open the same map
  * dialog. The teleport on the way out is the caller's (docs/re/map.md §8).
  */
-void nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
+int nov_map_gate_begin(nov_map_state *m, const nov_i16 *dests, int count)
 {
     int i;
 
     if (m == NULL) {
-        return;
+        return -1;
     }
     /* PE clears +0x6a / +0x6c before opening the dialog in gate mode. */
     m->nav_mode = NOV_NAV_OFF;
     m->nav_index = -1;
-    m->gate_mode = 1;
     m->gate_count = 0;
     for (i = 0; i < 8; i++) {
         m->gate_dests[i] = -1;
     }
-    if (dests == NULL) {
-        return;
-    }
-    for (i = 0; i < count && i < 8; i++) {
-        if (dests[i] >= 0) {
-            m->gate_dests[m->gate_count++] = dests[i];
+    if (dests != NULL) {
+        for (i = 0; i < count && i < 8; i++) {
+            if (dests[i] >= 0) {
+                m->gate_dests[m->gate_count++] = dests[i];
+            }
         }
     }
+    /*
+     * The PE returns -1 WITHOUT entering gate mode when the gate has no
+     * in-range destination (FUN_0046ebb0) — it does not open an empty
+     * mode. We used to set gate_mode with a zero count.
+     */
+    if (m->gate_count == 0) {
+        return -1;
+    }
+    m->gate_mode = 1;
+    return 0;
 }
 
 /*

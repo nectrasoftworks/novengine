@@ -270,9 +270,20 @@ int main(void)
         nov_map_cycle_dest(&m, links, +1);
         expect(m.nav_mode == NOV_NAV_HYPER, "a normal jump target is set");
 
-        nov_map_gate_begin(&m, dests, 3);
+        expect(nov_map_gate_begin(&m, dests, 3) == 0,
+               "gate mode opens with real destinations");
         expect(m.gate_mode == 1, "gate mode is on");
         expect(m.gate_count == 2, "only real destinations are kept");
+        /* An empty gate does NOT enter gate mode (PE returns -1). */
+        {
+            nov_map_state em;
+            nov_i16 none[2] = {-1, -1};
+
+            nov_map_init(&em);
+            expect(nov_map_gate_begin(&em, none, 2) == -1,
+                   "a gate with no in-range destination is refused");
+            expect(em.gate_mode == 0, "and no empty gate mode is entered");
+        }
         expect(m.nav_mode == NOV_NAV_OFF && m.nav_index == -1,
                "entering gate mode clears the previous selection");
 

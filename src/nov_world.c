@@ -555,7 +555,9 @@ static float stellar_land_radius(const nov_spob *s, int disp_w, int disp_h)
      */
     size = (float)(disp_w > 0 ? disp_w : (disp_h > 0 ? disp_h : 0));
     if (size <= 0.0f) {
-        size = NOV_LAND_WIDTH_NO_SPRITE;
+        /* No sprite at all: the PE lands within a flat 75, not the
+         * width-scaled figure it uses for a real sprite. */
+        return NOV_LAND_WIDTH_NO_SPRITE;
     }
     return (float)(int)(size * NOV_LAND_RADIUS_SCALE + 0.5f);
 }
@@ -925,7 +927,9 @@ const nov_stellar *nov_world_approach_target(const nov_world *w,
             !nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
-        near_r = st->radius > NOV_LAND_NEAR_R ? st->radius : NOV_LAND_NEAR_R;
+        /* The approach box is a FLAT 250 (PE) — it does not widen
+         * with the stellar's landing radius. */
+        near_r = NOV_LAND_NEAR_R;
         if (in_aabb(x, y, st, near_r)) {
             return st;
         }
@@ -949,7 +953,18 @@ const nov_stellar *nov_world_transit_target(const nov_world *w,
     }
     for (i = 0; i < w->stellar_count; i++) {
         const nov_stellar *st = &w->stellars[i];
+
         if (!st->valid || !nov_spob_is_transit(&st->spob)) {
+            continue;
+        }
+        /*
+         * The PE applies the CanLand gate (FUN_0046e3f0) to everything
+         * and only branches on the transit flags AFTER the approach
+         * succeeds — so a transit body with CanLand clear is refused.
+         * Sixteen shipped hypergates carry Flags1 0x30 (bit 0 clear) and
+         * are not enterable in the original; our scan let them through.
+         */
+        if (!nov_spob_can_land_state(&st->spob, st->destroyed)) {
             continue;
         }
         if (in_aabb(x, y, st, st->radius)) {
@@ -1015,10 +1030,11 @@ int nov_world_damage_stellar(nov_world *w, int index, nov_i32 damage)
         return 0;
     }
     st->armour -= damage;
-    if (st->armour > 0) {
+    /* The PE destroys strictly below zero (FUN_0046e3c0: armour < 0);
+     * a stellar sitting at exactly 0 armour survives. */
+    if (st->armour >= 0) {
         return 0;
     }
-    st->armour = 0;
     st->destroyed = 1;
     /*
      * Arm the DeadTime counter in DAYS (PE StellarTick 004381b5 copies

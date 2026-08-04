@@ -261,7 +261,7 @@ int nov_map_name_matches(const char *name, const char *prefix);
  *
  * PE: FUN_00456480 [HypergateUse] — subset.
  */
-void nov_map_gate_begin(nov_map_state *m,
+int nov_map_gate_begin(nov_map_state *m,
                         const nov_i16 *dests,
                         int count);
 void nov_map_gate_end(nov_map_state *m);

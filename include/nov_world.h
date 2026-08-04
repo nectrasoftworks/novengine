@@ -31,7 +31,8 @@ enum {
  */
 #define NOV_LAND_RADIUS_SCALE 1.75f
 #define NOV_LAND_WIDTH_NO_FRAME 32.0f
-#define NOV_LAND_WIDTH_NO_SPRITE 150.0f
+/* No-sprite landing radius: a flat 75 (PE), not a width-scaled figure. */
+#define NOV_LAND_WIDTH_NO_SPRITE 75.0f
 #define NOV_LAND_RADIUS_DEFAULT 75.0f
 
 /* Per-frame |vx|,|vy| cap 0.75 → continuous @ 30 Hz. */
