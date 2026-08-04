@@ -809,12 +809,32 @@ int nov_combat_fire_aimed(nov_combat *c,
          * your own shots, and closing on a target added nothing to their
          * reach.
          */
-        vx = ship_vx + sinf(rad) * speed;
-        vy = ship_vy - cosf(rad) * speed;
-        /* Bible: freefall bombs launch at 80% of the ship's velocity. */
-        if (wr->def.guidance == NOV_GUIDE_BOMB) {
-            vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
-            vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
+        /*
+         * FUN_0041fd30 treats freefall munitions (Guidance 5 bomb, 6
+         * rocket) specially, but ONLY for the player's own ship (index
+         * 0): it drops the muzzle-speed add so the shot leaves at the
+         * ship's velocity, and for a Guidance-5 bomb scales that velocity
+         * by 0.8 (_DAT_005752a0). An NPC bomb keeps the muzzle add and is
+         * NOT scaled. We have no ship index here, so the player team
+         * stands in — escorts ride along with it, which the PE would
+         * count as NPCs. #51.
+         */
+        {
+            int freefall = wr->def.guidance == NOV_GUIDE_BOMB ||
+                           wr->def.guidance == NOV_GUIDE_ROCKET;
+            int player_shot = team == NOV_TEAM_PLAYER;
+
+            if (freefall && player_shot) {
+                vx = ship_vx;
+                vy = ship_vy;
+                if (wr->def.guidance == NOV_GUIDE_BOMB) {
+                    vx = ship_vx * NOV_WEAP_BOMB_VEL_FRAC;
+                    vy = ship_vy * NOV_WEAP_BOMB_VEL_FRAC;
+                }
+            } else {
+                vx = ship_vx + sinf(rad) * speed;
+                vy = ship_vy - cosf(rad) * speed;
+            }
         }
 
         stamp_shot(s, &wr->def, team, x + ox, y + oy, h, vx, vy, life);
