@@ -2,7 +2,7 @@
 
 ## Scope and priorities
 
-- Preserve behavioral compatibility with EV Nova where PE behavior is known.
+- Preserve behavioral compatibility with EV Nova.
 - Prefer complete, integrated gameplay behavior over isolated helper functions.
 - Do not classify functionality as ported until production code calls it and tests exercise that path.
 - Treat SDL/libc replacements as intentional ports; distinguish them clearly from missing gameplay.
