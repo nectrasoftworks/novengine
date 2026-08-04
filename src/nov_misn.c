@@ -880,6 +880,7 @@ int nov_misn_is_running(const nov_misn_log *log, nov_i16 id)
 /* Defined below, next to the accept path that first needed them. */
 static nov_i16 resolve_stel(nov_i16 code,
                             nov_i16 accept_spob,
+                            nov_i16 avoid2,
                             const nov_store *store,
                             unsigned seed,
                             const struct nov_govt_table *gt);
@@ -1369,10 +1370,11 @@ static int build_offer_list(nov_misn_offer *out,
             unsigned seed = (unsigned)m.id * 31u + (unsigned)spob_id * 17u;
 
             out[n].travel_spob =
-                resolve_stel(m.travel_stel, spob_id, store, seed,
+                resolve_stel(m.travel_stel, spob_id, (nov_i16)-1, store, seed,
                              who != NULL ? who->govts : NULL);
             out[n].return_spob =
-                resolve_stel(m.return_stel, spob_id, store, seed + 99u,
+                resolve_stel(m.return_stel, spob_id, out[n].travel_spob,
+                             store, seed + 99u,
                              who != NULL ? who->govts : NULL);
             /*
              * A destination that could not be placed kills the offer
@@ -1436,11 +1438,17 @@ typedef enum stel_govt_test {
  * A random stellar that can be landed on (or, for the -3 band, one that
  * cannot), filtered by what the band asks of its government.
  *
- * PE: FUN_0043d510 — close, its candidate sweep. The PE walks its
+ * PE: FUN_0043d510 — subset. Still unmodelled are the per-candidate
+ * live/destroyed byte (spob+0x44), the destination system's visibility
+ * byte (syst+0x1eb), the flags1 0x20/0x10 gates, and the
+ * same-or-adjacent-system rejection (FUN_00468b50) — all of which need
+ * per-spob runtime state or the system graph this sweep does not carry.
+ * PE: FUN_0043d510 — the candidate sweep. The PE walks its
  * resident spöb table; we re-read the resources and cap the shortlist.
  */
 static nov_i16 pick_random_stel(const nov_store *store,
                                 nov_i16 avoid_spob,
+                                nov_i16 avoid_spob2,
                                 unsigned seed,
                                 int want_landable,
                                 stel_govt_test test,
@@ -1472,9 +1480,24 @@ static nov_i16 pick_random_stel(const nov_store *store,
         if (nov_spob_can_land(&sp) != (want_landable ? 1 : 0)) {
             continue;
         }
-        if (sp.id == avoid_spob) {
+        /* The two ends of a mission can never coincide. */
+        if (sp.id == avoid_spob || sp.id == avoid_spob2) {
             continue;
         }
+        /*
+         * The PE excludes transit bodies (is-a-port = landable AND not
+         * Flags2 0x3000) — you cannot be sent to a hypergate.
+         */
+        if ((sp.flags2 & 0x3000u) != 0u) {
+            continue;
+        }
+        /*
+         * The ally/enemy/class bands are gated on the stellar naming a
+         * real government that is NOT the reference one — the PE's
+         * (sVar1 != -1) && (iVar7 != sVar1). Without it the relation
+         * tests answer true on identity, sending an "ally world" run to
+         * the government's own capital or an unaffiliated rock.
+         */
         switch (test) {
         case STEL_IS:
             ok = sp.government == govt;
@@ -1483,13 +1506,16 @@ static nov_i16 pick_random_stel(const nov_store *store,
             ok = sp.government != govt;
             break;
         case STEL_ALLY:
-            ok = gt != NULL && nov_govt_allied(gt, govt, sp.government);
+            ok = gt != NULL && sp.government >= 0 && sp.government != govt &&
+                 nov_govt_allied(gt, govt, sp.government);
             break;
         case STEL_ENEMY:
-            ok = gt != NULL && nov_govt_enemy(gt, govt, sp.government);
+            ok = gt != NULL && sp.government >= 0 && sp.government != govt &&
+                 nov_govt_enemy(gt, govt, sp.government);
             break;
         case STEL_CLASS:
-            ok = gt != NULL && nov_govt_classmate(gt, govt, sp.government);
+            ok = gt != NULL && sp.government >= 0 && sp.government != govt &&
+                 nov_govt_classmate(gt, govt, sp.government);
             break;
         case STEL_NOT_CLASS:
             ok = gt == NULL || !nov_govt_classmate(gt, govt, sp.government);
@@ -1517,6 +1543,7 @@ static nov_i16 pick_random_stel(const nov_store *store,
  */
 static nov_i16 resolve_stel(nov_i16 code,
                             nov_i16 accept_spob,
+                            nov_i16 avoid2,
                             const nov_store *store,
                             unsigned seed,
                             const nov_govt_table *gt)
@@ -1530,11 +1557,13 @@ static nov_i16 resolve_stel(nov_i16 code,
         return accept_spob;
     }
     if (code == -2) {
-        return pick_random_stel(store, accept_spob, seed, 1, STEL_ANY, -1, gt);
+        return pick_random_stel(store, accept_spob, avoid2, seed, 1,
+                                STEL_ANY, -1, gt);
     }
     if (code == -3) {
         /* The Bible's -3 is a random *uninhabited* planet. */
-        return pick_random_stel(store, accept_spob, seed, 0, STEL_ANY, -1, gt);
+        return pick_random_stel(store, accept_spob, avoid2, seed, 0,
+                                STEL_ANY, -1, gt);
     }
     if (code >= 128 && code <= 2175) {
         return code;
@@ -1550,27 +1579,27 @@ static nov_i16 resolve_stel(nov_i16 code,
      * compares against the stellar's raw gövt id.
      */
     if (code >= 9999 && code <= 10255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_IS,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_IS,
                                 avail_stel_govt(code, 10000), gt);
     }
     if (code >= 15000 && code <= 15255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_ALLY,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_ALLY,
                                 avail_stel_govt(code, 15000), gt);
     }
     if (code >= 20000 && code <= 20255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_NOT,
                                 avail_stel_govt(code, 20000), gt);
     }
     if (code >= 25000 && code <= 25255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_ENEMY,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_ENEMY,
                                 avail_stel_govt(code, 25000), gt);
     }
     if (code >= 30000 && code <= 30255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_CLASS,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_CLASS,
                                 avail_stel_govt(code, 30000), gt);
     }
     if (code >= 31000 && code <= 31255) {
-        return pick_random_stel(store, accept_spob, s2, 1, STEL_NOT_CLASS,
+        return pick_random_stel(store, accept_spob, avoid2, s2, 1, STEL_NOT_CLASS,
                                 avail_stel_govt(code, 31000), gt);
     }
     return -1;
@@ -2152,10 +2181,11 @@ int nov_misn_accept(nov_misn_log *log,
     a->accept_spob = accept_spob;
     seed = (unsigned)def->id * 31u + (unsigned)accept_spob * 17u +
            (unsigned)current_syst_id;
-    a->travel_spob =
-        resolve_stel(def->travel_stel, accept_spob, store, seed, world_govts);
-    a->return_spob = resolve_stel(def->return_stel, accept_spob, store,
-                                  seed + 99u, world_govts);
+    a->travel_spob = resolve_stel(def->travel_stel, accept_spob,
+                                  (nov_i16)-1, store, seed, world_govts);
+    a->return_spob = resolve_stel(def->return_stel, accept_spob,
+                                  a->travel_spob, store, seed + 99u,
+                                  world_govts);
     if (a->travel_spob < 0 || def->travel_stel == -1) {
         a->visited_travel = 1;
     } else {
