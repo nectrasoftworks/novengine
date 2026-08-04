@@ -1,192 +1,192 @@
 # novengine
 
-Portable **C99 + SDL2** reimplementation of the *Escape Velocity Nova* game engine.
+**novengine** is a clean-room engine for *Escape Velocity Nova* (EV Nova).
 
-Bring your own purchased game data. This project ships **no** Ambrosia assets,
-scenario files, art, or music.
+The engine reads the same `.rez` game data as the original Windows PE.
+It uses SDL2 for video, input, and sound.
+It does not use original source code.
 
-## Status
+This project aims for **observable gameplay behaviour** that matches the
+original PE where that behaviour is known and verified.
 
-**Campaign-playable.** The mission layer is pinned against ground truth by two
-harnesses: `nov-test-walkthrough` (every campaign mission's fields vs the
-walkthrough corpus) and `nov-test-campaign` (all 257 story branches replayed
-through the bits VM and crön clock). Full assessment:
-[docs/playthrough-readiness.md](docs/playthrough-readiness.md).
+License: MIT (see [LICENSE](LICENSE)).
 
-**Done (high level):** BRGR/`resource.map`, rleD, PE-aligned flight/land/combat,
-control-bit VM, crön timed events, flët fleets, full mission lifecycle
-(delivery / goto / kill / disable / board / escort / observe / rescue /
-chase, On* hooks, time limits, special ships), NPC AI (FOF, flee, hyper
-churn, reinforcements), escorts,
-boarding/plunder, planetary domination + tribute, police scans & legal records,
-ranks (price multiplier, privileges, assist fee), landing clearance
-(MinStatus), hyper + galaxy map, PE-chrome port dialogs, main menu + New Pilot,
-rebindable keys, ionization/jamming/guided homing, nebulae, NOVP pilot save.
+---
 
-**Open:** jünk commodity names, AvailShipType / DatePostInc fidelity, real
-audio playback (silent cue counter today), smoke trails, a few port dialogs
-(player info DLOG 2000, gamble card art, escort management).
+## What this repository holds
 
-Full breakdown, PE anchors, and sprint order: **[docs/TASKS.md](docs/TASKS.md)**.  
-Physics scorecard: [docs/re/engine-vs-ghidra.md](docs/re/engine-vs-ghidra.md).  
-Walkthrough RE corpus (mission graph, bit index): [walkthrough/README.md](walkthrough/README.md).
+| Path | Purpose |
+|------|---------|
+| `include/` | Public headers for the core library (`novcore`) |
+| `src/` | Core library, app layer, and `main.c` |
+| `tools/` | Test binaries, list/export utilities, RE helpers |
+| `scripts/` | Build, test, and smoke scripts |
+| `walkthrough/` | Mission and control-bit graph for campaign work |
+| `docs/` | Project documentation (this tree) |
+| `AGENTS.md` | Rules for contributors and agents that change code |
+
+Game data is **not** committed. Put a legal EV Nova install beside the
+tree (often `EV Nova/`) or pass its path on the command line.
+
+---
 
 ## Requirements
 
-- C99 compiler (clang or gcc)
-- CMake ≥ 3.16
-- SDL2 development libraries
+You need:
 
-macOS (Homebrew):
+1. A C99 compiler (GCC or Clang).
+2. CMake 3.16 or newer.
+3. SDL2 development libraries.
+4. Optional: SDL2_ttf (for Geneva / Charcoal text; else a built-in 5×7 font).
+5. Optional: a legal EV Nova install with `Nova.rez` / `Nova Files/`.
 
-```sh
-brew install cmake sdl2
-```
-
-Debian/Ubuntu:
-
-```sh
-sudo apt install build-essential cmake libsdl2-dev
-```
-
-Fedora:
-
-```sh
-sudo dnf install cmake gcc SDL2-devel
-```
+---
 
 ## Build
 
-```sh
+Always use an **out-of-tree** build directory.
+
+```bash
 cmake -S . -B build
-cmake --build build
+cmake --build build -j$(nproc)
 ```
 
-Convenience targets: `make game` builds only `novengine`; `make world` builds
-everything including the ~54 `nov-test-*` binaries (`./scripts/run_tests.sh`
-runs them all).
+Useful targets:
 
-Binaries land in `build/`:
+| Target | Result |
+|--------|--------|
+| `novengine` | Main game binary |
+| `game` | Same as `novengine` |
+| `world` | Engine plus all tools and tests |
+| `nov-list` | List resources in a `.rez` or game root |
+| `nov-export-sprite` | Export an rle sprite |
 
-| Binary              | Purpose                                        |
-|---------------------|------------------------------------------------|
-| `nov-list`          | Dump resources from a `.rez` or game folder    |
-| `novengine`         | The engine (loads data, opens an SDL window)   |
-| `nov-export-sprite` | Export a sprite frame to PPM                   |
-| `nov-test-*`        | Self-checking test harnesses (no window)       |
+Example:
 
-## Game data
-
-Point the tools at a Windows EV Nova install (Community Edition is fine):
-
-```
-EV Nova/
-  EV Nova.exe          (not used by novengine)
-  Nova.rez
-  Nova Files/          *.rez scenario + art + sound
-  Nova Plug-ins/       optional plugins
-  Pilots/              saves (future)
+```bash
+cmake --build build --target novengine
+cmake --build build --target world
 ```
 
-**Do not commit these files.** `.gitignore` already excludes them.
+Do not commit `build/`, `CMakeCache.txt`, object files, or generated
+Makefiles at the repository root.
 
-### List resources
+More detail: [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md).
 
-```sh
-# Single archive
-./build/nov-list "EV Nova/Nova Files/Nova Data 1.rez"
+---
 
-# Whole folder (all .rez, plugins override base)
-./build/nov-list "EV Nova"
+## Run
 
-# Filter by Mac type (ASCII form of the fourcc)
-./build/nov-list "EV Nova" --type shïp
-./build/nov-list "EV Nova" --type ship   # diacritics optional for known types
+```bash
+./build/novengine "/path/to/EV Nova"
 ```
 
-### Fly a ship
+Optional arguments:
 
-```sh
-./build/novengine "EV Nova"
-./build/novengine "EV Nova" --ship 133 --system 130   # Starbridge in Sol
-```
+| Argument | Effect |
+|----------|--------|
+| `--ship ID` or `-s ID` | Start in ship resource ID |
+| `--system ID` | Start in system resource ID (default 130 = Sol) |
+| `-h` / `--help` | Show controls and usage |
 
-Flight controls are **rebindable** via the Key Settings dialog on the main
-menu; the defaults below are what a fresh keymap gives you.
+Default keys (rebindable in prefs):
 
 | Key | Action |
 |-----|--------|
-| ← → / A D | Turn |
-| ↑ / W | Thrust forward |
-| ↓ / S | Come about (face against velocity) then burn to brake |
-| Space | Fire primary (hits NPCs: energy→shields, then mass→armor) |
-| X / Shift | Fire secondary |
-| Tab | Afterburner (fuel drain per PE formula) |
-| Y | Hail nearest ship (assist / bribe per gövt) |
-| L | Land when green box shows; leave planet from hub |
-| Enter | Land / confirm port action (buy, accept mission, …) |
-| Esc | Back one UI level (offer→board→hub→space) / close map |
-| H | Hyperspace: linked destinations (↑↓, J/Enter jump) |
-| J | Jump to committed map destination |
-| M | Full galaxy map (Tab links/all; J jump if linked) |
-| , . | Cycle hyper destinations |
-| [ ] | Zoom |
-| B / V | Space: board crippled ship; landed: buy/sell |
-| A | Abort active mission (landed) |
-| F5 / F9 | Save / load pilot (`Pilots/novslot0.npil`) |
-| Q | Quit (or leave landed) |
+| Arrows | Turn and thrust (down = reverse / brake) |
+| Z | Afterburner |
+| Space | Fire primary |
+| Left Ctrl | Fire secondary |
+| `` ` `` / R / N | Target next / nearest / clear |
+| `\` | Cycle hyperspace destination |
+| L | Land / lift off |
+| H or M | Star map |
+| Landed: ↑↓ | Menu |
+| Enter | Open / buy |
+| V | Sell |
+| Esc | Back / close map / lift off |
+| Q | Quit |
 
-Debug-only (need `NOV_DEBUG=1`): `R` teleport to first stellar + refill
-vitals; `,` / `.` in space cycle the player's ship class (resets the pilot).
+Set `NOV_DEBUG=1` to enable extra key diagnostics.
 
-**Mouse:** left-click port DITL buttons (spaceport services, shops, bar 2×2).
+Smoke load (no interactive play):
 
-**Landed hub:** Outfitter, Shipyard, Bar (Hire/Gamble/Holovid/Done), Mission BBS, Trade, Leave.
-
-NPCs aim and shoot back. Status strip (right): shields/armor/fuel/radar/nav. Die → boom + respawn. Land refuels. Hyper costs **100 fuel**/jump.
-
-### Smoke test (no window interaction)
-
-```sh
-./scripts/smoke.sh "EV Nova"
+```bash
+./scripts/smoke.sh "/path/to/EV Nova"
 ```
 
-Loads data with `SDL_VIDEODRIVER=dummy`, prints resource/port UI status, exits.
+---
 
-### Export a sprite frame
+## Test
 
-```sh
-./build/nov-export-sprite "EV Nova" --id 1010 --frame 0 --out ship.ppm
+Build all test binaries, then run them:
+
+```bash
+cmake --build build --target world
+./scripts/run_tests.sh --no-build   # if binaries are already in cwd
+# or, from a build tree that holds the binaries:
+( cd build && ../scripts/run_tests.sh --no-build )
 ```
 
-## Legal
+Tests are self-contained. They must not need a real EV Nova install.
+They use synthetic resource fixtures.
 
-- Engine code: yours / open source (see `LICENSE`).
-- *Escape Velocity Nova* data, names, and assets: copyright Ambrosia Software /
-  ATMOS / rights holders. You must own a legitimate copy to use them.
-- Reverse engineering is used only to understand file formats and behaviour so a
-  clean portable engine can load original data. Decompiled proprietary code is
-  not redistributed.
+A test run that finds **zero** test binaries fails.
+A run with no presentation test (`nov-test-render`) also fails.
 
-## Layout
+More detail: [docs/TESTING.md](docs/TESTING.md).
 
-```
-include/     public engine headers (novcore API)
-src/         novcore engine (nov_*.c incl. the traffic trio:
-             nov_traffic / _ai / _hits) + the novengine app layer:
-             main.c (setup + the mode state machine's loop),
-             nov_app.h / nov_app_state.h (app-internal contract),
-             nov_events.c (per-mode input), nov_frame.c (per-mode
-             tick/draw), nov_player.c (UpdatePlayer), nov_draw.c,
-             nov_mapui.c, nov_dlgui.c, nov_rules.c, nov_session.c,
-             nov_port_ui.c, nov_status.c, nov_font.c
-scripts/     smoke.sh, run_tests.sh, shot.sh
-tools/       developer CLIs, nov-test-* harnesses, Ghidra exports
-docs/        TASKS.md, format notes, RE notes / decomp
-walkthrough/ EVN walkthrough RE corpus (mission graph, bit index)
-```
+---
 
-## Credits
+## Architecture (short)
 
-Resource formats documented by Matt Burch (*Nova Bible*), EVNEW, BurgerLib
-(BRGR, MIT — Rebecca Ann Heineman), ResForge, and the EV community.
+Three layers:
+
+1. **`novcore`** — parse resources, run game rules, no SDL window required
+   for most modules.
+2. **`novapp`** — SDL session, events, draw, player frame, port UI.
+3. **`novengine`** — `main.c`: boot, game loop, present.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Documentation map
+
+Start here: [docs/INDEX.md](docs/INDEX.md).
+
+| Document | Contents |
+|----------|----------|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers, data flow, modes |
+| [docs/BUILD-AND-RUN.md](docs/BUILD-AND-RUN.md) | Build, run, tools |
+| [docs/MODULES.md](docs/MODULES.md) | Module index by subsystem |
+| [docs/RESOURCES.md](docs/RESOURCES.md) | `.rez`, resource types, store |
+| [docs/GAME-LOOP.md](docs/GAME-LOOP.md) | Modes, frame order, controls |
+| [docs/SAVE-FORMAT.md](docs/SAVE-FORMAT.md) | Clean-room pilot save (NOVP) |
+| [docs/RE-WORK.md](docs/RE-WORK.md) | PE anchors, Ghidra, fidelity |
+| [docs/TESTING.md](docs/TESTING.md) | Test layout and rules |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | How to change code safely |
+| [AGENTS.md](AGENTS.md) | Full contributor rules |
+| [walkthrough/README.md](walkthrough/README.md) | Campaign / bit graph |
+
+---
+
+## Clean-room rules (short)
+
+1. Do not copy original source code.
+2. Do not commit copyrighted game data or executables.
+3. Prefer evidence in this order: PE behaviour, disassembly, shipped
+   resource data, then inference.
+4. Mark PE fidelity with `match`, `close`, `subset`, or `none` on each
+   function. See [docs/RE-WORK.md](docs/RE-WORK.md).
+
+---
+
+## Status
+
+This is an active reimplementation.
+
+Many systems are integrated and tested.
+Some PE behaviour is still incomplete or approximate.
+Check PE annotations in `src/` and `include/` for the current claim on
+each function.
