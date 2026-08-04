@@ -69,6 +69,12 @@ int nov_weap_parse(nov_weap *out,
         out->sub_count = nov_read_be16s(data + 0x3e);
         out->sub_type = nov_read_be16s(data + 0x40);
         out->sub_theta = nov_read_be16s(data + 0x42);
+        /* Loader normalisation: SubTheta -1 reads as 0, so those
+         * submunitions stack straight ahead rather than fanning one
+         * degree apart. */
+        if (out->sub_theta == -1) {
+            out->sub_theta = 0;
+        }
         out->sub_limit = nov_read_be16s(data + 0x44);
     }
     /* ExitType: disk +0x58 → PE weap mem+0x6c (spawner 0041fd30). */
@@ -118,6 +124,14 @@ int nov_weap_parse(nov_weap *out,
     if (size >= 0x5au) {
         nov_i16 et = nov_read_be16s(data + 0x58);
         out->exit_type = (et >= 0 && et < 4) ? et : (nov_i16)-1;
+    }
+    /* BurstCount / BurstReload: shipped data, nine weapons use them. */
+    if (size >= 0x5eu) {
+        nov_i16 bc = nov_read_be16s(data + 0x5a);
+        nov_i16 br = nov_read_be16s(data + 0x5c);
+
+        out->burst_count = bc > 0 ? bc : 0;
+        out->burst_reload = br > 0 ? br : 0;
     }
     if (size >= 0x3eu) {
         out->beam_length = nov_read_be16s(data + 0x30);

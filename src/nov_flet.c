@@ -81,8 +81,10 @@ int nov_flet_parse(nov_flet *out,
 /*
  * Read every flët in the store into the table.
  *
- * PE: FUN_004bd3c0 — subset, the flët block; the PE resolves ids against
- * the shïp and gövt tables as it goes and warns about dangling ones.
+ * PE: FUN_004bd3c0 — subset, the flët block. It walks 256 slots, ids
+ * 128-383 (against our NOV_FLET_MAX of 512); the id resolution and
+ * dangling warnings the old note described belong to the DÜDE arm, not
+ * this one.
  */
 int nov_flet_load(nov_flet_table *t, const nov_store *store)
 {

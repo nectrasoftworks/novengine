@@ -255,9 +255,10 @@ void post_launch_message(const nov_store *st,
  * STR# 2002 [43] normal entry, [44] hyperjump, [45] plain arrival, [46]
  * hypergate, [47] wormhole; then the system, [48] "system on", the date.
  *
- * PE: FUN_0044f3d0 — subset, only the arrival line: STR# 2002 0x2b + the
- * how-selector, the system name, 0x30, then FormatDate, posted through
- * 0047e2d0.
+ * PE: FUN_0044f3d0 — subset, only the arrival line. The PE's lead is
+ * NOT chosen by how you arrived: it is rnd(3) over STR# 2002 43/44/45,
+ * and entries 46/47 are never used on this path. System name, 0x30,
+ * FormatDate, posted through 0047e2d0.
  */
 void post_arrival_message(const nov_store *st,
                           const char *syst_name,

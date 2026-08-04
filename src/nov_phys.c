@@ -74,8 +74,10 @@ static float approach_axis(float cur, float target, float step)
 }
 
 /*
- * PE: FUN_004254b0 — subset, the position/velocity/heading fields of PE's
- * ship-slot init.
+ * PE: FUN_004254b0 — subset, the velocity zero of PE's ship-slot init.
+ * The anchor never writes a heading, and its position is two RNG draws
+ * (rnd(1500) - 750 per axis) rather than the caller-supplied point we
+ * take; only the zeroed velocity is shared.
  */
 void nov_body_init(nov_body *b, float x, float y, float heading_deg)
 {

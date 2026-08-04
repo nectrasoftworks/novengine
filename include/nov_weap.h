@@ -72,6 +72,14 @@ typedef struct nov_weap {
     nov_i16 sub_theta; /* +0x42; degrees, sign picks the pattern */
     nov_i16 sub_limit; /* +0x44; recursion cap, <= 0 uncapped */
     /*
+     * Burst fire, disk +0x5a / +0x5c: BurstCount shots leave at the
+     * normal Reload cadence, then the weapon waits BurstReload before
+     * the next burst. Nonzero on nine shipped weapons (both chainguns
+     * among them); zero means an ordinary continuous gun.
+     */
+    nov_i16 burst_count;  /* +0x5a */
+    nov_i16 burst_reload; /* +0x5c */
+    /*
      * Bible wëap Flags2, disk +0x48 (PE loader maps it to runtime +0x22).
      * Only the bits the engine acts on are named.
      */

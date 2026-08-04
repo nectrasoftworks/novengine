@@ -322,8 +322,10 @@ int nov_combat_next_secondary(nov_combat *c)
  * live entry. We keep the pool per combat context instead, so the walk
  * is the loop below and there is no separate table pass.
  *
- * PE: FUN_00435830 [HandleShot] — subset, the reload timers plus shot
- * advance and expiry; PE's integrator also runs blast on expiry,
+ * PE: FUN_00435830 [HandleShot] — subset, the shot advance and expiry.
+ * That anchor takes a shot record and only ASSIGNS a reload slot once —
+ * it has no per-frame reload decrement (the reload countdown lives in
+ * the fire predicate). PE's integrator also runs blast on expiry,
  * proximity arming, guided revalidation and frame animation (audit A4).
  */
 void nov_combat_step(nov_combat *c, float dt)
@@ -594,8 +596,9 @@ int nov_combat_fuel_cost_tenths(const nov_combat *c, int slot_index)
 }
 
 /*
- * PE: FUN_0041fd30 — subset, the reload-timer and supply gates the shot
- * spawner applies before it takes a slot.
+ * PE: FUN_0041fd30 — subset, its two index-range entry checks. The
+ * reload-timer and ammo gates the old note claimed here are in
+ * FUN_00468990 (the fire predicate), not this function.
  */
 int nov_combat_slot_ready(const nov_combat *c, int slot_index)
 {

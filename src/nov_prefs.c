@@ -228,8 +228,8 @@ int nov_prefs_save(const nov_prefs *p, const char *game_root)
 
 /*
  * PE: FUN_00488650 — subset, the PE's prefs dialog draws the level name
- * from STR# 136 beside DITL 4003 items 4/5; this only formats it, and
- * falls back to "Level N" when the resource is absent.
+ * from STR# 136 beside DITL 4003 item 5 (buttons 6/7); this only formats
+ * it, and falls back to "Level N" when the resource is absent.
  */
 void nov_prefs_volume_label(const nov_store *store,
                             int volume,
@@ -248,7 +248,7 @@ void nov_prefs_volume_label(const nov_store *store,
 
 /*
  * PE: FUN_00488650 — subset, as nov_prefs_volume_label but STR# 139 and
- * DITL 4003 items 23/24.
+ * DITL 4003 item 24 (buttons 25/26).
  */
 void nov_prefs_bright_label(const nov_store *store,
                             int brightness,

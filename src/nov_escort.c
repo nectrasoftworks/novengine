@@ -206,7 +206,10 @@ int nov_escort_nth_used(const nov_escort_fleet *f, int n)
 /*
  * Dismiss by list position, which is what the escort dialog selects.
  *
- * PE: FUN_00446150 [EscortDialog] — subset, its item 5.
+ * PE: none. FUN_00446150 is the MISSION dialog — its item 5 is Abort
+ * Mission (docking the legal record by 5 x mission+0x1e per system),
+ * which releases mission-linked ships and only resembles dismissal.
+ * There is no PE anchor for dismissing a hired escort by list index.
  */
 int nov_escort_dismiss_nth(nov_escort_fleet *f, int n)
 {
@@ -379,7 +382,16 @@ int nov_escort_settle_orders(nov_escort_fleet *f,
             sl->upgrade = 0;
             continue;
         }
+        /*
+         * The upgrade only fires when the player can AFFORD it, and the
+         * order flag clears on success alone (PE FUN_004229d0): an
+         * unaffordable upgrade is left standing, not run into negative
+         * credits, and retries next visit.
+         */
         if (io_credits != NULL) {
+            if (*io_credits < (int)cls.upgrade_cost) {
+                continue;
+            }
             *io_credits -= (int)cls.upgrade_cost;
         }
         /* The escort becomes the better ship. */

@@ -35,11 +35,13 @@
 
 /*
  * Commit main-menu modal results — each 00486ed0 branch acts once its
- * dialog returns. OK applies, Cancel discards; both close.
+ * dialog returns.
  *
- * PE: FUN_00486ed0 [MainScreenAction] — subset, only the branches that
- * act on a dialog's result; the button/hotkey dispatch that opens them is
- * menu_keydown in nov_events.c.
+ * PE: FUN_00488650 has ONE exit — item 1 saves and closes — and every
+ * checkbox mutates its global on click, so there is no Cancel and no
+ * discard path. Our Cancel reloads from disk, undoing changes the
+ * original keeps; recorded as a divergence. The button/hotkey dispatch
+ * that opens the dialogs is menu_keydown in nov_events.c.
  */
 void menu_commit_dialogs(void)
 {
@@ -838,8 +840,10 @@ void menu_frame(int win_w, int win_h)
 /*
  * The bottom-left message line, in flight and on the map (white 12pt).
  *
- * PE: FUN_0042f1b0 — subset, only the draw; the eight-second countdown
- * and erase that PE does in the same function are in space_tick.
+ * PE: none for the draw. FUN_0042f1b0 is the COUNTDOWN-and-erase — it
+ * has no text drawing in it at all, the message being painted once when
+ * posted. Our countdown lives in space_tick and the draw is here; the
+ * old note had the two exactly inverted.
  */
 static void draw_message_line(int win_h)
 {
