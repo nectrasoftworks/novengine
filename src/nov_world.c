@@ -261,6 +261,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     if (st->frame < 0 || st->frame >= frames) {
         st->frame = 0;
     }
+    if (st->next_frame < 0 || st->next_frame >= frames) {
+        st->next_frame = 0;
+    }
 
     /*
      * Hypergates and wormholes (PE 0042cd10, gate branch): the frame
@@ -335,8 +338,14 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     /*
      * Bible Frame0Bias: "if greater than 1, this is used as a multiplier
      * to extend the display time of the first frame". PE applies it only
-     * while frame 0 is showing and only when no return-to-zero flag is
-     * pending.
+     * while frame 0 is showing.
+     *
+     * The PE keeps TWO frame counters (spob +0x476 the displayed frame,
+     * +0x478 the advancing source) and, unlike a plain modulo counter,
+     * resets its timer to ZERO on each step and advances AT MOST one
+     * frame per call — it discards the timer remainder rather than
+     * carrying it. Frame0Bias only ever multiplies the delay, never
+     * bounds the frame. #51.
      */
     step = st->anim_delay;
     if (st->frame == 0 && st->spob.frame0_bias > 1) {
@@ -347,32 +356,48 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     }
 
     st->anim_t += dt;
-    while (st->anim_t >= step) {
-        st->anim_t -= step;
-        if ((st->spob.flags2 & NOV_SPOB2_FRAME0_BETWEEN) != 0u &&
-            st->frame != 0) {
-            /* 0x0001: frame 0 is shown after each subsequent frame. */
-            st->frame = 0;
-        } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
-                   rnd != NULL) {
-            int next = st->frame;
-            int guard = 0;
+    if (st->anim_t < step) {
+        return;
+    }
+    st->anim_t = 0.0f; /* PE clears the timer; it does not subtract. */
 
-            /* 0x0002: never the same frame twice in a row. */
-            while (next == st->frame && guard++ < 32) {
-                next = rnd(frames);
-            }
-            st->frame = next;
+    if ((st->spob.flags2 & NOV_SPOB2_FRAME0_BETWEEN) != 0u) {
+        /*
+         * 0x0001: frame 0 is shown after each subsequent frame, so the
+         * sequence is 0, 1, 0, 2, 0, 3 ... The source counter (+0x478)
+         * carries which real frame comes next and steps over frame 0 —
+         * a plain modulo counter cannot, and animated 0, 1, 0, 1 here.
+         */
+        if (st->frame != 0) {
+            st->frame = 0;
         } else {
-            st->frame = (st->frame + 1) % frames;
+            st->frame = st->next_frame;
+            if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) == 0u) {
+                st->next_frame = (st->next_frame + 1) % frames;
+                if (st->next_frame == 0) {
+                    st->next_frame = 1;
+                }
+            } else if (rnd != NULL && frames > 1) {
+                int guard = 0;
+
+                do {
+                    st->next_frame = rnd(frames);
+                } while ((st->next_frame == 0 ||
+                          st->next_frame == st->frame) && guard++ < 32);
+            }
         }
-        step = st->anim_delay;
-        if (st->frame == 0 && st->spob.frame0_bias > 1) {
-            step *= (float)st->spob.frame0_bias;
+    } else if ((st->spob.flags2 & NOV_SPOB2_RANDOM_FRAME) != 0u &&
+               rnd != NULL) {
+        /* 0x0002: never the same frame twice in a row. */
+        int next = st->frame;
+        int guard = 0;
+
+        while (next == st->frame && guard++ < 32) {
+            next = rnd(frames);
         }
-        if (step <= 0.0f) {
-            step = dt;
-        }
+        st->frame = next;
+    } else {
+        st->frame = (st->frame + 1) % frames;
     }
 }
 

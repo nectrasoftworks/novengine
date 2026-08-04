@@ -73,22 +73,23 @@ static void scriptfx_change_ship(nov_i16 hull_id, char how)
      *   while (IsDisabled(player) && player[0x58] < GetMaxArmor(player))
      *       player[0x58] += _DAT_00575530;
      *
-     * Shields and fuel are never touched. Calling nov_player_vitals_init
-     * here recharged, repaired and refuelled the player every time a
-     * mission changed their hull.
+     * The step loop lifts armour only until the ship just CLEARS its
+     * disable threshold (armour/max >= the hull's fraction), never to
+     * full, and it never clamps armour or shields DOWN — a swap to a
+     * weaker hull leaves the old armour figure standing. Shields and
+     * fuel are never touched. Calling nov_player_vitals_init here
+     * recharged, repaired and refuelled the player every hull change.
      */
-    if (g_sim.vitals.max_armor > 0.0f &&
-        g_sim.vitals.armor > g_sim.vitals.max_armor) {
-        g_sim.vitals.armor = g_sim.vitals.max_armor;
-    }
-    if (g_sim.vitals.max_shields > 0.0f &&
-        g_sim.vitals.shields > g_sim.vitals.max_shields) {
-        g_sim.vitals.shields = g_sim.vitals.max_shields;
-    }
-    if (!g_sim.vitals.alive || g_sim.vitals.armor <= 0.0f) {
-        /* Only the disabled case is lifted, and only up to the new max. */
-        g_sim.vitals.armor = g_sim.vitals.max_armor;
-        g_sim.vitals.alive = 1;
+    {
+        float need = g_sim.vitals.max_armor *
+                     nov_ship_disable_armor_frac(&g_sim.player.cls);
+
+        if (g_sim.vitals.max_armor > 0.0f && g_sim.vitals.armor < need) {
+            g_sim.vitals.armor = need + 1.0f;
+        }
+        if (g_sim.vitals.armor > 0.0f) {
+            g_sim.vitals.alive = 1;
+        }
     }
     nov_notify("You are now flying a %s.", g_sim.player.cls.name);
 }

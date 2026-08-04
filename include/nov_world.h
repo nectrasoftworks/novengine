@@ -72,7 +72,8 @@ typedef struct nov_stellar {
     int        has_dead_sprite;
     int        dead_w;
     int        dead_h;
-    int        frame;
+    int        frame;      /* displayed frame (PE spob +0x476) */
+    int        next_frame; /* advancing source frame (PE spob +0x478) */
     float      anim_t;
     float      anim_delay; /* seconds per frame from spob AnimDelay (30ths) */
     /*
