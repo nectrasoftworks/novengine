@@ -281,12 +281,22 @@ void space_tick(float dt, int win_w, int win_h)
      * count and each rock drifts and spins.
      */
     if (g_tick.roid_syst != g_sim.world.syst.id) {
+        int fill;
+
         g_tick.roid_syst = g_sim.world.syst.id;
         nov_asteroid_field_enter(&g_sim.roids, &store, &g_sim.world.syst);
+        /* Initial fill: scatter the whole screen at once (box arm). */
+        for (fill = 0; fill < NOV_ROID_MAX; fill++) {
+            nov_asteroid_spawn(&g_sim.roids, g_sim.player.body.x,
+                               g_sim.player.body.y,
+                               nov_status_view_w(&sbar, win_w), win_h,
+                               star_rnd, 0);
+        }
     }
+    /* Per-frame top-up drifts in from the view edge. */
     nov_asteroid_spawn(&g_sim.roids, g_sim.player.body.x, g_sim.player.body.y,
                        nov_status_view_w(&sbar, win_w), win_h,
-                       star_rnd);
+                       star_rnd, 1);
     nov_asteroid_step(&g_sim.roids, dt);
     /*
      * PE 0042cd10 also owns stellar animation: AnimDelay paces

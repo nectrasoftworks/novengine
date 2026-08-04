@@ -253,7 +253,8 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
                         float player_y,
                         int view_w,
                         int view_h,
-                        nov_roid_rnd rnd)
+                        nov_roid_rnd rnd,
+                        int edge)
 {
     int slot;
     int type = -1;
@@ -299,7 +300,13 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
     a = &f->rock[slot];
     a->active = 1;
     a->type = type;
-    /* Seeded in a screen-sized box around the player, widened by 128. */
+    /*
+     * Two seeding arms (PE FUN_00421830): the initial fill (param 0)
+     * scatters in a screen box around the player; the per-frame top-up
+     * (param 1, FrameSimUpdate) enters at the VIEW EDGE so replacement
+     * rocks drift IN rather than popping into the middle of the screen.
+     * #51.
+     */
     {
         int w = view_w + 0x80;
         int h = view_h;
@@ -310,8 +317,27 @@ void nov_asteroid_spawn(nov_asteroid_field *f,
         if (h < 1) {
             h = 1;
         }
-        a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
-        a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+        if (edge) {
+            /* On a random edge, just outside the box. */
+            int side = rnd(4);
+
+            if (side == 0) { /* left */
+                a->x = player_x - (float)w * 0.5f;
+                a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+            } else if (side == 1) { /* right */
+                a->x = player_x + (float)w * 0.5f;
+                a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+            } else if (side == 2) { /* top */
+                a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+                a->y = player_y - (float)h * 0.5f;
+            } else { /* bottom */
+                a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+                a->y = player_y + (float)h * 0.5f;
+            }
+        } else {
+            a->x = (float)rnd(w) + player_x - (float)w * 0.5f;
+            a->y = (float)rnd(h) + player_y - (float)h * 0.5f;
+        }
     }
     a->vx = (float)(rnd(400) - 200) * 0.01f;
     a->vy = (float)(rnd(400) - 200) * 0.01f;

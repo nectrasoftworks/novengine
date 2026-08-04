@@ -1000,7 +1000,20 @@ int nov_traffic_launch_defender(nov_traffic *t,
     if (t == NULL || dude_id < 128) {
         return -1;
     }
-    ship_id = nov_dude_first_ship(store, dude_id);
+    /*
+     * The hull is a WEIGHTED pick over the dëde's ship list (FUN_00421fd0
+     * -> FUN_0046b4b0), not its first ship — a multi-ship defence dëde
+     * launches a random member. #51.
+     */
+    {
+        nov_dude dude;
+
+        if (nov_dude_load(&dude, store, dude_id) == NOV_OK) {
+            ship_id = nov_dude_pick_ship(&dude, (unsigned)(x * 3.0f + y));
+        } else {
+            ship_id = nov_dude_first_ship(store, dude_id);
+        }
+    }
     if (ship_id < 0) {
         return -1;
     }
@@ -1140,10 +1153,18 @@ int nov_traffic_spawn_pickup_v(nov_traffic *t, float x, float y, float vx,
     away = (float)(int)heading_deg + 180.0f +
            (float)(nov_rnd(30) - nov_rnd(15));
     push = (float)(nov_rnd(40) + 30) / 100.0f;
-    t->pickups[slot].vx =
-        vx + push * (float)cos((double)away * 3.14159265358979323846 / 180.0);
-    t->pickups[slot].vy =
-        vy + push * (float)sin((double)away * 3.14159265358979323846 / 180.0);
+    /*
+     * The push uses the engine's add_polar convention (FUN_0043b4a0,
+     * every other site): x += sin(a) x mag, y -= cos(a) x mag. Using
+     * cos/sin the other way round pushed the pod 90 degrees rotated and
+     * mirrored off its intended tail direction. #51.
+     */
+    {
+        double rad = (double)away * 3.14159265358979323846 / 180.0;
+
+        t->pickups[slot].vx = vx + push * (float)sin(rad);
+        t->pickups[slot].vy = vy - push * (float)cos(rad);
+    }
     return slot;
 }
 
