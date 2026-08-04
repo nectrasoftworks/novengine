@@ -61,6 +61,13 @@ void nov_body_init(nov_body *b, float x, float y, float heading_deg);
  *
  * PE: FUN_0043b020 [ThrustVelWriter] — match.
  */
+void nov_body_thrust_write_additive_pf(float *vx_pf,
+                                       float *vy_pf,
+                                       float heading_deg,
+                                       float speed_cmd_pf,
+                                       float accel_pf,
+                                       float frame_scale);
+
 void nov_body_thrust_write_pf(float *vx_pf,
                               float *vy_pf,
                               float heading_deg,

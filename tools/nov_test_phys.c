@@ -97,7 +97,12 @@ int main(void)
     expect(fabsf(b.x) < 5.0f, "heading 0 keeps x near 0");
     {
         float sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
-        expect(sp <= max_s + 0.5f, "speed clamped to max");
+        /*
+         * The ordinary integrator (FUN_0043b4e0) accumulates one axis at
+         * a time toward the projected cap and never corrects, so it may
+         * sit up to one accel step (here 0.12 pf = 3.6 cs) past the cap.
+         */
+        expect(sp <= max_s + 4.0f, "speed settles at the cap (one-step soft)");
         expect(sp > 1.0f, "has gained speed under thrust");
     }
 
@@ -112,7 +117,7 @@ int main(void)
     {
         float sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
         expect(sp > max_s * 1.7f, "afterburn settles near 1.8x max");
-        expect(sp <= max_s * 1.8f + 0.5f, "afterburn capped at 1.8x max");
+        expect(sp <= max_s * 1.8f + 4.0f, "afterburn near 1.8x (one-step soft)");
 
         /* Release burner, keep coasting: PE never hard-clamps coast velocity */
         b.thrust = 0;
@@ -122,13 +127,18 @@ int main(void)
         sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
         expect(sp > max_s * 1.7f, "overshoot persists while coasting");
 
-        /* Burn again without afterburner: writer pulls back toward 1.0x */
+        /*
+         * Burn again WITHOUT afterburner: the ordinary integrator only
+         * adds toward the (now lower) cap and never decelerates an
+         * overshooting axis, so the 1.8x speed PERSISTS — it does NOT
+         * pull back to 1.0x, which was the inertialess writer's behaviour.
+         */
         b.thrust = 1;
         for (i = 0; i < 300; i++) {
             nov_body_step(&b, &cls, 1.0f / 30.0f);
         }
         sp = sqrtf(b.vx * b.vx + b.vy * b.vy);
-        expect(sp <= max_s + 0.5f, "plain burn returns speed to 1.0x cap");
+        expect(sp > max_s * 1.7f, "plain burn does not decelerate an overshoot");
     }
 
     printf("\nphys fails: %d\n", fails);
