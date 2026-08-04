@@ -80,7 +80,7 @@ int nov_ion_full(float charge, int ionize_max);
  *
  * Constants: 0.2 at 0x00575744, 0.7 at 0x00575798, 1.0 at 0x00575778.
  */
-#define NOV_ION_ENGAGE 0.2f
+#define NOV_ION_ENGAGE 0.0f /* PE engages for any charge > 0 (0x00463fec) */
 #define NOV_ION_MAX_PENALTY 0.7f
 /* What a fully ionized ship keeps. Kept as a name for the tests. */
 #define NOV_ION_MIN_MOBILITY (1.0f - NOV_ION_MAX_PENALTY)

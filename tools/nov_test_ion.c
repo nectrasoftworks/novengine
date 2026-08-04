@@ -34,8 +34,10 @@ int main(void)
                "Deionize 100 sheds 30 points a second");
         expect(fabsf(nov_ion_decay_rate(200) - 60.0f) < 0.001f,
                "and 200 sheds twice as fast");
-        expect(nov_ion_decay_rate(0) == 0.0f,
-               "a zero rate sheds nothing");
+        /* An unset Deionize decays at the default 1.0/frame (~30/s),
+         * not zero — the PE floors it (#51). */
+        expect(fabsf(nov_ion_decay_rate(0) - 30.0f) < 0.001f,
+               "a zero Deionize sheds at the default rate, not nothing");
     }
 
     /*

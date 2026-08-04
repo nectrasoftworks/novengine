@@ -9,8 +9,14 @@
  */
 float nov_ion_decay_rate(int deionize)
 {
+    /*
+     * The loader floors an unset/negative Deionize to 1.0 point per
+     * frame (the same as Deionize 100) — so an un-set ship still
+     * recovers, at the default rate. Returning 0 left it ionized
+     * forever. #51.
+     */
     if (deionize <= 0) {
-        return 0.0f;
+        deionize = 100;
     }
     return ((float)deionize / NOV_ION_RATE_UNIT) * NOV_ION_TICK_HZ;
 }
@@ -89,7 +95,8 @@ float nov_ion_mobility(float charge, int ionize_max)
 {
     float frac;
 
-    /* Below the 0.2 threshold the PE does not enter the block at all. */
+    /* The PE engages for any charge above 0.0 (the FCOMP operand at
+     * 00463fec reads 0.0f, not 0.2 — #51). */
     if (ionize_max < 1 || charge <= NOV_ION_ENGAGE) {
         return 1.0f;
     }

@@ -920,13 +920,13 @@ int nov_traffic_apply_hits_player(nov_traffic *t,
 }
 
 /*
- * PE: FUN_004687b0 — match. Its first arm reads the GOVERNMENT, not an
- * outfit: a ship whose govt carries Flags 0x0800 ("ships of this govt
- * can't be disabled") is never disabled. Its second arm is a defence
- * link: a non-player ship tied to a stellar (def_stellar set) is never
- * disabled either — so a stellar's defenders cannot be hulked and
- * boarded. Only past those does the armour fraction decide, at a third
- * of MaxArmor.
+ * PE: FUN_004687b0 — match. Its FIRST arm reads the GOVERNMENT: a ship
+ * whose govt carries Flags 0x0800 is a DERELICT — always disabled, a
+ * boardable hulk (Wraith, Derelicts, the Association of Free Traders).
+ * Its DEFENCE arm is the opposite: a non-player ship tied to a stellar
+ * (def_stellar set) is never disabled, so a stellar's own defenders
+ * cannot be hulked and boarded. Only past those does the armour
+ * fraction decide, at a third of MaxArmor.
  */
 int nov_npc_is_disabled(const nov_npc *n)
 {
@@ -939,7 +939,7 @@ int nov_npc_is_disabled(const nov_npc *n)
         return 1;
     }
     if (n->no_disable) {
-        return 0; /* gövt Flags 0x0800: undisableable */
+        return 1; /* gövt Flags 0x0800: a derelict is ALWAYS disabled */
     }
     if (n->def_stellar >= 128) {
         return 0; /* a stellar's defender cannot be hulked */

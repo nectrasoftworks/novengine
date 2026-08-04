@@ -61,9 +61,15 @@ int nov_govt_parse(nov_govt *out,
     if (size >= 0x34u) {
         out->scan_mask = (nov_u16)nov_read_be16(data + 0x32);
     }
-    if (size >= 0x38u) {
-        out->color = nov_read_be32(data + 0x30) & 0x00ffffffu;
-        out->ship_color = nov_read_be32(data + 0x34) & 0x00ffffffu;
+    /*
+     * The government colour is the 24-bit RGB at disk +0xa4 (Federation
+     * = 2c2caf, a blue) — NOT +0x30, which is SkillMult/ScanMask, nor
+     * +0x34, which is CommName. The map drew its borders in garbage
+     * before. #51.
+     */
+    if (size >= 0xacu) {
+        out->color = nov_read_be32(data + 0xa4) & 0x00ffffffu;
+        out->ship_color = nov_read_be32(data + 0xa8) & 0x00ffffffu;
     }
     for (i = 0; i < 4; i++) {
         out->class_id[i] = nov_read_be16s(data + 0x18 + i * 2);
@@ -369,16 +375,22 @@ int nov_govt_enemy(const nov_govt_table *t, nov_i16 a, nov_i16 b)
 }
 
 /*
- * PE: Bible gövt MaxOdds — match, a percentage the AI compares its own
- * odds against before retreating (CalcAIOdds FUN_004133f0); an unset or
- * negative value means even odds.
+ * PE: the loader stores MaxOdds x 0.01 at govt+0x60 and FLOORS any
+ * result below 0.01 to 0.01 (0x3c23d70a) — so an unset or negative
+ * MaxOdds is 0.01, not "even odds". Three shipped govts (Spanner,
+ * Hypergate, Cargo Drone Robots) sit at MaxOdds 0, and their ships flee
+ * almost any fight in the original where our 1.0 default made them
+ * stand to 2:1. #51.
  */
 float nov_govt_max_odds_ratio(const nov_govt *g)
 {
-    if (g == NULL || g->max_odds <= 0) {
-        return 1.0f; /* PE default: even odds */
+    float r;
+
+    if (g == NULL) {
+        return 0.01f;
     }
-    return (float)g->max_odds / 100.0f;
+    r = (float)g->max_odds / 100.0f;
+    return r < 0.01f ? 0.01f : r;
 }
 
 /*
