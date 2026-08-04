@@ -11,6 +11,19 @@ original PE where that behaviour is known and verified.
 
 License: MIT (see [LICENSE](LICENSE)).
 
+## AI Notes
+
+This is a mostly AI driven project. We do not care about ethics in 
+software development or anything silly like that. It's a tool. Use
+it, or don't, your choice. You are responsible for your code
+even if an AI produced it. 
+
+## Known broken things.
+- Mission Acceptance
+- Mission chains continuing (they start fine)
+- Audio
+- Hyperspace jump flash
+
 ---
 
 ## What this repository holds
