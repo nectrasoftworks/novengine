@@ -887,6 +887,14 @@ int nov_traffic_spawn_ship(nov_traffic *t,
     /* Heuristic FOF until gövt tables: even ship IDs tend trader/friendly. */
     n->fof = ((int)ship_id % 3 == 0) ? NOV_FOF_FRIENDLY : NOV_FOF_HOSTILE;
     n->courage = 0.35f;
+    /*
+     * Courage class from rnd(3) ^ 2 (PE nov_ai_move_init): the XOR maps
+     * {0,1,2} to {2,3,0}, so class 1 — the 0.30 timid retreat tier — is
+     * NEVER rolled for ordinary traffic; ships are brave (2), fearless
+     * (0/3), and none are the jumpy kind. Deterministic per spawn.
+     */
+    n->courage_class = (int)((unsigned)ship_id * 2654435761u >> 13) % 3;
+    n->courage_class ^= 2;
     n->role = 0;
     n->misn_slot = -1;
     n->misn_id = -1;

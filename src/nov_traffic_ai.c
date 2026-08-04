@@ -286,8 +286,12 @@ void nov_npc_ai_order_step(nov_npc *n,
     in.parent_is_player = n->role == 1;
     in.shields = n->shields;
     in.max_shields = n->max_shields;
-    in.courage_class = n->courage_class > 0 ? n->courage_class
-                                            : NOV_AI_COURAGE_TIMID;
+    /*
+     * Pass the rolled class through: 0 and 3 are "never retreat" (the
+     * PE's -32767 threshold), and forcing an unset 0 to TIMID used to
+     * make ordinary ships the one jumpy class the roll never produces.
+     */
+    in.courage_class = n->courage_class;
     in.pers_attached = n->pers_id >= 128;
     in.pers_coward = n->pers_coward;
     in.odds = n->odds;
