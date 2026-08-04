@@ -63,6 +63,15 @@ int nov_pers_parse(nov_pers *out,
         }
         out->active_on[k] = '\0';
     }
+    /* Grant fields past the 256-byte ActiveOn (disk +0x134..+0x139). */
+    out->grant_class = -1;
+    out->grant_prob = 0;
+    out->grant_count = 0;
+    if (size >= 0x13au) {
+        out->grant_class = nov_read_be16s(data + 0x134);
+        out->grant_prob = nov_read_be16s(data + 0x136);
+        out->grant_count = nov_read_be16s(data + 0x138);
+    }
     /* PE: ids below 0x80 mean "unset"; otherwise they are 128-based. */
     if (out->link_mission < 0x80) {
         out->link_mission = -1;

@@ -95,9 +95,23 @@ typedef struct nov_board_in {
  * cargo is 50–100 % of the victim's hold of a random flagged commodity;
  * fuel is a random multiple of 10 up to the hull's capacity.
  *
- * PE: FUN_00484230 [BoardScan] — subset, no përs booty, no outfit roll.
+ * PE: FUN_00484230 [BoardScan] — subset; a përs's own outfit grant is
+ * nov_board_grant, and the general plunderable-outfit roll is not ported.
  */
 void nov_board_roll(const nov_board_in *in, nov_board_loot *out);
+
+/*
+ * Resolve a përs's GrantClass/GrantProb/GrantCount into a granted outfit
+ * (see nov_board.c). Needs the store to enumerate outfits by ItemClass.
+ */
+struct nov_store;
+void nov_board_grant(const struct nov_store *store,
+                     int grant_class,
+                     int grant_prob,
+                     int grant_count,
+                     unsigned roll,
+                     nov_i16 *out_id,
+                     int *out_count);
 
 /*
  * Capture chance in percent (PE FUN_00484230 tail).

@@ -5,6 +5,7 @@
 #include "nov_ship.h"
 #include "nov_board.h"
 #include "nov_traffic.h"
+#include "nov_store.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -130,6 +131,58 @@ int main(void)
         expect(nov_ship_disable_armor_frac(&cls) > 0.09f &&
                    nov_ship_disable_armor_frac(&cls) < 0.11f,
                "flag disable ~10%");
+    }
+
+    /*
+     * A përs grant: with a real store, GrantProb 100 hands over an
+     * outfit of GrantClass, GrantCount/2..GrantCount of it. A store-free
+     * call (or prob 0, or class -1) grants nothing.
+     */
+    {
+        nov_i16 gid = -99;
+        int gcount = -99;
+
+        nov_board_grant(NULL, 25, 100, 4, 12345u, &gid, &gcount);
+        expect(gid == -1 && gcount == 0,
+               "no store means no grant");
+        nov_board_grant((const struct nov_store *)&t, -1, 100, 4, 1u, &gid,
+                        &gcount);
+        expect(gid == -1, "GrantClass -1 grants nothing");
+
+        {
+            static nov_store gs;
+
+            nov_store_init(&gs);
+            if (nov_store_load_game_dir(&gs, "EV Nova") == NOV_OK) {
+                int hits = 0;
+                int misses = 0;
+                unsigned r;
+
+                /* pers 162 grants class 25 at 1% — sample the gate. */
+                for (r = 0; r < 400u; r++) {
+                    nov_board_grant(&gs, 25, 1, 4, r * 2654435761u, &gid,
+                                    &gcount);
+                    if (gid >= 128) {
+                        hits++;
+                        if (gcount >= 2 && gcount <= 4) {
+                            /* count is in band */
+                        } else {
+                            misses++;
+                        }
+                    }
+                }
+                expect(hits > 0, "a 1% grant fires sometimes over 400 rolls");
+                expect(misses == 0,
+                       "and every granted count is in GrantCount/2..GrantCount");
+                /* GrantProb 100 always fires and picks a class-25 outfit. */
+                nov_board_grant(&gs, 25, 100, 6, 7u, &gid, &gcount);
+                expect(gid >= 128 && gcount >= 3 && gcount <= 6,
+                       "a certain grant hands over a class-25 outfit");
+                nov_store_free(&gs);
+            } else {
+                printf("(skip pers-grant store test: no EV Nova data)\n");
+            }
+        }
     }
 
     if (fails == 0) {

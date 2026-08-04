@@ -4086,6 +4086,34 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
                 }
                 in->roll = (unsigned)SDL_GetTicks() + (unsigned)bi * 17u;
                 nov_board_roll(in, &g_port.board_loot);
+                /*
+                 * A përs hands over its own GrantClass outfit on top of
+                 * the hull loot (Bible; PE BoardScan përs arm). Only a
+                 * përs carries the three grant fields.
+                 */
+                if (bn->pers_id >= 128) {
+                    nov_type pty;
+                    const nov_res_ref *pref;
+
+                    if (nov_type_parse("pers", &pty) == NOV_OK &&
+                        (pref = nov_store_find(&store, &pty, bn->pers_id)) !=
+                            NULL) {
+                        const nov_u8 *pbl;
+                        nov_u32 pln = 0;
+                        nov_pers pp;
+
+                        pbl = nov_store_data(&store, pref, &pln);
+                        if (pbl != NULL &&
+                            nov_pers_parse(&pp, bn->pers_id, pref->name, pbl,
+                                           (size_t)pln) == NOV_OK) {
+                            nov_board_grant(&store, pp.grant_class,
+                                            pp.grant_prob, pp.grant_count,
+                                            in->roll ^ 0x9e3779b9u,
+                                            &g_port.board_loot.outfit_id,
+                                            &g_port.board_loot.outfit_count);
+                        }
+                    }
+                }
                 g_port.board_loot.capture_pct = nov_board_capture_pct(in);
                 g_port.board_danger = nov_board_start_danger(in->roll);
                 g_port.board_took = 0;

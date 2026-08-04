@@ -1,5 +1,8 @@
 #include "nov_board.h"
 
+#include "nov_outf.h"
+#include "nov_store.h"
+
 #include <string.h>
 
 /*
@@ -229,4 +232,79 @@ void nov_board_roll(const nov_board_in *in, nov_board_loot *out)
 
     out->capture_pct = nov_board_capture_pct(in);
     out->danger = nov_board_start_danger(in->roll);
+}
+
+/*
+ * A përs's own boarding grant (Bible GrantClass/GrantProb/GrantCount):
+ * with GrantProb percent chance it hands over an outfit of the named
+ * ItemClass — one chosen uniformly among those that share it — in a
+ * quantity between GrantCount/2 and GrantCount. Deterministic in `roll`.
+ * `*out_id` is -1 and `*out_count` 0 when nothing is granted.
+ *
+ * PE: FUN_00484230 [BoardScan] — subset, its përs-grant arm.
+ */
+void nov_board_grant(const struct nov_store *store,
+                     int grant_class,
+                     int grant_prob,
+                     int grant_count,
+                     unsigned roll,
+                     nov_i16 *out_id,
+                     int *out_count)
+{
+    unsigned st = roll * 1103515245u + 12345u;
+    nov_type t;
+    nov_i16 candidates[64];
+    int n = 0;
+    size_t i;
+
+    if (out_id != NULL) {
+        *out_id = -1;
+    }
+    if (out_count != NULL) {
+        *out_count = 0;
+    }
+    if (store == NULL || grant_class < 0 || grant_prob <= 0) {
+        return;
+    }
+    /* The percent gate first — most boardings grant nothing. */
+    if (rnd_below(&st, 100) + 1 > grant_prob) {
+        return;
+    }
+    if (nov_type_parse("outf", &t) != NOV_OK) {
+        return;
+    }
+    for (i = 0; i < store->ref_count && n < 64; i++) {
+        const nov_res_ref *ref = &store->refs[i];
+        const nov_u8 *blob;
+        nov_u32 len = 0;
+        nov_outf o;
+
+        if (memcmp(ref->type.bytes, t.bytes, 4) != 0) {
+            continue;
+        }
+        blob = nov_store_data(store, ref, &len);
+        if (blob == NULL ||
+            nov_outf_parse(&o, ref->id, ref->name, blob, (size_t)len) !=
+                NOV_OK) {
+            continue;
+        }
+        if (o.item_class == (nov_i16)grant_class) {
+            candidates[n++] = ref->id;
+        }
+    }
+    if (n <= 0) {
+        return;
+    }
+    if (out_id != NULL) {
+        *out_id = candidates[rnd_below(&st, n)];
+    }
+    if (out_count != NULL) {
+        int half = grant_count / 2;
+        int span = grant_count - half;
+
+        *out_count = half + (span > 0 ? rnd_below(&st, span + 1) : 0);
+        if (*out_count < 1) {
+            *out_count = 1;
+        }
+    }
 }

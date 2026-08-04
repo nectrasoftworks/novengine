@@ -90,6 +90,16 @@ typedef struct nov_pers {
     nov_i16 link_mission; /* mïsn id offered when hailed, or −1 */
     /* ActiveOn, disk +0x34: a control-bit test, blank when unused. */
     char    active_on[256];
+    /*
+     * Boarding loot (Bible), past ActiveOn at disk +0x134/+0x136/+0x138:
+     * GrantClass names the ItemClass of outfit handed over (one at
+     * random if several share it), GrantProb the percent chance of any
+     * grant, GrantCount the maximum (the actual number is
+     * GrantCount/2..GrantCount).
+     */
+    nov_i16 grant_class;
+    nov_i16 grant_prob;
+    nov_i16 grant_count;
     nov_u16 flags;
     nov_i16 aggression;
 } nov_pers;
