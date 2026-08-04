@@ -334,3 +334,77 @@ statement by statement, paying attention to:
 - **whether the anchor is the right function at all**. A big PE function
   decomposed into several of ours should have one of them anchored
   `subset` rather than all of them `match`.
+
+## Full sweep (8-agent parallel pass + triage)
+
+The 257 PE-anchored `match` claims were split into eight batches and
+decompiled by parallel readers, each reporting divergences only. The 57
+Bible-only claims were reviewed separately (above). Every reported
+divergence was then re-verified against the decompile before any edit;
+the fixes that landed, and the claims found faithful, follow.
+
+### Divergences fixed
+
+- **`nov_port_rebuild_ship` / `nov_port_apply_outf`** — read only the
+  primary of an outfit's four mod slots (headline defect; see the
+  progress note above).
+- **`nov_traffic_spawn_pickup_v`** — jettison pods used a cos/sin push
+  swapped from `add_polar`; now `x += sin·mag, y -= cos·mag`.
+- **`nov_traffic_launch_defender`** — launched the dëde's first ship;
+  the PE makes a weighted pick over the ship list.
+- **`nov_asteroid_spawn`** — implemented only the box-fill arm; the PE's
+  per-frame top-up (FrameSimUpdate, param 1) seeds at the view EDGE.
+  Added the edge arm and a one-shot box fill on system entry.
+- **`nov_outf_mass_tons`** — scaled proportional mass with `0.01f`; the
+  PE constant is the double `0.01` (0x00575738), one ULP larger, so an
+  exact-multiple-of-100 product truncated a ton low.
+- **`nov_map_project` / `nov_map_border_weight`** — rounded
+  (`floorf(x+0.5)`, `(int)(v+0.5)`); the PE uses the x87 FIST idiom and
+  truncates toward zero.
+- **`nov_map_gate_select`** — a miss cleared only `nav_index`; the PE
+  clears both nav fields (`+0x6a` and `+0x6c`).
+- **`nov_reinforce_can_call`** — a forced call skipped the `odds<=0`
+  gate. In FUN_00413610 that gate (player+0xc914 <= 0) sits before the
+  ally check and `param_2` never reaches it; force skips only the later
+  fleet-MaxOdds tolerance. Split into two gates.
+- **`scriptfx_change_ship`** — healed a disabled player to FULL armour
+  after a hull swap and clamped armour/shields DOWN to the new maxima.
+  FUN_00449370's step loop lifts armour only until the ship clears its
+  disable threshold and never clamps down.
+- **`nov_stellar_anim_step`** — a Flags2 0x0001 (frame-0-between) stellar
+  animated 0,1,0,1 forever; a single modulo counter cannot remember the
+  next real frame. Added the PE's second counter (spob +0x478) for the
+  0,1,0,2,0,3 sequence; the plain/random strips now also discard the
+  timer remainder and step at most once per call (FUN_0042cd10).
+- **`nov_combat_fire_aimed`** — applied the 0.8 freefall-bomb velocity
+  scale to every bomb-firer and never dropped the muzzle add. FUN_0041fd30
+  scales and drops the muzzle only for the player's ship (index 0) on
+  Guidance 5/6; NPCs keep the muzzle and are not scaled. Gated on the
+  player team. (Function is `close`, not `match`.)
+- **`nov_oops_active_at`** — returned the FIRST matching disaster; the
+  PE (FUN_0048c730) resets to base and re-adds each disaster's delta in
+  slot order, so the LAST overlapping disaster on a commodity wins.
+
+### Reclassified
+
+- **`nov_galaxy_wormhole_dest`** — `match` → `close`. The unlinked branch
+  deviates on purpose: the PE picks one random wormhole galaxy-wide and,
+  if it lands on a LINKED one, drops the player back in the current
+  system (a jump to self); we pick uniformly among only-unlinked
+  wormholes and always deliver a real destination. Deviation stated.
+
+### Reviewed, no divergence
+
+- **`nov_map_route_clear`** — the "also clear nav dest" report was wrong:
+  the PE fills the route array (DAT_00735404) and the button flag, NOT
+  the nav destination. Our armed jump correctly survives; the test that
+  asserts this is right.
+- **`nov_port_outfit_can_sell`** — the caller sells unit-by-unit (qty=1)
+  and breaks on the first failing guard, which IS the PE's partial-batch
+  behaviour. The function is never called with qty>1.
+- **`nov_ai_retreat_on_shields`** — the `max_shields<=0` guard matches the
+  PE's natural result (0 max ⇒ no retreat); the negative-pers-threshold
+  case still fires as documented.
+- **`nov_port_ship_in_stock`** — the extra `buy_random>=1` guard is
+  redundant with `buy_random>=roll` (roll in [1,100]) for zero and
+  negative BuyRandom; behaviour is identical.
