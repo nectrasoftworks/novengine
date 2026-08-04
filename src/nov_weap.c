@@ -596,6 +596,11 @@ int nov_weap_is_guided(const nov_weap *w)
  */
 nov_i16 nov_weap_sound_id(const nov_weap *w)
 {
+    /*
+     * PE: the runtime lookup (&DAT_00591574)[weap[0xe]] (#79) is a cache
+     * of the sounds pre-decoded from snd 200 + index at startup, so the
+     * effective id is the Bible's 200 + Sound (0..63) — settled.
+     */
     if (w == NULL || w->sound < 0 || w->sound > 63) {
         return -1;
     }

@@ -4,7 +4,8 @@
  * Deionize is points per 1/30 s at a scale of 100; this is the same rate
  * in points per second.
  *
- * PE: Bible shïp Deionize — match.
+ * PE: HandleShip 0x00433050 — match, its per-frame decay of ship +0x5c
+ * (settled, #79): Deionize x 0.3/s, the only decay writer of the field.
  */
 float nov_ion_decay_rate(int deionize)
 {
@@ -15,7 +16,9 @@ float nov_ion_decay_rate(int deionize)
 }
 
 /*
- * PE: Bible wëap Ionization / shïp IonizeMax — match.
+ * PE: FUN_0046f3f0 — match (settled, #79/#90): the bare add to ship
+ * +0x5c with no clamp; IonizeMax is read only by the fraction
+ * (FUN_0046c160), never at the add or decay.
  */
 float nov_ion_add(float charge, int amount, int ionize_max)
 {
@@ -39,7 +42,7 @@ float nov_ion_add(float charge, int amount, int ionize_max)
 }
 
 /*
- * PE: Bible shïp Deionize — match.
+ * PE: HandleShip 0x00433050 — match, the decay applied to ship +0x5c.
  */
 float nov_ion_decay(float charge, int deionize, float dt)
 {
@@ -51,7 +54,8 @@ float nov_ion_decay(float charge, int deionize, float dt)
 }
 
 /*
- * PE: Bible shïp IonizeMax — match.
+ * PE: FUN_0046c160 — match, the IonizeMax comparison the fraction reads
+ * (settled, #79): IonizeMax < 1 is "cannot be ionized", not a default.
  */
 int nov_ion_full(float charge, int ionize_max)
 {

@@ -98,8 +98,14 @@ void nov_map_borders_restart(nov_map_state *m)
 }
 
 /*
- * PE: FUN_004a9d50 [BorderRasterPass] — match, its step clamp; the
- * halving between passes is the caller's in the PE too.
+ * PE: FUN_004a9d50 [BorderRasterPass] — close (settled from the
+ * disassembly, #79). The raster loops walk the 0x35c x 0x200 border
+ * grid at stride DAT_007dcf8e (the step), clamp the step up to 1 when
+ * it drops below (004aa040), and set the pass flag DAT_007dcf46 at the
+ * end of EVERY pass (004aa038) — the step is NOT halved anywhere inside
+ * this function. Our coarse-to-fine 8/4/2/1 schedule halves the step
+ * here and stops at 1; the PE reaches the same fine grid but drives the
+ * step from its caller. The visible reveal is the same.
  */
 int nov_map_borders_step(nov_map_state *m)
 {

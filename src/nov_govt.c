@@ -175,6 +175,7 @@ nov_i16 nov_govt_news_pict(const nov_govt_table *t, nov_i16 govt)
  */
 float nov_govt_speed_mult(const nov_govt *g)
 {
+    /* _DAT_00575e60 confirmed = 0.01 by read_bytes (#79). */
     if (g == NULL || g->skill_mult < 1) {
         return 1.0f;
     }
@@ -381,11 +382,23 @@ float nov_govt_max_odds_ratio(const nov_govt *g)
 }
 
 /*
- * PE: Bible gövt Flags 0x0004 "always attacks player", 0x0040 "never
- * attacks player", 0x0001 xenophobic and CrimeTol — match, in that
- * precedence. CrimeTol is the "maximum amount of evilness the player can
- * accumulate before warships of this govt start to beat on him", so a
- * record below -CrimeTol is criminal enough to be attacked.
+ * PE: FUN_0040fd20 — subset (settled from the disassembly, #79). The
+ * PE's real hostility test is not a pure per-govt predicate: it keys on
+ * the SYSTEM's government (syst+8) and ITS CrimeTol (govt+0x46) against
+ * the player's legal record for that system (DAT_00733bc8[syst]),
+ * routed through IsAlly(FUN_0046bc90) / IsEnemy(FUN_0046bdf0) between
+ * the system govt and the ship's govt (+0x98). Its arms:
+ *   - IsAttackingMe first (FUN_0040f780) -> 0
+ *   - a player-owned escort (+0x9a == 0) -> 1
+ *   - an independent ship (+0x98 == -1) -> 0xff01 (no relation)
+ *   - Flags 0x0020 & 1 attacks on sight; & 2 attacks once the record
+ *     falls past -CrimeTol; govt+0x83 is a final xenophobe override
+ *   - a mission-linked ship (+0xc8d2 != -1) takes its FOF from the
+ *     mission's ShipBehav instead.
+ * Return polarity: 1 hostile, 0 not, 0xff01 independent. Our function is
+ * a per-govt approximation (NEVER -> ALWAYS -> XENO -> CrimeTol against
+ * the passed record); a faithful port needs the system govt and the
+ * per-system record threaded in, which the callers do not yet supply.
  */
 int nov_govt_hostile_to_player(const nov_govt *g, int player_legal_record)
 {
