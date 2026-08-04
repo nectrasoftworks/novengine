@@ -179,6 +179,9 @@ static void sort_entries(pi_entry *list, int n)
  * dense resource-indexed outfit array (id = 128 + index), not the
  * save's pickup order, so the LCName group leader is the lowest-id
  * member and equal-weight ties fall in id order. #51.
+ *
+ * PE: none — reorders our pickup-ordered inventory into the PE's
+ * resource-index sweep order for FUN_0049c050.
  */
 static int inv_id_order(const nov_pilot *p, int *ord, int cap)
 {
