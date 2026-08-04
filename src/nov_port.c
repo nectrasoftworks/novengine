@@ -82,6 +82,7 @@ nov_i16 nov_pilot_spob_dead(const nov_pilot *p, nov_i16 spob_id)
     return p->spob_dead[slot];
 }
 
+/* PE: none — writer for the pilot's per-spöb destroyed-state array. */
 void nov_pilot_set_spob_dead(nov_pilot *p, nov_i16 spob_id, nov_i16 state)
 {
     int slot = (int)spob_id - 128;
@@ -1871,11 +1872,12 @@ int nov_pilot_consume_ammo(nov_pilot *p,
  * Fold one outfit's ModType into the assembled hull. Returns 1 when the
  * ModType was one of the numeric ones.
  *
+ * Apply one (ModType, ModVal) pair to the hull.
+ *
  * PE: none — PE never assembles a modified hull; each derived stat
  * rescans the inventory when it is asked for (GetMaxShield 00463550,
  * GetMaxArmor 004637a0, GetMaxFuel 00463a20).
  */
-/* Apply one (ModType, ModVal) pair to the hull. */
 static int apply_one_stat_mod(nov_ship_class *cls, int mt, int mv)
 {
     switch (mt) {
@@ -1914,6 +1916,14 @@ static int apply_one_stat_mod(nov_ship_class *cls, int mt, int mv)
     }
 }
 
+/*
+ * Fold every one of an outfit's four mod slots into the hull.
+ *
+ * PE: none — the assembled-hull model has no single PE counterpart; the
+ * PE rescans the inventory per derived stat (see apply_one_stat_mod).
+ * The four-slot loop mirrors how the PE's stat scanners read primary
+ * plus the three secondary (ModType2/ModVal2) pairs uniformly.
+ */
 int nov_port_apply_outf(nov_ship_class *cls, const nov_outf *item)
 {
     int applied = 0;

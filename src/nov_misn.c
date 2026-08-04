@@ -1136,6 +1136,8 @@ int nov_misn_offer_from_ship_ok(const nov_misn *m, const nov_misn_avail *who)
  * PE's resolver has no arm at all for 1..127, 2176..9998 or >= 32000,
  * so those always reject. Negative sentinels other than -2/-3 promise
  * nothing and pass untested.
+ *
+ * PE: FUN_00441b40 [MisnAvail] — subset, its destination probe.
  */
 static int misn_dest_placed(const nov_misn *m,
                             nov_i16 travel_spob,
@@ -1440,13 +1442,13 @@ typedef enum stel_govt_test {
  * A random stellar that can be landed on (or, for the -3 band, one that
  * cannot), filtered by what the band asks of its government.
  *
- * PE: FUN_0043d510 — subset. Still unmodelled are the per-candidate
- * live/destroyed byte (spob+0x44), the destination system's visibility
- * byte (syst+0x1eb), the flags1 0x20/0x10 gates, and the
- * same-or-adjacent-system rejection (FUN_00468b50) — all of which need
- * per-spob runtime state or the system graph this sweep does not carry.
- * PE: FUN_0043d510 — the candidate sweep. The PE walks its
+ * PE: FUN_0043d510 — subset, the candidate sweep. The PE walks its
  * resident spöb table; we re-read the resources and cap the shortlist.
+ * Still unmodelled are the per-candidate live/destroyed byte (spob+0x44),
+ * the destination system's visibility byte (syst+0x1eb), the flags1
+ * 0x20/0x10 gates, and the same-or-adjacent-system rejection
+ * (FUN_00468b50) — all of which need per-spob runtime state or the
+ * system graph this sweep does not carry.
  */
 static nov_i16 pick_random_stel(const nov_store *store,
                                 nov_i16 avoid_spob,

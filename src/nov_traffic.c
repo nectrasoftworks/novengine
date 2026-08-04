@@ -61,6 +61,7 @@ void nov_traffic_set_bits(nov_traffic *t, const struct nov_bits *bits)
     }
 }
 
+/* PE: none — caches the player/base strengths CalcAIOdds reads. */
 void nov_traffic_set_player_info(nov_traffic *t,
                                  const nov_govt_table *govts,
                                  int player_strength,

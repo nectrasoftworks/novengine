@@ -46,6 +46,7 @@ static int find_strip(const char *in, char *out, size_t out_sz)
     return (int)n;
 }
 
+/* PE: none — drives the map find box over our own nov_map_state. */
 void map_find_apply(nov_map_state *m,
                            const nov_galaxy *gal,
                            const char *text,

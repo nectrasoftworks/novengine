@@ -522,6 +522,7 @@ void nov_save_pack_dead(nov_save_blob *blob, const nov_pilot *pilot)
     }
 }
 
+/* PE: none — restores the packed destroyed-spöb list into the pilot. */
 void nov_save_unpack_dead(const nov_save_blob *blob, nov_pilot *pilot)
 {
     int i;

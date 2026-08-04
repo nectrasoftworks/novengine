@@ -184,6 +184,20 @@ sim_state g_sim;
 char  g_msg_text[256];
 float g_msg_time;
 
+static int g_msg_suppressed;
+
+/*
+ * The suppression gate is the PE's DAT_007354aa: with it raised the
+ * presenter returns immediately and the message line stays silent
+ * wholesale — this is that byte's writer.
+ *
+ * PE: none — writer for the message-suppression gate.
+ */
+void nov_message_suppress(int on)
+{
+    g_msg_suppressed = on ? 1 : 0;
+}
+
 /*
  * Replace the message line and re-arm its timer.
  *
@@ -193,18 +207,7 @@ float g_msg_time;
  * face from its arguments, optionally adds a style, draws through the
  * offscreen port and blits. This keeps the text and a timer, which is
  * ours — the PE holds no timer here at all.
- *
- * The suppression gate is the PE's DAT_007354aa: with it raised the
- * function returns immediately and the message line stays silent
- * wholesale — nov_message_suppress is that byte's writer here.
  */
-static int g_msg_suppressed;
-
-void nov_message_suppress(int on)
-{
-    g_msg_suppressed = on ? 1 : 0;
-}
-
 void nov_message_post(const char *text)
 {
     if (g_msg_suppressed) {

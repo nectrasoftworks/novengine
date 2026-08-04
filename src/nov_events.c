@@ -56,6 +56,18 @@ static void hub_step(int dir)
 }
 
 /*
+ * The trade center's free hold counts the freighter escorts' capacity.
+ *
+ * PE: FUN_00469760 / FUN_0046a5d0 — subset, the hold-space total the
+ * trade dialog shows.
+ */
+static int trade_free_hold(void)
+{
+    return nov_pilot_cargo_free_fleet(
+        &g_sim.pilot, nov_escort_cargo_capacity(&g_sim.escorts, &store));
+}
+
+/*
  * The end of a successful capture, the way BoardDialog 00482940 ends
  * it. The DEFAULT is that the captured ship becomes your escort — the
  * PE stamps escort AI state, parent 0, government -1 and përs -1 onto
@@ -69,16 +81,6 @@ static void hub_step(int dir)
  *
  * PE: FUN_00482940 [BoardDialog] — match, its capture arm.
  */
-/*
- * The trade center's free hold counts the freighter escorts' capacity
- * (PE FUN_00469760 - FUN_0046a5d0).
- */
-static int trade_free_hold(void)
-{
-    return nov_pilot_cargo_free_fleet(
-        &g_sim.pilot, nov_escort_cargo_capacity(&g_sim.escorts, &store));
-}
-
 static void capture_finish(int take_prize)
 {
     char msg[160];
