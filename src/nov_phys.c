@@ -198,27 +198,35 @@ void nov_body_thrust_write_additive_pf(float *vx_pf,
     }
 
     /*
-     * One-sided per axis: cap and accel share the heading's sign, so a
-     * positive component adds while below the cap, a negative one adds
-     * while above it. A zero component (heading on that axis) leaves it.
+     * The PE's exact three-way per axis (FUN_0043b4e0): when BOTH the
+     * step and the cap component are strictly positive it adds while
+     * below the cap; when both are strictly negative it adds while above
+     * it; and in EVERY other case — the only reachable one being a zero
+     * cap with a non-zero step, i.e. MaxSpeed 0 while thrusting off-axis
+     * — it adds the step UNCONDITIONALLY, so a MaxSpeed-0 hull thrusts
+     * without bound rather than staying put. #51.
      */
-    if (ax > 0.0f) {
-        if (*vx_pf < capx) {
+    if (ax <= 0.0f || capx <= 0.0f) {
+        if (ax < 0.0f && capx < 0.0f) {
+            if (*vx_pf > capx) {
+                *vx_pf += ax;
+            }
+        } else {
             *vx_pf += ax;
         }
-    } else if (ax < 0.0f) {
-        if (*vx_pf > capx) {
-            *vx_pf += ax;
-        }
+    } else if (*vx_pf < capx) {
+        *vx_pf += ax;
     }
-    if (ay > 0.0f) {
-        if (*vy_pf < capy) {
+    if (ay <= 0.0f || capy <= 0.0f) {
+        if (ay < 0.0f && capy < 0.0f) {
+            if (*vy_pf > capy) {
+                *vy_pf += ay;
+            }
+        } else {
             *vy_pf += ay;
         }
-    } else if (ay < 0.0f) {
-        if (*vy_pf > capy) {
-            *vy_pf += ay;
-        }
+    } else if (*vy_pf < capy) {
+        *vy_pf += ay;
     }
 }
 
