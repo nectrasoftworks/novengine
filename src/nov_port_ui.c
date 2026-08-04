@@ -227,6 +227,15 @@ void nov_port_ui_free(port_ui *p)
     if (p->preview) {
         SDL_DestroyTexture(p->preview);
     }
+    {
+        int i;
+
+        for (i = 0; i < NOV_PORT_GRID_CELLS; i++) {
+            if (p->cell_tex[i]) {
+                SDL_DestroyTexture(p->cell_tex[i]);
+            }
+        }
+    }
     memset(p, 0, sizeof(*p));
     {
         int i;
@@ -737,6 +746,203 @@ static void port_preview_draw(SDL_Renderer *ren,
     SDL_RenderCopy(ren, p->preview, NULL, &dst);
 }
 
+/* PE FUN_0047b7a0('PICT', id): does the picture resource exist at all? */
+static int port_pict_exists(const nov_store *store, nov_i16 id)
+{
+    nov_type t;
+
+    if (store == NULL) {
+        return 0;
+    }
+    memcpy(t.bytes, "PICT", 4);
+    return nov_store_find(store, &t, id) != NULL;
+}
+
+/*
+ * First visible index of a shop grid window holding `selected`. The PE
+ * keeps a persistent row base (DAT_007d4baa) that its arrows move by 4;
+ * we derive an equivalent row-aligned base from the selection so the
+ * selected cell stays in the middle rows of the window.
+ *
+ * PE: FUN_0048ea70 / FUN_0049f3f0 — close, their 4-by-5 window.
+ */
+int nov_port_grid_first(int selected, int count)
+{
+    int row = selected / NOV_PORT_GRID_COLS;
+    int rows_total = (count + NOV_PORT_GRID_COLS - 1) / NOV_PORT_GRID_COLS;
+    int first_row = row - NOV_PORT_GRID_ROWS / 2;
+
+    if (first_row > rows_total - NOV_PORT_GRID_ROWS) {
+        first_row = rows_total - NOV_PORT_GRID_ROWS;
+    }
+    if (first_row < 0) {
+        first_row = 0;
+    }
+    return first_row * NOV_PORT_GRID_COLS;
+}
+
+/*
+ * One shop-grid cell icon, cached per visible slot.
+ *
+ * PE: FUN_00497b70 — close, the PE's per-pict cache handle keyed the
+ * same way (pict id per cell).
+ */
+static SDL_Texture *port_cell_ensure(port_ui *p,
+                                     SDL_Renderer *ren,
+                                     const nov_store *store,
+                                     int slot,
+                                     nov_i16 pict_id,
+                                     int *out_w,
+                                     int *out_h)
+{
+    if (p == NULL || slot < 0 || slot >= NOV_PORT_GRID_CELLS) {
+        return NULL;
+    }
+    if (p->cell_tex[slot] == NULL || p->cell_id[slot] != pict_id) {
+        if (p->cell_tex[slot] != NULL) {
+            SDL_DestroyTexture(p->cell_tex[slot]);
+            p->cell_tex[slot] = NULL;
+        }
+        p->cell_id[slot] = pict_id;
+        p->cell_w[slot] = 0;
+        p->cell_h[slot] = 0;
+        if (pict_id >= 128 && store != NULL && ren != NULL) {
+            p->cell_tex[slot] = load_pict_tex(ren, store, pict_id,
+                                              &p->cell_w[slot],
+                                              &p->cell_h[slot]);
+        }
+    }
+    if (out_w != NULL) {
+        *out_w = p->cell_w[slot];
+    }
+    if (out_h != NULL) {
+        *out_h = p->cell_h[slot];
+    }
+    return p->cell_tex[slot];
+}
+
+/*
+ * One cell of the 4-by-5 shop grid: the icon centred, an optional count
+ * top-right, the (short) name centred on the cell's bottom edge, a cell
+ * frame, and a highlight frame when selected.
+ *
+ * PE: FUN_00490c70 / FUN_004948b0 — close, their per-cell draw; the
+ * PE's two-line name split is a single clipped line here.
+ */
+static void port_grid_cell(SDL_Renderer *ren,
+                           port_ui *p,
+                           const nov_store *store,
+                           const SDL_Rect *cell,
+                           int slot,
+                           nov_i16 pict_id,
+                           const char *name,
+                           int count,
+                           int selected)
+{
+    SDL_Texture *tex;
+    int tw = 0;
+    int th = 0;
+
+    tex = port_cell_ensure(p, ren, store, slot, pict_id, &tw, &th);
+    if (tex != NULL && tw > 0 && th > 0) {
+        SDL_Rect dst;
+        float sc = (float)(cell->w - 6) / (float)tw;
+        float sy = (float)(cell->h - 18) / (float)th;
+
+        if (sy < sc) {
+            sc = sy;
+        }
+        if (sc > 1.0f) {
+            sc = 1.0f;
+        }
+        dst.w = (int)((float)tw * sc);
+        dst.h = (int)((float)th * sc);
+        dst.x = cell->x + (cell->w - dst.w) / 2;
+        dst.y = cell->y + (cell->h - 14 - dst.h) / 2;
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        SDL_RenderCopy(ren, tex, NULL, &dst);
+    }
+    /* Owned count top-right (PE: y = top+12, right-aligned inset 3). */
+    if (count > 0) {
+        char num[16];
+        int w;
+
+        snprintf(num, sizeof(num), "%d", count);
+        w = nov_font_text_w(num, 1);
+        SDL_SetRenderDrawColor(ren, 255, 220, 120, 255);
+        nov_font_draw(ren, cell->x + cell->w - w - 3, cell->y + 3, num, 1);
+    }
+    /*
+     * Name centred on the bottom edge. A ShortName may carry a literal
+     * backslash-n; the PE's FUN_0046e6d0 splits it there and draws two
+     * lines (baselines bottom-14 and bottom-3), one line at bottom-6
+     * otherwise.
+     */
+    if (name != NULL && name[0] != '\0') {
+        char l1[64];
+        char l2[64];
+        const char *nl = strstr(name, "\\n");
+        int w;
+
+        SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
+        if (nl != NULL) {
+            size_t n1 = (size_t)(nl - name);
+
+            if (n1 >= sizeof(l1)) {
+                n1 = sizeof(l1) - 1;
+            }
+            memcpy(l1, name, n1);
+            l1[n1] = '\0';
+            snprintf(l2, sizeof(l2), "%s", nl + 2);
+            w = nov_font_text_w(l1, 1);
+            nov_font_draw_clip(ren, cell->x + (cell->w - w) / 2,
+                               cell->y + cell->h - 2 * NOV_FONT_CELL_H - 3,
+                               l1, 1, cell->x + 2, cell->y, cell->w - 4,
+                               cell->h);
+            w = nov_font_text_w(l2, 1);
+            nov_font_draw_clip(ren, cell->x + (cell->w - w) / 2,
+                               cell->y + cell->h - NOV_FONT_CELL_H - 1, l2,
+                               1, cell->x + 2, cell->y, cell->w - 4,
+                               cell->h);
+        } else {
+            w = nov_font_text_w(name, 1);
+            if (w > cell->w - 4) {
+                w = cell->w - 4;
+            }
+            nov_font_draw_clip(ren, cell->x + (cell->w - w) / 2,
+                               cell->y + cell->h - NOV_FONT_CELL_H - 2, name,
+                               1, cell->x + 2, cell->y, cell->w - 4,
+                               cell->h);
+        }
+    }
+    SDL_SetRenderDrawColor(ren, 90, 100, 120, 255);
+    SDL_RenderDrawRect(ren, cell);
+    if (selected) {
+        SDL_Rect s = *cell;
+
+        /* The PE frames the selected cell in the hilite colour. */
+        SDL_SetRenderDrawColor(ren, 200, 60, 60, 255);
+        SDL_RenderDrawRect(ren, &s);
+        s.x += 1;
+        s.y += 1;
+        s.w -= 2;
+        s.h -= 2;
+        SDL_RenderDrawRect(ren, &s);
+    }
+}
+
+/* Rect of one grid cell inside the list well. */
+static void port_grid_cell_rect(const SDL_Rect *list, int cell, SDL_Rect *r)
+{
+    int col = cell % NOV_PORT_GRID_COLS;
+    int row = cell / NOV_PORT_GRID_COLS;
+
+    r->w = list->w / NOV_PORT_GRID_COLS;
+    r->h = list->h / NOV_PORT_GRID_ROWS;
+    r->x = list->x + col * r->w;
+    r->y = list->y + row * r->h;
+}
+
 /*
  * Draw a three-slice button into a rect, label centred, middle slice
  * tiled at its native height rather than stretched. The mode picks the
@@ -1096,15 +1302,14 @@ static void draw_port_spaceport(SDL_Renderer *ren,
 }
 
 /*
- * Outfitter — DLOG 1002 over PICT 8502: item list, description well,
- * picture well (PICT 6000 + index), the four-row stats block (item 9)
- * and the status line (item 3).
+ * Outfitter — DLOG 1002 over PICT 8502: the 4-by-5 icon grid (item 5),
+ * description well, picture well (PICT 6000 + index), and the stats
+ * block (item 9) with its four rows and the status line at +0x5d.
  *
- * PE: FUN_00490c70 [OutfitShopDraw] — subset, the draw proc FUN_0048ea70
- * hands to the dialog; PE's scroll state and its greyed Buy/Sell
- * buttons are not drawn here. The grey the PE computes per row is
- * nov_port_outfit_can_buy (00491950); the buy action runs it, this
- * panel does not yet.
+ * PE: FUN_00490c70 [OutfitShopDraw] — close, the draw proc FUN_0048ea70
+ * hands to the dialog; the PE's two-line cell-name split is a single
+ * clipped line here. The grey the PE computes per row is
+ * nov_port_outfit_can_buy (00491950); the buy action runs it.
  */
 static void draw_port_outfit(SDL_Renderer *ren,
                              port_ui *p,
@@ -1121,7 +1326,6 @@ static void draw_port_outfit(SDL_Renderer *ren,
     int i;
     int show;
     int start;
-    int row_h;
     nov_desc desc;
     char line[96];
     char expanded[NOV_DESC_MAX];
@@ -1135,46 +1339,30 @@ static void draw_port_outfit(SDL_Renderer *ren,
     nov_port_dlg_item_rect(d, NOV_OUT_LIST, &list);
     nov_port_dlg_item_rect(d, NOV_OUT_DESC, &desc_r);
 
-    row_h = NOV_FONT_CELL_H + 6;
-    if (row_h < 14) {
-        row_h = 14;
-    }
-    show = list.h / row_h;
-    if (show < 1) {
-        show = 1;
-    }
-    if (show > outfits->count) {
-        show = outfits->count;
-    }
-    start = outfits->selected - show / 2;
-    if (start < 0) {
-        start = 0;
-    }
-    if (start + show > outfits->count) {
-        start = outfits->count - show;
-    }
-    if (start < 0) {
-        start = 0;
-    }
-
+    /*
+     * The list well is a 4-by-5 GRID of outfit icons, not a text list:
+     * PE FUN_00490c70 draws PICT 6000+index in each cell with the
+     * owned count top-right and the short name on the bottom edge, and
+     * FUN_0048ea70 scrolls the window by rows of 4.
+     */
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 200);
     SDL_RenderFillRect(ren, &list);
+    start = nov_port_grid_first(outfits->selected, outfits->count);
+    show = outfits->count - start;
+    if (show > NOV_PORT_GRID_CELLS) {
+        show = NOV_PORT_GRID_CELLS;
+    }
     for (i = 0; i < show; i++) {
         int idx = start + i;
-        SDL_Rect row;
-        row.x = list.x + 2;
-        row.y = list.y + 2 + i * row_h;
-        row.w = list.w - 4;
-        row.h = row_h - 1;
-        if (idx == outfits->selected) {
-            SDL_SetRenderDrawColor(ren, 50, 90, 150, 255);
-            SDL_RenderFillRect(ren, &row);
-        }
-        snprintf(line, sizeof(line), "%s  %d cr", outfits->items[idx].name,
-                 (int)outfits->items[idx].cost);
-        SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
-        nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
-                           row.w - 2, row.h);
+        const nov_outf *o = &outfits->items[idx];
+        SDL_Rect cell;
+        int owned = pilot != NULL ? nov_pilot_owned(pilot, o->id) : 0;
+
+        port_grid_cell_rect(&list, i, &cell);
+        port_grid_cell(ren, p, store, &cell, i,
+                       (nov_i16)(NOV_PICT_OUTF_BASE + ((int)o->id - 128)),
+                       o->short_name[0] != '\0' ? o->short_name : o->name,
+                       owned, idx == outfits->selected);
     }
 
     /* Desc in middle well; preview PICT 6000+(id-128) in item 8.
@@ -1255,23 +1443,33 @@ static void draw_port_outfit(SDL_Renderer *ren,
         rows[2].val = (int)sel->mass;
         rows[3].idx = sel->mass > 0 ? 218 : -1;
         rows[3].val = pilot != NULL ? pilot->free_mass : 0;
-        sy = st_r.y + 2;
-        for (k = 0; k < 4; k++) {
-            if (rows[k].idx < 0 ||
-                nov_strl_get_one(store, 2002, rows[k].idx, lbl, sizeof(lbl)) !=
-                    NOV_OK) {
-                continue;
+        /*
+         * PE row layout inside item 9: labels at the box's left edge,
+         * values at +0x46, rows at top+0xc/+0x18/+0x30/+0x3c.
+         */
+        {
+            static const int ys[4] = { 0xc, 0x18, 0x30, 0x3c };
+
+            for (k = 0; k < 4; k++) {
+                if (rows[k].idx < 0 ||
+                    nov_strl_get_one(store, 2002, rows[k].idx, lbl,
+                                     sizeof(lbl)) != NOV_OK) {
+                    continue;
+                }
+                sy = st_r.y + ys[k];
+                SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
+                nov_font_draw_clip(ren, st_r.x + 2, sy, lbl, 1, st_r.x,
+                                   st_r.y, st_r.w, st_r.h);
+                snprintf(line, sizeof(line), "%d", rows[k].val);
+                nov_font_draw_clip(ren, st_r.x + 0x46, sy, line, 1, st_r.x,
+                                   st_r.y, st_r.w, st_r.h);
             }
-            snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
-            SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
-            nov_font_draw_clip(ren, st_r.x + 4, sy, line, 1, st_r.x, st_r.y,
-                               st_r.w, st_r.h);
-            sy += NOV_FONT_CELL_H + 3;
         }
         /*
          * The status line is FOUR-way: at max, [219] with some owned
          * and [220] with none; not at max but too heavy for the free
-         * space, [221] / [222] the same way.
+         * space, [221] / [222] the same way. The PE draws it INSIDE the
+         * stats box at top+0x5d (FUN_00490c70), not in item 3.
          */
         {
             int status = 0;
@@ -1285,12 +1483,9 @@ static void draw_port_outfit(SDL_Renderer *ren,
             if (status != 0 &&
                 nov_strl_get_one(store, 2002, status, lbl, sizeof(lbl)) ==
                     NOV_OK) {
-                SDL_Rect stat_r;
-
-                nov_port_dlg_item_rect(d, NOV_OUT_STATUS, &stat_r);
                 SDL_SetRenderDrawColor(ren, 235, 170, 90, 255);
-                nov_font_draw_clip(ren, stat_r.x, stat_r.y + 4, lbl, 1,
-                                   stat_r.x, stat_r.y, stat_r.w, stat_r.h);
+                nov_font_draw_clip(ren, st_r.x + 2, st_r.y + 0x5d, lbl, 1,
+                                   st_r.x, st_r.y, st_r.w, st_r.h);
             }
         }
     }
@@ -1758,6 +1953,7 @@ static void draw_port_shipyard(SDL_Renderer *ren,
                                const nov_port_ship_list *ships,
                                const nov_store *store,
                                int trade_in,
+                               int credits,
                                const nov_bits *bits)
 {
     port_dlg *d;
@@ -1766,7 +1962,6 @@ static void draw_port_shipyard(SDL_Renderer *ren,
     int i;
     int show;
     int start;
-    int row_h;
     nov_desc desc;
     char line[96];
     char expanded[NOV_DESC_MAX];
@@ -1780,43 +1975,50 @@ static void draw_port_shipyard(SDL_Renderer *ren,
     nov_port_dlg_item_rect(d, NOV_SHY_LIST, &list);
     nov_port_dlg_item_rect(d, NOV_SHY_DESC, &desc_r);
 
-    row_h = NOV_FONT_CELL_H + 6;
-    show = list.h / row_h;
-    if (show < 1) {
-        show = 1;
-    }
-    if (show > ships->count) {
-        show = ships->count;
-    }
-    start = ships->selected - show / 2;
-    if (start < 0) {
-        start = 0;
-    }
-    if (start + show > ships->count) {
-        start = ships->count - show;
-    }
-    if (start < 0) {
-        start = 0;
-    }
-
+    /*
+     * The list well is the same 4-by-5 GRID the outfitter uses: PE
+     * FUN_004948b0 draws each hull's shipyard PICT (5000 + index) in a
+     * cell with its name on the bottom edge, scrolled by rows of 4.
+     */
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 200);
     SDL_RenderFillRect(ren, &list);
+    start = nov_port_grid_first(ships->selected, ships->count);
+    show = ships->count - start;
+    if (show > NOV_PORT_GRID_CELLS) {
+        show = NOV_PORT_GRID_CELLS;
+    }
     for (i = 0; i < show; i++) {
         int idx = start + i;
-        SDL_Rect row;
-        row.x = list.x + 2;
-        row.y = list.y + 2 + i * row_h;
-        row.w = list.w - 4;
-        row.h = row_h - 1;
-        if (idx == ships->selected) {
-            SDL_SetRenderDrawColor(ren, 140, 90, 30, 255);
-            SDL_RenderFillRect(ren, &row);
+        const nov_ship_class *c = &ships->items[idx];
+        SDL_Rect cell;
+        nov_i16 pid = (nov_i16)(NOV_PICT_SHIP_BASE + ((int)c->id - 128));
+
+        /*
+         * A variant without its own PICT falls back to another hull's:
+         * PE FUN_004aeda0 stores 5000 + the fallback index (+0xa08)
+         * when PICT 5000+own is absent. The first same-name hull is
+         * that fallback in the shipped data.
+         */
+        if (!port_pict_exists(store, pid)) {
+            int k2;
+
+            for (k2 = 0; k2 < ships->count; k2++) {
+                if (k2 != idx &&
+                    strcmp(ships->items[k2].name, c->name) == 0) {
+                    nov_i16 alt = (nov_i16)(NOV_PICT_SHIP_BASE +
+                                            ((int)ships->items[k2].id -
+                                             128));
+
+                    if (port_pict_exists(store, alt)) {
+                        pid = alt;
+                        break;
+                    }
+                }
+            }
         }
-        snprintf(line, sizeof(line), "%s  %d cr", ships->items[idx].name,
-                 (int)ships->items[idx].cost);
-        SDL_SetRenderDrawColor(ren, 230, 235, 245, 255);
-        nov_font_draw_clip(ren, row.x + 4, row.y + 2, line, 1, row.x, row.y,
-                           row.w - 2, row.h);
+        port_grid_cell_rect(&list, i, &cell);
+        port_grid_cell(ren, p, store, &cell, i, pid, c->name, 0,
+                       idx == ships->selected);
     }
 
     memset(&desc, 0, sizeof(desc));
@@ -1838,15 +2040,29 @@ static void draw_port_shipyard(SDL_Renderer *ren,
 
     {
         SDL_Rect prev;
-        nov_i16 pid = (nov_i16)(NOV_PICT_SHIP_BASE +
-                                ((int)ships->items[ships->selected].id - 128));
+        const nov_ship_class *sc = &ships->items[ships->selected];
+        nov_i16 pid = (nov_i16)(NOV_PICT_SHIP_BASE + ((int)sc->id - 128));
+
+        /* The preview reads the same +0xa0a pict the grid cell does. */
+        if (!port_pict_exists(store, pid)) {
+            int k2;
+
+            for (k2 = 0; k2 < ships->count; k2++) {
+                if (k2 != ships->selected &&
+                    strcmp(ships->items[k2].name, sc->name) == 0) {
+                    nov_i16 alt = (nov_i16)(NOV_PICT_SHIP_BASE +
+                                            ((int)ships->items[k2].id -
+                                             128));
+
+                    if (port_pict_exists(store, alt)) {
+                        pid = alt;
+                        break;
+                    }
+                }
+            }
+        }
         nov_port_dlg_item_rect(d, NOV_SHY_PREVIEW, &prev);
         port_preview_ensure(p, ren, store, pid);
-        if (p->preview == NULL) {
-            /* Fallback large ship portrait 20000+id */
-            pid = (nov_i16)(20000 + (int)ships->items[ships->selected].id);
-            port_preview_ensure(p, ren, store, pid);
-        }
         port_preview_draw(ren, p, &prev);
     }
 
@@ -1867,33 +2083,51 @@ static void draw_port_shipyard(SDL_Renderer *ren,
         int k;
         int sy;
 
+        /*
+         * PE rows (FUN_004948b0) inside item 9, labels at the left edge
+         * and values at +0x46: [225] Ship Price at +0xc, [226] Trade-In
+         * at +0x18, [227] Cost at +0x30, and [217] the player's credits
+         * at +0x48.
+         */
+        static const int ys[4] = { 0xc, 0x18, 0x30, 0x48 };
+        int vals[4];
+
         rows[0].idx = 225;
         rows[0].val = cost;
         rows[1].idx = 226;
         rows[1].val = trade_in;
         rows[2].idx = 227;
-        rows[2].val = cost - trade_in;
+        rows[2].val = cost - trade_in > 0 ? cost - trade_in : 0;
         nov_port_dlg_item_rect(d, NOV_SHY_STATS, &st_r);
         if (st_r.w < 4) {
             /* No DITL slot: sit under the description well. */
             st_r.x = desc_r.x;
             st_r.y = desc_r.y + desc_r.h + 4;
             st_r.w = desc_r.w;
-            st_r.h = 3 * (NOV_FONT_CELL_H + 3) + 4;
+            st_r.h = 4 * (NOV_FONT_CELL_H + 3) + 4;
         }
-        sy = st_r.y + 2;
-        for (k = 0; k < 3; k++) {
-            if (nov_strl_get_one(store, 2002, rows[k].idx, lbl,
+        vals[0] = rows[0].val;
+        vals[1] = rows[1].val;
+        vals[2] = rows[2].val;
+        vals[3] = credits;
+        for (k = 0; k < 4; k++) {
+            int idx2 = k < 3 ? rows[k].idx : 217;
+
+            if (nov_strl_get_one(store, 2002, idx2, lbl,
                                  sizeof(lbl)) != NOV_OK) {
                 snprintf(lbl, sizeof(lbl), "%s",
-                         k == 0 ? "Ship Price:"
-                                : (k == 1 ? "Trade-In:" : "Final Price:"));
+                         k == 0   ? "Ship Price:"
+                         : k == 1 ? "Trade-In:"
+                         : k == 2 ? "Cost:"
+                                  : "You have:");
             }
-            snprintf(line, sizeof(line), "%s %d", lbl, rows[k].val);
+            sy = st_r.y + ys[k];
             SDL_SetRenderDrawColor(ren, 205, 218, 238, 255);
-            nov_font_draw_clip(ren, st_r.x + 4, sy, line, 1, st_r.x, st_r.y,
+            nov_font_draw_clip(ren, st_r.x + 2, sy, lbl, 1, st_r.x, st_r.y,
                                st_r.w, st_r.h);
-            sy += NOV_FONT_CELL_H + 3;
+            snprintf(line, sizeof(line), "%d", vals[k]);
+            nov_font_draw_clip(ren, st_r.x + 0x46, sy, line, 1, st_r.x,
+                               st_r.y, st_r.w, st_r.h);
         }
     }
 
@@ -3362,12 +3596,14 @@ void nov_draw_landed_overlay(SDL_Renderer *ren,
         } else if (land_screen == LAND_SHIPYARD && pui->shipyard.loaded &&
                    ships != NULL && ships->count > 0) {
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
+                               credits,
                                pilot != NULL ? &pilot->bits : NULL);
         } else if (land_screen == LAND_SHIPINFO && ships != NULL &&
                    ships->count > 0 && ships->selected >= 0 &&
                    ships->selected < ships->count) {
             /* The shipyard stays behind it; this is a modal over it. */
             draw_port_shipyard(ren, pui, win_w, win_h, ships, store, trade_in,
+                               credits,
                                pilot != NULL ? &pilot->bits : NULL);
             draw_port_shipinfo(ren, pui, win_w, win_h,
                                &ships->items[ships->selected], store);

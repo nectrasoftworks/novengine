@@ -529,13 +529,15 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 outfitter_checkout();
                 g_port.screen = LAND_HUB;
             } else if (hit == NOV_OUT_UP) {
-                g_port.outfit_shop.selected = (g_port.outfit_shop.selected +
-                                               g_port.outfit_shop.count - 1) %
-                                              g_port.outfit_shop.count;
+                /* PE scrolls the 4-wide grid by one ROW. */
+                if (g_port.outfit_shop.selected >= 4) {
+                    g_port.outfit_shop.selected -= 4;
+                }
             } else if (hit == NOV_OUT_DN) {
-                g_port.outfit_shop.selected =
-                    (g_port.outfit_shop.selected + 1) %
-                    g_port.outfit_shop.count;
+                if (g_port.outfit_shop.selected + 4 <
+                    g_port.outfit_shop.count) {
+                    g_port.outfit_shop.selected += 4;
+                }
             } else if (hit == NOV_OUT_SELL) {
                 /* PE item 4: the outfitter's Sell button. */
                 outfit_apply_sell(1);
@@ -546,30 +548,28 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 ke.key.keysym.sym = SDLK_RETURN;
                 SDL_PushEvent(&ke);
             } else if (hit == NOV_OUT_LIST) {
+                /* The list is the PE's 4-by-5 icon grid. */
                 SDL_Rect lr;
-                int row_h;
                 int view_w = 0;
                 int view_h = 0;
                 SDL_GetWindowSize(win, &view_w, &view_h);
                 view_w = nov_status_view_w(&sbar, view_w);
                 nov_port_dlg_layout(&pui.outfit, view_w, view_h);
                 nov_port_dlg_item_rect(&pui.outfit, NOV_OUT_LIST, &lr);
-                row_h = NOV_FONT_CELL_H + 6;
-                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
-                    int row = (my - lr.y - 2) / row_h;
-                    int show = lr.h / row_h;
-                    int start = g_port.outfit_shop.selected - show / 2;
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (start + show > g_port.outfit_shop.count) {
-                        start = g_port.outfit_shop.count - show;
-                    }
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (row >= 0 && start + row < g_port.outfit_shop.count) {
-                        g_port.outfit_shop.selected = start + row;
+                if (lr.w > 0 && lr.h > 0) {
+                    int col = (mx - lr.x) * NOV_PORT_GRID_COLS / lr.w;
+                    int row = (my - lr.y) * NOV_PORT_GRID_ROWS / lr.h;
+                    int start = nov_port_grid_first(
+                        g_port.outfit_shop.selected,
+                        g_port.outfit_shop.count);
+                    int idx;
+
+                    if (col >= 0 && col < NOV_PORT_GRID_COLS && row >= 0 &&
+                        row < NOV_PORT_GRID_ROWS) {
+                        idx = start + row * NOV_PORT_GRID_COLS + col;
+                        if (idx < g_port.outfit_shop.count) {
+                            g_port.outfit_shop.selected = idx;
+                        }
                     }
                 }
             }
@@ -592,12 +592,14 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit == NOV_SHY_INFO) {
                 g_port.screen = LAND_SHIPINFO;
             } else if (hit == NOV_SHY_UP) {
-                g_port.ship_shop.selected =
-                    (g_port.ship_shop.selected + g_port.ship_shop.count - 1) %
-                    g_port.ship_shop.count;
+                /* PE scrolls the 4-wide grid by one ROW. */
+                if (g_port.ship_shop.selected >= 4) {
+                    g_port.ship_shop.selected -= 4;
+                }
             } else if (hit == NOV_SHY_DN) {
-                g_port.ship_shop.selected =
-                    (g_port.ship_shop.selected + 1) % g_port.ship_shop.count;
+                if (g_port.ship_shop.selected + 4 < g_port.ship_shop.count) {
+                    g_port.ship_shop.selected += 4;
+                }
             } else if (hit == NOV_SHY_BUY) {
                 SDL_Event ke;
                 memset(&ke, 0, sizeof(ke));
@@ -605,30 +607,27 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                 ke.key.keysym.sym = SDLK_RETURN;
                 SDL_PushEvent(&ke);
             } else if (hit == NOV_SHY_LIST) {
+                /* The list is the PE's 4-by-5 icon grid. */
                 SDL_Rect lr;
-                int row_h;
                 int vw = 0;
                 int vh = 0;
                 SDL_GetWindowSize(win, &vw, &vh);
                 vw = nov_status_view_w(&sbar, vw);
                 nov_port_dlg_layout(&pui.shipyard, vw, vh);
                 nov_port_dlg_item_rect(&pui.shipyard, NOV_SHY_LIST, &lr);
-                row_h = NOV_FONT_CELL_H + 6;
-                if (row_h > 0 && my >= lr.y && my < lr.y + lr.h) {
-                    int row = (my - lr.y - 2) / row_h;
-                    int show = lr.h / row_h;
-                    int start = g_port.ship_shop.selected - show / 2;
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (start + show > g_port.ship_shop.count) {
-                        start = g_port.ship_shop.count - show;
-                    }
-                    if (start < 0) {
-                        start = 0;
-                    }
-                    if (row >= 0 && start + row < g_port.ship_shop.count) {
-                        g_port.ship_shop.selected = start + row;
+                if (lr.w > 0 && lr.h > 0) {
+                    int col = (mx - lr.x) * NOV_PORT_GRID_COLS / lr.w;
+                    int row = (my - lr.y) * NOV_PORT_GRID_ROWS / lr.h;
+                    int start = nov_port_grid_first(
+                        g_port.ship_shop.selected, g_port.ship_shop.count);
+                    int idx;
+
+                    if (col >= 0 && col < NOV_PORT_GRID_COLS && row >= 0 &&
+                        row < NOV_PORT_GRID_ROWS) {
+                        idx = start + row * NOV_PORT_GRID_COLS + col;
+                        if (idx < g_port.ship_shop.count) {
+                            g_port.ship_shop.selected = idx;
+                        }
                     }
                 }
             }

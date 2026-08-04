@@ -148,17 +148,37 @@ enum {
 
 /* DITL 1-based item indices used by main input. */
 enum {
-    NOV_OUT_BUY = 1,
+    /*
+     * PE FUN_0049fbb0 draws items {1,7,4,10,11} with captions
+     * {Done,Buy,Sell,up,down}: item 1 (the rightmost button) is DONE
+     * and item 7 (the leftmost of the three) is BUY. These were
+     * inverted, which put Done where Buy belongs and vice versa.
+     */
+    NOV_OUT_DONE = 1,
     NOV_OUT_SELL = 4,
     NOV_OUT_LIST = 5,
     NOV_OUT_DESC = 6,
-    NOV_OUT_DONE = 7,
+    NOV_OUT_BUY = 7,
     NOV_OUT_PREVIEW = 8,
     NOV_OUT_UP = 10,
     NOV_OUT_DN = 11,
-    NOV_OUT_STATUS = 3, /* "Can't have any more!" and friends */
+    /*
+     * Item 3 is a 29px-wide userItem the PE never draws into; the
+     * "Can't have any more!" status line (STR# 2002 219-222) is drawn
+     * INSIDE the stats box, at item9.top + 0x5d (FUN_00490c70).
+     */
     NOV_OUT_STATS = 9   /* Item Price / You Have / Item Mass / Available */
 };
+
+/* The shop lists are 4-wide, 5-tall icon GRIDS (PE scrolls them by 4). */
+enum { NOV_PORT_GRID_COLS = 4, NOV_PORT_GRID_ROWS = 5,
+       NOV_PORT_GRID_CELLS = 20 };
+
+/*
+ * First visible list index for a shop grid window holding `selected`,
+ * row-aligned the way the PE's DAT_007d4baa scroll base is.
+ */
+int nov_port_grid_first(int selected, int count);
 
 enum {
     NOV_SHY_BUY = 1,
@@ -290,6 +310,11 @@ typedef struct nov_port_ui {
     nov_i16        preview_id;
     int            preview_w;
     int            preview_h;
+    /* The 20 shop-grid cell icons (outfitter/shipyard, one at a time). */
+    SDL_Texture   *cell_tex[NOV_PORT_GRID_CELLS];
+    nov_i16        cell_id[NOV_PORT_GRID_CELLS];
+    int            cell_w[NOV_PORT_GRID_CELLS];
+    int            cell_h[NOV_PORT_GRID_CELLS];
     nov_bar_gamble gmb;
     int            offer_return;
     int            item_hub[NOV_DITL_MAX_ITEMS];
