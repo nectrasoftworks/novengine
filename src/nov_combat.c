@@ -938,7 +938,12 @@ int nov_combat_split_shot(nov_combat *c,
          * seeks one point — so "acquires its own" is modelled as the
          * child seeking whatever the pool is currently given.
          */
-        if ((sdef.flags2 & 0x0010u) != 0u) {
+        /*
+         * The "fire toward the nearest target" bit is read from the
+         * PARENT weapon (FUN_00420d30 tests parent Flags2 0x0010), not
+         * the child — a submunition seeks when its LAUNCHER says so. #51.
+         */
+        if ((pdef.flags2 & 0x0010u) != 0u) {
             s->seeking = 1;
         }
         made++;
@@ -1012,23 +1017,33 @@ int nov_combat_apply_jamming(nov_combat *c,
         nov_shot *s = &c->shots[i];
         nov_jam_result r;
 
-        if (!s->alive || !s->seeking || s->turn_away > 0.0f) {
+        /*
+         * A still-seeking shot is re-tested every frame — the stamped
+         * draws make the LOSE_LOCK / TURN_AWAY outcome idempotent, but
+         * the attack-parent roll below fires afresh each jammed frame,
+         * so an already-turned-away shot must NOT be skipped. #51.
+         */
+        if (!s->alive || !s->seeking) {
             continue;
         }
         r = nov_jam_check(s->jam_draw, s->seeker_flags, target_jam);
         if (r == NOV_JAM_NONE) {
             continue;
         }
-        if (r == NOV_JAM_TURN_AWAY) {
-            s->turn_away = 1.0f;
-        } else {
-            s->seeking = 0;
+        if (s->turn_away <= 0.0f) {
+            /* Apply the jam outcome once. */
+            if (r == NOV_JAM_TURN_AWAY) {
+                s->turn_away = 1.0f;
+            } else {
+                s->seeking = 0;
+            }
+            hit++;
         }
-        hit++;
         /*
          * Bible Seeker 0x8000 "may attack parent ship if jammed": not
-         * an alternative outcome but a 1-in-500 roll per jammed frame,
-         * on top of whatever the jam already did. The shot keeps
+         * an alternative outcome but a 1-in-500 roll EVERY jammed frame,
+         * on top of whatever the jam already did (~17% over a shot's
+         * life, not the 0.2% a single roll gives). The shot keeps
          * seeking and its team flips, so it hunts whoever launched it.
          */
         if ((s->seeker_flags & NOV_SEEK_ATTACK_PARENT) != 0u &&
