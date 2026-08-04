@@ -480,9 +480,11 @@ nov_i16 nov_misn_desc_id(nov_i16 misn_id)
 /*
  * Bible AvailRandom: the percent chance the mission shows up at all.
  *
- * PE: FUN_00441b40 [MisnAvail] — close, ours rolls from a stable hash of
- * the seed and the mission id, so a board rebuilt the same day is
- * unchanged.
+ * PE: FUN_00441b40 [MisnAvail] — match, ours reads the per-mission roll
+ * slot (nov_misn_rolls, the PE's DAT_00734c20 filled by
+ * nov_misn_reroll_availability), so a board rebuilt the same day is
+ * unchanged. The old "stable hash of the seed" description predated the
+ * roll table and no longer applied.
  */
 /*
  * PE: FUN_00441b40 — match, its `roll <= AvailRandom` test against the

@@ -141,8 +141,9 @@ int jettison_cargo(nov_pilot *pilot,
     if (tons <= 0) {
         return 0;
     }
-    /* One pod per five tons, at least one, never more than twelve. */
-    pods = (tons + 2) / 5;
+    /* One pod per five tons, TRUNCATED (PE 0x00575278 = 5.0), clamped
+     * to [1, 12]; (tons+2)/5 rounded and ran one high at mod 3 or 4. */
+    pods = tons / 5;
     if (pods < 1) {
         pods = 1;
     }
@@ -521,8 +522,9 @@ void land_status_deny(const nov_store *store, const nov_spob *sp)
  * A ModType 47 outfit with ModVal above zero arms a lethal bomb; a
  * ModType 50 arms the nonlethal kind, and a lethal one already aboard
  * takes precedence. The fuse is NOV_BOMB_FUSE_S of accumulated frame
- * time and restarts from zero at every stats rebuild — which is exactly
- * why a plot bomb can be carried between refits without ending the run.
+ * time SEEDED at rnd(100) (0044da75), so the countdown is 201-300 s, and
+ * it restarts at every stats rebuild — which is exactly why a plot bomb
+ * can be carried between refits without ending the run.
  *
  * At the end of it the PE plays a warning sound and then branches on the
  * kind: the lethal bomb sets the player's vitals to -1 and shows the
@@ -557,6 +559,14 @@ int check_bombs(nov_pilot *pil,
         }
         return 0;
     }
+    /*
+     * The PE seeds the fuse counter at rnd(100) and counts UP to 300,
+     * so the real countdown is 201-300 seconds — not a flat 300. A
+     * fresh fuse is exactly 0; seed it on that first tick.
+     */
+    if (*fuse == 0.0f) {
+        *fuse = (float)nov_rnd(100);
+    }
     *fuse += dt;
     if (*fuse < NOV_BOMB_FUSE_S) {
         return 0;
@@ -566,13 +576,14 @@ int check_bombs(nov_pilot *pil,
     if (pil->bomb_kind == 1) {
         nov_desc d;
 
+        (void)d;
+        /*
+         * The PE composes "Your <outfit> has exploded!" (idx 39 + name +
+         * 40/41) and falls back to idx 38 only when the outfit has no
+         * name — it loads NO dësc here, which we used to.
+         */
         if (nov_strl_get_one(store, 2002, 38, line, sizeof(line)) == NOV_OK) {
             nov_log("%s\n", line);
-        }
-        if (pil->bomb_desc >= 128 &&
-            nov_desc_load(&d, store, pil->bomb_desc) == NOV_OK &&
-            d.text[0] != '\0') {
-            nov_log("%s\n", d.text);
         }
         /*
          * The bomb's boom is the expiry default, bööm 128 — type 0
@@ -965,14 +976,6 @@ void demand_tribute(nov_stellar *ws,
     int new_legal = 0;
     int ci;
 
-    /* The demand itself is a crime, and it costs you landing rights. */
-    if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
-                               &new_legal)) {
-        nov_legal_set(lg, syst_id, new_legal);
-    }
-    (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
-                          NOV_CRIME_KILL);
-
     /*
      * Rating POINTS, not kills. 00480fa3 reads DAT_00735444 — the
      * strength-weighted accumulator — which is the same global the
@@ -981,6 +984,21 @@ void demand_tribute(nov_stellar *ws,
      * is unreachable in practice.
      */
     r = nov_dom_demand(&ws->dom, sp, pil->rating_points, wave_out, &launch);
+
+    /*
+     * The DEMAND is a crime, but a RELEASE is not — the PE's release arm
+     * contains no crime call at all. Charging one here blackened your
+     * record for voluntarily letting a world go. A world already yours
+     * (NONE) is not a fresh crime either.
+     */
+    if (r != NOV_DOM_RELEASED && r != NOV_DOM_NONE) {
+        if (nov_dom_status_penalty(sp, (int)nov_legal_get(lg, syst_id),
+                                   &new_legal)) {
+            nov_legal_set(lg, syst_id, new_legal);
+        }
+        (void)nov_legal_apply(lg, lmap, gt, syst_id, sp->government,
+                              NOV_CRIME_KILL);
+    }
     /*
      * The thinned (or, on release, restored) fleet count is persistent —
      * PE spöb +0x466 lives on the resident table and in the pilot file.

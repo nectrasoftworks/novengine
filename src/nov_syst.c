@@ -176,27 +176,26 @@ nov_i16 nov_syst_pick_dude(const nov_syst *s, unsigned roll)
     if (s == NULL) {
         return -1;
     }
+    /*
+     * The PE sums every listed düde's weight and returns -1 on an empty
+     * total — there is no first-dude fallback; an all-zero system spawns
+     * nothing (matching nov_dude_pick_ship, #98).
+     */
     for (i = 0; i < 8; i++) {
-        if (s->dude_types[i] >= 128 && s->dude_probs[i] > 0) {
+        if (s->dude_types[i] >= 128) {
             total += (int)s->dude_probs[i];
         }
     }
     if (total <= 0) {
-        /* No weights: first listed dude (PE tolerates sparse tables). */
-        for (i = 0; i < 8; i++) {
-            if (s->dude_types[i] >= 128) {
-                return s->dude_types[i];
-            }
-        }
         return -1;
     }
     pick = roll % (unsigned)total;
     for (i = 0; i < 8; i++) {
-        if (s->dude_types[i] < 128 || s->dude_probs[i] <= 0) {
+        if (s->dude_types[i] < 128) {
             continue;
         }
         acc += (int)s->dude_probs[i];
-        if (pick < (unsigned)acc) {
+        if (pick < (unsigned)acc && s->dude_probs[i] != 0) {
             return s->dude_types[i];
         }
     }

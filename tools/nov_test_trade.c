@@ -266,6 +266,19 @@ int main(void)
         }
         expect(pods == 2, "ten tons leave as two pods");
 
+        /* floor(tons/5), not a rounded (tons+2)/5: 13 tons is 2 pods. */
+        memset(&tr, 0, sizeof(tr));
+        jp.cargo[0] = 13;
+        (void)jettison_cargo(&jp, &tr, NULL, NULL, 0.0f, 0.0f, 0.0f, 0.0f,
+                             0.0f, 0, &lost);
+        pods = 0;
+        for (i = 0; i < NOV_MAX_PICKUPS; i++) {
+            if (tr.pickups[i].alive) {
+                pods++;
+            }
+        }
+        expect(pods == 2, "thirteen tons truncate to two pods, not three");
+
         /* The clamp at both ends. */
         memset(&tr, 0, sizeof(tr));
         jp.cargo[0] = 1;

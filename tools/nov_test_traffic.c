@@ -355,12 +355,15 @@ int main(void)
             expect(first == 25 && second == 75,
                    "dude probabilities are honoured");
         }
-        /* Unweighted table falls back to the first listed dude. */
+        /*
+         * An all-zero-weight table spawns NOTHING (PE returns -1; there
+         * is no first-dude fallback), matching nov_dude_pick_ship.
+         */
         memset(&sy, 0, sizeof(sy));
         sy.dude_types[0] = -1;
-        sy.dude_types[1] = 205;
-        expect(nov_syst_pick_dude(&sy, 9) == 205,
-               "unweighted table uses the first real dude");
+        sy.dude_types[1] = 205; /* listed, but weight 0 */
+        expect(nov_syst_pick_dude(&sy, 9) == -1,
+               "an all-zero-weight system spawns nothing");
         memset(&sy, 0, sizeof(sy));
         expect(nov_syst_pick_dude(&sy, 1) == -1,
                "a system with no dudes picks nothing");
