@@ -293,6 +293,18 @@ reader would have trusted.
 | `nov_misn_roll_ok` / `nov_misn_avail_record_ok` / `nov_misn_avail_rating_ok` | FUN_00441b40 | `subset` (holds) | The three availability gates verified against MisnAvail: AvailRandom passes on roll <= AvailRandom (>= 100 always, < 1 never); AvailRecord is record >= AvailRecord for positive, record <= AvailRecord for negative, with the -32000/-32001 dominated bands; AvailRating is rating >= AvailRating (< 1 ignored). MisnAvail's closing loop also matches the mission index at runtime image +0x4d, independently confirming the #46 id offset. #51. |
 | `nov_board_capture_pct` | FUN_00484230 | `match` (holds) | Verified against the capture tail: strength/(target x 10) x 100, +10 when crew > target_crew x 5, marines in the numerator, the negative-marines flat add, +5 - rnd(11) jitter, clamp [1, 75], and the govt-0x800 / can't-hire zeroes. read_bytes confirms every constant: escort frac 0.1 (_DAT_00575920), crew factor 10.0 (_DAT_00575928), x100 (_DAT_005758f8), max 0x4b. The PE truncates the base pct before the integer additions; since those are all integers, floor(base)+ints == floor(base+ints), so our end-truncation is equivalent. #51. |
 
+## Bible-only band (57 functions)
+
+The 57 match claims anchored to a Bible field rather than a PE routine
+(`nov_spob_is_hypergate` Flags2 0x1000, `nov_weap_is_turret` Guidance
+3/4/7/8/9/10, `nov_ship_jump_days` = 1 + (mass>99) + (mass>199), the
+guidance-mode predicates, the dësc-id ranges, the QuickDraw PackBits
+unpackers, ...) have no distinct PE function to decompile — the field
+value IS the specification. They are exercised on the shipped data by
+the corpus and validate tests. Spot-checked `nov_ship_jump_days` (holds)
+and the guidance overlaps (PD 9/10 subset of turret 3/4/7/8/9/10, as
+EV Nova defines). Verified to the extent the Bible allows.
+
 ## Progress note (this session)
 
 Swept the combat/damage, economy, AI and mission-availability priority
