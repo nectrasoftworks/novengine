@@ -150,25 +150,55 @@ static void join(char *out,
 /*
  * Highest DispWeight first; ties keep the order they were gathered.
  *
- * PE: FUN_0049c050 — match, its repeated highest-weight sweep (it
- * re-scans for the next weight rather than sorting in place; the order
- * it emits is the same).
+ * The PE re-scans for the next-highest weight rather than sorting in
+ * place, and within one weight it takes the candidates in ascending
+ * resource-index order. So the tie-break must be STABLE — an unstable
+ * swap sort transposed equal-weight extras. A stable descending
+ * insertion sort over an id-ordered gather reproduces the PE order.
+ *
+ * PE: FUN_0049c050 — match, its repeated highest-weight sweep.
  */
 static void sort_entries(pi_entry *list, int n)
 {
     int i;
-    int j;
 
-    for (i = 0; i + 1 < n; i++) {
-        for (j = i + 1; j < n; j++) {
-            if (list[j].weight > list[i].weight) {
-                pi_entry tmp = list[i];
+    for (i = 1; i < n; i++) {
+        pi_entry key = list[i];
+        int j = i - 1;
 
-                list[i] = list[j];
-                list[j] = tmp;
-            }
+        while (j >= 0 && list[j].weight < key.weight) {
+            list[j + 1] = list[j];
+            j--;
         }
+        list[j + 1] = key;
     }
+}
+
+/*
+ * Inventory indices in ascending outfit-id order. The PE sweeps its
+ * dense resource-indexed outfit array (id = 128 + index), not the
+ * save's pickup order, so the LCName group leader is the lowest-id
+ * member and equal-weight ties fall in id order. #51.
+ */
+static int inv_id_order(const nov_pilot *p, int *ord, int cap)
+{
+    int n = 0;
+    int a;
+
+    for (a = 0; a < p->inv_count && n < cap; a++) {
+        ord[n++] = a;
+    }
+    for (a = 1; a < n; a++) {
+        int key = ord[a];
+        int b = a - 1;
+
+        while (b >= 0 && p->inv[ord[b]].id > p->inv[key].id) {
+            ord[b + 1] = ord[b];
+            b--;
+        }
+        ord[b + 1] = key;
+    }
+    return n;
 }
 
 /*
@@ -405,8 +435,10 @@ int nov_playerinfo_extras(char *out,
                           int trade_in)
 {
     pi_entry list[NOV_PORT_INV_MAX];
+    int ord[NOV_PORT_INV_MAX];
+    int no;
     int n = 0;
-    int i;
+    int ii;
 
     if (out == NULL || sz == 0) {
         return -1;
@@ -416,7 +448,9 @@ int nov_playerinfo_extras(char *out,
         return 0;
     }
 
-    for (i = 0; i < pilot->inv_count; i++) {
+    no = inv_id_order(pilot, ord, NOV_PORT_INV_MAX);
+    for (ii = 0; ii < no; ii++) {
+        int i = ord[ii];
         nov_outf o;
         const char *one;
         const char *many;
@@ -623,9 +657,9 @@ int nov_playerinfo_finance_line(char *out,
 /*
  * PE: FUN_0049c050 — match, its third blob's outfit arm: honors are
  * grouped by the same LCName leader as the extras, their counts summed,
- * sorted by the leader's DispWeight, and each emitted as a counted
- * phrase ("a medal of valour", "two medals of valour") — not a bare
- * name.
+ * and emitted in ascending resource-index order (NOT by DispWeight, and
+ * that is the difference from the extras arm), each as a counted phrase
+ * ("a medal of valour", "two medals of valour") — not a bare name.
  */
 int nov_playerinfo_honor_outfits(const nov_store *store,
                                  const nov_pilot *pilot,
@@ -633,20 +667,25 @@ int nov_playerinfo_honor_outfits(const nov_store *store,
                                  int max_names)
 {
     pi_entry list[NOV_PORT_INV_MAX];
+    int ord[NOV_PORT_INV_MAX];
+    int no;
     int n = 0;
     int i;
+    int ii;
 
     if (names == NULL || max_names <= 0 || pilot == NULL) {
         return 0;
     }
-    for (i = 0; i < pilot->inv_count; i++) {
+    no = inv_id_order(pilot, ord, NOV_PORT_INV_MAX);
+    for (ii = 0; ii < no; ii++) {
         nov_outf o;
         const char *one;
         const char *many;
         int k;
         int merged = 0;
+        int j = ord[ii];
 
-        if (!owned_outf(store, pilot, i, &o) || (o.flags & 0x2000) == 0) {
+        if (!owned_outf(store, pilot, j, &o) || (o.flags & 0x2000) == 0) {
             continue;
         }
         one = o.lc_name[0] != '\0' ? o.lc_name : o.name;
@@ -656,7 +695,7 @@ int nov_playerinfo_honor_outfits(const nov_store *store,
         }
         for (k = 0; k < n; k++) {
             if (strcmp(list[k].one, one) == 0) {
-                list[k].count += (int)pilot->inv[i].count;
+                list[k].count += (int)pilot->inv[j].count;
                 merged = 1;
                 break;
             }
@@ -664,13 +703,18 @@ int nov_playerinfo_honor_outfits(const nov_store *store,
         if (merged || n >= (int)(sizeof(list) / sizeof(list[0]))) {
             continue;
         }
-        list[n].count = (int)pilot->inv[i].count;
+        list[n].count = (int)pilot->inv[j].count;
         list[n].weight = (int)o.disp_weight;
         snprintf(list[n].one, sizeof(list[n].one), "%.63s", one);
         snprintf(list[n].many, sizeof(list[n].many), "%.63s", many);
         n++;
     }
-    sort_entries(list, n);
+    /*
+     * Honors are emitted in ascending resource-index (id) order with NO
+     * DispWeight sort — the PE's final pass over FUN_0049c050 walks the
+     * outfit array once. The id-ordered gather above already produces
+     * that order, so do not re-sort. #51.
+     */
     if (n > max_names) {
         n = max_names;
     }
