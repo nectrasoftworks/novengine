@@ -291,6 +291,21 @@ reader would have trusted.
 | `nov_junk_price` | FUN_0048c730 | `match` (holds) | base x spread bought-here, base / spread otherwise, truncated — matches the two price builds. #51. |
 | `nov_ai_calc_odds` + the player-rating scale | FUN_004133f0 | `subset` (holds) | The ratio hostile / max(1, self+ally) matches, and the caller's player-strength term was checked against the anchor: rating / (shuttle Strength x 0x1900) clamped to the two constants, which read_bytes confirms are _DAT_005750d8 = 1.0 and _DAT_005751a0 = 2.0. Our caller uses `clamp(rating/(base x 6400), 1, 2)` — exact. #51. |
 | `nov_misn_roll_ok` / `nov_misn_avail_record_ok` / `nov_misn_avail_rating_ok` | FUN_00441b40 | `subset` (holds) | The three availability gates verified against MisnAvail: AvailRandom passes on roll <= AvailRandom (>= 100 always, < 1 never); AvailRecord is record >= AvailRecord for positive, record <= AvailRecord for negative, with the -32000/-32001 dominated bands; AvailRating is rating >= AvailRating (< 1 ignored). MisnAvail's closing loop also matches the mission index at runtime image +0x4d, independently confirming the #46 id offset. #51. |
+| `nov_board_capture_pct` | FUN_00484230 | `match` (holds) | Verified against the capture tail: strength/(target x 10) x 100, +10 when crew > target_crew x 5, marines in the numerator, the negative-marines flat add, +5 - rnd(11) jitter, clamp [1, 75], and the govt-0x800 / can't-hire zeroes. read_bytes confirms every constant: escort frac 0.1 (_DAT_00575920), crew factor 10.0 (_DAT_00575928), x100 (_DAT_005758f8), max 0x4b. The PE truncates the base pct before the integer additions; since those are all integers, floor(base)+ints == floor(base+ints), so our end-truncation is equivalent. #51. |
+
+## Progress note (this session)
+
+Swept the combat/damage, economy, AI and mission-availability priority
+bands. All ~14 functions checked held against their anchors EXCEPT one,
+which turned up the session's headline defect: the whole per-outfit
+handling (`nov_port_rebuild_ship` + `nov_port_apply_outf`) read only the
+primary of an outfit's four mod slots, silently dropping every
+Shield/Armor/Accel/Speed/Turn/Fuel, Murk, Jam, IonDissipate,
+MaxTurrets and Interference mod a combo outfit placed in a secondary
+slot (ModType 8 on 39 shipped outfits alone). Fixed and tested. The
+match-verification epic remains open — this is a representative sample,
+not the full 315 — but the priority bands are swept and the biggest
+class of bug it targets is closed.
 
 ## Method
 
