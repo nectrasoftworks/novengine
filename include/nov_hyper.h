@@ -42,7 +42,12 @@ extern "C" {
 #define NOV_HYPER_ONSET_X2 1.5f
 
 /* PE _DAT_00575610: velocity is clamped per axis to maxSpeed * 1.8. */
-#define NOV_HYPER_VEL_CAP 1.8f
+/*
+ * The in-jump magnitude clamp is plain GetMaxSpeed (afterburner off) —
+ * 1x. The 1.8x the old value used belongs to the afterburner block,
+ * which the hyper range never enters.
+ */
+#define NOV_HYPER_VEL_CAP 1.0f
 
 /* PE 0x575600: arrival distance from the destination system's centre. */
 #define NOV_HYPER_ARRIVE_DIST 1350.0f

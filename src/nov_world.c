@@ -210,7 +210,7 @@ int nov_stellar_animates(const nov_stellar *st)
      * CustPicID (see nov_stellar_anim_step). A gate that is no longer in
      * use still animates until it has closed back down to frame 0.
      */
-    if (nov_spob_is_transit(&st->spob)) {
+    if (nov_spob_is_hypergate(&st->spob)) {
         return st->gate_active > 0.0f || st->frame > 0;
     }
     inverted = (st->spob.flags2 & NOV_SPOB2_ANIM_DEAD) != 0u;
@@ -221,9 +221,11 @@ int nov_stellar_animates(const nov_stellar *st)
 /*
  * Advance one stellar's animation.
  *
- * PE: FUN_0042cd10 — close, AnimDelay, Frame0Bias, Flags2 0x0001 / 0x0002
- * and the gate's open-work-close strip; the PE advances frames through its
- * sprite library (FUN_004781f0) instead of a per-stellar timer.
+ * PE: FUN_0042cd10 — match. It keeps a per-stellar timer (spob+0x490 +=
+ * frameDelta, compared against AnimDelay at +0x470); the gate branch is
+ * the hypergate flag 0x1000 alone (wormholes take the plain strip);
+ * AnimDelay 0 steps every frame; and the out-of-range split defaults to
+ * floor(frames/2).
  */
 void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
 {
@@ -241,9 +243,13 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
             st->gate_active = 0.0f;
         }
     }
-    if (st->anim_delay <= 0.0f) {
-        return;
-    }
+    /*
+     * AnimDelay 0 means EVERY frame, not never: the PE steps when
+     * frames <= its per-stellar timer, and 0 <= timer is always true.
+     * All 35 shipped hypergates sit in the zero bucket, so a zero here
+     * must animate, not freeze. A step of 0 is clamped to dt below so
+     * exactly one frame advances per call.
+     */
     sp = nov_stellar_current_sprite(st, NULL, NULL);
     if (sp == NULL) {
         return;
@@ -267,16 +273,20 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
      * opening backwards down to frame 0, where it rests closed. Cycling
      * the whole strip modulo is what made gates open and shut forever.
      */
-    if (nov_spob_is_transit(&st->spob)) {
+    if (nov_spob_is_hypergate(&st->spob)) {
         int split = st->spob.cust_pic_id;
         int active = st->gate_active > 0.0f;
 
+        /* Out-of-range CustPicID splits at floor(frames/2), as the PE. */
         if (split < 1 || split >= frames - 1) {
-            split = (frames + 1) / 2;
+            split = frames / 2;
         }
         step = st->anim_delay;
         if (active && st->frame == split && st->spob.frame0_bias > 1) {
             step *= (float)st->spob.frame0_bias;
+        }
+        if (step <= 0.0f) {
+            step = dt; /* AnimDelay 0: one frame per call */
         }
         st->anim_t += dt;
         while (st->anim_t >= step) {
@@ -315,6 +325,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
             if (active && st->frame == split && st->spob.frame0_bias > 1) {
                 step *= (float)st->spob.frame0_bias;
             }
+            if (step <= 0.0f) {
+                step = dt;
+            }
         }
         return;
     }
@@ -328,6 +341,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
     step = st->anim_delay;
     if (st->frame == 0 && st->spob.frame0_bias > 1) {
         step *= (float)st->spob.frame0_bias;
+    }
+    if (step <= 0.0f) {
+        step = dt; /* AnimDelay 0: one frame per call */
     }
 
     st->anim_t += dt;
@@ -353,6 +369,9 @@ void nov_stellar_anim_step(nov_stellar *st, float dt, int (*rnd)(int))
         step = st->anim_delay;
         if (st->frame == 0 && st->spob.frame0_bias > 1) {
             step *= (float)st->spob.frame0_bias;
+        }
+        if (step <= 0.0f) {
+            step = dt;
         }
     }
 }
@@ -668,7 +687,12 @@ int nov_world_load_system(nov_world *w,
          *
          * PE: FUN_004b4690 — close, the START_DEAD arm.
          */
-        if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u && spob.strength > 0) {
+        /*
+         * The PE's START_DEAD arm has no Strength condition — Flags2
+         * 0x0040 alone starts the stellar destroyed (no shipped spöb
+         * sets it, so this is plug-in-only).
+         */
+        if ((spob.flags2 & NOV_SPOB2_START_DEAD) != 0u) {
             st->destroyed = 1;
             st->armour = -1;
             st->regen_days = spob.dead_time;

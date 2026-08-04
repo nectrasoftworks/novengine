@@ -288,7 +288,8 @@ void nov_hyper_cancel(nov_hyper *h)
  *
  * PE: FUN_0044aa70 [UpdatePlayer], 0044c4e9 … 0044d000 — close. Same two
  * phases, same 0.98 per-frame velocity decay while not fast-jumping,
- * same GetMaxSpeed x 1.8 per-axis cap, same steer override and the same
+ * a GetMaxSpeed magnitude cap (1x, afterburner off), same steer override
+ * and the same
  * 10-degree test that picks the x2 warp-up sound. The PE finishes when
  * the 30-frame timer has run *and* the warp-up sound has stopped; with
  * no audio clock to consult this uses the PE's own watchdog
@@ -369,20 +370,23 @@ nov_hyper_status nov_hyper_step(nov_hyper *h,
         body->vx *= damp;
         body->vy *= damp;
     }
+    /*
+     * The only clamp inside the hyper range (0044c4e9..0044d000) is on
+     * the velocity MAGNITUDE (+0x48) against plain GetMaxSpeed with the
+     * afterburner OFF — 1x, not 1.8x, and not per-axis. The 1.8x cap
+     * belongs to the afterburner block outside the jump; capping the
+     * axes at 1.8x let a jumping ship cover up to 80% more ground.
+     */
     {
         float cap = max_speed * NOV_HYPER_VEL_CAP;
+        float sp2 = body->vx * body->vx + body->vy * body->vy;
 
-        if (body->vx > cap) {
-            body->vx = cap;
-        }
-        if (body->vx < -cap) {
-            body->vx = -cap;
-        }
-        if (body->vy > cap) {
-            body->vy = cap;
-        }
-        if (body->vy < -cap) {
-            body->vy = -cap;
+        if (cap > 0.0f && sp2 > cap * cap) {
+            float sp = (float)sqrt((double)sp2);
+            float k = cap / sp;
+
+            body->vx *= k;
+            body->vy *= k;
         }
     }
 
