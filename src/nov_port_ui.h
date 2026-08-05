@@ -54,6 +54,20 @@ enum {
     NOV_PICT_MISSION = 8505,
     NOV_PICT_TRADE = 8510,
     NOV_PICT_OFFER = 8528,
+    /*
+     * The pictless offer (DLOG 1016) is dressed from the three-slice
+     * "Mission offer" art, and the generic text/briefing dialog (DLOG
+     * 3003) from its own triple — PE FUN_00442510 loads 8521-8523,
+     * FUN_004982a0 loads 8524-8526, upper/middle/lower.
+     */
+    NOV_PICT_OFFER_TOP = 8521,
+    NOV_PICT_OFFER_MID = 8522,
+    NOV_PICT_OFFER_BOT = 8523,
+    NOV_PICT_BRIEF_TOP = 8524,
+    NOV_PICT_BRIEF_MID = 8525,
+    NOV_PICT_BRIEF_BOT = 8526,
+    /* Generic text dialog (PE 0xbbb in FUN_004982a0). */
+    NOV_DLOG_DESC = 3003,
     NOV_PICT_GAMBLE = 8529,
     NOV_PICT_NEWS = 9000,
     NOV_STR_BUTTONS = 150,
@@ -234,10 +248,33 @@ enum {
     NOV_TRD_STATUS = 15
 };
 
+/*
+ * PE DITL 1016 "Single Mission" (1020 with a picture well at item 8).
+ * Items 1/2 are the Accept/Refuse pair; item 6 is the single centred
+ * button a can't-refuse mission shows instead (PE FUN_004a1670 swaps
+ * its rect in for item 1's). Items 4/5/7 sit below the DLOG frame and
+ * are the map/info/escorts hotkey handlers; 9/10 are the text scroll
+ * arrows (captions STR# 150 [19]"^" / [20]"&").
+ */
 enum {
     NOV_OFF_ACCEPT = 1,
     NOV_OFF_REFUSE = 2,
-    NOV_OFF_TEXT = 3
+    NOV_OFF_TEXT = 3,
+    NOV_OFF_MAP = 4,
+    NOV_OFF_INFO = 5,
+    NOV_OFF_OKAY = 6,
+    NOV_OFF_ESCORTS = 7,
+    NOV_OFF_PICT = 8,
+    NOV_OFF_UP = 9,
+    NOV_OFF_DOWN = 10
+};
+
+/* PE DITL 3003 "Desc Dialog" — the generic text/briefing window. */
+enum {
+    NOV_DSC_OKAY = 1,
+    NOV_DSC_TEXT = 3,
+    NOV_DSC_UP = 5,
+    NOV_DSC_DOWN = 6
 };
 
 enum {
@@ -262,6 +299,21 @@ typedef struct nov_port_dlg {
     nov_i16      dlog_id;
     nov_i16      pict_id;
 } nov_port_dlg;
+
+/*
+ * The PE's three-slice stretchable panel: an upper strip, a middle band
+ * cropped to whatever height the window needs, and a lower strip pinned
+ * to the window bottom (FUN_00447680's pictless arm).
+ */
+typedef struct nov_slice_panel {
+    SDL_Texture *top;
+    SDL_Texture *mid;
+    SDL_Texture *bot;
+    int          w;
+    int          top_h;
+    int          mid_h;
+    int          bot_h;
+} nov_slice_panel;
 
 typedef struct nov_bar_gamble {
     int  bet;
@@ -298,6 +350,21 @@ typedef struct nov_port_ui {
     nov_port_dlg   plunder;  /* PE DLOG 1011 */
     nov_port_dlg   comm;     /* PE DLOG 1007 */
     nov_port_dlg   map;     /* PE DLOG 2000, chrome PICT 8509 */
+    /* Generic text/briefing dialog (PE DLOG 3003; chrome is slices). */
+    nov_port_dlg   desc_dlg;
+    /* Offer / briefing slice art (PICT 8521-8523 / 8524-8526). */
+    nov_slice_panel offer_art;
+    nov_slice_panel brief_art;
+    /*
+     * The offer buttons the last draw put on screen — the PE mutates its
+     * DITL rects at open (FUN_00442510) and hit-tests only those
+     * (FUN_004a1670); we cache the equivalent so clicks test what was
+     * drawn, never the raw DITL.
+     */
+    SDL_Rect       off_yes_r;
+    SDL_Rect       off_no_r;
+    int            off_two;       /* 1 = Accept+Refuse, 0 = single Okay */
+    int            off_hit_valid;
     int            escort_sel; /* selected used-index 0..count-1 */
     nov_strl       btn_labels;
     /* The three art rows of DrawButton 004a3340: bright, click, grey. */
@@ -391,6 +458,40 @@ void nov_port_ui_draw_plunder(SDL_Renderer *ren,
 void nov_port_dlg_layout(nov_port_dlg *d, int view_w, int view_h);
 void nov_port_dlg_item_rect(const nov_port_dlg *d, int item1, SDL_Rect *r);
 int nov_port_dlg_hit(const nov_port_dlg *d, int mx, int my);
+
+/*
+ * Lay the mission-offer dialog out for this mission and its expanded
+ * offer text: pick the captions (Bible AcceptButton/RefuseButton over
+ * STR# 150 [50]"Yes"/[51]"No", or [27]"Okay" when the mission cannot be
+ * refused), size the buttons to the wider caption, shrink the window to
+ * the text and cache the button rects for nov_port_ui_offer_hit.
+ * Returns 1 for the Accept/Refuse pair, 0 for the single Okay, -1 when
+ * the dialog resources are absent (caller falls back; no rects cached).
+ *
+ * PE: FUN_00442510 [MisnOfferDialog] — close, its DITL-mutation pass
+ * (button widths, item 6 centring, the pictless vertical shrink).
+ */
+int nov_port_ui_offer_layout(nov_port_ui *p,
+                             int view_w,
+                             int view_h,
+                             const nov_misn *m,
+                             const char *text,
+                             SDL_Rect *panel_r,
+                             SDL_Rect *text_r,
+                             char *yes,
+                             size_t yes_sz,
+                             char *no,
+                             size_t no_sz);
+
+/*
+ * Which offer button a click lands on: NOV_OFF_ACCEPT, NOV_OFF_REFUSE
+ * or 0. Tests only the rects the last draw cached — a can't-refuse
+ * mission has a single button and it accepts.
+ *
+ * PE: FUN_004a1670 [OfferButtonTrack] — subset, its rect set and item
+ * mapping; the PE also tracks the press until release and highlights.
+ */
+int nov_port_ui_offer_hit(const nov_port_ui *p, int mx, int my);
 
 /*
  * Draw the star map's dialog chrome (PICT 8509 over DLOG 2000) and its six

@@ -102,6 +102,16 @@ int nov_font_draw_wrapped(void *sdl_renderer,
                           const char *text,
                           int scale);
 
+/*
+ * Height nov_font_draw_wrapped would need for `text` in a `max_w` box,
+ * with no height limit and nothing drawn. For sizing a panel to its
+ * text before the first draw call.
+ *
+ * PE: none directly — stands in for the TE text-height read the PE
+ * sizes its offer and briefing panels with.
+ */
+int nov_font_wrap_h(int max_w, const char *text, int scale);
+
 #ifdef __cplusplus
 }
 #endif

@@ -168,6 +168,28 @@ static SDL_Texture *frame_texture(SDL_Renderer *ren, const nov_sprite *sp, int f
 
 
 /*
+ * Drop a three-slice panel's textures.
+ *
+ * PE: FUN_00442510's teardown loop over DAT_007742d8 — close.
+ */
+static void slice_panel_free(nov_slice_panel *sp)
+{
+    if (sp == NULL) {
+        return;
+    }
+    if (sp->top != NULL) {
+        SDL_DestroyTexture(sp->top);
+    }
+    if (sp->mid != NULL) {
+        SDL_DestroyTexture(sp->mid);
+    }
+    if (sp->bot != NULL) {
+        SDL_DestroyTexture(sp->bot);
+    }
+    memset(sp, 0, sizeof(*sp));
+}
+
+/*
  * Drop a dialog's chrome texture and forget it.
  *
  * PE: none — SDL teardown; PE disposes the Mac dialog record.
@@ -209,6 +231,9 @@ void nov_port_ui_free(port_ui *p)
     port_dlg_free(&p->shipinfo_plain);
     port_dlg_free(&p->plunder);
     port_dlg_free(&p->comm);
+    port_dlg_free(&p->desc_dlg);
+    slice_panel_free(&p->offer_art);
+    slice_panel_free(&p->brief_art);
     if (p->btn_c_l) { SDL_DestroyTexture(p->btn_c_l); p->btn_c_l = NULL; }
     if (p->btn_c_m) { SDL_DestroyTexture(p->btn_c_m); p->btn_c_m = NULL; }
     if (p->btn_c_r) { SDL_DestroyTexture(p->btn_c_r); p->btn_c_r = NULL; }
@@ -346,6 +371,130 @@ static int port_dlg_load(port_dlg *d,
 }
 
 /*
+ * Load a dialog whose chrome is not a single PICT: DLOG bounds and DITL
+ * items only. The pictless offer (DLOG 1016) and the generic briefing
+ * (DLOG 3003) are dressed from three-slice art instead.
+ *
+ * PE: FUN_004cf760 [NewDialogFromRes] — close; the PE loads its slice
+ * PICTs separately too (FUN_00442510 / FUN_004982a0).
+ */
+static int port_dlg_load_nopict(port_dlg *d,
+                                const nov_store *store,
+                                nov_i16 dlog_id)
+{
+    if (d == NULL || store == NULL) {
+        return NOV_ERR_ARG;
+    }
+    port_dlg_free(d);
+    if (nov_dlog_load(&d->dlog, store, dlog_id) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    if (nov_ditl_load(&d->ditl, store, dlog_id) != NOV_OK) {
+        return NOV_ERR_NOTFOUND;
+    }
+    d->dlog_id = dlog_id;
+    d->pict_id = -1;
+    d->loaded = 1;
+    return NOV_OK;
+}
+
+/*
+ * Load one three-slice panel's art.
+ *
+ * PE: FUN_00442510 loads 0x2149-0x214b, FUN_004982a0 0x214c-0x214e —
+ * close.
+ */
+static void slice_panel_load(nov_slice_panel *sp,
+                             SDL_Renderer *ren,
+                             const nov_store *store,
+                             nov_i16 top_id,
+                             nov_i16 mid_id,
+                             nov_i16 bot_id)
+{
+    int w = 0;
+
+    if (sp == NULL) {
+        return;
+    }
+    slice_panel_free(sp);
+    sp->top = load_pict_tex(ren, store, top_id, &w, &sp->top_h);
+    if (w > sp->w) {
+        sp->w = w;
+    }
+    sp->mid = load_pict_tex(ren, store, mid_id, &w, &sp->mid_h);
+    if (w > sp->w) {
+        sp->w = w;
+    }
+    sp->bot = load_pict_tex(ren, store, bot_id, &w, &sp->bot_h);
+    if (w > sp->w) {
+        sp->w = w;
+    }
+}
+
+/*
+ * Draw a three-slice panel into a rect: upper strip at the top, lower
+ * strip pinned to the bottom, the middle band cropped to the space
+ * between. Falls back to a flat panel when the art is missing, so a
+ * fixture-only build still shows a window.
+ *
+ * PE: FUN_00447680 [MisnOfferDraw] pictless arm / FUN_00499870 — close,
+ * the slice placement; the PE clips the middle rather than scaling and
+ * so do we (vertically; width scales with the fitted window).
+ */
+static void draw_slice_panel(SDL_Renderer *ren,
+                             const nov_slice_panel *sp,
+                             const SDL_Rect *panel)
+{
+    int top_h;
+    int bot_h;
+
+    if (ren == NULL || panel == NULL || panel->w < 2 || panel->h < 2) {
+        return;
+    }
+    if (sp == NULL || sp->top == NULL || sp->mid == NULL || sp->bot == NULL ||
+        sp->w <= 0 || sp->top_h <= 0 || sp->mid_h <= 0 || sp->bot_h <= 0) {
+        SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
+        SDL_RenderFillRect(ren, (const SDL_Rect *)panel);
+        SDL_SetRenderDrawColor(ren, 120, 140, 180, 255);
+        SDL_RenderDrawRect(ren, (const SDL_Rect *)panel);
+        return;
+    }
+    /* Slice heights follow the horizontal fit, as the whole window does. */
+    top_h = (sp->top_h * panel->w) / sp->w;
+    bot_h = (sp->bot_h * panel->w) / sp->w;
+    if (top_h + bot_h > panel->h) {
+        top_h = panel->h / 2;
+        bot_h = panel->h - top_h;
+    }
+    {
+        SDL_Rect dst;
+
+        dst.x = panel->x;
+        dst.y = panel->y;
+        dst.w = panel->w;
+        dst.h = top_h;
+        SDL_RenderCopy(ren, sp->top, NULL, &dst);
+        dst.y = panel->y + panel->h - bot_h;
+        dst.h = bot_h;
+        SDL_RenderCopy(ren, sp->bot, NULL, &dst);
+        dst.y = panel->y + top_h;
+        dst.h = panel->h - top_h - bot_h;
+        if (dst.h > 0) {
+            SDL_Rect src;
+            int need;
+
+            /* Crop the band to the height the window needs (PE clips). */
+            need = (dst.h * sp->w) / (panel->w > 0 ? panel->w : 1);
+            src.x = 0;
+            src.y = 0;
+            src.w = sp->w;
+            src.h = need > 0 && need <= sp->mid_h ? need : sp->mid_h;
+            SDL_RenderCopy(ren, sp->mid, &src, &dst);
+        }
+    }
+}
+
+/*
  * Preload every port dialog once.
  *
  * PE: none — PE opens each dialog only while it is on screen; we hold
@@ -388,10 +537,22 @@ int nov_port_ui_load_all(port_ui *p, SDL_Renderer *ren, const nov_store *store)
         NOV_OK) {
         n_ok++;
     }
-    if (port_dlg_load(&p->offer, ren, store, NOV_DLOG_OFFER, NOV_PICT_OFFER) ==
-        NOV_OK) {
+    /*
+     * The offer we show is always the pictless DLOG 1016 variant (no
+     * mission-picture parsing yet), whose chrome is the 8521-8523
+     * slices — PICT 8528 belongs to DLOG 1020 and is not loaded.
+     */
+    if (port_dlg_load_nopict(&p->offer, store, NOV_DLOG_OFFER) == NOV_OK) {
         n_ok++;
     }
+    slice_panel_load(&p->offer_art, ren, store, NOV_PICT_OFFER_TOP,
+                     NOV_PICT_OFFER_MID, NOV_PICT_OFFER_BOT);
+    /* Generic text/briefing dialog: DLOG 3003 over the 8524-8526 slices. */
+    if (port_dlg_load_nopict(&p->desc_dlg, store, NOV_DLOG_DESC) == NOV_OK) {
+        n_ok++;
+    }
+    slice_panel_load(&p->brief_art, ren, store, NOV_PICT_BRIEF_TOP,
+                     NOV_PICT_BRIEF_MID, NOV_PICT_BRIEF_BOT);
     if (port_dlg_load(&p->gamble, ren, store, NOV_DLOG_GAMBLE, NOV_PICT_GAMBLE) ==
         NOV_OK) {
         n_ok++;
@@ -1502,13 +1663,14 @@ static void draw_port_outfit(SDL_Renderer *ren,
 
 /*
  * The post-accept mission briefing (Bible BriefText) and anything else
- * that is just prose plus an Okay. The PE assembles these from PICT
- * 8524-8526, a three-slice panel stretched to fit; we draw the same
- * shape with the dialog chrome we already have, because the slices need
- * a stretch-blit path that does not exist yet.
+ * that is just prose plus an Okay: DLOG 3003 dressed from the 8524-8526
+ * "Generic text/briefing" slices, shrunk to the text, an Okay button
+ * (STR# 150 [27]) in item 1's rect. The PE dialog draws no title; ours
+ * keeps it only in the resource-less fallback box.
  *
- * PE: none — PE sizes its three-slice panel to the text; ours is a
- * fixed box, so there is nothing to port one-for-one.
+ * PE: FUN_004982a0 [DescDialog] — subset, the pictless DLOG 3003 arm
+ * with its shrink-to-text pass; the DLOG 3004 picture variant and the
+ * scroll arrows (items 5/6) are not carried, so over-long text clips.
  */
 void nov_port_ui_draw_brief(SDL_Renderer *ren,
                             nov_port_ui *p,
@@ -1525,6 +1687,78 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
     if (ren == NULL || body == NULL) {
         return;
     }
+    okay = p != NULL ? nov_strl_get(&p->btn_labels, NOV_BTN_OKAY) : "Okay";
+    if (okay == NULL || okay[0] == '\0') {
+        okay = "Okay";
+    }
+    if (p != NULL && p->desc_dlg.loaded) {
+        port_dlg *d = &p->desc_dlg;
+        SDL_Rect text;
+        SDL_Rect panel;
+        int shrink;
+        int dy_top;
+        int dy_btn;
+        int bw;
+
+        nov_port_dlg_layout(d, view_w, view_h);
+        nov_port_dlg_item_rect(d, NOV_DSC_TEXT, &text);
+        nov_port_dlg_item_rect(d, NOV_DSC_OKAY, &btn);
+        panel.x = d->ox;
+        panel.y = d->oy;
+        panel.w =
+            d->sw > 0 ? d->sw : (int)((float)d->dlog.width * d->sx + 0.5f);
+        panel.h =
+            d->sh > 0 ? d->sh : (int)((float)d->dlog.height * d->sy + 0.5f);
+
+        /* The same shrink-to-text pass as the offer (PE FUN_004982a0). */
+        shrink = 0;
+        if (text.w > 8) {
+            int want = nov_font_wrap_h(text.w, body, 1);
+            int min_h = (int)(48.0f * d->sy);
+
+            if (want < min_h) {
+                want = min_h;
+            }
+            shrink = text.h - want - (int)(16.0f * d->sy);
+            if (shrink < 0) {
+                shrink = 0;
+            }
+        }
+        dy_top = shrink / 2;
+        dy_btn = shrink - dy_top;
+        panel.y += dy_top;
+        panel.h -= shrink;
+        text.y += dy_top;
+        text.h -= shrink;
+        btn.y -= dy_btn;
+        /* Okay keeps its centre; width follows the caption, floor 100. */
+        bw = nov_font_text_w(okay, 1) + (int)(40.0f * d->sx);
+        if (bw < (int)(100.0f * d->sx)) {
+            bw = (int)(100.0f * d->sx);
+        }
+        btn.x = btn.x + btn.w / 2 - bw / 2;
+        btn.w = bw;
+
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);
+        {
+            SDL_Rect full;
+
+            full.x = 0;
+            full.y = 0;
+            full.w = view_w;
+            full.h = view_h;
+            SDL_RenderFillRect(ren, &full);
+        }
+        draw_slice_panel(ren, &p->brief_art, &panel);
+        SDL_SetRenderDrawColor(ren, 200, 212, 230, 255);
+        (void)nov_font_draw_wrapped(ren, text.x, text.y, text.w, text.h, body,
+                                    1);
+        nov_port_draw_slice_btn(ren, p, &btn, okay, NOV_PORT_BTN_NORMAL);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        return;
+    }
+
     box.w = (view_w * 3) / 4;
     box.h = (view_h * 3) / 5;
     box.x = (view_w - box.w) / 2;
@@ -1546,7 +1780,6 @@ void nov_port_ui_draw_brief(SDL_Renderer *ren,
                                 box.h - 90, body, 1);
 
     /* Okay is STR# 150 [27]; centred on the panel's bottom edge. */
-    okay = p != NULL ? nov_strl_get(&p->btn_labels, NOV_BTN_OKAY) : "Okay";
     tw = nov_font_text_w(okay, 1);
     btn.w = tw + 28;
     btn.h = 22;
@@ -2638,11 +2871,203 @@ static void misn_fill_desc_ctx(nov_desc_ctx *ctx,
 }
 
 /*
- * A single mission offer, with its briefing tokens expanded.
+ * A custom Bible AcceptButton/RefuseButton caption only counts when it
+ * opens with a letter; anything else falls back to the stock label.
  *
- * PE: FUN_00447680 [MisnOfferDraw] — subset, the draw proc FUN_00442510
- * hands to DLOG 1016 (1020 when the mission carries a PICT); the
- * can't-refuse gate on the Cancel button lives in the caller.
+ * PE: FUN_00442510 — match, its first-character tolower a..z gate.
+ */
+static int offer_caption_ok(const char *s)
+{
+    unsigned char c;
+
+    if (s == NULL || s[0] == '\0') {
+        return 0;
+    }
+    c = (unsigned char)s[0] | 0x20u;
+    return c >= (unsigned char)'a' && c <= (unsigned char)'z';
+}
+
+/*
+ * See nov_port_ui.h. This is the PE's open-time DITL mutation pass for
+ * DLOG 1016: caption choice, button widths, the single centred Okay for
+ * a can't-refuse mission, and the vertical shrink to the offer text.
+ *
+ * PE: FUN_00442510 [MisnOfferDialog] — close (the layout pass only; the
+ * modal loop and its map/info/escort side doors live in the caller and
+ * are subset there).
+ */
+int nov_port_ui_offer_layout(nov_port_ui *p,
+                             int view_w,
+                             int view_h,
+                             const nov_misn *m,
+                             const char *text,
+                             SDL_Rect *panel_r,
+                             SDL_Rect *text_r,
+                             char *yes,
+                             size_t yes_sz,
+                             char *no,
+                             size_t no_sz)
+{
+    port_dlg *d;
+    SDL_Rect r1;
+    SDL_Rect r2;
+    SDL_Rect r6;
+    SDL_Rect r3;
+    SDL_Rect panel;
+    int refusable;
+    int shrink;
+    int dy_top;
+    int dy_btn;
+    int bw;
+    char ybuf[64];
+    char nbuf[64];
+
+    if (p != NULL) {
+        p->off_hit_valid = 0;
+    }
+    if (p == NULL || m == NULL || !p->offer.loaded) {
+        return -1;
+    }
+    d = &p->offer;
+    nov_port_dlg_layout(d, view_w, view_h);
+    refusable = nov_misn_can_refuse(m);
+
+    /*
+     * Captions: the mission's own words when they pass the PE's gate,
+     * else STR# 150 [50]"Yes"/[51]"No" — or [27]"Okay" alone when the
+     * mission cannot be refused (PE indexes 0x32/0x33/0x1b, 1-based).
+     */
+    snprintf(ybuf, sizeof(ybuf), "%s",
+             offer_caption_ok(m->accept_button)
+                 ? m->accept_button
+                 : nov_strl_get(&p->btn_labels,
+                                refusable ? NOV_BTN_YES : NOV_BTN_OKAY));
+    snprintf(nbuf, sizeof(nbuf), "%s",
+             offer_caption_ok(m->refuse_button)
+                 ? m->refuse_button
+                 : nov_strl_get(&p->btn_labels, NOV_BTN_NO));
+    if (yes != NULL && yes_sz > 0) {
+        snprintf(yes, yes_sz, "%s", ybuf);
+    }
+    if (no != NULL && no_sz > 0) {
+        snprintf(no, no_sz, "%s", nbuf);
+    }
+
+    nov_port_dlg_item_rect(d, NOV_OFF_ACCEPT, &r1);
+    nov_port_dlg_item_rect(d, NOV_OFF_REFUSE, &r2);
+    nov_port_dlg_item_rect(d, NOV_OFF_OKAY, &r6);
+    nov_port_dlg_item_rect(d, NOV_OFF_TEXT, &r3);
+    panel.x = d->ox;
+    panel.y = d->oy;
+    panel.w = d->sw > 0 ? d->sw : (int)((float)d->dlog.width * d->sx + 0.5f);
+    panel.h = d->sh > 0 ? d->sh : (int)((float)d->dlog.height * d->sy + 0.5f);
+
+    /*
+     * Vertical shrink (PE, pictless arm): the window gives back the
+     * text box's slack less a 16px margin, the text never dropping
+     * under 48px, and items 1/2/6 slide up by all of it. The PE then
+     * moves its window down by 0.3×shrink from the fixed DLOG origin
+     * (the double at 00575518); our base layout centres the window in
+     * the view instead, so the recentre here is 0.5×shrink.
+     */
+    shrink = 0;
+    if (text != NULL && r3.w > 8) {
+        int want = nov_font_wrap_h(r3.w, text, 1);
+        int min_h = (int)(48.0f * d->sy);
+
+        if (want < min_h) {
+            want = min_h;
+        }
+        shrink = r3.h - want - (int)(16.0f * d->sy);
+        if (shrink < 0) {
+            shrink = 0;
+        }
+    }
+    dy_top = shrink / 2;
+    dy_btn = shrink - dy_top;
+    panel.y += dy_top;
+    panel.h -= shrink;
+    r3.y += dy_top;
+    r3.h -= shrink;
+    r1.y -= dy_btn;
+    r2.y -= dy_btn;
+    r6.y -= dy_btn;
+
+    /*
+     * Button widths: the wider caption plus 40, floored at 100 (virtual
+     * pixels; scaled with the window). Accept keeps its left edge and
+     * grows right, Refuse keeps its right edge and grows left, the
+     * single Okay stays centred on item 6's midpoint.
+     */
+    bw = nov_font_text_w(ybuf, 1);
+    if (refusable) {
+        int nw = nov_font_text_w(nbuf, 1);
+
+        if (nw > bw) {
+            bw = nw;
+        }
+    }
+    bw += (int)(40.0f * d->sx);
+    if (bw < (int)(100.0f * d->sx)) {
+        bw = (int)(100.0f * d->sx);
+    }
+    if (refusable) {
+        r1.w = bw;
+        r2.x = r2.x + r2.w - bw;
+        r2.w = bw;
+        p->off_yes_r = r1;
+        p->off_no_r = r2;
+    } else {
+        r6.x = r6.x + r6.w / 2 - bw / 2;
+        r6.w = bw;
+        p->off_yes_r = r6;
+        memset(&p->off_no_r, 0, sizeof(p->off_no_r));
+    }
+    p->off_two = refusable ? 1 : 0;
+    p->off_hit_valid = 1;
+    if (panel_r != NULL) {
+        *panel_r = panel;
+    }
+    if (text_r != NULL) {
+        *text_r = r3;
+    }
+    return refusable ? 1 : 0;
+}
+
+/*
+ * See nov_port_ui.h.
+ *
+ * PE: FUN_004a1670 [OfferButtonTrack] — subset; only the button rects
+ * answer, so the disabled userItems around them (the old topmost-first
+ * DITL walk let item 6's rect eat half of both buttons) cannot swallow
+ * a click.
+ */
+int nov_port_ui_offer_hit(const nov_port_ui *p, int mx, int my)
+{
+    if (p == NULL || !p->off_hit_valid) {
+        return 0;
+    }
+    if (mx >= p->off_yes_r.x && mx < p->off_yes_r.x + p->off_yes_r.w &&
+        my >= p->off_yes_r.y && my < p->off_yes_r.y + p->off_yes_r.h) {
+        return NOV_OFF_ACCEPT;
+    }
+    if (p->off_two && mx >= p->off_no_r.x &&
+        mx < p->off_no_r.x + p->off_no_r.w && my >= p->off_no_r.y &&
+        my < p->off_no_r.y + p->off_no_r.h) {
+        return NOV_OFF_REFUSE;
+    }
+    return 0;
+}
+
+/*
+ * A single mission offer, with its briefing tokens expanded: the
+ * three-slice "Mission offer" panel sized to the text, the offer dësc
+ * alone in the text well (the PE draws no title or pay line), and
+ * either the Accept/Refuse pair or the single centred Okay.
+ *
+ * PE: FUN_00447680 [MisnOfferDraw] — close, the pictless DLOG 1016 arm;
+ * the DLOG 1020 mission-picture variant and the text scroll arrows
+ * (items 9/10, FUN_00499270) are not carried, so over-long text clips.
  */
 static void draw_port_offer(SDL_Renderer *ren,
                             port_ui *p,
@@ -2653,57 +3078,35 @@ static void draw_port_offer(SDL_Renderer *ren,
                             const char *ship_type,
                             const char *ship_name)
 {
-    port_dlg *d;
     nov_desc desc;
     nov_desc_ctx ctx;
     nov_misn_active oa;
     const nov_misn *m = off != NULL ? &off->def : NULL;
     char expanded[NOV_DESC_MAX];
+    char yes[64];
+    char no[64];
+    SDL_Rect panel;
     SDL_Rect text;
+    int two;
 
     if (p == NULL || m == NULL) {
         return;
     }
-    d = p->offer.loaded ? &p->offer : NULL;
-    if (d != NULL) {
-        SDL_Rect panel;
+    memset(&desc, 0, sizeof(desc));
+    expanded[0] = '\0';
+    if (store != NULL) {
+        (void)nov_desc_load(&desc, store, nov_misn_desc_id(m->id));
+    }
+    misn_fill_desc_ctx(&ctx, m, offer_as_active(off, &oa), store, ship_type,
+                       ship_name);
+    (void)nov_desc_expand(expanded, sizeof(expanded),
+                          desc.text[0] ? desc.text : "(no briefing)", &ctx);
 
-        /*
-         * FUN_00442510 draws a PICTURE-LESS mission offer (mission PICT
-         * id < 0x80) on DLOG 1016 with the three-slice "Mission offer"
-         * panel, PICTs 8521-8523 — NO picture well. The "Single mission
-         * + pict" art (PICT 8528), which carries the vertical divider for
-         * a portrait well, is reserved for DLOG 1020 and only used when a
-         * mission ships a picture. We parse no mission picture and have
-         * no slice-stretch path, so every offer is the pictless case:
-         * render a flat panel here (as the generic briefing does) instead
-         * of blitting 8528, so no stray divider shows. The DITL item
-         * rects from DLOG 1016 still place the text and the two buttons.
-         */
-        nov_port_dlg_layout(d, view_w, view_h);
-        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
-        SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);
-        {
-            SDL_Rect full;
-            full.x = 0;
-            full.y = 0;
-            full.w = view_w;
-            full.h = view_h;
-            SDL_RenderFillRect(ren, &full);
-        }
-        panel.x = d->ox;
-        panel.y = d->oy;
-        panel.w = d->sw > 0 ? d->sw
-                            : (int)((float)d->dlog.width * d->sx + 0.5f);
-        panel.h = d->sh > 0 ? d->sh
-                            : (int)((float)d->dlog.height * d->sy + 0.5f);
-        SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
-        SDL_RenderFillRect(ren, &panel);
-        SDL_SetRenderDrawColor(ren, 120, 140, 180, 255);
-        SDL_RenderDrawRect(ren, &panel);
-        nov_port_dlg_item_rect(d, NOV_OFF_TEXT, &text);
-    } else {
-        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    two = nov_port_ui_offer_layout(p, view_w, view_h, m, expanded, &panel,
+                                   &text, yes, sizeof(yes), no, sizeof(no));
+    SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+    if (two < 0) {
+        /* No dialog resources: keyboard-only fallback box. */
         SDL_SetRenderDrawColor(ren, 0, 0, 0, 180);
         {
             SDL_Rect full;
@@ -2719,49 +3122,34 @@ static void draw_port_offer(SDL_Renderer *ren,
         text.h = (view_h * 3) / 5;
         SDL_SetRenderDrawColor(ren, 12, 18, 32, 240);
         SDL_RenderFillRect(ren, &text);
-    }
-
-    memset(&desc, 0, sizeof(desc));
-    expanded[0] = '\0';
-    if (store != NULL) {
-        (void)nov_desc_load(&desc, store, nov_misn_desc_id(m->id));
-    }
-    misn_fill_desc_ctx(&ctx, m, offer_as_active(off, &oa), store, ship_type,
-                       ship_name);
-    (void)nov_desc_expand(expanded, sizeof(expanded),
-                          desc.text[0] ? desc.text : "(no briefing)", &ctx);
-    {
-        char hdr[80];
-        snprintf(hdr, sizeof(hdr), "%.60s  pay %d", m->name, (int)m->pay_val);
-        SDL_SetRenderDrawColor(ren, 220, 230, 255, 255);
-        nov_font_draw(ren, text.x + 8, text.y + 8, hdr, 2);
         SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
-        (void)nov_font_draw_wrapped(ren, text.x + 8, text.y + 28, text.w - 16,
-                                    text.h - 80, expanded, 1);
-    }
-
-    if (d != NULL) {
-        /*
-         * Bible AcceptButton / RefuseButton: the mission's own wording
-         * when it has any — "I'm in" over "Accept", "I need more time"
-         * over "Cancel" — otherwise STR# 150's labels. A mission that
-         * cannot be refused takes "Okay" rather than "Yes".
-         */
-        const char *yes =
-            m->accept_button[0] != '\0'
-                ? m->accept_button
-                : nov_strl_get(&p->btn_labels,
-                               m->can_abort ? NOV_BTN_ACCEPT : NOV_BTN_OKAY);
-        const char *no = m->refuse_button[0] != '\0'
-                             ? m->refuse_button
-                             : nov_strl_get(&p->btn_labels, NOV_BTN_CANCEL);
-
-        port_dlg_draw_btn(ren, p, d, NOV_OFF_ACCEPT, yes, 0);
-        port_dlg_draw_btn(ren, p, d, NOV_OFF_REFUSE, no, 0);
-    } else {
+        (void)nov_font_draw_wrapped(ren, text.x + 8, text.y + 8, text.w - 16,
+                                    text.h - 40, expanded, 1);
         SDL_SetRenderDrawColor(ren, 180, 220, 160, 255);
         nov_font_draw(ren, text.x + 8, text.y + text.h - 24,
                       "Enter Accept   Esc Refuse", 2);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        return;
+    }
+
+    /* Ours: dim the port behind the float (the PE covers it). */
+    SDL_SetRenderDrawColor(ren, 0, 0, 0, 110);
+    {
+        SDL_Rect full;
+        full.x = 0;
+        full.y = 0;
+        full.w = view_w;
+        full.h = view_h;
+        SDL_RenderFillRect(ren, &full);
+    }
+    draw_slice_panel(ren, &p->offer_art, &panel);
+    SDL_SetRenderDrawColor(ren, 200, 210, 220, 255);
+    (void)nov_font_draw_wrapped(ren, text.x, text.y, text.w, text.h, expanded,
+                                1);
+    nov_port_draw_slice_btn(ren, p, &p->off_yes_r, yes, NOV_PORT_BTN_NORMAL);
+    if (two > 0) {
+        nov_port_draw_slice_btn(ren, p, &p->off_no_r, no,
+                                NOV_PORT_BTN_NORMAL);
     }
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
 }
