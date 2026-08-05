@@ -784,3 +784,86 @@ int nov_font_draw_wrapped(void *sdl_renderer,
     batch_flush(&batch);
     return cy - start_y;
 }
+
+/*
+ * Height nov_font_draw_wrapped would use, without a renderer and without
+ * a height limit. Mirrors the wrap loop above glyph for glyph (the box
+ * wrap always runs on the fixed-cell metrics, real face or not), so a
+ * caller can size a panel to its text before drawing anything.
+ *
+ * PE: FUN_004bcc70-adjacent — the PE asks the TE record for its text
+ * height to size the offer/briefing panel; this is our equivalent
+ * measurement for the same sizing step.
+ */
+int nov_font_wrap_h(int max_w, const char *text, int scale)
+{
+    int cell;
+    int line_h;
+    int cx;
+    int cy;
+    const char *p;
+
+    if (text == NULL || scale < 1 || max_w < NOV_FONT_CELL_W) {
+        return 0;
+    }
+    cell = NOV_FONT_CELL_W * scale;
+    line_h = NOV_FONT_CELL_H * scale;
+    cx = 0;
+    cy = 0;
+    p = text;
+    while (*p) {
+        if (*p == '\n') {
+            cx = 0;
+            cy += line_h;
+            p++;
+            continue;
+        }
+        if (*p == ' ') {
+            if (cx == 0) {
+                p++;
+                continue;
+            }
+            {
+                const char *w = p + 1;
+                int ww = cell;
+                while (*w && *w != ' ' && *w != '\n') {
+                    ww += cell;
+                    w++;
+                }
+                if (cx + ww > max_w && cx > 0) {
+                    cx = 0;
+                    cy += line_h;
+                    p++;
+                    continue;
+                }
+            }
+            cx += cell;
+            p++;
+            continue;
+        }
+        {
+            const char *w = p;
+            int ww = 0;
+            while (*w && *w != ' ' && *w != '\n') {
+                ww += cell;
+                w++;
+            }
+            if (cx + ww > max_w && cx > 0) {
+                cx = 0;
+                cy += line_h;
+            }
+            while (p < w) {
+                if (cx + cell > max_w) {
+                    cx = 0;
+                    cy += line_h;
+                }
+                cx += cell;
+                p++;
+            }
+        }
+    }
+    if (cx > 0) {
+        cy += line_h;
+    }
+    return cy;
+}

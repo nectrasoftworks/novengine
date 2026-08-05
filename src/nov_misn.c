@@ -2311,6 +2311,10 @@ int nov_misn_accept(nov_misn_log *log,
  * dialog. Returns 0 when the mission carries Flags 0x0004 and cannot be
  * refused at all: the PE's dialog has no Refuse button in that case, so
  * every way of reaching one has to fall through to accepting it.
+ * Not carried from that arm: before running OnRefuse the PE reads a
+ * dësc id off the raw mïsn resource at +0x58 and, when it is not -1,
+ * shows it through the generic text dialog (FUN_004982a0) — a
+ * refuse-text our parser does not yet lift.
  */
 int nov_misn_refuse(nov_misn_log *log,
                     const nov_misn *def,

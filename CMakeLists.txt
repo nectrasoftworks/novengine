@@ -387,6 +387,10 @@ target_link_libraries(nov-test-audio-sdl PRIVATE novapp)
 add_executable(nov-test-render tools/nov_test_render.c)
 target_link_libraries(nov-test-render PRIVATE novapp)
 
+# Mission-offer dialog layout and hit-testing (PE FUN_00442510/FUN_004a1670).
+add_executable(nov-test-portoffer tools/nov_test_portoffer.c)
+target_link_libraries(nov-test-portoffer PRIVATE novapp)
+
 # On some Homebrew installs the imported target is SDL2::SDL2, on others
 # only the legacy SDL2_LIBRARIES variables exist.
 if(NOT TARGET SDL2::SDL2)

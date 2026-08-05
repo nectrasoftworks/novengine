@@ -901,8 +901,16 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
             } else if (hit == NOV_TRD_JROW1 && g_port.junk_sold_row >= 0) {
                 g_port.trade_sel = 7;
             }
-        } else if (g_port.screen == LAND_OFFER && pui.offer.loaded) {
-            int hit = nov_port_dlg_hit(&pui.offer, mx, my);
+        } else if (g_port.screen == LAND_OFFER) {
+            /*
+             * PE FUN_004a1670: only the offer's button rects answer a
+             * click — never the surrounding disabled userItems. The old
+             * generic DITL walk here returned item 6 (the can't-refuse
+             * Okay rect, which overlaps the inner half of BOTH buttons)
+             * for clicks left-of-centre on Accept, so accepting by
+             * mouse failed half the button.
+             */
+            int hit = nov_port_ui_offer_hit(&pui, mx, my);
             if (hit == NOV_OFF_REFUSE) {
                 if (g_port.offer_count > 0 &&
                     g_port.offer_sel >= 0 &&
@@ -2376,9 +2384,13 @@ static void plunder_action(int item)
  * BriefText). The dësc is expanded here, while the mission's
  * substitution context is still to hand, and the modal only holds text.
  *
- * TODO(RE): the PE site that shows Bible BriefText after an accept is not
- * located. FUN_0043f100 — the "beginning mission" step the offer dialog
- * FUN_00442510 calls — is where to look.
+ * PE: FUN_0043f100 [MisnBegin] — subset. After claiming the slot it
+ * loads the runtime BriefText dësc (+0x35), expands it (FUN_004444f0)
+ * and shows the generic text dialog FUN_004982a0 — which is what
+ * LAND_BRIEF renders. Not carried from that site: the Flags 0x100
+ * destination highlight it arms for the map behind the dialog, and the
+ * LoadCargText dësc (+0x39) it shows when pickup mode 0 loads cargo on
+ * the spot.
  */
 static void show_mission_brief(const nov_misn *m)
 {
