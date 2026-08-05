@@ -148,6 +148,14 @@ typedef struct player_frame {
     int                *multi_jump_left;
     float              *reinforce_cooldown;
     int                *reinforce_blocked;
+    /*
+     * Hyperspace flash outputs (g_disp.hyper_flash / g_disp.jump_flash
+     * in production); NULL for a headless caller, which skips both. The
+     * pref is passed by value so the bundle stays the whole story.
+     */
+    float              *hyper_flash;
+    int                *jump_flash;
+    int                 hyper_fx; /* "Hyperspace Effects" pref, un-inverted */
     player_accum       *acc;
     player_render       render;
     /*
@@ -185,6 +193,13 @@ extern float g_prefs_bright;
 extern int g_prefs_running_lights;
 extern int g_prefs_weapon_fx;
 extern int g_prefs_ambient_snd;
+/*
+ * "Hyperspace Effects" (DITL 4003 item 21) — PE DAT_005914e0, stored
+ * INVERTED there (checkbox on = byte 0, 00488b52); this mirror keeps the
+ * checkbox sense. Gates the departure gamma flash (0044aa95) and the
+ * arrival white frame (CE hook 00872384).
+ */
+extern int g_prefs_hyper_fx;
 
 /* --- nov_draw.c --- */
 void debug_shot(SDL_Renderer *ren, int win_w, int win_h, int *running);
@@ -319,6 +334,23 @@ typedef struct display_pass {
     float target_flash;
     /* The stellar brackets' own copy of it — PE DAT_00735490. */
     float stellar_flash;
+    /*
+     * The hyperspace departure gamma-flash level — PE DAT_007354a0.
+     * -1 idle; while a jump runs, the percent-toward-white the PE hands
+     * its per-frame screen-gamma setter (nov_hyper_flash_level), clamped
+     * to 0..100 by update_player exactly as UpdatePlayer's entry block
+     * does. GameLoop seeds the PE global to -1 (00417656); zero-init
+     * lands in the same idle state on the first non-jump frame.
+     */
+    float hyper_flash;
+    /*
+     * The arrival white frame: latched by hyperspace arrival, hypergate
+     * and wormhole transits (PE 0044f729 / 00456767 / 00456f27, the CE
+     * pref hook 00872384), consumed by the next world_frame, which
+     * paints the window white once — the PE fills its erase colour white,
+     * presents, and puts the colour back (004b6990/004b6b90/004b6850).
+     */
+    int jump_flash;
 } display_pass;
 
 extern display_pass g_disp;

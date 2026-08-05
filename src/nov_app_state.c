@@ -97,6 +97,8 @@ float g_prefs_bright = 1.0f;
 int g_prefs_running_lights = 1;
 int g_prefs_weapon_fx = 1;
 int g_prefs_ambient_snd = 1;
+/* PE DAT_005914e0 inverted; factory default on (FUN_004b4320 writes 0). */
+int g_prefs_hyper_fx = 1;
 
 
 /*

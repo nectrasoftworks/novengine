@@ -308,6 +308,19 @@ void app_on_mouse_down(SDL_Event ev, int win_w, int win_h)
                                   &nebulae, &g_sim.active_nebu, ren,
                                   &nebu_tex, &nebu_w, &nebu_h,
                                   gdst) == NOV_OK) {
+                    /*
+                     * The gate transit paints one white frame, exactly
+                     * like a hyperspace arrival (white erase colour,
+                     * fill, present, colour back), behind the same
+                     * Hyperspace Effects pref.
+                     *
+                     * PE: 00456755..00456791, inside HypergateUse
+                     * FUN_00456480, with the CE pref hook 00872384 at
+                     * 00456767 — close (latched, not presented inline).
+                     */
+                    if (g_prefs_hyper_fx) {
+                        g_disp.jump_flash = 1;
+                    }
                     after_hyper_calendar(&g_sim.missions, &g_sim.cal,
                                          &g_sim.pilot, &store,
                                          g_sim.world.syst.id);
@@ -3030,6 +3043,18 @@ nov_map_borders_restart(&map);
                                       &nebulae,
                                       &g_sim.active_nebu, ren, &nebu_tex,
                                       &nebu_w, &nebu_h, dest) == NOV_OK) {
+                        /*
+                         * The wormhole transit's white frame — same
+                         * mechanism, same pref gate as the hypergate's.
+                         *
+                         * PE: 00456f15..00456f4e, inside WormholeUse
+                         * FUN_00456ca0, CE pref hook 00872384 at
+                         * 00456f27 — close (latched, not presented
+                         * inline).
+                         */
+                        if (g_prefs_hyper_fx) {
+                            g_disp.jump_flash = 1;
+                        }
                         after_hyper_calendar(&g_sim.missions, &g_sim.cal,
                                              &g_sim.pilot, &store,
                                              g_sim.world.syst.id);

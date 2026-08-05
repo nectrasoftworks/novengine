@@ -246,6 +246,45 @@ float nov_hyper_advance(float ticks, float jump_speed, int x2)
 }
 
 /*
+ * The departure gamma-flash level: the same T as nov_hyper_advance but
+ * UNCLAMPED, put through the line T * 0.3 - 15. The PE computes this in
+ * the jump block right after the lead-in subtraction and BEFORE the
+ * 50-px saturation, so the level starts climbing exactly where the
+ * visible stretch stops accelerating, and it skips the store entirely
+ * while T <= 0 (the same branch that skips the position move).
+ *
+ * PE: 004505e0 (relocated chunk of FUN_0044aa70's jump block, reached
+ * from the pref test at 0044cf3b; the store is 00450601 into
+ * DAT_007354a0) — match. Constants: _DAT_00575628 = 0.3 and
+ * _DAT_00575630 = 15.0, both doubles.
+ */
+int nov_hyper_flash_level(float ticks,
+                          float jump_speed,
+                          int x2,
+                          float *out_level)
+{
+    float len = x2 ? NOV_HYPER_SND_UP_X2_TICKS : NOV_HYPER_SND_UP_TICKS;
+    float t;
+
+    if (out_level == NULL || len <= 0.0f) {
+        return 0;
+    }
+    /* PE 0044ce86..0044cf15: T = 100 * ticks * s / L - 35 * X / s. */
+    t = ticks * jump_speed / (len * 0.01f);
+    if (jump_speed != 0.0f) {
+        float x = x2 ? NOV_HYPER_ONSET_X2 : 1.0f;
+
+        t -= (x * NOV_HYPER_ONSET) / jump_speed;
+    }
+    /* PE 0044cf2e: T <= 0 skips the move AND the flash store. */
+    if (t <= 0.0f) {
+        return 0;
+    }
+    *out_level = t * NOV_HYPER_FLASH_SCALE - NOV_HYPER_FLASH_BIAS;
+    return 1;
+}
+
+/*
  * PE: 0044c4da, inside FUN_0044aa70 — match. Fast jumping skips the
  * brake phase outright, and a ship already under 2 px per frame on both
  * axes has nothing to brake off, so both go straight to phase 2.
