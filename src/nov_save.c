@@ -1,7 +1,11 @@
 #include "nov_save.h"
 #include "nov_oops.h"
 
+#include "nov_cron.h"
+#include "nov_galaxy.h"
 #include "nov_legal.h"
+#include "nov_log.h"
+#include "nov_rank.h"
 
 #include "nov_rmap.h"
 #include "nov_store.h"
@@ -654,6 +658,156 @@ void nov_save_unpack_oops(const nov_save_blob *blob,
 }
 
 /*
+ * Bitmap of visited systems by sÿst id − 128.
+ *
+ * PE: FUN_004c7dd0 [PilotFileWrite] — close, the record's first array:
+ * one i16 exploration level per sÿst (+0x1a, from sÿst+0x90). We keep
+ * only the "been there" bit; 004cb260's derived "seen from a neighbour"
+ * level is recomputed from the links on load (nov_galaxy).
+ */
+void nov_save_pack_explored(nov_save_blob *blob, const struct nov_galaxy *g)
+{
+    int i;
+
+    memset(blob->explored, 0, sizeof(blob->explored));
+    if (g == NULL) {
+        return;
+    }
+    for (i = 0; i < g->count; i++) {
+        int slot = g->sys[i].id - 128;
+
+        if (g->sys[i].visited && slot >= 0 && slot < 0x800) {
+            blob->explored[slot >> 3] |= (unsigned char)(1u << (slot & 7));
+        }
+    }
+}
+
+/* PE: FUN_004cb260 [PilotFileRead] — close, the reverse of the above. */
+void nov_save_unpack_explored(const nov_save_blob *blob, struct nov_galaxy *g)
+{
+    int i;
+
+    if (g == NULL) {
+        return;
+    }
+    for (i = 0; i < g->count; i++) {
+        int slot = g->sys[i].id - 128;
+
+        g->sys[i].visited =
+            (slot >= 0 && slot < 0x800 &&
+             (blob->explored[slot >> 3] & (1u << (slot & 7))) != 0)
+                ? 1
+                : 0;
+    }
+}
+
+/*
+ * Active ränks, sparse by rank id − 128.
+ *
+ * PE: FUN_004c7dd0 [PilotFileWrite] — close; the PE writes a dense 0x80
+ * i16 flag array (record 2 +0x5dde) where this keeps only the set slots.
+ */
+void nov_save_pack_ranks(nov_save_blob *blob, const struct nov_rank_table *t)
+{
+    int i;
+
+    blob->rank_count = 0;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_RANK_MAX && blob->rank_count < 64; i++) {
+        if (t->loaded[i] && t->active[i]) {
+            blob->rank_slot[blob->rank_count] = (nov_i16)i;
+            blob->rank_count++;
+        }
+    }
+}
+
+/*
+ * PE: FUN_004cb260 [PilotFileRead] — close: an active flag whose rank
+ * resource is gone is dropped with a warning, exactly the anchor's
+ * "warning: pilot file contains invalid rank" branch.
+ */
+void nov_save_unpack_ranks(const nov_save_blob *blob, struct nov_rank_table *t)
+{
+    int i;
+
+    if (t == NULL) {
+        return;
+    }
+    memset(t->active, 0, sizeof(t->active));
+    for (i = 0; i < blob->rank_count && i < 64; i++) {
+        int slot = blob->rank_slot[i];
+
+        if (slot < 0 || slot >= NOV_RANK_MAX || !t->loaded[slot]) {
+            nov_log("warning: pilot file contains invalid rank\n");
+            continue;
+        }
+        t->active[slot] = 1;
+    }
+}
+
+/*
+ * Running crön events, sparse by crön id − 128.
+ *
+ * PE: FUN_004c7dd0 [PilotFileWrite] — close; the PE writes each crön's
+ * countdown pair dense (record 2 +0x3088 duration, +0x3288 on-day) where
+ * this stores slot, phase and days for the non-idle ones only.
+ */
+void nov_save_pack_crons(nov_save_blob *blob, const struct nov_cron_table *t)
+{
+    int i;
+
+    blob->cron_count = 0;
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_CRON_MAX && blob->cron_count < 64; i++) {
+        if (!t->loaded[i]) {
+            continue;
+        }
+        if (t->st[i].phase == NOV_CRON_IDLE && t->st[i].days_left <= 0) {
+            continue;
+        }
+        blob->cron_slot[blob->cron_count] = (nov_i16)i;
+        blob->cron_phase[blob->cron_count] = (nov_i16)t->st[i].phase;
+        blob->cron_days[blob->cron_count] = (nov_i16)t->st[i].days_left;
+        blob->cron_count++;
+    }
+}
+
+/*
+ * PE: FUN_004cb260 [PilotFileRead] — close: the anchor restores the
+ * pair only while the crön resource is still loaded, and so does this.
+ */
+void nov_save_unpack_crons(const nov_save_blob *blob, struct nov_cron_table *t)
+{
+    int i;
+
+    if (t == NULL) {
+        return;
+    }
+    for (i = 0; i < NOV_CRON_MAX; i++) {
+        t->st[i].phase = NOV_CRON_IDLE;
+        t->st[i].days_left = 0;
+    }
+    for (i = 0; i < blob->cron_count && i < 64; i++) {
+        int slot = blob->cron_slot[i];
+        int phase = blob->cron_phase[i];
+
+        if (slot < 0 || slot >= NOV_CRON_MAX || !t->loaded[slot]) {
+            continue;
+        }
+        if (phase < NOV_CRON_IDLE || phase > NOV_CRON_POST) {
+            continue;
+        }
+        t->st[slot].phase = (nov_cron_phase)phase;
+        t->st[slot].days_left =
+            blob->cron_days[i] > 0 ? blob->cron_days[i] : 0;
+    }
+}
+
+/*
  * Write a NOVP pilot file. Each version appended a tail rather than
  * changing what came before, so old files still load (nov_save_read).
  *
@@ -801,6 +955,18 @@ int nov_save_write(const char *path, const nov_save_blob *s)
     for (i = 0; i < s->dead_count && i < 64; i++) {
         wr_u16(f, (unsigned)s->dead_slot[i]);
         wr_u16(f, (unsigned)s->dead_state[i]);
+    }
+    /* v17 tail: map knowledge, active ränks, running crön events. */
+    (void)fwrite(s->explored, 1, sizeof(s->explored), f);
+    wr_u16(f, (unsigned)clampi(s->rank_count, 64));
+    for (i = 0; i < s->rank_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->rank_slot[i]);
+    }
+    wr_u16(f, (unsigned)clampi(s->cron_count, 64));
+    for (i = 0; i < s->cron_count && i < 64; i++) {
+        wr_u16(f, (unsigned)s->cron_slot[i]);
+        wr_u16(f, (unsigned)s->cron_phase[i]);
+        wr_u16(f, (unsigned)s->cron_days[i]);
     }
     fclose(f);
     return NOV_OK;
@@ -1170,6 +1336,48 @@ int nov_save_read(const char *path, nov_save_blob *s)
             }
             s->dead_slot[i] = (nov_i16)a;
             s->dead_state[i] = (nov_i16)b;
+        }
+    }
+    if (ver >= 17) {
+        unsigned n = 0;
+
+        if (fread(s->explored, 1, sizeof(s->explored), f) !=
+            sizeof(s->explored)) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        if (!rd_u16(f, &n) || n > 64u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->rank_count = (int)n;
+        for (i = 0; i < s->rank_count; i++) {
+            unsigned slot = 0;
+
+            if (!rd_u16(f, &slot)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->rank_slot[i] = (nov_i16)slot;
+        }
+        if (!rd_u16(f, &n) || n > 64u) {
+            fclose(f);
+            return NOV_ERR_FORMAT;
+        }
+        s->cron_count = (int)n;
+        for (i = 0; i < s->cron_count; i++) {
+            unsigned slot = 0;
+            unsigned phase = 0;
+            unsigned days = 0;
+
+            if (!rd_u16(f, &slot) || !rd_u16(f, &phase) ||
+                !rd_u16(f, &days)) {
+                fclose(f);
+                return NOV_ERR_FORMAT;
+            }
+            s->cron_slot[i] = (nov_i16)slot;
+            s->cron_phase[i] = (nov_i16)phase;
+            s->cron_days[i] = (nov_i16)days;
         }
     }
     fclose(f);

@@ -13,8 +13,8 @@ struct nov_legal;
 extern "C" {
 #endif
 
-/* Clean-room NOVP format (docs/re/pilot-save.md). v1 = base pilot; v2 + missions/meta. */
-enum { NOV_SAVE_VERSION = 16 };
+/* Clean-room NOVP format (docs/SAVE-FORMAT.md). v1 = base pilot; v2 + missions/meta. */
+enum { NOV_SAVE_VERSION = 17 };
 
 /*
  * Active mission progress for multi-session play.
@@ -174,6 +174,34 @@ typedef struct nov_save_blob {
     nov_i16     dead_slot[64];
     nov_i16     dead_state[64];
     int         dead_count;
+    /*
+     * v17: the three arrays the PE's pilot file carries that a reload
+     * used to throw away wholesale.
+     *
+     * `explored` is the per-SYSTEM map knowledge (PE record +0x1a, one
+     * i16 per sÿst restored straight into sÿst+0x90 by 004cb260). It is
+     * not the per-stellar `visited` above: losing it blanked the whole
+     * galaxy map on reload. One bit per sÿst id − 128; the "seen from a
+     * neighbour" level is derived from these on load.
+     */
+    unsigned char explored[(0x800 + 7) / 8];
+    /*
+     * Active ränks, sparse (rank id − 128). PE record 2 +0x5dde, 0x80
+     * slots, guarded on load by "warning: pilot file contains invalid
+     * rank".
+     */
+    nov_i16     rank_slot[64];
+    int         rank_count;
+    /*
+     * Running crön events, sparse — slot (id − 128), phase and days
+     * left. The PE persists the same countdown pair per crön (record 2
+     * +0x3088/+0x3288, restored only while the crön resource is
+     * loaded); dropping it restarted every news event on reload.
+     */
+    nov_i16     cron_slot[64];
+    nov_i16     cron_phase[64];
+    nov_i16     cron_days[64];
+    int         cron_count;
 } nov_save_blob;
 
 /* Copy non-zero per-system records into / out of the blob. */
@@ -199,6 +227,24 @@ void nov_save_unpack_defense(const nov_save_blob *blob, nov_pilot *pilot);
 void nov_save_pack_reinf(nov_save_blob *blob, const nov_pilot *pilot);
 void nov_save_unpack_reinf(const nov_save_blob *blob, nov_pilot *pilot);
 void nov_save_unpack_legal(const nov_save_blob *blob, struct nov_legal *l);
+
+/* Copy the per-system map knowledge into / out of the blob (v17 tail). */
+struct nov_galaxy;
+void nov_save_pack_explored(nov_save_blob *blob, const struct nov_galaxy *g);
+void nov_save_unpack_explored(const nov_save_blob *blob,
+                              struct nov_galaxy *g);
+
+/* Copy the active ränks into / out of the blob (v17 tail). */
+struct nov_rank_table;
+void nov_save_pack_ranks(nov_save_blob *blob, const struct nov_rank_table *t);
+void nov_save_unpack_ranks(const nov_save_blob *blob,
+                           struct nov_rank_table *t);
+
+/* Copy the running crön events into / out of the blob (v17 tail). */
+struct nov_cron_table;
+void nov_save_pack_crons(nov_save_blob *blob, const struct nov_cron_table *t);
+void nov_save_unpack_crons(const nov_save_blob *blob,
+                           struct nov_cron_table *t);
 
 int nov_save_write(const char *path, const nov_save_blob *s);
 int nov_save_read(const char *path, nov_save_blob *s);

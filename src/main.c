@@ -647,11 +647,8 @@ int main(int argc, char **argv)
 
             snprintf(path, sizeof(path), "%s/Pilots/%s", root, last);
             if (nov_save_read(path, &blob) == NOV_OK) {
+                /* Legal, map, ränks and cröns all restore inside. */
                 apply_save_blob(&blob, &g_sim, &store);
-                nov_legal_init(&g_sim.legal, &legal_map, &govts);
-                nov_save_unpack_legal(&blob, &g_sim.legal);
-                g_sim.pilot.legal =
-                    nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
                 nov_traffic_set_player_record(&g_sim.traffic,
                                               g_sim.pilot.combat_rating,
                                               g_sim.pilot.rating_points);

@@ -16,6 +16,8 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
 
 static int fails;
 
@@ -368,6 +370,125 @@ int main(void)
     {
         expect(mode == MODE_MENU, "app state links and holds its default");
         expect(root != NULL, "the data root has its default");
+    }
+
+    /*
+     * The full save round trip through the production pair: what
+     * build_save_blob packs, apply_save_blob has to put back. The
+     * in-flight F9 loader used to be a hand-copied subset of this and
+     * silently dropped every tail after v6; it calls apply_save_blob
+     * now, so this covers all three doors a pilot loads through.
+     */
+    {
+        nov_save_blob blob;
+        nov_save_blob back;
+        const char *rpath = "/tmp/nov_test_app_rt.npil";
+
+        /*
+         * The real init, not a memset: def_left's no-record value is −1,
+         * and a zeroed table reads as 2048 fleets all thinned to nothing.
+         */
+        nov_pilot_init(&g_sim.pilot, &g_sim.player.cls, 0);
+        g_sim.pilot.credits = 7777;
+        g_sim.pilot.cargo[2] = 9;
+        g_sim.pilot.junk[3] = 4;
+        g_sim.pilot.combat_rating = 21;
+        g_sim.pilot.rating_points = 4200;
+        nov_pilot_set_def_left(&g_sim.pilot, 300, 5);
+        nov_pilot_set_spob_dead(&g_sim.pilot, 301, -1);
+        g_sim.pilot.reinf_days[10] = 6;
+        snprintf(g_sim.pilot.name, sizeof(g_sim.pilot.name), "Round Trip");
+        g_sim.pilot.gender = 0;
+        nov_escort_init(&g_sim.escorts);
+        nov_misn_log_init(&g_sim.missions);
+        nov_calendar_init(&g_sim.cal);
+        g_sim.cal.day = 12;
+        nov_legal_init(&g_sim.legal, &legal_map, &govts);
+        nov_legal_set(&g_sim.legal, 140, -200);
+        g_sim.world.syst.id = 130;
+
+        /* Map, ränks and crön clocks — the v17 live state. */
+        galaxy.count = 2;
+        galaxy.sys[0].id = 130;
+        galaxy.sys[0].visited = 1;
+        galaxy.sys[1].id = 131;
+        galaxy.sys[1].visited = 1;
+        ranks.loaded[5] = 1;
+        ranks.active[5] = 1;
+        crons.loaded[2] = 1;
+        crons.st[2].phase = NOV_CRON_ACTIVE;
+        crons.st[2].days_left = 3;
+
+        build_save_blob(&blob, &g_sim.pilot, &g_sim.player, &g_sim.vitals,
+                        &g_sim.cal, g_sim.world.syst.id, &g_sim.escorts,
+                        &g_sim.legal, &g_sim.missions);
+        expect(nov_save_write(rpath, &blob) == NOV_OK, "session blob writes");
+        expect(nov_save_read(rpath, &back) == NOV_OK, "and reads back");
+
+        /* Scramble everything the load must restore. */
+        g_sim.pilot.credits = 0;
+        g_sim.pilot.junk[3] = 0;
+        g_sim.pilot.reinf_days[10] = 0;
+        nov_pilot_set_def_left(&g_sim.pilot, 300, -1);
+        nov_pilot_set_spob_dead(&g_sim.pilot, 301, 0);
+        galaxy.sys[1].visited = 0;
+        ranks.active[5] = 0;
+        crons.st[2].phase = NOV_CRON_IDLE;
+        crons.st[2].days_left = 0;
+        nov_legal_init(&g_sim.legal, &legal_map, &govts);
+
+        apply_save_blob(&back, &g_sim, &store);
+        expect(g_sim.pilot.credits == 7777, "credits restored");
+        expect(g_sim.pilot.cargo[2] == 9, "cargo restored");
+        expect(g_sim.pilot.junk[3] == 4, "jünk restored");
+        expect(g_sim.pilot.combat_rating == 21 &&
+                   g_sim.pilot.rating_points == 4200,
+               "both rating figures restored");
+        expect(nov_pilot_def_left(&g_sim.pilot, 300) == 5,
+               "thinned defense fleet restored");
+        expect(nov_pilot_spob_dead(&g_sim.pilot, 301) == -1,
+               "dead stellar restored");
+        expect(g_sim.pilot.reinf_days[10] == 6,
+               "reinforcement countdown restored");
+        expect(nov_legal_get(&g_sim.legal, 140) == -200,
+               "per-system record restored");
+        expect(galaxy.sys[1].visited == 1, "the map came back");
+        expect(ranks.active[5] == 1, "the earned rank came back");
+        expect(crons.st[2].phase == NOV_CRON_ACTIVE &&
+                   crons.st[2].days_left == 3,
+               "the running crön kept its clock");
+        expect(g_sim.cal.day == 12, "the calendar day survives");
+        remove(rpath);
+
+        /*
+         * The takeoff autosave (PE 00456103) goes through the same
+         * packer to the current pilot file under root.
+         */
+        {
+            const char *saved_root = root;
+            char apath[300];
+            FILE *fh;
+
+            root = "/tmp/nov_test_app_root";
+            (void)mkdir(root, 0755); /* ensure_pilots_dir adds Pilots/ */
+            (void)remove("/tmp/nov_test_app_root/Pilots/auto.npil");
+            snprintf(pilot_file, sizeof(pilot_file), "%s", "auto.npil");
+            expect(autosave_pilot(&g_sim, &store) == NOV_OK,
+                   "takeoff autosave writes");
+            snprintf(apath, sizeof(apath), "%s/Pilots/%s", root, pilot_file);
+            fh = fopen(apath, "rb");
+            expect(fh != NULL, "and the file is where a load will look");
+            if (fh != NULL) {
+                fclose(fh);
+            }
+            memset(&back, 0, sizeof(back));
+            expect(nov_save_read(apath, &back) == NOV_OK &&
+                       back.credits == 7777,
+                   "the autosaved pilot reads back whole");
+            (void)remove(apath);
+            root = saved_root;
+            pilot_file[0] = '\0';
+        }
     }
 
     /*
