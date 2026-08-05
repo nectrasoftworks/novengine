@@ -19,11 +19,9 @@ it, or don't, your choice. You are responsible for your code
 even if an AI produced it. 
 
 ## Known broken things.
-- Mission Acceptance
 - Mission chains continuing (they start fine)
-- Audio
-- Hyperspace jump flash
-- Game Saves
+- nov-test-census / nov-test-pe-map: their `docs/re/*.tsv` inputs were
+  deleted in the docrework commit
 
 ---
 
