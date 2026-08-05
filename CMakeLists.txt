@@ -28,6 +28,10 @@ find_package(SDL2 REQUIRED)
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
   pkg_check_modules(SDL2_TTF QUIET SDL2_ttf)
+  # libmpg123 is OPTIONAL: it decodes the external "Nova Music.mp3" intro
+  # track. Without it the game simply has no intro music, as the PE does
+  # when the file is absent.
+  pkg_check_modules(MPG123 QUIET IMPORTED_TARGET libmpg123)
 endif()
 if(SDL2_TTF_FOUND)
   message(STATUS "SDL2_ttf found: rendering text with the shipped Mac faces")
@@ -119,6 +123,10 @@ set(NOV_CORE_SOURCES
 
 add_library(novcore STATIC ${NOV_CORE_SOURCES})
 target_include_directories(novcore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+if(MPG123_FOUND)
+  target_link_libraries(novcore PUBLIC PkgConfig::MPG123)
+  target_compile_definitions(novcore PRIVATE NOV_HAVE_MPG123=1)
+endif()
 
 # libm for nov_phys (sin/cos/sqrt); needed on Linux, harmless elsewhere.
 find_library(NOV_LIBM m)
@@ -171,6 +179,9 @@ target_link_libraries(nov-test-save PRIVATE novcore)
 
 add_executable(nov-test-sound tools/nov_test_sound.c)
 target_link_libraries(nov-test-sound PRIVATE novcore)
+if(MPG123_FOUND)
+  target_compile_definitions(nov-test-sound PRIVATE NOV_TEST_HAVE_MPG123=1)
+endif()
 
 add_executable(nov-test-specials tools/nov_test_specials.c)
 target_link_libraries(nov-test-specials PRIVATE novcore)
@@ -327,6 +338,7 @@ target_link_libraries(nov-test-campaign PRIVATE novcore)
 # without linking main() — which is what kept this layer untestable.
 # Bitmap font needs SDL headers/link; keep it out of novcore.
 add_library(novapp STATIC
+  src/nov_audio_sdl.c
   src/nov_app_state.c
   src/nov_draw.c
   src/nov_mapui.c
@@ -364,6 +376,11 @@ target_link_libraries(novengine PRIVATE novapp novcore SDL2::SDL2)
 # used to live in the same translation unit as main().
 add_executable(nov-test-app tools/nov_test_app.c)
 target_link_libraries(nov-test-app PRIVATE novapp)
+
+# Audio device adapter: exercises init/pump/shutdown against SDL's dummy
+# audio driver, so the mixer-to-device path cannot silently vanish again.
+add_executable(nov-test-audio-sdl tools/nov_test_audio_sdl.c)
+target_link_libraries(nov-test-audio-sdl PRIVATE novapp)
 
 # Presentation regression: draws into an offscreen software renderer and
 # compares a coarse ink signature, so a surface that stops drawing fails.

@@ -25,6 +25,7 @@
 #include "nov_rank.h"
 #include "nov_save.h"
 #include "nov_sound.h"
+#include "nov_audio_sdl.h"
 #include "nov_galaxy.h"
 #include "nov_intf.h"
 #include "nov_misn.h"
@@ -100,6 +101,7 @@ int main(int argc, char **argv)
 {
     int rc = 0;
     int i;
+    int audio_mode = MODE_MENU;
     debug_keys = getenv("NOV_DEBUG") != NULL;
 
     for (i = 1; i < argc; i++) {
@@ -345,13 +347,16 @@ int main(int argc, char **argv)
     }
     printf("Pilot starts with %d credits.\n", g_sim.pilot.credits);
 
-    (void)nov_sound_init(); /* PE "loading sounds" MVP — docs/re/audio.md */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0) {
+    (void)nov_sound_init(); /* PE "loading sounds" (FUN_00416100) */
+    nov_sound_bind_store(&store); /* snd-N cues resolve from the store */
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER | SDL_INIT_AUDIO) != 0) {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         game_ship_clear(&g_sim.player);
         nov_store_free(&store);
         return 1;
     }
+    /* Audio-device failure is non-fatal (headless and no-device systems). */
+    (void)nov_audio_sdl_init();
 
     win = SDL_CreateWindow("novengine", SDL_WINDOWPOS_CENTERED,
                            SDL_WINDOWPOS_CENTERED, 1024, 768,
@@ -564,6 +569,12 @@ int main(int argc, char **argv)
     keys_ditl_ok = (nov_ditl_load(&keys_ditl, &store, 4002) == NOV_OK &&
                     keys_ditl.count > 0);
     apply_prefs(&prefs, win);
+    /* PE FUN_004ab5d0: one external intro track, nonfatal when absent. */
+    if (nov_music_open(root, prefs.intro_music) == 0) {
+        printf("Music: Nova Music.mp3 found under \"%s\"\n", root);
+    } else {
+        printf("Music: no intro track (nonfatal)\n");
+    }
     /* Governments drive FOF, MaxOdds retreats and g_sim.legal records. */
     nov_govt_table_init(&govts);
     /* Per-system g_sim.legal records seeded from each govt's InitialRec. */
@@ -749,6 +760,19 @@ int main(int argc, char **argv)
         }
 
         nov_sound_tick(dt);
+        /*
+         * PE FUN_00497cf0/00497d50: the intro track plays on the main
+         * screen and stops when gameplay begins.
+         */
+        if (mode != audio_mode) {
+            if (mode == MODE_MENU) {
+                nov_music_main_screen();
+            } else {
+                nov_music_enter_game();
+            }
+            audio_mode = mode;
+        }
+        nov_audio_sdl_pump();
 
         /*
          * PE reports every 0x78 ticks of its 60 Hz clock, i.e. two seconds,
@@ -1113,6 +1137,7 @@ done:
     if (win != NULL) {
         SDL_DestroyWindow(win);
     }
+    nov_audio_sdl_shutdown();
     nov_sound_shutdown();
     SDL_Quit();
     nov_traffic_free(&g_sim.traffic);
