@@ -11,7 +11,7 @@ Play and tests use NOVP through `nov_save`.
 Current version constant:
 
 ```c
-enum { NOV_SAVE_VERSION = 16 };
+enum { NOV_SAVE_VERSION = 17 };
 ```
 
 (See `include/nov_save.h`.)
@@ -34,8 +34,10 @@ enum { NOV_SAVE_VERSION = 16 };
 | Wealth | Credits, cargo[6], inventory slots |
 | Standing | Legal, combat rating, rating points |
 | Story | Control bits, active missions, retired persons |
+| Standing extras | Active ränks |
+| Events | Running crön clocks |
 | Escorts | Escort fleet + standing orders |
-| Galaxy memory | Visited / dominated bitmaps, dead stellar map |
+| Galaxy memory | Explored systems, visited / dominated stellars, dead stellar map |
 | Markets | Active öops disasters, junk holdings |
 | Defence | Thinned defence fleets, reinforcement timers |
 
@@ -64,6 +66,7 @@ fields. Writers emit the current version.
 | v14 | Retired persons bitmap |
 | v15 | Rating points (strength-weighted standing, not kill count) |
 | v16 | Galaxy-wide stellar life / dead map |
+| v17 | Explored-system map, active ränks, running crön clocks |
 
 When you add persistent state:
 
@@ -96,9 +99,28 @@ Offline tests may rely on fields stored in the blob.
 | `nov_save_pack_junk` / `unpack` | Junk cargo |
 | `nov_save_pack_defense` | Defence fleet thinning |
 | `nov_save_pack_dead` | Stellar life map |
+| `nov_save_pack_explored` | Explored-system map |
+| `nov_save_pack_ranks` | Active ränks |
+| `nov_save_pack_crons` | Running crön clocks |
 
 Session code (`nov_session.c`) owns when pack/apply runs relative to
-land, death, and menu open/save.
+land, death, and menu open/save. Every load path goes through
+`apply_save_blob`; every write goes through `build_save_blob`.
+
+## When the game saves
+
+The PE writes the pilot file without being asked, and so do we:
+
+| Trigger | PE anchor |
+|---------|-----------|
+| New pilot created | `FUN_00489d70` (two writes) |
+| Every takeoff | `FUN_00455e10`, call at `00456103` |
+| Death under strict play | `FUN_0044d371`, calls at `0044da30`/`0044da53` |
+
+F5 (manual quick-save) is ours, on top of the PE's schedule. An
+ordinary (non-strict) death is deliberately NOT saved: reopening the
+pilot resumes from the last takeoff, which is the PE's behaviour and
+the manual's promise.
 
 ## Compatibility rules
 

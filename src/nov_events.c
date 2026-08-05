@@ -4552,9 +4552,6 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
     case SDLK_F9: {
         nov_save_blob blob;
         char path[512];
-        int slot;
-        int saved_fuel;
-        int deaths;
         snprintf(path, sizeof(path), "%s/Pilots/%s",
                  root != NULL && root[0] != '\0' ? root
                                                  : "EV Nova",
@@ -4573,71 +4570,39 @@ if (nov_misn_accept(&g_sim.missions, &g_port.pending_misn, &g_sim.pilot,
             printf("Refusing to open a dead strict pilot: %s\n", path);
             break;
         }
-        g_sim.pilot.credits = blob.credits;
-        for (slot = 0; slot < 6; slot++) {
-            g_sim.pilot.cargo[slot] = blob.cargo[slot];
-        }
-        g_sim.pilot.bits = blob.bits;
-        g_sim.pilot.inv_count = blob.inv_count;
-        memcpy(g_sim.pilot.inv, blob.inv, sizeof(g_sim.pilot.inv));
-        g_sim.escorts = blob.escorts;
-        g_sim.cal.day = blob.day;
-        saved_fuel = blob.fuel;
-        deaths = g_sim.vitals.deaths;
-        nov_save_unpack_pilot_meta(&blob, &g_sim.pilot);
-        nov_legal_init(&g_sim.legal, &legal_map, &govts);
-        nov_save_unpack_legal(&blob, &g_sim.legal);
-        nov_save_unpack_missions(&blob, &g_sim.missions, &store);
-        /* The restored slots arrive already carrying. */
-        nov_misn_sync_cargo(&g_sim.missions, &g_sim.pilot);
-        if (blob.ship_id >= 128) {
-            (void)game_ship_load(&g_sim.player, &store, blob.ship_id);
-        }
-        (void)nov_port_rebuild_ship(&g_sim.player.cls, &store, g_sim.player.id,
-                                    &g_sim.pilot);
-        nov_combat_free(&g_sim.combat);
-        nov_combat_init(&g_sim.combat);
-        (void)nov_combat_load_ship(&g_sim.combat, &store, &g_sim.player.cls);
-        /* Match outfit-buy path: re-init g_sim.vitals from rebuilt hull. */
-        nov_player_vitals_init(&g_sim.vitals, &g_sim.player.cls);
-        g_sim.vitals.fuel = saved_fuel > g_sim.vitals.max_fuel
-                                ? g_sim.vitals.max_fuel
-                                : saved_fuel;
-        g_sim.vitals.deaths = deaths;
-        if (blob.syst_id >= 128) {
-            if (blob.syst_id != g_sim.world.syst.id) {
-                (void)nov_world_load_system(&g_sim.world, &store,
-                                            blob.syst_id,
-                                            &g_sim.pilot);
-                place_at_first_stellar(&g_sim.player, &g_sim.world);
-            }
-            if (mode == MODE_SPACE) {
-                nov_traffic_free(&g_sim.traffic);
-                nov_traffic_init(&g_sim.traffic);
-                g_sim.target = -1;
-                g_sim.stellar_target = -1;
-                g_port.board_npc = -1;
-                g_port.comm_npc = -1;
-                /*
-                 * A fresh pool knows nothing about this g_sim.pilot, and its
-                 * counters are read as lifetime totals by the rating, by
-                 * bounty baselines and by how seriously hostiles take you.
-                 */
-                nov_traffic_set_player_record(&g_sim.traffic,
-                                              g_sim.pilot.combat_rating,
-                                              g_sim.pilot.rating_points);
-                respawn_system_traffic(
-                    &g_sim.traffic, &store, g_sim.world.syst.id,
-                    g_sim.world.origin_x, g_sim.world.origin_y);
-                respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
-                                g_sim.player.body.x, g_sim.player.body.y,
-                                g_sim.pilot.strict);
-                /* Clear spawn flags so mid-mission specials reappear. */
-                respawn_mission_specials(&g_sim.missions, &g_sim.traffic,
-                                         &store, g_sim.world.syst.id,
-                                         g_sim.player.body.x,
-                                         g_sim.player.body.y);
-            }
+        /*
+         * The one restore path (nov_session). This used to be a
+         * hand-copied subset of it that silently dropped every tail
+         * after v6 — disasters, jünk, thinned fleets, dead stellars and
+         * reinforcement timers all reset on F9 but not on a menu open.
+         */
+        apply_save_blob(&blob, &g_sim, &store);
+        if (blob.syst_id >= 128 && mode == MODE_SPACE) {
+            nov_traffic_free(&g_sim.traffic);
+            nov_traffic_init(&g_sim.traffic);
+            g_sim.target = -1;
+            g_sim.stellar_target = -1;
+            g_port.board_npc = -1;
+            g_port.comm_npc = -1;
+            /*
+             * A fresh pool knows nothing about this g_sim.pilot, and its
+             * counters are read as lifetime totals by the rating, by
+             * bounty baselines and by how seriously hostiles take you.
+             */
+            nov_traffic_set_player_record(&g_sim.traffic,
+                                          g_sim.pilot.combat_rating,
+                                          g_sim.pilot.rating_points);
+            respawn_system_traffic(
+                &g_sim.traffic, &store, g_sim.world.syst.id,
+                g_sim.world.origin_x, g_sim.world.origin_y);
+            respawn_escorts(&g_sim.escorts, &g_sim.traffic, &store,
+                            g_sim.player.body.x, g_sim.player.body.y,
+                            g_sim.pilot.strict);
+            /* Clear spawn flags so mid-mission specials reappear. */
+            respawn_mission_specials(&g_sim.missions, &g_sim.traffic,
+                                     &store, g_sim.world.syst.id,
+                                     g_sim.player.body.x,
+                                     g_sim.player.body.y);
         }
         printf("Loaded g_sim.pilot from %s  $%d day %d ship %d misn %d\n",
                path, g_sim.pilot.credits, g_sim.cal.day + 1,

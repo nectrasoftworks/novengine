@@ -128,6 +128,24 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             nov_escort_init(&g_sim.escorts);
             nov_calendar_init(&g_sim.cal);
             /*
+             * A new pilot starts with a blank map, no ränks and no
+             * running crön events (PE resets its globals on this path,
+             * 00489d70). Left over from the previous pilot, all three
+             * were now being written into the fresh file.
+             */
+            {
+                int gi;
+
+                for (gi = 0; gi < galaxy.count; gi++) {
+                    galaxy.sys[gi].visited = 0;
+                }
+                memset(ranks.active, 0, sizeof(ranks.active));
+                for (gi = 0; gi < NOV_CRON_MAX; gi++) {
+                    crons.st[gi].phase = NOV_CRON_IDLE;
+                    crons.st[gi].days_left = 0;
+                }
+            }
+            /*
              * PE NewPilot 00489d70 seeds everything from the chär
              * template; with no chär in the scenario nov_char_default
              * hands back the engine's own fallbacks instead.
@@ -149,6 +167,8 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             apply_char_start(&start_char, &store, &g_sim.pilot, &g_sim.player,
                              &g_sim.world, &g_sim.hyper, &g_sim.cal,
                              &g_sim.legal, &legal_map, &govts);
+            /* Home is on the map from day one. */
+            nov_galaxy_visit(&galaxy, g_sim.world.syst.id);
             nov_pilot_seed_stock(&g_sim.pilot, &store, &g_sim.player.cls);
             (void)nov_port_rebuild_ship(&g_sim.player.cls, &store,
                                         g_sim.player.id, &g_sim.pilot);
@@ -332,11 +352,8 @@ if (mode == MODE_MENU && menu_overlay != MENU_OVL_NONE &&
             snprintf(path, sizeof(path), "%s/Pilots/%s", root,
                      open_names[open_sel]);
             if (nov_save_read(path, &blob) == NOV_OK) {
+                /* Legal, map, ränks and cröns all restore inside. */
                 apply_save_blob(&blob, &g_sim, &store);
-                nov_legal_init(&g_sim.legal, &legal_map, &govts);
-                nov_save_unpack_legal(&blob, &g_sim.legal);
-                g_sim.pilot.legal =
-                    nov_legal_get(&g_sim.legal, g_sim.world.syst.id);
                 /* Carry the g_sim.pilot's record into the pool it will fly in.
                  */
                 nov_traffic_set_player_record(&g_sim.traffic,

@@ -19,6 +19,12 @@ extern nov_galaxy galaxy;
 extern nov_govt_table govts;
 extern nov_misn_rolls misn_rolls;
 extern nov_misn_pool misn_pool;
+/*
+ * The install root and current pilot file name, for the takeoff
+ * autosave (PE writes the pilot on every launch, 00456103).
+ */
+extern const char *root;
+extern char pilot_file[80];
 
 #include "nov_bits.h"
 #include "nov_char.h"
@@ -91,6 +97,45 @@ void build_save_blob(nov_save_blob *blob,
     nov_save_pack_defense(blob, pilot);
     nov_save_pack_dead(blob, pilot);
     nov_save_pack_reinf(blob, pilot);
+    /*
+     * v17: the PE persists all three of these (map knowledge at record
+     * +0x1a, ränks at +0x5dde, crön countdowns at +0x3088) and losing
+     * them was the visible half of "saves are broken": the galaxy map
+     * blanked, earned ranks vanished and running news events restarted
+     * on every reload.
+     */
+    nov_save_pack_explored(blob, &galaxy);
+    nov_save_pack_ranks(blob, &ranks);
+    nov_save_pack_crons(blob, &crons);
+}
+
+/*
+ * Write the current game to the pilot file, as the PE does without
+ * being asked. Returns NOV_OK or the write error.
+ *
+ * PE: FUN_004c7db0 [PilotFileWrite gate] — close; called from the same
+ * two places the PE calls it in play: every takeoff (00456103) and the
+ * death tail under strict play (0044da30). The PE also re-rolls each
+ * mission's ship-name timer before the takeoff write; we do not model
+ * that timer, so our RNG stream sits those draws behind (noted at
+ * nov_save_unpack_missions too).
+ */
+int autosave_pilot(sim_state *sim, const nov_store *store)
+{
+    nov_save_blob blob;
+    char path[512];
+
+    (void)store;
+    if (sim == NULL || pilot_file[0] == '\0') {
+        return NOV_ERR_ARG;
+    }
+    build_save_blob(&blob, &sim->pilot, &sim->player, &sim->vitals, &sim->cal,
+                    sim->world.syst.id, &sim->escorts, &sim->legal,
+                    &sim->missions);
+    ensure_pilots_dir(root);
+    snprintf(path, sizeof(path), "%s/Pilots/%s",
+             root != NULL && root[0] != '\0' ? root : "EV Nova", pilot_file);
+    return nov_save_write(path, &blob);
 }
 
 /*
@@ -1719,11 +1764,37 @@ void apply_save_blob(const nov_save_blob *blob,
     nov_save_unpack_missions(blob, missions, store);
     /* The restored slots arrive already carrying. */
     nov_misn_sync_cargo(missions, pilot);
+    /*
+     * The per-system record was restored by every open path except the
+     * in-flight one (F9), which re-did nine of these lines itself and
+     * still dropped half the tails. It lives here now so a loaded pilot
+     * is whole no matter which door it came in through.
+     */
+    nov_legal_init(&sim->legal, &legal_map, &govts);
+    nov_save_unpack_legal(blob, &sim->legal);
     nov_save_unpack_oops(blob, &oopses);
     nov_save_unpack_junk(blob, pilot);
     nov_save_unpack_defense(blob, pilot);
     nov_save_unpack_dead(blob, pilot);
     nov_save_unpack_reinf(blob, pilot);
+    nov_save_unpack_explored(blob, &galaxy);
+    /*
+     * A pre-v17 file carries no map, which would wake the pilot to a
+     * dark galaxy. Every stellar the file says was visited implies its
+     * system was explored, so rebuild at least that much. For a v17
+     * file this is a subset of what unpack already lit.
+     */
+    {
+        int si;
+
+        for (si = 0; si < 0x800; si++) {
+            if ((pilot->visited[si >> 3] & (1u << (si & 7))) != 0) {
+                nov_galaxy_visit(&galaxy, galaxy.spob_syst[si]);
+            }
+        }
+    }
+    nov_save_unpack_ranks(blob, &ranks);
+    nov_save_unpack_crons(blob, &crons);
     if (blob->ship_id >= 128) {
         (void)game_ship_load(player, store, blob->ship_id);
     }
@@ -1740,6 +1811,13 @@ void apply_save_blob(const nov_save_blob *blob,
         place_at_first_stellar(player, world);
         hyper_dests_build(hyper, store, &world->syst);
     }
+    /*
+     * The standing shown is the one for the system the pilot wakes in,
+     * and being there means it is on the map (PE marks the current
+     * system explored whichever way a pilot opens).
+     */
+    pilot->legal = nov_legal_get(&sim->legal, world->syst.id);
+    nov_galaxy_visit(&galaxy, world->syst.id);
 }
 
 
@@ -1862,6 +1940,14 @@ void leave_and_form_escorts(sim_state *sim,
     from[0] = '\0';
     if (sim->landed != NULL) {
         snprintf(from, sizeof(from), "%s", sim->landed->spob.name);
+    }
+    /*
+     * The PE saves the pilot on every takeoff (PilotFileWrite at
+     * 00456103, with the stellar just left). Without this a session
+     * that never touched the quick-save key persisted nothing at all.
+     */
+    if (autosave_pilot(sim, store) != NOV_OK) {
+        printf("Autosave failed: %s\n", pilot_file);
     }
     leave_landed(sim, port, mode);
     if (from[0] != '\0') {

@@ -1282,7 +1282,18 @@ void space_tick(float dt, int win_w, int win_h)
  */
 static void player_destroyed(void)
 {
-    (void)player_died(&g_sim.pilot, &store);
+    int final = player_died(&g_sim.pilot, &store);
+
+    /*
+     * A strict death has to reach the disk or it never happened: the PE
+     * writes the pilot file from its death tail only under strict play
+     * (0044d371, gated on DAT_00596d2f, calls 004c7db0 at 0044da30), so
+     * reopening the file finds the pilot dead. An ordinary pilot is NOT
+     * saved — resuming from the last takeoff save is the whole point.
+     */
+    if (final && autosave_pilot(&g_sim, &store) != NOV_OK) {
+        printf("Autosave failed: %s\n", pilot_file);
+    }
     g_sim.vitals.alive = 0;
     mode = MODE_MENU;
 }

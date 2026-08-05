@@ -705,6 +705,12 @@ void assign_traffic_destinations(nov_traffic *traffic, const nov_world *world,
 void respawn_system_traffic(nov_traffic *traffic, const nov_store *store,
                             nov_i16 syst_id, float cx, float cy);
 void apply_prefs(const nov_prefs *p, SDL_Window *w);
+/*
+ * Write the game to the current pilot file, as the PE does on every
+ * takeoff (00456103) and on a strict-play death (0044da30).
+ */
+int autosave_pilot(sim_state *sim, const nov_store *store);
+
 void apply_save_blob(const nov_save_blob *blob, sim_state *sim,
                      const nov_store *store);
 int hyper_jump_ready(const game_ship *player, const nov_player_vitals *vitals,

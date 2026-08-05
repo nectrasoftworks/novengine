@@ -3,6 +3,9 @@
 #include "nov_trade.h"
 #include "nov_save.h"
 
+#include "nov_cron.h"
+#include "nov_galaxy.h"
+#include "nov_rank.h"
 #include "nov_rules.h"
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -10,6 +13,41 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Cut a file down to `keep` bytes with plain stdio (no POSIX truncate). */
+static int chop_file(const char *path, long keep)
+{
+    unsigned char *buf;
+    FILE *fh = fopen(path, "rb");
+    size_t got;
+
+    if (fh == NULL || keep < 0) {
+        if (fh != NULL) {
+            fclose(fh);
+        }
+        return -1;
+    }
+    buf = malloc((size_t)keep);
+    if (buf == NULL) {
+        fclose(fh);
+        return -1;
+    }
+    got = fread(buf, 1, (size_t)keep, fh);
+    fclose(fh);
+    if (got != (size_t)keep) {
+        free(buf);
+        return -1;
+    }
+    fh = fopen(path, "wb");
+    if (fh == NULL) {
+        free(buf);
+        return -1;
+    }
+    got = fwrite(buf, 1, (size_t)keep, fh);
+    fclose(fh);
+    free(buf);
+    return got == (size_t)keep ? 0 : -1;
+}
 
 static int fails;
 static void expect(int c, const char *m)
@@ -763,6 +801,193 @@ int main(void)
                "an ordinary pilot's death is not final");
         expect(dp.dead == 1, "though it is still recorded");
         remove(dpath);
+    }
+
+    /*
+     * v17: the map, the ränks and the crön clocks. The PE persists all
+     * three (record +0x1a, record 2 +0x5dde and +0x3088); before this
+     * tail a reload blanked the galaxy map, took back every earned rank
+     * and restarted every running news event.
+     */
+    {
+        const char *vpath = "/tmp/nov_test_v17.npil";
+        nov_save_blob va;
+        nov_save_blob vb;
+        static nov_galaxy g;
+        static nov_galaxy g2;
+        static nov_rank_table rt;
+        static nov_cron_table ct;
+
+        memset(&g, 0, sizeof(g));
+        g.count = 3;
+        g.sys[0].id = 128;
+        g.sys[0].visited = 1;
+        g.sys[1].id = 129;
+        g.sys[1].visited = 0;
+        g.sys[2].id = 200;
+        g.sys[2].visited = 1;
+
+        memset(&rt, 0, sizeof(rt));
+        rt.loaded[2] = 1;
+        rt.active[2] = 1;
+        rt.loaded[7] = 1; /* loaded but never earned */
+        rt.active[9] = 1; /* earned, but the resource is gone */
+
+        memset(&ct, 0, sizeof(ct));
+        ct.loaded[1] = 1;
+        ct.st[1].phase = NOV_CRON_ACTIVE;
+        ct.st[1].days_left = 5;
+        ct.loaded[3] = 1;
+        ct.st[3].phase = NOV_CRON_POST;
+        ct.st[3].days_left = 2;
+        ct.loaded[4] = 1; /* idle: nothing to persist */
+        ct.st[9].phase = NOV_CRON_ACTIVE; /* running, resource gone */
+        ct.st[9].days_left = 8;
+
+        memset(&va, 0, sizeof(va));
+        va.ship_id = 128;
+        va.syst_id = 130;
+        nov_escort_init(&va.escorts);
+        nov_save_pack_explored(&va, &g);
+        nov_save_pack_ranks(&va, &rt);
+        nov_save_pack_crons(&va, &ct);
+        expect(va.rank_count == 1 && va.rank_slot[0] == 2,
+               "only the earned, loaded rank is packed");
+        expect(va.cron_count == 2, "only the two running cröns are packed");
+
+        expect(nov_save_write(vpath, &va) == NOV_OK, "write v17 save");
+        expect(nov_save_read(vpath, &vb) == NOV_OK, "read v17 save");
+        expect(memcmp(va.explored, vb.explored, sizeof(va.explored)) == 0,
+               "the map bitmap survives the round trip");
+        expect(vb.rank_count == 1 && vb.rank_slot[0] == 2,
+               "the rank list survives");
+        expect(vb.cron_count == 2, "the crön list survives");
+
+        /* Restore into a fresh galaxy holding the same systems. */
+        memset(&g2, 0, sizeof(g2));
+        g2.count = 3;
+        g2.sys[0].id = 128;
+        g2.sys[1].id = 129;
+        g2.sys[1].visited = 1; /* stale — must clear */
+        g2.sys[2].id = 200;
+        nov_save_unpack_explored(&vb, &g2);
+        expect(g2.sys[0].visited == 1 && g2.sys[2].visited == 1,
+               "visited systems come back lit");
+        expect(g2.sys[1].visited == 0,
+               "a stale visited flag does not survive the load");
+
+        memset(rt.active, 0x7f, sizeof(rt.active)); /* garbage in */
+        nov_save_unpack_ranks(&vb, &rt);
+        expect(rt.active[2] == 1, "the earned rank is active again");
+        expect(rt.active[7] == 0 && rt.active[9] == 0,
+               "no other rank came along");
+
+        /* A file claiming a rank whose resource is gone drops it. */
+        {
+            nov_save_blob evil = vb;
+
+            evil.rank_count = 1;
+            evil.rank_slot[0] = 9; /* not loaded */
+            memset(rt.active, 0, sizeof(rt.active));
+            nov_save_unpack_ranks(&evil, &rt);
+            expect(rt.active[9] == 0,
+                   "a rank without its resource is dropped on load");
+        }
+
+        ct.st[1].phase = NOV_CRON_IDLE;
+        ct.st[1].days_left = 0;
+        ct.st[3].phase = NOV_CRON_IDLE;
+        ct.st[3].days_left = 0;
+        ct.st[4].phase = NOV_CRON_POST; /* stale — must reset */
+        ct.st[4].days_left = 9;
+        nov_save_unpack_crons(&vb, &ct);
+        expect(ct.st[1].phase == NOV_CRON_ACTIVE && ct.st[1].days_left == 5,
+               "the running crön keeps its clock");
+        expect(ct.st[3].phase == NOV_CRON_POST && ct.st[3].days_left == 2,
+               "and so does the cooling one");
+        expect(ct.st[4].phase == NOV_CRON_IDLE && ct.st[4].days_left == 0,
+               "a stale crön clock does not survive the load");
+        expect(ct.st[9].phase == NOV_CRON_IDLE,
+               "a crön without its resource is dropped on load");
+
+        /* An out-of-range phase from a hostile file is refused. */
+        {
+            nov_save_blob evil = vb;
+
+            evil.cron_count = 1;
+            evil.cron_slot[0] = 1;
+            evil.cron_phase[0] = 77;
+            evil.cron_days[0] = 3;
+            nov_save_unpack_crons(&evil, &ct);
+            expect(ct.st[1].phase == NOV_CRON_IDLE,
+                   "an out-of-range crön phase is refused");
+        }
+
+        /*
+         * A v16 file — this same file with the version patched back and
+         * the v17 tail cut off — still loads, with the tail defaulted.
+         * The tail is the 0x100 bitmap, then each sparse list behind
+         * its count.
+         */
+        {
+            FILE *fh = fopen(vpath, "rb+");
+            long tail = 0x100 + 2 + va.rank_count * 2 + 2 +
+                        va.cron_count * 6;
+            long sz;
+
+            expect(fh != NULL, "reopen the v17 file to age it");
+            if (fh != NULL) {
+                fseek(fh, 0, SEEK_END);
+                sz = ftell(fh);
+                expect(sz > tail, "file long enough to truncate");
+                fseek(fh, 4, SEEK_SET);
+                fputc(16, fh);
+                fputc(0, fh);
+                fclose(fh);
+                expect(chop_file(vpath, sz - tail) == 0,
+                       "cut the v17 tail off");
+                memset(&vb, 0x55, sizeof(vb));
+                expect(nov_save_read(vpath, &vb) == NOV_OK,
+                       "a v16 file still loads");
+                expect(vb.rank_count == 0 && vb.cron_count == 0,
+                       "with no ranks or cröns claimed");
+                {
+                    int zi;
+                    int allz = 1;
+
+                    for (zi = 0; zi < (int)sizeof(vb.explored); zi++) {
+                        if (vb.explored[zi] != 0) {
+                            allz = 0;
+                        }
+                    }
+                    expect(allz, "and a dark map, not a garbage one");
+                }
+            }
+        }
+        remove(vpath);
+
+        /* A truncated v17 tail is a format error, not a guess. */
+        {
+            FILE *fh;
+
+            memset(&va, 0, sizeof(va));
+            va.ship_id = 128;
+            nov_escort_init(&va.escorts);
+            expect(nov_save_write(vpath, &va) == NOV_OK,
+                   "write a file to truncate");
+            fh = fopen(vpath, "rb");
+            if (fh != NULL) {
+                long sz;
+
+                fseek(fh, 0, SEEK_END);
+                sz = ftell(fh);
+                fclose(fh);
+                expect(chop_file(vpath, sz - 1) == 0, "lose the last byte");
+                expect(nov_save_read(vpath, &vb) == NOV_ERR_FORMAT,
+                       "a truncated v17 tail is refused");
+            }
+            remove(vpath);
+        }
     }
 
     if (fails == 0) {
