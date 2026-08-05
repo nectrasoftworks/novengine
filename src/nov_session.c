@@ -1652,6 +1652,7 @@ void apply_prefs(const nov_prefs *p, SDL_Window *w)
     g_prefs_bright = 0.4f + 0.6f * ((float)p->brightness /
                                     (float)NOV_PREFS_BRIGHT_MAX);
     nov_sound_set_volume(p->volume);
+    nov_music_set_enabled(p->intro_music);
     if (w != NULL) {
         (void)SDL_SetWindowFullscreen(
             w, p->windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
