@@ -145,6 +145,77 @@ int main(void)
                "and the x2 warp-up is the same length, both entries being 350");
     }
 
+    /*
+     * The departure flash level (PE 004505e0): the raw line T * 0.3 - 15
+     * over the UNCLAMPED advance, stored only once the advance is
+     * positive. It crosses zero exactly where the visible stretch
+     * saturates (T = 50) and peaks at 15 - 10.5 * X / s when the
+     * watchdog ends the departure.
+     */
+    {
+        float s = nov_hyper_jump_speed(0); /* 1.3 */
+        float lvl = 123.0f;
+
+        /* Before the onset (T <= 0) nothing is stored — PE 0044cf2e. */
+        expect(nov_hyper_flash_level(0.0f, s, 0, &lvl) == 0 && lvl == 123.0f,
+               "no flash level is stored at the instant the jump starts");
+        expect(nov_hyper_flash_level(60.0f, s, 0, &lvl) == 0,
+               "nor during the lead-in");
+
+        /* Once T > 0 the raw line is stored, negative at first. */
+        expect(nov_hyper_flash_level(100.0f, s, 0, &lvl) == 1 && lvl < 0.0f,
+               "the stored level starts negative (clamped to 0 by the "
+               "per-frame fold)");
+
+        /*
+         * The zero crossing sits at T = 50 = NOV_HYPER_FLASH_BIAS /
+         * NOV_HYPER_FLASH_SCALE: ticks = (50 + 35/s) * L/100 / s ≈ 207
+         * for a stock hull — the moment the advance saturates.
+         */
+        {
+            float cross = (NOV_HYPER_FLASH_BIAS / NOV_HYPER_FLASH_SCALE +
+                           NOV_HYPER_ONSET / s) *
+                          (NOV_HYPER_SND_UP_TICKS * 0.01f) / s;
+
+            expect(close_to(cross, 207.1f, 1.0f),
+                   "default-ship level crosses zero near tick 207");
+            expect(nov_hyper_flash_level(cross, s, 0, &lvl) == 1 &&
+                       close_to(lvl, 0.0f, 0.05f),
+                   "the level is zero at the crossing");
+            expect(close_to(nov_hyper_advance(cross, s, 0),
+                            NOV_HYPER_MAX_ADVANCE, 0.05f),
+                   "which is exactly where the advance saturates at 50");
+        }
+
+        /* Peak at the watchdog: 15 - 10.5 / s. */
+        expect(nov_hyper_flash_level(nov_hyper_departure_ticks(s, 0), s, 0,
+                                     &lvl) == 1 &&
+                   close_to(lvl, 15.0f - 10.5f / s, 0.05f),
+               "a stock hull departs at level ~6.9");
+        {
+            float sf = nov_hyper_jump_speed(NOV_SHIP_FLAG_JUMP_FAST);
+
+            expect(nov_hyper_flash_level(nov_hyper_departure_ticks(sf, 0),
+                                         sf, 0, &lvl) == 1 &&
+                       close_to(lvl, 15.0f - 10.5f / sf, 0.05f),
+                   "a fast hull departs at level ~10");
+        }
+
+        /* The x2 warp-up pushes the onset out by 1.5x, lowering the level. */
+        {
+            float a = 0.0f;
+            float b = 0.0f;
+
+            expect(nov_hyper_flash_level(220.0f, s, 0, &a) == 1 &&
+                       nov_hyper_flash_level(220.0f, s, 1, &b) == 1 && b < a,
+                   "the x2 selector lowers the level at the same tick");
+        }
+
+        /* Guards. */
+        expect(nov_hyper_flash_level(300.0f, s, 0, NULL) == 0,
+               "a NULL out pointer stores nothing");
+    }
+
     /* A moving ship brakes first; a stopped or fast-jumping one does not. */
     {
         nov_hyper h;

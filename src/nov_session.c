@@ -1649,6 +1649,7 @@ void apply_prefs(const nov_prefs *p, SDL_Window *w)
     g_prefs_running_lights = p->running_lights;
     g_prefs_weapon_fx = p->weapon_fx;
     g_prefs_ambient_snd = p->ambient_snd;
+    g_prefs_hyper_fx = p->hyper_fx;
     g_prefs_bright = 0.4f + 0.6f * ((float)p->brightness /
                                     (float)NOV_PREFS_BRIGHT_MAX);
     nov_sound_set_volume(p->volume);

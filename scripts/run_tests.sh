@@ -3,6 +3,10 @@
 # Prints failing assertions for any test that exits non-zero.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Tests run from wherever the script was invoked — normally an
+# out-of-tree cmake-build-* directory holding the nov-test-* binaries.
+# Only the (legacy) in-root build step needs ROOT.
+RUN_DIR="$(pwd)"
 cd "$ROOT"
 
 if [[ "${1:-}" != "--no-build" ]]; then
@@ -15,6 +19,7 @@ if [[ "${1:-}" != "--no-build" ]]; then
   echo "build ok (compiler errors: ${errs})"
 fi
 
+cd "$RUN_DIR"
 fails=0
 count=0
 presentation=0

@@ -41,6 +41,19 @@ extern "C" {
 #define NOV_HYPER_ONSET 35.0f
 #define NOV_HYPER_ONSET_X2 1.5f
 
+/*
+ * PE _DAT_00575628 / _DAT_00575630: the departure gamma-flash line,
+ * level = T * 0.3 - 15 percent, with T the UNCLAMPED stretch advance —
+ * so the level crosses zero exactly where the visible advance saturates
+ * at NOV_HYPER_MAX_ADVANCE (T = 50), and peaks at 15 - 10.5 * X / s when
+ * the watchdog ends the departure (about 7 for a stock hull).
+ */
+#define NOV_HYPER_FLASH_SCALE 0.3f
+#define NOV_HYPER_FLASH_BIAS 15.0f
+
+/* PE _DAT_00575548: UpdatePlayer clamps the stored level here (0044aaeb). */
+#define NOV_HYPER_FLASH_MAX 100.0f
+
 /* PE _DAT_00575610: velocity is clamped per axis to maxSpeed * 1.8. */
 /*
  * The in-jump magnitude clamp is plain GetMaxSpeed (afterburner off) —
@@ -141,6 +154,29 @@ float nov_hyper_advance(float ticks, float jump_speed, int x2);
 
 /* Ticks the warp-up sound lasts at this jump speed — the real jump length. */
 float nov_hyper_departure_ticks(float jump_speed, int x2);
+
+/*
+ * The departure flash level for this frame — the percent the PE hands
+ * its per-frame screen-gamma setter while the stretch runs. Writes
+ * `*out_level` and returns 1 only when the PE would store a new level
+ * (the unclamped advance T is positive); returns 0 during the lead-in,
+ * leaving the caller's stored level alone, as the PE leaves DAT_007354a0.
+ *
+ * The level is the RAW line T * 0.3 - 15 and goes negative for T < 50;
+ * UpdatePlayer's per-frame clamp (0 below, NOV_HYPER_FLASH_MAX above) is
+ * the caller's job, as it is in the PE.
+ *
+ * PE: 004505e0, a relocated chunk of FUN_0044aa70's jump block reached
+ * from 0044cf3b — match for the level and the write gate. The setter the
+ * PE feeds it to (FUN_00467e60) is a bare RET in the Windows build, so
+ * the ramp is invisible there; the value's meaning — percent toward
+ * white — is taken from the effect the code models (the CE Read Me calls
+ * the whole pref-gated feature "the white flash").
+ */
+int nov_hyper_flash_level(float ticks,
+                          float jump_speed,
+                          int x2,
+                          float *out_level);
 
 /*
  * Begin a jump. `moving` is the PE's |round(vx)| >= 2 || |round(vy)| >= 2

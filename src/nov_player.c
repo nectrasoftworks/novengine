@@ -54,19 +54,22 @@ static int held(const Uint8 *state, const nov_keymap *km, nov_key_action a)
  * PE: FUN_0044aa70 [UpdatePlayer] — subset, and the classification is
  * honest rather than modest: this is a several-hundred-line routine with
  * a 0x29c stack frame that Ghidra declines to decompile, so a
- * statement-by-statement match cannot be claimed for it. What has been
- * read directly from the listing is its opening, which we do not have:
+ * statement-by-statement match cannot be claimed for it. Its opening,
+ * read from the listing:
  *
  *   0044aa81 MOV byte ptr [0x007354ab],0x0
  *   0044aa88 CMP byte ptr [0x005914d8],0x0 / JNZ 0044ab7c
  *   0044aa95 CMP byte ptr [0x005914e0],0x0 / JNZ 0044ab7c
  *   0044aaa2 CMP byte ptr [0x00596d3c],0x0 / JNZ 0044ab7c
  *
- * — three flags, any of which skips the whole control-handling body.
- * DAT_00596d3c is the keys-disabled flag nov_keys_gate_allows models
- * as a pure predicate; the engine keeps no such state yet, so the
- * skip has nothing to read until a cutscene or control-lock owner
- * exists. When one does, it belongs at the top of this function.
+ * An earlier pass read those three tests as skipping the whole
+ * control-handling body. They do not: 0044ab7c is where the ship-target
+ * handling starts, so what they skip is only the hyperspace gamma-flash
+ * block at 0044aaaf..0044ab7b, which this function now carries (see the
+ * bookkeeping below). DAT_005914e0 is the Hyperspace Effects pref
+ * (inverted), DAT_005914d8 a second prefs-file byte the engine does not
+ * keep, and DAT_00596d3c the keys-disabled flag nov_keys_gate_allows
+ * models as a pure predicate.
  */
 void update_player(player_frame *pf)
 {
@@ -115,6 +118,40 @@ void update_player(player_frame *pf)
     int *multi_jump_left = pf->multi_jump_left;
     float *reinforce_cooldown = pf->reinforce_cooldown;
     int *reinforce_blocked = pf->reinforce_blocked;
+    float *hyper_flash = pf->hyper_flash;
+    int *jump_flash = pf->jump_flash;
+
+    /*
+     * Hyperspace gamma-flash bookkeeping — the first thing UpdatePlayer
+     * does. While a jump is running (ship +0x50 > 0, our active flag)
+     * the stored level (PE DAT_007354a0) is folded into 0..100 — the
+     * idle marker -1 becomes 0 (0044abd1), anything past 100 is pulled
+     * back to 100 (0044abe0) — and the truncated value goes to the
+     * per-frame screen-gamma setter; our draw layer reads the variable
+     * instead, that setter (FUN_00467e60) being a bare RET in the
+     * Windows PE. The first frame with no jump running restores the
+     * gamma instantly — FUN_00467d60(100, 0) — and parks the marker at
+     * -1 (0044ab67). The whole block sits behind the "Hyperspace
+     * Effects" pref (DAT_005914e0 checked at 0044aa95; DAT_005914d8 and
+     * the keys-disabled byte 00596d3c gate it too, neither of which the
+     * engine keeps).
+     *
+     * PE: 0044aa81..0044ab7b, inside FUN_0044aa70 [UpdatePlayer] —
+     * close; the level's visible meaning (percent toward white) is
+     * inferred, the Windows PE's setter being a stub.
+     */
+    if (hyper_flash != NULL && pf->hyper_fx) {
+        if (pf->hyper_state != NULL && pf->hyper_state->active) {
+            if (*hyper_flash < 0.0f) {
+                *hyper_flash = 0.0f;
+            }
+            if (*hyper_flash > NOV_HYPER_FLASH_MAX) {
+                *hyper_flash = NOV_HYPER_FLASH_MAX;
+            }
+        } else if (*hyper_flash >= 0.0f) {
+            *hyper_flash = -1.0f;
+        }
+    }
 
             keys = SDL_GetKeyboardState(NULL);
             player->body.turn = 0;
@@ -294,12 +331,50 @@ void update_player(player_frame *pf)
                         nov_hyper_jump_speed(player->cls.flags), ms, ac, tr,
                         nov_hyper_has_fast_jump(player->cls.flags2,
                                                 pilot->has_fastjump));
+                    /*
+                     * The departure flash level is stored from the same
+                     * frame's stretch advance, and only while the pref is
+                     * on (PE 0044cf34) and the advance has crossed zero.
+                     * The x2 selector carries the one-frame skew the
+                     * advance itself already has.
+                     *
+                     * PE: 004505e0 store into DAT_007354a0 — match.
+                     */
+                    if (hs == NOV_HYPER_JUMPING && hyper_flash != NULL &&
+                        pf->hyper_fx) {
+                        float lvl;
+
+                        if (nov_hyper_flash_level(
+                                hyper_state->ticks,
+                                nov_hyper_jump_speed(player->cls.flags),
+                                hyper_state->x2, &lvl)) {
+                            *hyper_flash = lvl;
+                        }
+                    }
                     if (hs == NOV_HYPER_ARRIVED) {
                         nov_hyper_cancel(hyper_state);
                         if (do_hyper_jump(player, world, combat, traffic,
                                           vitals, pilot, store, nebulae,
                                           active_nebu, ren, nebu_tex,
                                           nebu_w, nebu_h, dst) == NOV_OK) {
+                            /*
+                             * The arrival white frame: the PE's arrival
+                             * work sets its erase colour to solid white
+                             * (48-bit ffff/ffff/ffff at 00575ad0), fills
+                             * the window frame, restores the colour and
+                             * presents — one all-white frame between the
+                             * two systems. The CE build gates the colour
+                             * behind the Hyperspace Effects pref (hook
+                             * 00872384 at 0044f729).
+                             *
+                             * PE: 0044f717..0044f74e, inside the arrival
+                             * worker FUN_0044f3d0 — close; latched here
+                             * and painted by the next world_frame rather
+                             * than presented synchronously.
+                             */
+                            if (jump_flash != NULL && pf->hyper_fx) {
+                                *jump_flash = 1;
+                            }
                             after_hyper_calendar(missions, cal, pilot,
                                                  store, world->syst.id);
                             pilot->legal =

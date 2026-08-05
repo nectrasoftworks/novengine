@@ -1229,4 +1229,53 @@ void world_frame(int win_w, int win_h, int frame,
             hyper_jump_ready(&g_sim.player, &g_sim.vitals, &g_sim.world,
                              &g_sim.pilot, &store));
     }
+
+    /*
+     * Hyperspace screen flashes, over everything just drawn.
+     *
+     * The arrival white frame: the PE sets its erase colour to solid
+     * white, fills the whole window frame, presents, and puts the colour
+     * back — so the one frame between the two systems is pure white,
+     * status bar and all (the bar is repainted before the next present,
+     * 00448090 right after the fill). Latched by the arrival, hypergate
+     * and wormhole paths; consumed here, once.
+     *
+     * The departure ramp: while the jump runs, UpdatePlayer hands
+     * clamp(0.3 * T - 15, 0, 100) to its per-frame screen-gamma setter,
+     * a whole-display effect. That setter is a bare RET in the Windows
+     * PE, so the ramp is invisible there; the level and its clamps are
+     * the PE's own, the whiteward rendering of them is ours (the Mac
+     * build set the display gamma, which SDL frames cannot).
+     *
+     * PE: 0044f717..0044f74e (arrival fill, FUN_0044f3d0) and
+     * 0044aaf4..0044ab4d (departure level → FUN_00467e60) — close.
+     */
+    if (g_disp.jump_flash > 0) {
+        SDL_Rect all;
+
+        all.x = 0;
+        all.y = 0;
+        all.w = win_w;
+        all.h = win_h;
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+        SDL_SetRenderDrawColor(ren, 255, 255, 255, 255);
+        SDL_RenderFillRect(ren, &all);
+        g_disp.jump_flash = 0;
+    } else if (g_prefs_hyper_fx && g_disp.hyper_flash > 0.0f) {
+        float lvl = g_disp.hyper_flash;
+        SDL_Rect all;
+
+        if (lvl > NOV_HYPER_FLASH_MAX) {
+            lvl = NOV_HYPER_FLASH_MAX;
+        }
+        all.x = 0;
+        all.y = 0;
+        all.w = win_w;
+        all.h = win_h;
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(ren, 255, 255, 255,
+                               (Uint8)(lvl * 2.55f + 0.5f));
+        SDL_RenderFillRect(ren, &all);
+        SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_NONE);
+    }
 }

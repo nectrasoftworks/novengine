@@ -284,6 +284,86 @@ int main(void)
                "update_player runs with a zeroed render bundle");
     }
 
+    /*
+     * The hyperspace flash bookkeeping at the top of update_player — the
+     * PE's UpdatePlayer entry block (0044aa81..0044ab7b): with no jump
+     * running a non-negative level is parked at the -1 idle marker; with
+     * one running the marker folds to 0 and anything past 100 is pulled
+     * back to 100. With the Hyperspace Effects pref off the block is
+     * skipped whole (0044aa95) and the level keeps whatever it held.
+     */
+    {
+        static player_accum acc;
+        float flash = 55.0f; /* stale, as after an interrupted jump */
+        int arrived = 0;
+        player_frame pf = {
+            .km = &prefs.keys,
+            .player = &g_sim.player,
+            .vitals = &g_sim.vitals,
+            .pilot = &g_sim.pilot,
+            .combat = &g_sim.combat,
+            .world = &g_sim.world,
+            .traffic = &g_sim.traffic,
+            .store = &store,
+            .dt = 1.0f / 30.0f,
+            .cal = &g_sim.cal,
+            .missions = &g_sim.missions,
+            .escorts = &g_sim.escorts,
+            .legal = &g_sim.legal,
+            .hyper_state = &g_sim.hyper_state,
+            .hyper = &g_sim.hyper,
+            .galaxy = &galaxy,
+            .nebulae = &nebulae,
+            .active_nebu = &g_sim.active_nebu,
+            .ranks = &ranks,
+            .crons = &crons,
+            .map = &map,
+            .multi_jump_left = &g_tick.multi_jump_left,
+            .reinforce_cooldown = &g_tick.reinforce_cooldown,
+            .reinforce_blocked = &g_tick.reinforce_blocked,
+            .acc = &acc,
+            .hyper_flash = &flash,
+            .jump_flash = &arrived,
+            .hyper_fx = 1,
+            .render = { 0 }
+        };
+
+        memset(&acc, 0, sizeof(acc));
+        g_sim.vitals.alive = 1;
+        nov_hyper_cancel(&g_sim.hyper_state);
+
+        update_player(&pf);
+        expect(flash == -1.0f,
+               "no jump running parks the flash level at -1 (PE 0044ab67)");
+
+        update_player(&pf);
+        expect(flash == -1.0f, "and the marker stays parked");
+
+        /* An active jump folds the marker to 0... */
+        nov_hyper_begin(&g_sim.hyper_state, 128, 1, 0);
+        update_player(&pf);
+        expect(flash >= 0.0f && flash <= NOV_HYPER_FLASH_MAX,
+               "an active jump folds the marker into 0..100 (PE 0044abd1)");
+
+        /* ...and clamps a level past 100 back to it. */
+        flash = 150.0f;
+        update_player(&pf);
+        expect(flash <= NOV_HYPER_FLASH_MAX,
+               "a level past 100 is pulled back to 100 (PE 0044abe0)");
+
+        /* Pref off: the block is skipped and the level is left alone. */
+        nov_hyper_cancel(&g_sim.hyper_state);
+        pf.hyper_fx = 0;
+        flash = 42.0f;
+        update_player(&pf);
+        expect(flash == 42.0f,
+               "the Hyperspace Effects pref gates the whole block "
+               "(PE 0044aa95)");
+        expect(arrived == 0, "no arrival, no white-frame latch");
+
+        nov_hyper_cancel(&g_sim.hyper_state);
+    }
+
     /* The app state links and is zero-initialised as a harness expects. */
     {
         expect(mode == MODE_MENU, "app state links and holds its default");
